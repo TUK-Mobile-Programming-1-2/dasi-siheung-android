@@ -15,3 +15,7 @@
 - 폼·목록에 로딩/빈/오류/처리중 상태, 접근성, 세션 변경 시 이전 계정 데이터 제거를 설계합니다.
 
 구체 UI는 [디자인 저장소](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/tree/main/design)의 최신 인계 자료를 검토합니다. 기존 Kotlin/APK/Gradle·테스트·에뮬레이터 자동화 코드는 이관하지 않았습니다. 새 서버와 맞춘 API 계약부터 정리합니다.
+
+## 담당과 브랜치
+
+브랜치는 main/test/common/user/provider만 사용합니다. 사용자는 공통(common)·제공자(provider) 화면을 맡고, 이용자(user) 화면은 다른 개발자가 맡습니다. 공통 파일 변경은 common 담당과 조정하고 test에서 통합 검증한 뒤 main에 반영합니다.
