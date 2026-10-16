@@ -14,4 +14,4 @@
 - 선택한 실제 공간/신청/대화 문맥을 다음 화면으로 전달합니다. 사용자가 UUID나 내부 버전을 직접 입력하는 개발자 도구를 제품 여정으로 쓰지 않습니다.
 - 폼·목록에 로딩/빈/오류/처리중 상태, 접근성, 세션 변경 시 이전 계정 데이터 제거를 설계합니다.
 
-구체 UI는 [디자인 저장소](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-design)의 최신 인계 자료를 검토합니다. 기존 Kotlin/APK/Gradle·테스트·에뮬레이터 자동화 코드는 이관하지 않았습니다. 새 서버와 맞춘 API 계약부터 정리합니다.
+구체 UI는 [디자인 저장소](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/tree/main/design)의 최신 인계 자료를 검토합니다. 기존 Kotlin/APK/Gradle·테스트·에뮬레이터 자동화 코드는 이관하지 않았습니다. 새 서버와 맞춘 API 계약부터 정리합니다.
