@@ -6,7 +6,7 @@
       "source": "feat-app/docs/app/2026-10-14-screen-prd.md",
       "destination": "reference/app-design/2026-10-14-screen-prd.md",
       "sourceSha256": "1ccee2f8455e826fc590f4014f40b7a76fa7976e6aa36a1b4f141207870046b1",
-      "sha256": "01e709411c714e6e631a934134a25ae2e19e40bd9c39113150c8ccdfac4d3b2a",
+      "sha256": "94fe999a236511b9df61b3975b5dec7bda006eb6ec3415bc9b05e588bec3a0aa",
       "sourceBranchSnapshot": "working-tree-reference",
       "transformed": true
     },
@@ -14,7 +14,7 @@
       "source": "feat-app/docs/app/2026-10-14-auth-first-implementation-plan.md",
       "destination": "reference/app-design/2026-10-14-auth-first-implementation-plan.md",
       "sourceSha256": "cf0dcebef86e5b7df978485d7df2c63c9d81a83a9c75188cfe0889fced8290bb",
-      "sha256": "15de477d34398ae5eb713183ed2f677f12d023387fc61072bf6346a8fe371185",
+      "sha256": "6523ec91d8e7aad219f00de0818abefec035766c9ff1da703afd39be9832543c",
       "sourceBranchSnapshot": "working-tree-reference",
       "transformed": true
     },
@@ -22,7 +22,7 @@
       "source": "feat-app/docs/requests/T3/api-contract-needs.md",
       "destination": "reference/integration-proposals/api-contract-needs.md",
       "sourceSha256": "3d5e87f878a88ffb9661c24dcd59ef7e6c04bd379fe3a78613a3b9d77c046d30",
-      "sha256": "2661248c570845397a3893f577f28ed720f474b2d4a7469ecf082e6a8d676103",
+      "sha256": "97cea670b6511dd4d6e0ba04247113fd3427242cc7c0928a1a4404531d61de7b",
       "sourceBranchSnapshot": "working-tree-reference",
       "transformed": true
     },
@@ -30,9 +30,10 @@
       "source": "feat-app/docs/requests/T3/dep-map-sdk.md",
       "destination": "reference/integration-proposals/dep-map-sdk.md",
       "sourceSha256": "f6335dda0e30a7ee79ea09c710a9d4c26d010c684d340c807247fd0c5feabef3",
-      "sha256": "683daac785e64492bd7a64f479a2aa469ce27e4d557c6e41f69086cd8c4a92e9",
+      "sha256": "ba879813fef856cb2421260181416afc48585219de41c4eb86c5c6d33d640cb8",
       "sourceBranchSnapshot": "working-tree-reference",
       "transformed": true
     }
-  ]
+  ],
+  "notes": "기존 문서의 내부 AI 팀 표기는 이해 가능한 역할명으로 정리했습니다. source는 출처 추적용 이전 경로이고 새 팀의 역할이나 브랜치가 아닙니다."
 }
