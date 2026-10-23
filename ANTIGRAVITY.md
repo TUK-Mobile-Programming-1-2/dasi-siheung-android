@@ -27,3 +27,7 @@ PentAGI is maintained only in the test deployment; do not duplicate it or secret
 ## Exception recovery and acting roles
 
 Read the canonical test-worktree `docs/orchestration/fallback-policy.md` and its JSON companion before any exception-driven handoff. Use existing eligible sessions, preserve assigned worktree/file boundaries, prove the previous writer stopped, and record acknowledgement before writes. Codex and Claude may temporarily cover each other's assigned roles under that policy; Antigravity retains report-only authority. Independent acceptance still requires a reviewer who did not author the change. This does not authorize new sessions, credential changes or model substitutions.
+
+## Branch and Orca worktree rules
+
+Read the canonical test-worktree `docs/orchestration/branch-policy.md` and its JSON mapping before branch-related work. The main Orca worktree is release-reference only; its creation does not grant development or release authority. Keep test/common/provider writers in their assigned existing worktrees. Figma/document/Notion confirmation teams stay in test. No direct main/test push, automatic merge, branch deletion or develop branch creation.

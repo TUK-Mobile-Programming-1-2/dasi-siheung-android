@@ -64,7 +64,8 @@
         "localReceipt": "docs/orchestration/skills-installation.json",
         "agentRuntimeDiscovery": "not verified in already-open sessions",
         "pentagiDeployment": "single instance in test; do not replicate credentials"
-      }
+      },
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
     },
     {
       "id": "common",
@@ -134,7 +135,8 @@
         "localReceipt": "docs/orchestration/skills-installation.json",
         "agentRuntimeDiscovery": "not verified in already-open sessions",
         "pentagiDeployment": "single instance in test; do not replicate credentials"
-      }
+      },
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/common"
     },
     {
       "id": "provider",
@@ -204,7 +206,8 @@
         "localReceipt": "docs/orchestration/skills-installation.json",
         "agentRuntimeDiscovery": "not verified in already-open sessions",
         "pentagiDeployment": "single instance in test; do not replicate credentials"
-      }
+      },
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/provider"
     },
     {
       "id": "figma",
@@ -246,7 +249,8 @@
           "previousTerminal": "term_72e1a331-b85d-4f50-a506-e831f9fe6da9",
           "restartReceipt": "docs/orchestration/restart-2026-10-23/figma-codex-launch.json"
         }
-      ]
+      ],
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
     },
     {
       "id": "documents",
@@ -288,7 +292,8 @@
           "previousTerminal": "term_c165a048-05e3-41c4-b642-d5d09fc0fd57",
           "restartReceipt": "docs/orchestration/restart-2026-10-23/documents-claude-launch.json"
         }
-      ]
+      ],
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
     },
     {
       "id": "notion",
@@ -330,7 +335,8 @@
           "previousTerminal": "term_34b6c0df-eb2b-411c-9f04-4d65af80020b",
           "restartReceipt": "docs/orchestration/restart-2026-10-23/notion-antigravity-launch.json"
         }
-      ]
+      ],
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
     }
   ],
   "referenceRoot": "/Users/woojin/orca/projects/Dasi Siheung Org",
@@ -347,5 +353,12 @@
     "commit": "e7d90be67a62c8dfff39aab7a0a0017a1d609e75",
     "access": "read-only"
   },
-  "fallbackPolicy": "docs/orchestration/fallback-policy.json"
+  "fallbackPolicy": "docs/orchestration/fallback-policy.json",
+  "branchPolicy": "docs/orchestration/branch-policy.json",
+  "releaseReferenceWorktree": {
+    "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/main",
+    "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/main",
+    "branch": "refs/heads/main",
+    "displayName": "main"
+  }
 }

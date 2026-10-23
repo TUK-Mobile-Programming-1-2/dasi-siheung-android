@@ -44,3 +44,7 @@ Figma 도구 호출 전 관련 Figma 스킬을 읽는다. 연결·권한·페이
 ## Exception recovery
 
 Read [fallback-policy.md](fallback-policy.md) for quota exhaustion, context limits, outages, authentication failures, session loss, conflicting writes and safe role transfer. [fallback-policy.json](fallback-policy.json) records supervised routing constraints; it is not an automatic failover service. Record ownership transfers using [handoff-template.json](handoff-template.json).
+
+## Branch and Orca workspace policy
+
+[branch-policy.md](branch-policy.md) defines branch ownership and integration rules. [branch-policy.json](branch-policy.json) maps the four observed Android Orca workspaces, including the main release-reference workspace. Actual team branches remain dldnwls07/common and dldnwls07/provider. This documents agent policy; it does not configure GitHub branch protection.
