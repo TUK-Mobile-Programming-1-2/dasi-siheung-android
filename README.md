@@ -22,3 +22,14 @@
 - [개발 인계](docs/developer-brief.md)
 
 브랜치는 main/test/common/user/provider입니다. 사용자는 common·provider 담당이며 user는 다른 개발자 담당입니다. 기본 브랜치는 test입니다.
+
+## Android 프론트 구현과 API 연결
+
+- [Notion 기반 Android 프론트 구현·엔드포인트 연결 지침](docs/integration/android-frontend-implementation-guide.md)
+- [브랜치별 오케스트라 팀 명부](docs/orchestration/teams.json)
+
+2026-10-22 실제 명세 확인 기준 업무 API는 ping 하나이며, 인증·제공자 업무 API는 계약 대기입니다. 앱 빌드·실행을 완료한 상태는 아닙니다.
+
+## Backend reference snapshot
+
+Use [the pinned read-only backend reference](docs/integration/backend-reference.md) for Android contract review. Do not build or modify backend source.

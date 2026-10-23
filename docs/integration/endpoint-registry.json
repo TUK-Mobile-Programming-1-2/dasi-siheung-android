@@ -1,0 +1,26 @@
+{
+  "verifiedAt": "2026-10-22T14:08:07+09:00",
+  "baseUrl": "https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app/",
+  "sourceNotion": "https://app.notion.com/p/40053450c35a80feb61fef1bc03642ec",
+  "businessEndpoints": [
+    {
+      "method": "GET",
+      "path": "/api/v1/system/ping",
+      "authenticationRequired": false,
+      "observedStatus": 200,
+      "liveSpec": true,
+      "testedSpec": true,
+      "androidRuntimeVerified": false
+    }
+  ],
+  "pendingCapabilities": [
+    "otp",
+    "signup",
+    "login",
+    "token-refresh",
+    "provider-spaces",
+    "media-upload",
+    "application-decisions"
+  ],
+  "warning": "pendingCapabilities는 기능 이름이며 실제 endpoint 경로가 아님. Notion /spaces 공지 예시를 배포된 API로 등록하지 않음."
+}

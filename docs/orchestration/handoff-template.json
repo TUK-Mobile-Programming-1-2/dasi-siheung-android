@@ -1,0 +1,32 @@
+{
+  "eventId": "REQUIRED-unique-id",
+  "status": "template-not-active",
+  "team": "REQUIRED-roster-team-id",
+  "worktree": "REQUIRED-existing-assigned-root",
+  "task": "REQUIRED-authorized-task",
+  "trigger": "REQUIRED-classified-error",
+  "sanitizedEvidence": [],
+  "observedResetTime": null,
+  "previousOwner": "REQUIRED",
+  "previousWriterStopped": false,
+  "stopEvidence": [],
+  "outstandingCommands": [],
+  "pendingSideEffects": [],
+  "replacement": null,
+  "actualModel": null,
+  "capabilitiesVerified": [],
+  "assignedFiles": [],
+  "checkpoint": {
+    "completed": [],
+    "remaining": [],
+    "acceptanceCriteria": [],
+    "diffOrHashes": [],
+    "checks": [],
+    "unknownEvidence": []
+  },
+  "independentReviewer": null,
+  "replacementAcknowledged": false,
+  "writeLeaseActive": false,
+  "releasedAt": null,
+  "failbackAcknowledged": false
+}

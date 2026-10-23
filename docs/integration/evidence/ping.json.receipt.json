@@ -1,0 +1,8 @@
+{
+  "url": "https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app/api/v1/system/ping",
+  "fetchedAt": "2026-10-22T05:08:07.683926+00:00",
+  "method": "GET",
+  "status": 200,
+  "contentType": "application/json;charset=UTF-8",
+  "sha256": "18adb82313a9e94d4903781cb20a1ba2b0f550e6ca7bcf76a1e2792c6429ec00"
+}
