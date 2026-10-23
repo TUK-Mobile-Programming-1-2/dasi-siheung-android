@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | common 개발팀 | dldnwls07/common | GPT 설계·리뷰 / Claude 구현 / Antigravity UI 검수 |
 | provider 개발팀 | dldnwls07/provider | GPT 계약·리뷰 / Claude 구현 / Antigravity UI 검수 |
-| test 통합팀 | test | GPT 총괄·통합 / Claude 통합 수정 / Antigravity 인수 검수 |
+| test 개인 개발·총괄팀 | test | 이우진 개인 작업 총괄·취합 / 배정 수정 / 검수 |
 | Figma 확인팀 | test | Antigravity 디자인 확인 / GPT 디자인↔Android 코드 대응 |
 | 문서 확인팀 | test | GPT 요구사항 추적 / Claude 상충·누락 확인 |
 | Notion 확인팀 | test | GPT 기획·결정 확인 / Antigravity 화면 요구사항 대조 |
@@ -47,4 +47,6 @@ Read [fallback-policy.md](fallback-policy.md) for quota exhaustion, context limi
 
 ## Branch and Orca workspace policy
 
-[branch-policy.md](branch-policy.md) defines branch ownership and integration rules. [branch-policy.json](branch-policy.json) maps the four observed Android Orca workspaces, including the main release-reference workspace. Actual team branches remain dldnwls07/common and dldnwls07/provider. This documents agent policy; it does not configure GitHub branch protection.
+[branch-policy.md](branch-policy.md) defines branch ownership and integration rules. [branch-policy.json](branch-policy.json) maps the five observed Android Orca workspaces, including the main release-reference workspace. Actual team branches remain dldnwls07/common and dldnwls07/provider. This documents agent policy; it does not configure GitHub branch protection.
+
+Shared integration: both developers propose work to `integration`, then the jointly verified result goes to `main`. `test` remains Lee Woojin personal development. Read [shared-integration-policy.md](shared-integration-policy.md).

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "docs/orchestration/branch-policy.md",
-  "observedAt": "2026-10-23T01:35:29.583988+00:00",
+  "observedAt": "2026-10-23T01:39:23.373098+00:00",
   "enforcement": "agent-instructions-only",
   "worktrees": [
     {
@@ -15,6 +15,12 @@
       "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
       "branch": "refs/heads/dldnwls07/common",
       "displayName": "dldnwls07/common"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+      "branch": "refs/heads/integration",
+      "displayName": "integration"
     },
     {
       "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/main",
@@ -43,5 +49,16 @@
   "createDevelop": false,
   "remoteProtectionConfigured": false,
   "orcaGeneratedUnusedBranch": "dldnwls07/main",
-  "unusedBranchNote": "Created by Orca naming convention; main worktree was switched to actual main. Preserved because arbitrary branch deletion is prohibited."
+  "unusedBranchNote": "Created by Orca naming convention; main worktree was switched to actual main. Preserved because arbitrary branch deletion is prohibited.",
+  "personalDevelopmentBranch": "test",
+  "personalDevelopmentOwner": "Lee Woojin",
+  "sharedIntegrationBranch": "integration",
+  "sharedIntegrationPolicy": "docs/orchestration/shared-integration-policy.md",
+  "releaseFlow": [
+    "personal test and other developer branch",
+    "integration",
+    "main"
+  ],
+  "directPushToMainTestOrIntegration": false,
+  "initialIntegrationSetupPublicationAllowed": true
 }

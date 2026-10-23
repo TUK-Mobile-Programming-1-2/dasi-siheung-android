@@ -3,7 +3,7 @@
   "teams": [
     {
       "id": "test",
-      "name": "test 통합팀",
+      "name": "test 개인 개발·총괄팀",
       "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
       "branch": "test",
       "members": [
@@ -65,7 +65,8 @@
         "agentRuntimeDiscovery": "not verified in already-open sessions",
         "pentagiDeployment": "single instance in test; do not replicate credentials"
       },
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "scope": "Lee Woojin personal test consolidation; shared acceptance occurs in integration."
     },
     {
       "id": "common",
@@ -360,5 +361,12 @@
     "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/main",
     "branch": "refs/heads/main",
     "displayName": "main"
-  }
+  },
+  "sharedIntegrationWorktree": {
+    "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+    "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+    "branch": "refs/heads/integration",
+    "displayName": "integration"
+  },
+  "sharedIntegrationStaffing": "No sessions assigned; current teams remain in existing worktrees."
 }

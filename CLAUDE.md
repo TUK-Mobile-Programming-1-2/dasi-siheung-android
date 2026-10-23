@@ -41,3 +41,7 @@ Read the canonical test-worktree `docs/orchestration/fallback-policy.md` and its
 ## Branch and Orca worktree rules
 
 Read the canonical test-worktree `docs/orchestration/branch-policy.md` and its JSON mapping before branch-related work. The main Orca worktree is release-reference only; its creation does not grant development or release authority. Keep test/common/provider writers in their assigned existing worktrees. Figma/document/Notion confirmation teams stay in test. No direct main/test push, automatic merge, branch deletion or develop branch creation.
+
+## Personal test and shared integration
+
+The user's latest clarification supersedes earlier shared-test wording: test belongs to Lee Woojin. Both developers propose reviewed work to integration; jointly verified integration is then proposed to main. Read docs/orchestration/shared-integration-policy.md in the canonical test worktree. Current sessions stay in their assigned worktrees; integration has no standing agents and its setup does not authorize app changes or automatic merges.

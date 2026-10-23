@@ -21,7 +21,7 @@
 - [브랜치 운영](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/branching.md)
 - [개발 인계](docs/developer-brief.md)
 
-브랜치는 main/test/common/user/provider입니다. 사용자는 common·provider 담당이며 user는 다른 개발자 담당입니다. 기본 브랜치는 test입니다.
+브랜치는 main/integration/test/common/user/provider입니다. 사용자는 common·provider 담당이며 user는 다른 개발자 담당입니다. 현재 원격 기본 브랜치는 test입니다. test는 이우진 개인 개발용이며, 두 개발자는 integration에서 1차 통합·검증한 후 main으로 반영합니다.
 
 ## Android 프론트 구현과 API 연결
 

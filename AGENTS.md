@@ -32,7 +32,7 @@ State consequential assumptions, make the smallest necessary changes, and verify
 - 같은 파일은 한 번에 한 작업자만 수정한다. 작업 시작 전에 대상 파일과 소유자를 기록한다.
 - GPT가 Claude의 변경을 리뷰하며, Antigravity는 화면 증거를 별도로 검토한다.
 - 작업 범위는 common/provider다. user 화면은 다른 개발자 담당이므로 별도 지시 없이 수정하지 않는다.
-- main/test 직접 push, 자동 merge, 임의 브랜치 삭제를 하지 않는다. Android 브랜치는 main/test/common/user/provider 기준이며 develop을 만들지 않는다.
+- main/test 직접 push, 자동 merge, 임의 브랜치 삭제를 하지 않는다. Android 브랜치는 main/integration/test/common/user/provider 기준이며 develop을 만들지 않는다.
 
 ## 기준 자료와 구현 조건
 
@@ -57,7 +57,7 @@ API가 없으면 모의 데이터 사용을 표시하고 실제 서버 연동 �
 `docs/orchestration/teams.json`이 현재 팀 배치 명부다.
 - common팀: GPT 설계·리뷰, Claude 공통 화면 구현, Antigravity UI 검수.
 - provider팀: GPT 상태·계약 리뷰, Claude 제공자 화면 구현, Antigravity UI 검수.
-- test 통합팀: GPT 총괄·통합, Claude 통합 오류 수정, Antigravity 인수 검수.
+- test 개인 개발·총괄팀: GPT 개인 작업 총괄, Claude 배정 오류 수정, Antigravity 검수. 두 개발자의 공용 통합은 integration에서 수행한다.
 - Figma 확인팀: Antigravity 디자인 확인, GPT 디자인↔Android 코드 대응 검토.
 - 문서 확인팀: GPT 요구사항 추적, Claude 문서 상충·누락 확인.
 - Notion 확인팀: GPT 기획·결정 확인, Antigravity 화면 요구사항 대조.
@@ -89,3 +89,7 @@ Read the canonical test-worktree `docs/orchestration/fallback-policy.md` and its
 ## Branch and Orca worktree rules
 
 Read the canonical test-worktree `docs/orchestration/branch-policy.md` and its JSON mapping before branch-related work. The main Orca worktree is release-reference only; its creation does not grant development or release authority. Keep test/common/provider writers in their assigned existing worktrees. Figma/document/Notion confirmation teams stay in test. No direct main/test push, automatic merge, branch deletion or develop branch creation.
+
+## Personal test and shared integration
+
+The user's latest clarification supersedes earlier shared-test wording: test belongs to Lee Woojin. Both developers propose reviewed work to integration; jointly verified integration is then proposed to main. Read docs/orchestration/shared-integration-policy.md in the canonical test worktree. Current sessions stay in their assigned worktrees; integration has no standing agents and its setup does not authorize app changes or automatic merges.
