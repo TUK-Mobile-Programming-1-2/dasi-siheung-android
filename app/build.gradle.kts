@@ -1,0 +1,44 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    // Development namespace only; not a confirmed Play application identity.
+    namespace = "com.dasisiheung.android"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "com.dasisiheung.android"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0-dev"
+        // Keys live in the gitignored root .env (template: .env.example); empty means the map is not initialised.
+        // ponytail: Properties parses plain KEY=value lines; quotes/`export` prefixes in .env are not supported.
+        val kakaoKey = rootProject.file(".env").takeIf { it.exists() }
+            ?.let { f -> Properties().apply { f.inputStream().use { load(it) } }.getProperty("KAKAO_NATIVE_APP_KEY") }.orEmpty()
+        require(kakaoKey.isEmpty() || kakaoKey.matches(Regex("[0-9a-fA-F]{32}"))) {
+            "KAKAO_NATIVE_APP_KEY must be empty or a 32-character hexadecimal native app key (plain KEY=value)."
+        }
+        buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"$kakaoKey\"")
+    }
+    buildFeatures { compose = true; buildConfig = true }
+}
+
+dependencies {
+    implementation(project(":core-ui"))
+    implementation(project(":core-data"))
+    implementation(project(":feature-auth"))
+    debugImplementation(project(":feature-provider"))
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.material3) // ServerCheckActivity
+    implementation(libs.activity.compose)
+    implementation(libs.navigation.compose)
+    implementation(libs.hilt.android)
+    implementation(libs.kakao.map)
+    ksp(libs.hilt.compiler)
+}

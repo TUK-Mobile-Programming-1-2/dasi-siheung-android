@@ -53,6 +53,7 @@ Desktop.ini
 
 # Local helper-tool environments and output
 .cache/
+.verify-harness/
 .references/
 .venv/
 venv/
@@ -92,3 +93,9 @@ node_modules/
 /tools/pentagi/logs/
 /tools/pentagi/gemini-connectivity.json
 /tools/pentagi/gemini-models.json
+
+# Local development dispatch and assembly receipts
+/docs/orchestration/development-*/*-dispatch.json
+/docs/orchestration/development-*/source-and-dispatch.json
+/docs/orchestration/development-*/*-assembly.json
+/docs/orchestration/development-*/security-review/background-e2e-handoff.json
