@@ -4,6 +4,12 @@ Project skill inventory and constraints: `docs/orchestration/skills.md`. `.agent
 
 State consequential assumptions, make the smallest necessary changes, and verify completion with actual checks. Investigate facts before asking about important unresolved decisions. Planning/interview skills are opt-in and preserve the existing team and worktrees. Skill installation does not authorize new agents, branches, commits or pushes.
 
+## Latest authorized development scope (2026-10-26)
+
+The user explicitly started Lee Woojin development from the current Google Docs/Figma and authorized a separate admin-web orchestra in dasi-siheung-web. Android workers still write only their assigned Android worktree. Only assigned web workers may write/build/install/run admin-web inside dasi-siheung-web; they may not modify Android, backend, infra, docs, organization-parent/global settings, Figma, Notion or Google Docs. This narrow web exception supersedes the older all-web-read-only rule below for assigned web workers only. Propagate these boundaries to every delegate.
+
+The current Google Docs (modified 2026-10-25) assigns Lee Woojin 01 auth/onboarding, 06 provider and 08 admin web; Kim Yeji owns 02 common screens/shared bottom navigation and 03–05 user features. The common worktree is assigned auth and minimal build foundations, not 02 common screens. Current Kotlin/Compose/M3/MVVM/Flow/Hilt/Retrofit/OkHttp/kotlinx.serialization/Coil/DataStore/minSdk26 decisions supersede the historical proposal-only wording below; specific compatible tool versions still require verification. Read docs/orchestration/development-2026-10-26/work-plan.md for exact single-writer assignments and source evidence. test remains personal; integration remains the joint acceptance branch. No automatic merge/push/deploy is authorized.
+
 ## 최우선 작업 경계
 
 사용자의 명시적 지시: 우리 오케스트라는 Android에서만 작업한다. 다른 저장소는 절대 건드리지 않으며 참고용이다.

@@ -94,19 +94,20 @@
         {
           "agent": "claude",
           "role": "공통·인증·공용 컴포넌트 구현",
-          "status": "restarted",
-          "terminal": "term_567e09de-f8b5-45de-9345-c4901d18be58",
+          "status": "active-development",
+          "terminal": "term_0f30be68-68d0-4172-986c-41d3bd17ff56",
           "surface": "terminal",
           "observedTerminalStatus": "running",
           "observation": "terminal_running_prompt_delivered",
           "sessionTitle": "common | 공통·인증·공용 컴포넌트 구현 | claude",
           "assignedModel": "claude-opus-5-5",
-          "modelStatus": "launch requested; actual confirmation pending",
+          "modelStatus": "Runtime model not independently verified",
           "modelEffort": "low",
           "policy": "docs/orchestration/session-policy.md",
           "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
-          "previousTerminal": "term_894db30a-576f-4448-afff-d673bbbe4bde",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-claude-launch.json"
+          "previousTerminal": "term_567e09de-f8b5-45de-9345-c4901d18be58",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-claude-launch.json",
+          "activeDispatch": "ctx_0e76febfd285"
         },
         {
           "agent": "antigravity",
@@ -165,19 +166,20 @@
         {
           "agent": "claude",
           "role": "제공자 화면 구현",
-          "status": "restarted",
-          "terminal": "term_8111da9e-7632-41e1-b4c5-c2cca9a8609f",
+          "status": "active-development",
+          "terminal": "term_df6d123b-8c15-4d16-86bd-e71b918a8b43",
           "surface": "terminal",
           "observedTerminalStatus": "running",
           "observation": "terminal_running_prompt_delivered",
           "sessionTitle": "provider | 제공자 화면 구현 | claude",
           "assignedModel": "claude-opus-5-5",
-          "modelStatus": "launch requested; actual confirmation pending",
+          "modelStatus": "Runtime model not independently verified",
           "modelEffort": "low",
           "policy": "docs/orchestration/session-policy.md",
           "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
-          "previousTerminal": "term_99fc0a4d-93b7-4a08-bb40-6aadf60911a2",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-claude-launch.json"
+          "previousTerminal": "term_8111da9e-7632-41e1-b4c5-c2cca9a8609f",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-claude-launch.json",
+          "activeDispatch": "ctx_71fa19e86251"
         },
         {
           "agent": "antigravity",
@@ -368,5 +370,30 @@
     "branch": "refs/heads/integration",
     "displayName": "integration"
   },
-  "sharedIntegrationStaffing": "No sessions assigned; current teams remain in existing worktrees."
+  "sharedIntegrationStaffing": "No sessions assigned; current teams remain in existing worktrees.",
+  "activeDevelopmentPlan": "docs/orchestration/development-2026-10-26/work-plan.md",
+  "latestFeatureOwnership": {
+    "Lee Woojin": [
+      "01 auth/onboarding",
+      "06 provider",
+      "08 admin web (separate repository)",
+      "COM-404 (confirmed user decision 2026-10-26)"
+    ],
+    "Kim Yeji": [
+      "02 common screens and shared bottom navigation",
+      "03 exploration/application",
+      "04 community",
+      "05 activity"
+    ]
+  },
+  "adminWebOrchestra": {
+    "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-web",
+    "coordinatorTask": "task_2a53a1c411e5",
+    "coordinatorDispatch": "ctx_475ba10edf47",
+    "coordinatorTerminal": "term_3570398a-8505-4848-a6bb-8cb507a767e3",
+    "scope": "admin-web only; no Android or other repository writes",
+    "implementationTerminal": "term_6565771e-2d5b-49cc-9a85-1a9300e878b0",
+    "implementationDispatch": "ctx_144dc5cb1819"
+  },
+  "latestGapDecisions": "docs/orchestration/development-2026-10-26/gap-analysis/decisions.md"
 }

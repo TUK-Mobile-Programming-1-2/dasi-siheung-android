@@ -11,3 +11,11 @@
 - 다른 저장소·Figma·Notion 읽기 전용 경계는 유지한다. 이번 Google Docs 담당 문구 변경만 사용자가 명시적으로 허용했다.
 
 원본: https://docs.google.com/document/d/1dydZibHiavHCt_45MGihlIlie24r-1rmVcQ49KpNBJo/edit?tab=t.0
+
+## Superseding assignment — 2026-10-26
+
+The current Google Docs modified on 2026-10-25 moves 02 common screens and the shared bottom navigation to Kim Yeji. Lee Woojin now owns 01 auth/onboarding, 06 provider and 08 admin web. Earlier common-screen assignments above are historical. Android common worktree is retained for auth/build foundations only. Read development-2026-10-26/work-plan.md; source originals remain read-only.
+
+## Confirmed gap-analysis decisions — 2026-10-26
+
+COM-404 is assigned to Lee Woojin, per the user decisions recorded in `development-2026-10-26/gap-analysis/decisions.md`. This is a narrow addition; 02 common screens and the shared bottom bar, and 03–05 including USR-02, remain Kim Yeji ownership. Signup follows the four-part Figma journey (C/D/E plus F completion). HST-03 design and reject semantics remain deferred. No automatic implementation, integration or push follows from this ownership record.
