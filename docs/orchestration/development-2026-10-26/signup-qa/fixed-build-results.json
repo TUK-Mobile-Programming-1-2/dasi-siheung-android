@@ -1,0 +1,26 @@
+{
+  "tests": {
+    "core-data": {
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    "feature-auth": {
+      "tests": 26,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-provider": {
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "lint": "0 errors, 6 warnings",
+  "exitCode": 0,
+  "log": ".cache/signup-review-fixed-build.log",
+  "liveBackend": "disabled"
+}

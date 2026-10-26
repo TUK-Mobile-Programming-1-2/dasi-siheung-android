@@ -1,0 +1,14 @@
+{
+  "checkedAt": "2026-10-26T02:25:30.410500+00:00",
+  "method": "GET",
+  "results": [
+    {
+      "path": "/v3/api-docs",
+      "error": "HTTPError: HTTP Error 404: Not Found"
+    },
+    {
+      "path": "/api/v1/system/ping",
+      "error": "HTTPError: HTTP Error 404: Not Found"
+    }
+  ]
+}

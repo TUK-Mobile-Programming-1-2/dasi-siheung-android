@@ -1,0 +1,199 @@
+const imgIconRight = "https://www.figma.com/api/mcp/asset/deb207cc-9c03-406a-b7ba-959629efbc84.svg";
+const imgIconAlert = "https://www.figma.com/api/mcp/asset/5c1470f5-e572-48d4-8b29-88d06670be82.svg";
+const imgWifi = "https://www.figma.com/api/mcp/asset/a05b0d32-52a0-41c6-a091-eeb1c4fdca1e.svg";
+const imgMobileSignal = "https://www.figma.com/api/mcp/asset/b45f154a-774d-4382-8933-13cc3f28491e.svg";
+const imgIconBack = "https://www.figma.com/api/mcp/asset/34e4e11c-1aa0-4d1c-bc9c-340620d633e5.svg";
+const imgIconChat = "https://www.figma.com/api/mcp/asset/88be85f7-8294-448c-8ec8-81ee5dfb3542.svg";
+
+export default function V3Hst04Light({ className }: { className?: string }) {
+  return (
+    <div className={className || "bg-[var(--color\\/bg,white)] content-stretch flex flex-col h-[780px] items-start overflow-clip pb-[81px] pt-[80px] relative w-[360px]"} data-node-id="802:13078" data-name="v3 · HST-04 받은 신청 검토 · Light">
+      <div className="content-stretch flex gap-[12px] items-center overflow-clip pb-[20px] pt-[8px] px-[16px] relative shrink-0 w-full" data-node-id="707:3573" data-name="applicant">
+        <div className="bg-[var(--color\/surface,#f3f4f6)] content-stretch flex items-center justify-center overflow-clip relative rounded-[999px] shrink-0 size-[52px]" data-node-id="707:3574" data-name="avatar">
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[26px] relative shrink-0 text-[18px] text-[color:var(--color\/toast-sub,#5b616e)] tracking-[-0.18px] whitespace-nowrap" data-node-id="707:3575">
+            홍
+          </p>
+        </div>
+        <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col gap-[2px] items-start min-w-px overflow-clip relative whitespace-nowrap" data-node-id="707:3576" data-name="Frame">
+          <p className="font-['Noto_Sans_KR:Bold'] font-bold leading-[24px] relative shrink-0 text-[16px] text-[color:var(--color\/text,#111418)] tracking-[-0.16px]" data-node-id="707:3577">
+            홍길동 · 창작자
+          </p>
+          <p className="font-['Noto_Sans_KR:Regular'] font-normal leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/text-sub,#5b6270)] tracking-[-0.12px]" data-node-id="707:3578">
+            팝업 판매 · 공예품
+          </p>
+        </div>
+        <div className="bg-[var(--color\/point-tint,#fff1e8)] content-stretch flex items-center overflow-clip px-[10px] py-[4px] relative rounded-[999px] shrink-0" data-node-id="707:3579" data-name="pill · 신규 접수">
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/point-text,#a35000)] whitespace-nowrap" data-node-id="707:3580">
+            신규 접수
+          </p>
+        </div>
+      </div>
+      <div className="content-stretch flex flex-col items-start overflow-clip pb-[24px] px-[16px] relative shrink-0 w-full" data-node-id="707:3581" data-name="Frame">
+        <div className="bg-[var(--color\/surface,#f3f4f6)] content-stretch flex flex-col gap-[10px] items-start overflow-clip p-[16px] relative rounded-[16px] shrink-0 w-full" data-node-id="707:3582" data-name="details">
+          <div className="[word-break:break-word] content-stretch flex items-center justify-between leading-[16px] overflow-clip relative shrink-0 text-[12px] tracking-[-0.12px] w-full whitespace-nowrap" data-node-id="707:3583" data-name="Frame">
+            <p className="font-['Noto_Sans_KR:Regular'] font-normal relative shrink-0 text-[color:var(--color\/text-sub,#5b6270)]" data-node-id="707:3584">
+              공간
+            </p>
+            <p className="font-['Noto_Sans_KR:Medium'] font-medium relative shrink-0 text-[color:var(--color\/text,#111418)]" data-node-id="707:3585">
+              배곧 아브뉴프랑 팝업A
+            </p>
+          </div>
+          <div className="[word-break:break-word] content-stretch flex items-center justify-between leading-[16px] overflow-clip relative shrink-0 text-[12px] tracking-[-0.12px] w-full whitespace-nowrap" data-node-id="707:3586" data-name="Frame">
+            <p className="font-['Noto_Sans_KR:Regular'] font-normal relative shrink-0 text-[color:var(--color\/text-sub,#5b6270)]" data-node-id="707:3587">
+              희망 기간
+            </p>
+            <p className="font-['Noto_Sans_KR:Medium'] font-medium relative shrink-0 text-[color:var(--color\/text,#111418)]" data-node-id="707:3588">
+              2026.11.01 ~ 11.03 (3일)
+            </p>
+          </div>
+          <div className="bg-[var(--color\/line,#e6e8ec)] h-px relative shrink-0 w-full" data-node-id="707:3589" data-name="hr" />
+          <div className="[word-break:break-word] content-stretch flex font-['Noto_Sans_KR:Bold'] font-bold items-center justify-between overflow-clip relative shrink-0 text-[color:var(--color\/text,#111418)] w-full whitespace-nowrap" data-node-id="707:3590" data-name="Frame">
+            <p className="leading-[16px] relative shrink-0 text-[12px]" data-node-id="707:3591">
+              최종 합의 금액
+            </p>
+            <p className="leading-[24px] relative shrink-0 text-[17px]" data-node-id="707:3592">
+              85,000원
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="bg-[var(--color\/surface,#f3f4f6)] h-[8px] relative shrink-0 w-full" data-node-id="707:3593" data-name="divider-band" />
+      <div className="content-stretch flex flex-col gap-[10px] items-start overflow-clip px-[16px] py-[24px] relative shrink-0 w-full" data-node-id="707:3594" data-name="section · 활동 계획서">
+        <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="707:3595" data-name="Frame">
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[24px] relative shrink-0 text-[16px] text-[color:var(--color\/text,#111418)] tracking-[-0.16px] whitespace-nowrap" data-node-id="707:3596">
+            활동 계획서
+          </p>
+          <div className="content-stretch flex items-center overflow-clip py-[13px] relative shrink-0" data-node-id="707:3597" data-name="Frame">
+            <p className="[word-break:break-word] font-['Noto_Sans_KR:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/text-sub,#5b6270)] tracking-[-0.12px] whitespace-nowrap" data-node-id="707:3598">
+              전체 보기
+            </p>
+            <div className="relative shrink-0 size-[14px]" data-node-id="707:3599" data-name="icon/right">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconRight} />
+            </div>
+          </div>
+        </div>
+        <p className="[word-break:break-word] font-['Noto_Sans_KR:Regular'] font-normal leading-[18px] relative shrink-0 text-[13px] text-[color:var(--color\/text,#111418)] w-[328px]" data-node-id="707:3601">
+          시흥 로컬 청년 창작자들과 함께 자체 제작 수공예품을 전시 및 판매합니다.
+        </p>
+      </div>
+      <div className="bg-[var(--color\/surface,#f3f4f6)] h-[8px] relative shrink-0 w-full" data-node-id="707:3602" data-name="divider-band" />
+      <div className="content-stretch flex flex-col gap-[12px] items-start overflow-clip pb-[28px] pt-[24px] px-[16px] relative shrink-0 w-full" data-node-id="707:3603" data-name="section · 승인 전 확인">
+        <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[24px] relative shrink-0 text-[16px] text-[color:var(--color\/text,#111418)] tracking-[-0.16px] whitespace-nowrap" data-node-id="707:3604">
+          승인 전 확인
+        </p>
+        <div className="bg-[var(--color\/point-tint,#fff1e8)] content-stretch flex flex-col gap-[12px] items-start overflow-clip p-[16px] relative rounded-[16px] shrink-0 w-full" data-node-id="707:3605" data-name="auto-cancel">
+          <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0" data-node-id="707:3606" data-name="Frame">
+            <div className="relative shrink-0 size-[18px]" data-node-id="707:3607" data-name="icon/alert">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconAlert} />
+            </div>
+            <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[18px] relative shrink-0 text-[13px] text-[color:var(--color\/warning,#8a5a00)] whitespace-nowrap" data-node-id="707:3610">
+              승인하면 겹치는 신청 2건이 자동 취소돼요
+            </p>
+          </div>
+          <div className="bg-[var(--color\/warning-panel,rgba(255,255,255,0.7))] content-stretch flex flex-col items-start overflow-clip relative rounded-[12px] shrink-0 w-full" data-node-id="707:3611" data-name="conflicts">
+            <div className="border-[var(--color\/warning-line,#f1e3b8)] border-b border-solid content-stretch flex gap-[10px] items-center overflow-clip p-[12px] relative shrink-0 w-full" data-node-id="707:3612" data-name="conflict · 김OO · 창작자">
+              <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col gap-[2px] items-start leading-[16px] min-w-px overflow-clip relative text-[12px] whitespace-nowrap" data-node-id="707:3613" data-name="Frame">
+                <p className="font-['Noto_Sans_KR:Bold'] font-bold relative shrink-0 text-[color:var(--color\/text,#111418)]" data-node-id="707:3614">
+                  김OO · 창작자
+                </p>
+                <p className="font-['Noto_Sans_KR:Regular'] font-normal relative shrink-0 text-[color:var(--color\/text-sub,#5b6270)] tracking-[-0.12px]" data-node-id="707:3615">
+                  11.02 ~ 11.03
+                </p>
+              </div>
+              <div className="bg-[var(--color\/point-tint,#fff1e8)] content-stretch flex items-center overflow-clip px-[10px] py-[4px] relative rounded-[999px] shrink-0" data-node-id="707:3616" data-name="pill · 부분 겹침">
+                <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/warning,#8a5a00)] whitespace-nowrap" data-node-id="707:3617">
+                  부분 겹침
+                </p>
+              </div>
+            </div>
+            <div className="content-stretch flex gap-[10px] items-center overflow-clip p-[12px] relative shrink-0 w-full" data-node-id="707:3618" data-name="conflict · 박OO · 창작자">
+              <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col gap-[2px] items-start leading-[16px] min-w-px overflow-clip relative text-[12px] whitespace-nowrap" data-node-id="707:3619" data-name="Frame">
+                <p className="font-['Noto_Sans_KR:Bold'] font-bold relative shrink-0 text-[color:var(--color\/text,#111418)]" data-node-id="707:3620">
+                  박OO · 창작자
+                </p>
+                <p className="font-['Noto_Sans_KR:Regular'] font-normal relative shrink-0 text-[color:var(--color\/text-sub,#5b6270)] tracking-[-0.12px]" data-node-id="707:3621">
+                  11.01 ~ 11.03
+                </p>
+              </div>
+              <div className="bg-[var(--color\/point-tint,#fff1e8)] content-stretch flex items-center overflow-clip px-[10px] py-[4px] relative rounded-[999px] shrink-0" data-node-id="707:3622" data-name="pill · 전체 겹침">
+                <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/warning,#8a5a00)] whitespace-nowrap" data-node-id="707:3623">
+                  전체 겹침
+                </p>
+              </div>
+            </div>
+          </div>
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Regular'] font-normal leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/warning-text,#5c4300)] tracking-[-0.12px] w-[296px]" data-node-id="707:3624">
+            일부만 겹쳐도 취소돼요. 취소된 이용자에게는 사유가 전달되고, 남은 날짜를 확인해 다시 신청할 수 있어요.
+          </p>
+        </div>
+      </div>
+      <div className="absolute bg-[var(--color\/bg,white)] content-stretch flex gap-[8px] h-[24px] items-center left-0 px-[16px] right-0 top-0" data-node-id="707:3550" data-name="system-status">
+        <p className="[word-break:break-word] font-['Noto_Sans_KR:Medium'] font-medium leading-[15px] relative shrink-0 text-[12px] text-[color:var(--text-primary,#0f172a)] whitespace-nowrap" data-node-id="I707:3550;89:957">
+          9:41
+        </p>
+        <div className="flex-[1_0_0] h-[16px] min-w-px relative" data-node-id="I707:3550;89:958" data-name="system-cutout-safe-space" />
+        <div className="content-stretch flex gap-[5px] h-[16px] items-center justify-center overflow-clip relative shrink-0" data-node-id="I707:3550;89:959" data-name="system-indicators">
+          <div className="relative shrink-0 size-[16px]" data-node-id="I707:3550;89:960" data-name="wifi">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgWifi} />
+          </div>
+          <div className="h-[16px] relative shrink-0 w-[14px]" data-node-id="I707:3550;89:962" data-name="mobile-signal">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgMobileSignal} />
+          </div>
+          <div className="bg-[var(--text-primary,#0f172a)] content-stretch flex h-[14px] items-center justify-center overflow-clip relative rounded-[7px] shrink-0 w-[28px]" data-node-id="I707:3550;89:967" data-name="battery">
+            <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[9px] relative shrink-0 text-[6px] text-[color:var(--bg-canvas,#f4f6fb)] text-center whitespace-nowrap" data-node-id="I707:3550;89:968">
+              100
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="absolute bg-[var(--color\/bg,white)] content-stretch flex h-[56px] items-center justify-between left-0 overflow-clip pl-[6px] pr-[16px] right-0 top-[24px]" data-node-id="707:3563" data-name="topbar">
+        <div className="content-stretch flex gap-[2px] items-center overflow-clip relative shrink-0" data-node-id="707:3564" data-name="Frame">
+          <div className="content-stretch flex items-center justify-center overflow-clip relative shrink-0 size-[44px]" data-node-id="707:3565" data-name="back">
+            <div className="relative shrink-0 size-[24px]" data-node-id="707:3566" data-name="icon/back">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBack} />
+            </div>
+          </div>
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[24px] relative shrink-0 text-[16px] text-[color:var(--color\/text,#111418)] tracking-[-0.16px] whitespace-nowrap" data-node-id="707:3568">
+            받은 신청 검토
+          </p>
+        </div>
+        <div className="content-stretch flex gap-[4px] items-center overflow-clip relative shrink-0" data-node-id="707:3569" data-name="Frame">
+          <div className="relative shrink-0 size-[18px]" data-node-id="707:3570" data-name="icon/chat">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconChat} />
+          </div>
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/point-text,#a35000)] whitespace-nowrap" data-node-id="707:3572">
+            채팅
+          </p>
+        </div>
+      </div>
+      <div className="absolute bg-[var(--color\/surface-raised,white)] border-[var(--color\/line,#e6e8ec)] border-solid border-t bottom-0 content-stretch flex gap-[8px] items-center left-0 overflow-clip pb-[16px] pt-[12px] px-[16px] right-0" data-node-id="707:3625" data-name="bottom-cta (고정)">
+        <div className="bg-[var(--color\/surface-raised,white)] border border-[var(--color\/line,#e6e8ec)] border-solid content-stretch flex h-[52px] items-center justify-center overflow-clip px-[16px] relative rounded-[14px] shrink-0 w-[104px]" data-node-id="707:3626" data-name="btn-outline · 거절">
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[22px] relative shrink-0 text-[14px] text-[color:var(--color\/text,#111418)] whitespace-nowrap" data-node-id="707:3627">
+            거절
+          </p>
+        </div>
+        <div className="bg-[var(--color\/point,#ff8c09)] content-stretch flex flex-[1_0_0] h-[52px] items-center justify-center min-w-px overflow-clip px-[16px] relative rounded-[14px]" data-node-id="707:3628" data-name="btn-primary · 승인하기">
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[22px] relative shrink-0 text-[14px] text-[color:var(--color\/on-point,#111418)] whitespace-nowrap" data-node-id="707:3629">
+            승인하기
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+SUPER CRITICAL: The generated React+Tailwind code MUST be converted to match the target project's technology stack and styling system.
+1. Analyze the target codebase to identify: technology stack, styling approach, component patterns, and design tokens
+2. Convert React syntax to the target framework/library
+3. Transform all Tailwind classes to the target styling system while preserving exact visual design
+4. Follow the project's existing patterns and conventions
+DO NOT install any Tailwind as a dependency unless the user instructs you to do so.
+
+Node ids have been added to the code as data attributes, e.g. `data-node-id="1:2"`.
+These styles are contained in the design: v3/Title: Font(family: "Noto Sans KR", style: Bold, size: 18, weight: 700, lineHeight: 26, letterSpacing: -1), v3/Heading: Font(family: "Noto Sans KR", style: Bold, size: 16, weight: 700, lineHeight: 24, letterSpacing: -1), v3/Caption: Font(family: "Noto Sans KR", style: Regular, size: 12, weight: 400, lineHeight: 16, letterSpacing: -1), v3/Caption Bold: Font(family: "Noto Sans KR", style: Bold, size: 12, weight: 700, lineHeight: 16, letterSpacing: 0), v3/Caption Strong: Font(family: "Noto Sans KR", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: -1), v3/Heading L: Font(family: "Noto Sans KR", style: Bold, size: 17, weight: 700, lineHeight: 24, letterSpacing: 0), v3/Label Regular: Font(family: "Noto Sans KR", style: Regular, size: 13, weight: 400, lineHeight: 18, letterSpacing: 0), v3/Label Bold: Font(family: "Noto Sans KR", style: Bold, size: 13, weight: 700, lineHeight: 18, letterSpacing: 0), v3/Body Bold: Font(family: "Noto Sans KR", style: Bold, size: 14, weight: 700, lineHeight: 22, letterSpacing: 0).
+Component descriptions: The following components have usage descriptions or documentation links defined in Figma. These descriptions provide important context about the intended usage, best practices, and any constraints for each component. Follow these guidelines when implementing or using these components.
+
+## system-status / light
+**Node ID:** 89:956
+
+Android 상태 표시줄 시각 예시. Galaxy 계열 아이콘 형태를 참고. 폭은 부모 FILL, 높이32는 미리보기일 뿐 실제 앱은 systemBars/displayCutout inset 사용. 중앙은 카메라·노치 안전영역으로 비워 둔다. 배경은 화면에서 상속.
+The generated code contains image and SVG URL constants, e.g. const image = 'https://www.figma.com/api/mcp/asset/550e8400-e29b-41d4-a716-446655440000.png'. These URLs are temporary download sources and expire after 7 days. Download each asset into the project with curl -L, then replace its URL in the generated code with a reference to the downloaded asset. Never use the temporary URLs as runtime image sources.
