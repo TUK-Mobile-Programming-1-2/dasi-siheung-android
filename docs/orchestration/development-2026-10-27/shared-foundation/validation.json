@@ -1,0 +1,25 @@
+{
+  "source_revision": "3edac46f9ab968b934b883b0e5cffaff0854b632",
+  "commands": [
+    ":core-ui:assembleDebug",
+    ":core-data:testDebugUnitTest"
+  ],
+  "mode": "offline; local isolated library-only project inside assigned test .cache",
+  "build": "SUCCESS",
+  "tests": {
+    "tests": 7,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "live_backend": "disabled",
+  "sdk": "Android SDK 37 (existing installation, read-only)",
+  "jdk": "Android Studio bundled JBR 25.0.3 (verified java -version)",
+  "gradle": "9.8.0",
+  "log": ".cache/shared-foundation-preflight.log",
+  "not_tested": [
+    "recipient user app integration",
+    "device runtime",
+    "visual/accessibility certification"
+  ]
+}

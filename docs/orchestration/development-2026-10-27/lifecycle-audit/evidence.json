@@ -1,0 +1,94 @@
+{
+  "source_head": "3edac46f9ab968b934b883b0e5cffaff0854b632",
+  "working_tree_included": true,
+  "production_kotlin_files": 16,
+  "source_sha256": {
+    "app/src/debug/java/com/dasisiheung/android/ServerCheckActivity.kt": "ebefdb94e4307e7d73cc4e3566a4456b7870dd7711f15959b4d5e586ece9a7b6",
+    "app/src/debug/java/com/dasisiheung/android/MapCheckActivity.kt": "291767dd22eb518e0182029c0cdb55fb5b52c9b7cf156565fc4f56d094c551ac",
+    "app/src/debug/java/com/dasisiheung/android/ProviderPreviewActivity.kt": "60cfb124d73928d5b0b3664733609455e292fd2f8c1d207a70c71e1822e1d6fd",
+    "app/src/main/java/com/dasisiheung/android/MainActivity.kt": "c983d43e44067de24df061f91e0cc27f7bb53bbbdfae48331efca20235ed64b1",
+    "core-ui/src/main/java/com/dasisiheung/android/core/ui/Components.kt": "19958447e4d8dba4658317fd83a885f6745671dd041552b8effc84238ccdd69d",
+    "core-ui/src/main/java/com/dasisiheung/android/core/ui/Theme.kt": "9c180c23b776057f318b9514e338c87e041e84f9518a8e57e327271060d06741",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/Auth.kt": "c2c9b8ff7b8bc7013c4becec7b97b48a113ec6601ffc8d2540365bbc041c4c31",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/System.kt": "fe5f4f7bedad4f5dc8fea4acce26b5c26180af82dc979edccc66a8fa8959509f",
+    "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/Signup.kt": "3d1d365281651a1a7f32e120fc39711c049ef87e2fb3051c7984f1a47e8bfd76",
+    "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/PasswordRecoveryViewModel.kt": "2b057047248e0a956c34ac72b0301c72a15555ee282d862a9d58e64ce6597bb2",
+    "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/AuthViewModels.kt": "ed9bdd5f22853d316b9594720c08a386cf97d3b0edda821c8e521c66c32b3677",
+    "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/AuthScreens.kt": "70e1c66ff97b7247a0d443b5ff96573f0c15c725f17e508073b994e204f9ed88",
+    "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/PasswordRecovery.kt": "7c1f95c31caf1ab265fe9825f863f63b1f5fdea7b1ff5b9ac8400cb3cb807e59",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt": "0967d141f22427dbe5cf13bf2742673ed3d24ba4d228ab92ca48c9df35ab2779",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt": "d03576660853de3d8eb38d4c2f842117231808326c703b03480ea216d9e3060d",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt": "05be35a960a737cc0c7167e311173137f2c6106e805815420b248056a0d5f09e"
+  },
+  "tests": [
+    {
+      "suite": "com.dasisiheung.android.feature.auth.PhoneHyphensTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.auth.PasswordRecoveryViewModelTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.auth.AuthViewModelsTest",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.auth.SignupViewModelTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.auth.AuthLifecycleProbeTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.provider.NumberUnitTransformationTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.provider.ProviderViewModelTest",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "com.dasisiheung.android.feature.provider.ProviderLifecycleProbeTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "selected_total": 55,
+  "audit_probes": 6,
+  "adb_devices": [
+    "emulator-5556"
+  ],
+  "adb_runtime": "FOLLOW-UP: selected API 35 emulator cases executed; see runtime-evidence.json and RUNTIME.md",
+  "skills_read_only_references": {
+    "arslan-hazel/ClaudeSkills": "15fc2d18c9019ac1c26b6ee6acf1200920145c3d",
+    "pengdev/claude-adb-skill": "7cba3bcfb265cc2e420d9ab4e118b990f1f0fb4d"
+  },
+  "native_map_sdk": "2.15.2",
+  "changes": "audit reports/probes only; no application source fixes, skill installs, branches, commits or pushes",
+  "adb_runtime_initial": "NOT RUN: no connected target on repeated adb devices -l"
+}
