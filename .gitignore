@@ -1,0 +1,128 @@
+# Secrets and machine-specific environment (keep sanitized templates)
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+local.properties
+secrets.properties
+keystore.properties
+signing.properties
+gradle-local.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+service-account*.json
+service_account*.json
+google-services.json
+credentials.json
+.admin-credentials
+
+# Android / Gradle / Kotlin generated output
+.gradle/
+.kotlin/
+**/build/
+.externalNativeBuild/
+.cxx/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.hprof
+*.heapdump
+hs_err_pid*
+replay_pid*
+# Keep Gradle Wrapper JARs and version catalogs under version control.
+
+# Local IDE and operating-system state
+.idea/
+*.iml
+.vscode/
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Local helper-tool environments and output
+.cache/
+.verify-harness/
+.references/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+*.log
+*.log.*
+*.tmp
+*.temp
+
+# Agent runtime state; retain shared skills and project instructions
+.claude-flow/
+.swarm/
+.claude/settings.local.json
+.claude/settings.local.*.json
+.claude/history*
+.claude/sessions/
+.agents/sessions/
+
+# Machine-specific orchestration receipts, terminal handles and checkpoints
+/docs/orchestration/restart-*/
+/docs/orchestration/launch-*.json
+/docs/orchestration/*-delivery.json
+/docs/orchestration/*-receipts.json
+/docs/orchestration/session-inventory.json
+/docs/orchestration/model-verification.json
+/docs/orchestration/skill-rollout.json
+/docs/orchestration/skill-rollout-verification.json
+/docs/orchestration/skills-installation.json
+/docs/orchestration/fallback-events/
+
+# PentAGI local credentials, volumes, certificates and diagnostic output
+/tools/pentagi/data/
+/tools/pentagi/ssl/
+/tools/pentagi/logs/
+/tools/pentagi/gemini-connectivity.json
+/tools/pentagi/gemini-models.json
+
+# Local development dispatch and assembly receipts
+/docs/orchestration/development-*/*-dispatch.json
+/docs/orchestration/development-*/source-and-dispatch.json
+/docs/orchestration/development-*/*-assembly.json
+/docs/orchestration/development-*/security-review/background-e2e-handoff.json
+
+# Generated local knowledge graph
+/graphify-out/
+
+# Local authentication and tool state
+.envrc
+.netrc
+.pypirc
+id_rsa
+id_ed25519
+*.kdbx
+*.secret
+
+# Python analysis caches and local coverage output
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local backups, database dumps and performance captures
+/backups/
+/dumps/
+*.dump
+*.sql.gz
+*.perfetto-trace
+*.heapprofile
