@@ -72,7 +72,11 @@ data class PhoneLoginState(
 }
 
 @HiltViewModel
-class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository, private val saved: SavedStateHandle) : ViewModel() {
+class PhoneLoginViewModel @Inject constructor(
+    private val auth: AuthRepository,
+    private val saved: SavedStateHandle,
+    private val bootSession: OtpBootSession,
+) : ViewModel() {
     // Survives process death: phone digits, the phone a code was requested for, and the monotonic deadline. Never the code.
     private var deadline: Long? = null
     private val _state = MutableStateFlow(restore())
@@ -86,9 +90,10 @@ class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository, 
         val challenge = saved.get<String>(KEY_CHALLENGE)
         val saveDeadline = saved.get<Long>(KEY_DEADLINE)
         val left = saveDeadline?.let(OtpCountdown::remainingSec) ?: 0
-        // A deadline longer than the OTP lifetime comes from before a reboot (the monotonic clock restarted): drop it.
-        if (challenge == null || saveDeadline == null || left > OTP_SECONDS) {
-            saved.remove<String>(KEY_CHALLENGE); saved.remove<Long>(KEY_DEADLINE)
+        // elapsedRealtime values are comparable only within the same boot, even when the remaining time looks valid.
+        if (bootSession.id == null || saved.get<Int>(KEY_BOOT) != bootSession.id ||
+            challenge == null || saveDeadline == null || left > OTP_SECONDS) {
+            saved.remove<String>(KEY_CHALLENGE); saved.remove<Long>(KEY_DEADLINE); saved.remove<Int>(KEY_BOOT)
             return PhoneLoginState(phone = phone)
         }
         deadline = saveDeadline
@@ -128,6 +133,7 @@ class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository, 
             if (result is AuthResult.CodeSent && _state.value.phone == phone) {
                 val end = OtpCountdown.deadline()
                 deadline = end
+                saved[KEY_BOOT] = bootSession.id
                 saved[KEY_CHALLENGE] = phone; saved[KEY_DEADLINE] = end
                 _state.update { it.copy(sending = false, challengePhone = phone, code = "", codeError = null, remainingSec = OtpCountdown.remainingSec(end)) }
                 startTicker()
@@ -141,6 +147,7 @@ class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository, 
         ticker?.cancel()
         deadline = null
         saved.remove<String>(KEY_CHALLENGE); saved.remove<Long>(KEY_DEADLINE)
+        saved.remove<Int>(KEY_BOOT)
     }
 
     /** Only refreshes the UI; the remaining time is always derived from [deadline], so a late tick cannot show extra time. */
@@ -199,6 +206,7 @@ data class IdLoginState(
 private const val KEY_PHONE = "phone"
 private const val KEY_CHALLENGE = "challengePhone"
 private const val KEY_DEADLINE = "deadline"
+private const val KEY_BOOT = "otp_boot"
 private const val KEY_ID = "id"
 
 @HiltViewModel

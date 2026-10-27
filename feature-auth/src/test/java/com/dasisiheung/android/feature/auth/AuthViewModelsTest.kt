@@ -29,6 +29,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelsTest {
     private val dispatcher = StandardTestDispatcher()
+    private val bootSession = OtpBootSession(1)
 
     // Countdown clock = virtual time + a manual jump, so runTest's final drain also expires the tickers (no endless loop).
     private var clock = 0L
@@ -53,7 +54,7 @@ class AuthViewModelsTest {
     }
 
     private fun phoneVm(auth: FakeAuth, handle: SavedStateHandle = SavedStateHandle()) =
-        PhoneLoginViewModel(auth, handle).apply { onPhone("010-1234-5678") }
+        PhoneLoginViewModel(auth, handle, bootSession).apply { onPhone("010-1234-5678") }
 
     // ---- PhoneLoginViewModel ----
 
@@ -184,7 +185,7 @@ class AuthViewModelsTest {
         vm.onCode("123456")
         elapse(40_000)
 
-        val restored = PhoneLoginViewModel(FakeAuth(), handle) // new VM, same saved state
+        val restored = PhoneLoginViewModel(FakeAuth(), handle, bootSession) // new VM, same saved state
         val s = restored.state.value
         assertEquals("01012345678", s.phone)
         assertEquals("01012345678", s.challengePhone)
@@ -199,7 +200,7 @@ class AuthViewModelsTest {
         val handle = SavedStateHandle()
         phoneVm(FakeAuth(), handle).sendCode(); runCurrent()
         elapse(OTP_SECONDS * 1000L + 5_000)
-        val restored = PhoneLoginViewModel(FakeAuth(), handle)
+        val restored = PhoneLoginViewModel(FakeAuth(), handle, bootSession)
         assertEquals("01012345678", restored.state.value.challengePhone)
         assertEquals(0, restored.state.value.remainingSec)
         restored.onPhone("01099998888")
@@ -209,11 +210,34 @@ class AuthViewModelsTest {
     }
 
     @Test fun deadlineFromBeforeARebootIsDropped() = runTest(dispatcher) {
-        val handle = SavedStateHandle(mapOf("phone" to "01012345678", "challengePhone" to "01012345678", "deadline" to 10_000_000L))
-        val vm = PhoneLoginViewModel(FakeAuth(), handle) // monotonic clock restarted: deadline is far beyond any OTP lifetime
+        val handle = SavedStateHandle(mapOf("phone" to "01012345678", "challengePhone" to "01012345678", "deadline" to 10_000_000L, "otp_boot" to bootSession.id))
+        val vm = PhoneLoginViewModel(FakeAuth(), handle, bootSession) // monotonic clock restarted: deadline is far beyond any OTP lifetime
         assertNull(vm.state.value.challengePhone)
         assertEquals(0, vm.state.value.remainingSec)
         assertFalse(handle.contains("deadline"))
+    }
+
+    @Test fun rebootDropsExpiredChallengeEvenWhenUptimesOverlap() = runTest(dispatcher) {
+        // Expired at uptime 300s in boot 1; the old deadline looks 100s away at uptime 100s in boot 2.
+        clock = 100_000L
+        val handle = SavedStateHandle(mapOf("phone" to "01012345678", "challengePhone" to "01012345678",
+            "deadline" to 200_000L, "otp_boot" to 1))
+        val auth = FakeAuth()
+        val vm = PhoneLoginViewModel(auth, handle, OtpBootSession(2))
+        assertNull(vm.state.value.challengePhone); assertEquals(0, vm.state.value.remainingSec)
+        assertFalse(handle.contains("deadline")); assertFalse(handle.contains("otp_boot"))
+        vm.onCode("123456"); vm.submit(); runCurrent()
+        assertEquals(0, auth.otpLoginCalls)
+    }
+
+    @Test fun missingOrUnavailableBootIdentityDropsRestoredChallenge() = runTest(dispatcher) {
+        for ((savedBoot, currentBoot) in listOf(null to 1, 1 to null)) {
+            val handle = SavedStateHandle(mapOf("phone" to "01012345678", "challengePhone" to "01012345678",
+                "deadline" to 180_000L, "otp_boot" to savedBoot))
+            val vm = PhoneLoginViewModel(FakeAuth(), handle, OtpBootSession(currentBoot))
+            assertEquals("01012345678", vm.state.value.phone)
+            assertNull(vm.state.value.challengePhone); assertFalse(handle.contains("deadline"))
+        }
     }
 
     // ---- IdLoginViewModel ----

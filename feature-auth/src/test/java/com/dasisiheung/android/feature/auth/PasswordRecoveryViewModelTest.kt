@@ -18,6 +18,7 @@ class PasswordRecoveryViewModelTest {
     @After fun teardown() { Dispatchers.resetMain(); OtpCountdown.now = realNow }
     /** The code shown on screen for the current challenge (or a wrong one when there is none). */
     private val PasswordRecoveryViewModel.code get() = state.value.demoCode ?: "000000"
+    private val PasswordRecoveryViewModel.wrongCode get() = if (code == "111111") "222222" else "111111"
 
     private fun TestScope.challenge(vm: PasswordRecoveryViewModel) {
         vm.onPhone("01012345678"); vm.sendCode(); runCurrent(); advanceTimeBy(401); runCurrent()
@@ -30,7 +31,7 @@ class PasswordRecoveryViewModelTest {
         val vm = PasswordRecoveryViewModel()
         vm.onPhone("01012345678"); vm.onCode(vm.code); vm.verify(); vm.save()
         assertEquals(RecoveryStep.Phone, vm.state.value.step)
-        challenge(vm); vm.onCode("111111"); vm.verify()
+        challenge(vm); vm.onCode(vm.wrongCode); vm.verify()
         assertEquals(RecoveryStep.Phone, vm.state.value.step)
         assertNotNull(vm.state.value.error)
         vm.onCode(vm.code); vm.verify()
@@ -45,7 +46,7 @@ class PasswordRecoveryViewModelTest {
     }
     @Test fun attemptLimitRequiresFreshChallenge() = runTest(dispatcher) {
         val vm = PasswordRecoveryViewModel(); challenge(vm)
-        repeat(5) { vm.onCode("111111"); vm.verify() }
+        repeat(5) { vm.onCode(vm.wrongCode); vm.verify() }
         vm.onCode(vm.code); vm.verify()
         assertEquals(RecoveryStep.Phone, vm.state.value.step)
         challenge(vm); vm.onCode(vm.code); vm.verify()
