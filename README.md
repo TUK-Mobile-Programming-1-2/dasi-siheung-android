@@ -1,35 +1,49 @@
-# 다시시흥 — 공통·이용자·제공자 Android 앱
+# 다시시흥 Android — test 브랜치
 
-새 개발자가 처음부터 구현합니다. 이전 앱·서버 코드와 일회성 실행 기록은 재사용하지 않습니다.
+test는 이우진 개인 개발·통합 브랜치입니다. common·provider에서 리뷰를 거친 변경을 PR로 받아 앱 전체를 모아 빌드·검증하고, 검증된 결과를 integration으로 제안합니다.
 
-## 저장소 역할
+## 브랜치 흐름
 
-| 저장소                                                                        | 역할                              |
-| ----------------------------------------------------------------------------- | --------------------------------- |
-| [backend](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend) | 서버 API·인증·도메인·데이터베이스 |
-| [android](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android) | 공통·이용자·제공자 Android 앱     |
-| [web](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-web)         | 공간 검수·승인용 관리자 웹        |
-| [infra](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-infra)     | 테스트·운영 환경 설정             |
-| [docs](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs)       | 기획·디자인·QA·공통 결정          |
+```
+dldnwls07/common ─┐
+                  ├─ PR → test (통합·검증) → integration (두 개발자 공동 검증) → main
+dldnwls07/provider┘
+```
 
-기존 dasi-siheung은 사용자 요청대로 main·develop의 예약 목적 README만 유지하고 이전 작업 브랜치·초안 PR을 정리합니다. 테스트·운영은 infra에서 구분합니다.
+- test에서 버그를 찾으면 해당 팀 브랜치(common: app·core·feature-auth / provider: feature-provider)에서 고친 뒤 다시 PR로 올립니다.
+- test·integration·main에는 직접 push하지 않습니다(정책: `docs/orchestration/branch-policy.md`).
+- PR 충돌 시: 설정 파일(`README.md`, `settings.gradle.kts`, `app/build.gradle.kts`, debug `AndroidManifest.xml`, `.gitignore`)은 test 쪽, 코드는 팀 브랜치 쪽으로 해결합니다. test만 provider 모듈을 연결합니다.
 
-## 먼저 읽기
+## 모듈 구조 (Graphify 기준, 691 nodes · import cycle 없음)
 
-- [제품 범위](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/product-scope.md)
-- [미정 항목](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/pending-decisions.md)
-- [브랜치 운영](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/branching.md)
-- [개발 인계](docs/developer-brief.md)
+| 모듈 | 내용 | 주요 심볼 |
+| --- | --- | --- |
+| `app` | `MainActivity` 인증 내비게이션, debug 전용 `ServerCheckActivity`·`MapCheckActivity`·`ProviderPreviewActivity` | `AuthNavHost` |
+| `core-ui` | 디자인 토큰·테마·공통 컴포넌트 | `DasiTheme`, `DsTextField`, `DsPrimaryButton` |
+| `core-data` | ping API(유일한 실제 API), 역할 저장(DataStore), 인증 저장소(가짜), 입력 검증 | `SystemRepository`, `OnboardingRepository`, `FakeAuthRepository`, `AuthValidation` |
+| `feature-auth` | 역할 선택, 휴대폰·아이디 로그인, 회원가입 4단계, 비밀번호 찾기(모의) | `SignupViewModel`, `PhoneLoginViewModel`, `PasswordRecoveryViewModel`, `OtpCountdown`, `OtpBootSession` |
+| `feature-provider` | 제공자 홈, 받은 신청·검토(승인 시 겹침 자동 취소), 공간 등록 5단계 | `ProviderViewModel`, `ProviderRoute`, `FakeProviderRepository` |
 
-브랜치는 main/integration/test/common/user/provider입니다. 사용자는 common·provider 담당이며 user는 다른 개발자 담당입니다. 현재 원격 기본 브랜치는 test입니다. test는 이우진 개인 개발용이며, 두 개발자는 integration에서 1차 통합·검증한 후 main으로 반영합니다.
+코드 관계 탐색: `tools/graphify/run build`, `tools/graphify/run query|explain|affected <Symbol>` (결과는 git-ignored `graphify-out/`).
 
-## Android 프론트 구현과 API 연결
+## 빌드·검증
 
-- [Notion 기반 Android 프론트 구현·엔드포인트 연결 지침](docs/integration/android-frontend-implementation-guide.md)
-- [브랜치별 오케스트라 팀 명부](docs/orchestration/teams.json)
+```sh
+JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' \
+  ./gradlew --offline test lint assembleDebug assembleRelease
+```
 
-2026-10-22 실제 명세 확인 기준 업무 API는 ping 하나이며, 인증·제공자 업무 API는 계약 대기입니다. 앱 빌드·실행을 완료한 상태는 아닙니다.
+- 지도 키는 루트 `.env`의 `KAKAO_NATIVE_APP_KEY`(템플릿 `.env.example`), 비어 있으면 지도 미초기화.
+- debug는 `10.0.2.2:8080`만 평문 허용, release API 주소는 `-PdasiApiBaseUrl=https://…/` (HTTPS 필수).
 
-## Backend reference snapshot
+## 현재 상태 (2026-10-27)
 
-Use [the pinned read-only backend reference](docs/integration/backend-reference.md) for Android contract review. Do not build or modify backend source.
+- 확정 업무 API는 `GET /api/v1/system/ping` 하나입니다. 인증·제공자 화면은 가짜 데이터로 동작하며 실제 로그인·저장은 되지 않습니다.
+- 계정 규칙: 아이디 12자까지, 비밀번호 8~20자 영문·숫자·특수문자 조합(프런트엔드 정의서 「계정·정책 규칙」).
+- 감사·리뷰 기록: `docs/orchestration/development-2026-10-27/`.
+
+## 참고
+
+- [Android 프론트 구현·엔드포인트 연결 지침](docs/integration/android-frontend-implementation-guide.md) · [백엔드 참조 스냅샷](docs/integration/backend-reference.md) · [개발 인계](docs/developer-brief.md)
+- [제품 범위](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/product-scope.md) · [미정 항목](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/pending-decisions.md) · [브랜치 운영](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs/blob/main/docs/branching.md)
+- 관련 저장소: [backend](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend) · [web](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-web) · [infra](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-infra) · [docs](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-docs)
