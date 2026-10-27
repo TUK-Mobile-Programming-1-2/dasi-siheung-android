@@ -1,0 +1,226 @@
+package com.dasisiheung.android.feature.provider
+
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProviderViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val d = LocalDate.of(2026, 11, 1)
+    private fun r(id: String, space: String, from: Long, to: Long, status: RequestStatus = RequestStatus.Pending) =
+        SpaceRequest(id, space, id, "", d.plusDays(from), d.plusDays(to), 1, "", status)
+
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    /** Counts calls; [gate] can hold or fail submit/approve to observe in-flight and failure states. */
+    private class Spy(val inner: FakeProviderRepository = FakeProviderRepository(0)) : ProviderRepository by inner {
+        var approveCalls = 0; var rejectCalls = 0; var submitCalls = 0
+        var gate: CompletableDeferred<Unit>? = null
+        var submitError: Exception? = null
+        override suspend fun approve(id: String): List<SpaceRequest> { approveCalls++; gate?.await(); return inner.approve(id) }
+        override suspend fun reject(id: String): List<SpaceRequest> { rejectCalls++; gate?.await(); return inner.reject(id) }
+        override suspend fun submit(draft: SpaceDraft): List<Space> {
+            submitCalls++; gate?.await(); submitError?.let { throw it }; return inner.submit(draft)
+        }
+    }
+
+    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", mapOf(Equip.Included to "Wi-Fi"), "30000", "2026.11.01 ~ 11.30", true, true, 2)
+
+    @Test fun overlapClassificationMatchesFigmaFixture() {
+        val repo = FakeProviderRepository()
+        val conflicts = conflictsOf(repo.requests.first { it.id == "r1" }, repo.requests).toMap().mapKeys { it.key.id }
+        assertEquals(mapOf("r2" to Overlap.Partial, "r3" to Overlap.Full), conflicts)
+    }
+
+    @Test fun approveConfirmsTargetAndAutoCancelsOverlappingPendingOnly() {
+        val all = listOf(r("a", "s1", 0, 2), r("b", "s1", 2, 4), r("c", "s1", 3, 5), r("d", "s2", 0, 2))
+        val status = approve("a", all).associate { it.id to it.status }
+        assertEquals(RequestStatus.Confirmed, status["a"])
+        assertEquals(RequestStatus.AutoCancelled, status["b"]) // touches on the end day
+        assertEquals(RequestStatus.Pending, status["c"])
+        assertEquals(RequestStatus.Pending, status["d"]) // other space
+    }
+
+    @Test fun approveIsBlockedByExistingConfirmedOverlapAndChangesNothing() {
+        val all = listOf(r("a", "s1", 0, 2), r("b", "s1", 1, 1, RequestStatus.Confirmed), r("c", "s1", 2, 3))
+        assertThrows(ApprovalBlockedException::class.java) { approve("a", all) }
+        assertThrows(ApprovalBlockedException::class.java) { approve("b", all) } // not pending
+    }
+
+    @Test fun loadErrorThenRetry() = runTest(dispatcher) {
+        val repo = FakeProviderRepository(latencyMs = 0).apply { failNext = true }
+        val vm = ProviderViewModel(repo)
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.error)
+        vm.load(); advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertEquals(3, vm.state.value.pendingCount)
+    }
+
+    @Test fun confirmWithoutActiveConfirmationOrAfterCancelDoesNothing() = runTest(dispatcher) {
+        val spy = Spy(); val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Review("r1"))
+        vm.confirmApprove(); vm.confirmReject() // nothing asked yet
+        vm.askApprove(); vm.confirmReject() // wrong kind
+        vm.cancelConfirm(); vm.confirmApprove() // cancelled
+        vm.askReject(); assertTrue(vm.back()); vm.confirmReject() // dismissed via back
+        advanceUntilIdle()
+        assertEquals(0, spy.approveCalls + spy.rejectCalls)
+        assertEquals(ProviderScreen.Review("r1"), vm.state.value.screen)
+        assertEquals(3, vm.state.value.pendingCount)
+    }
+
+    @Test fun approveRunsOnceEvenWithRepeatedTaps() = runTest(dispatcher) {
+        val spy = Spy().apply { gate = CompletableDeferred() }
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Requests()); vm.open(ProviderScreen.Review("r1"))
+        vm.askApprove(); vm.confirmApprove(); vm.confirmApprove()
+        vm.askApprove(); vm.askReject(); vm.confirmReject() // ignored while submitting
+        advanceUntilIdle()
+        assertTrue(vm.state.value.submitting)
+        spy.gate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(1, spy.approveCalls); assertEquals(0, spy.rejectCalls)
+        val s = vm.state.value
+        assertFalse(s.submitting)
+        assertEquals(ProviderScreen.Requests(), s.screen)
+        assertEquals(0, s.pendingCount)
+    }
+
+    @Test fun rejectNeedsConfirmation() = runTest(dispatcher) {
+        val spy = Spy(); val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Review("r2"))
+        vm.askReject()
+        assertEquals(ReviewConfirm.Reject, (vm.state.value.screen as ProviderScreen.Review).confirm)
+        vm.confirmReject(); advanceUntilIdle()
+        assertEquals(1, spy.rejectCalls)
+        assertTrue(vm.state.value.requests.none { it.id == "r2" })
+    }
+
+    @Test fun blockedApprovalSurfacesMessageAndKeepsData() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0).apply { requests = requests + r("x", "s1", 2, 2, RequestStatus.Confirmed) }
+        val vm = ProviderViewModel(fake); advanceUntilIdle()
+        vm.open(ProviderScreen.Review("r1")); vm.askApprove(); vm.confirmApprove(); advanceUntilIdle()
+        val s = vm.state.value
+        assertFalse(s.submitting)
+        assertTrue(s.toast!!.contains("확정 예약"))
+        assertEquals(3, s.pendingCount)
+        assertEquals(ProviderScreen.Review("r1"), s.screen)
+    }
+
+    @Test fun registrationValidatesEachStepAndSubmitsSnapshotOnce() = runTest(dispatcher) {
+        val spy = Spy().apply { gate = CompletableDeferred() }
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.nextStep(); assertEquals("공간명을 입력해 주세요", vm.state.value.draftError)
+        vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10") }; vm.nextStep()
+        vm.nextStep(); assertNotNull(vm.state.value.draftError) // equipment empty
+        vm.editDraft { it.copy(equipment = mapOf(Equip.Included to "Wi-Fi")) }; vm.nextStep()
+        vm.editDraft { it.copy(pricePerDay = "30000") }; vm.nextStep(); assertNotNull(vm.state.value.draftError) // period empty
+        vm.editDraft { it.copy(period = "2026.11.01 ~ 11.30") }; vm.nextStep()
+        vm.nextStep(); assertNotNull(vm.state.value.draftError) // proof missing
+        vm.editDraft { it.copy(proofAttached = true) }; vm.nextStep()
+        assertEquals(ProviderScreen.Register(4), vm.state.value.screen)
+        vm.nextStep(); vm.nextStep(); advanceUntilIdle()
+        vm.editDraft { it.copy(name = "changed during submit") }
+        assertTrue(vm.back()) // blocked while submitting
+        spy.gate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(1, spy.submitCalls)
+        val s = vm.state.value
+        assertEquals(ProviderScreen.Home, s.screen)
+        assertEquals("정왕 팝업", s.spaces.last().name) // snapshot, not the mid-flight edit
+        assertFalse(vm.back())
+    }
+
+    @Test fun submitFailureKeepsDraftAndAllowsRetry() = runTest(dispatcher) {
+        val spy = Spy().apply { submitError = IllegalStateException("boom") }
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Register(4)); vm.editDraft { validDraft() }
+        vm.nextStep(); advanceUntilIdle()
+        val s = vm.state.value
+        assertFalse(s.submitting)
+        assertEquals(validDraft(), s.draft)
+        assertEquals(ProviderScreen.Register(4), s.screen)
+        assertNotNull(s.toast)
+        spy.submitError = null; vm.nextStep(); advanceUntilIdle()
+        assertEquals(2, spy.submitCalls)
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+    }
+
+    @Test fun submitCancellationIsNotReportedAsFailure() = runTest(dispatcher) {
+        val spy = Spy().apply { submitError = CancellationException("scope gone") }
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Register(4)); vm.editDraft { validDraft() }
+        vm.nextStep(); advanceUntilIdle()
+        val s = vm.state.value
+        assertFalse(s.submitting)
+        assertNull(s.toast) // rethrown, no error toast
+        assertEquals(validDraft(), s.draft)
+    }
+
+    @Test fun goToStepIsClampedToTheWizard() = runTest(dispatcher) {
+        val vm = ProviderViewModel(Spy()); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.goToStep(99); assertEquals(ProviderScreen.Register(ProviderViewModel.LAST_STEP), vm.state.value.screen)
+        vm.goToStep(-3); assertEquals(ProviderScreen.Register(0), vm.state.value.screen)
+    }
+
+    @Test fun finalSubmitRevalidatesAllStepsAndReturnsToTheFirstInvalidOne() = runTest(dispatcher) {
+        val spy = Spy()
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { validDraft().copy(equipment = emptyMap(), proofAttached = false) } // steps 1 and 3 invalid
+        vm.goToStep(ProviderViewModel.LAST_STEP) // jump past the per-step checks
+        vm.nextStep(); advanceUntilIdle()
+        assertEquals(0, spy.submitCalls)
+        assertEquals(ProviderScreen.Register(1), vm.state.value.screen)
+        assertEquals("비품을 한 항목 이상 입력해 주세요", vm.state.value.draftError)
+    }
+
+    @Test fun draftCannotBeEditedWhileSubmitting() = runTest(dispatcher) {
+        val spy = Spy().apply { gate = CompletableDeferred(); submitError = IllegalStateException("fail") }
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Register(ProviderViewModel.LAST_STEP)); vm.editDraft { validDraft() }
+        vm.nextStep(); runCurrent()
+        vm.editDraft { it.copy(name = "edited mid-flight") }
+        spy.gate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(validDraft(), vm.state.value.draft) // failure keeps the draft, and the mid-flight edit was refused
+    }
+
+    @Test fun aLoadThatStartedBeforeAnApprovalCannotOverwriteIt() = runTest(dispatcher) {
+        // requests() captures the list first and only returns after loadGate, like a slow network response.
+        class SlowLoad(val inner: FakeProviderRepository = FakeProviderRepository(0)) : ProviderRepository by inner {
+            var loadGate: CompletableDeferred<Unit>? = null
+            override suspend fun spaces() = inner.spaces()
+            override suspend fun requests(): List<SpaceRequest> { val snap = inner.requests; loadGate?.await(); return snap }
+            override suspend fun approve(id: String) = inner.approve(id)
+        }
+        val repo = SlowLoad()
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        repo.loadGate = CompletableDeferred()
+        vm.load(); runCurrent() // in flight with the pre-approval snapshot
+        vm.open(ProviderScreen.Review("r1")); vm.askApprove(); vm.confirmApprove(); advanceUntilIdle()
+        assertEquals(RequestStatus.Confirmed, vm.state.value.requests.first { it.id == "r1" }.status)
+        repo.loadGate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(RequestStatus.Confirmed, vm.state.value.requests.first { it.id == "r1" }.status)
+        assertFalse(vm.state.value.loading)
+    }
+}
