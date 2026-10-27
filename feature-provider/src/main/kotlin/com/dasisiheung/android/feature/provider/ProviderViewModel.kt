@@ -41,8 +41,8 @@ class ProviderViewModel(
     // Survives process death: the registration draft and its step. Other screens restart at Home with fresh data.
     private val _state = MutableStateFlow(
         ProviderUiState(
-            draft = saved.get<SpaceDraft>(KEY_DRAFT) ?: SpaceDraft(),
-            stack = listOfNotNull(ProviderScreen.Home, saved.get<Int>(KEY_STEP)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
+            draft = saved.get<Any?>(KEY_DRAFT) as? SpaceDraft ?: SpaceDraft(),
+            stack = listOfNotNull(ProviderScreen.Home, (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
         )
     )
     val state: StateFlow<ProviderUiState> = _state
