@@ -243,4 +243,10 @@ class ProviderViewModelTest {
         val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value
         assertEquals(ProviderScreen.Home, restored.screen); assertEquals("배곧 창고", restored.draft.name)
     }
+
+    @Test fun wronglyTypedSavedStateFallsBackToHomeAndEmptyDraft() = runTest(dispatcher) {
+        val handle = androidx.lifecycle.SavedStateHandle(mapOf("provider_draft" to "x", "provider_register_step" to "3"))
+        val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value
+        assertEquals(ProviderScreen.Home, restored.screen); assertEquals(SpaceDraft(), restored.draft)
+    }
 }

@@ -39,7 +39,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.os.Bundle
+import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
@@ -75,7 +78,10 @@ fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: (ProviderTab) -> Unit = {},
     onOpenChat: (requestId: String) -> Unit = {},
-    viewModel: ProviderViewModel = viewModel { ProviderViewModel(saved = createSavedStateHandle()) },
+    // Empty DEFAULT_ARGS: host intent extras must never seed provider state; registry-saved state still restores.
+    viewModel: ProviderViewModel = viewModel {
+        ProviderViewModel(saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle())
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val c = Ds.colors
