@@ -72,6 +72,9 @@ abstract class AuthModule {
 }
 
 object AuthValidation {
+    // ponytail: storage guard only (keeps saved-state Bundles small), not the product ID rule; replace when the ID policy is confirmed.
+    const val MAX_ID_INPUT = 100
+
     /** Korean mobile: 010 + 8 digits, hyphens optional. */
     fun normalizePhone(input: String): String? =
         input.filter(Char::isDigit).takeIf { it.length == 11 && it.startsWith("010") }

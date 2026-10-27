@@ -86,7 +86,8 @@ fun PasswordRecoveryScreen(
                     }
                     DsTextField("인증번호", s.code, onCode, enabled = !s.busy && s.challengePhone != null,
                         placeholder = "6자리 입력", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                    Text("문자는 발송되지 않아요. 모의 인증번호 $RECOVERY_DEMO_CODE 를 입력해 주세요. 유효시간·입력 횟수는 개발용 기준이에요.",
+                    Text(s.demoCode?.let { "문자는 발송되지 않아요. 모의 인증번호 $it 를 입력해 주세요. 유효시간·입력 횟수는 개발용 기준이에요." }
+                        ?: "문자는 발송되지 않아요. 인증번호를 요청하면 모의 인증번호가 여기에 표시돼요.",
                         style = DsType.caption, color = c.textSub)
                 } else {
                     DsTextField("새 비밀번호", s.password, onPassword, enabled = !s.busy,

@@ -129,7 +129,9 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
     private fun restore(): SignupState {
         val step = SignupStep.entries.firstOrNull { it.name == handle.get<String>(KEY_STEP) } ?: SignupStep.Terms
         val phone = handle.get<String>(KEY_PHONE).orEmpty()
-        val deadline = handle.get<Long>(KEY_DEADLINE)
+        // A deadline longer than the OTP lifetime comes from before a reboot (the monotonic clock restarted): drop it.
+        val deadline = handle.get<Long>(KEY_DEADLINE)?.takeIf { OtpCountdown.remainingSec(it) <= OTP_SECONDS }
+        if (deadline == null) handle.remove<Long>(KEY_DEADLINE) // init then starts no countdown
         return SignupState(
             step = if (step > SignupStep.Phone) SignupStep.Phone else step,
             agreed = handle.get<ArrayList<String>>(KEY_AGREED).orEmpty().mapNotNull { n -> Term.entries.firstOrNull { it.name == n } }.toSet(),
@@ -191,9 +193,9 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
                 edit { it.copy(step = SignupStep.Terms, challengePhone = null, code = "", remainingSec = 0) }
             }
             SignupStep.Account -> {
-                // Re-verification required: drop the frozen challenge, code, timer and the verified phone.
+                // Re-verification required: drop the frozen challenge, code, timer, the verified phone and typed passwords.
                 stopCountdown()
-                edit { it.copy(step = SignupStep.Phone, challengePhone = null, code = "", remainingSec = 0, verifiedPhone = null) }
+                edit { it.copy(step = SignupStep.Phone, challengePhone = null, code = "", remainingSec = 0, verifiedPhone = null, password = "", confirm = "") }
             }
             SignupStep.Done -> return false
         }
@@ -245,13 +247,15 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
     fun verify() {
         val s = _state.value
         if (s.step != SignupStep.Phone || s.sending || !s.canVerify) return
+        // remainingSec is only the last tick; a stalled ticker must not let an expired challenge through.
+        if (handle.get<Long>(KEY_DEADLINE).let { it == null || OtpCountdown.remainingSec(it) == 0 }) return _state.update { it.copy(remainingSec = 0) }
         stopCountdown()
         edit { it.copy(verifiedPhone = s.phone, step = SignupStep.Account) }
     }
 
     // Account
     // Edits are ignored while submitting: the submitted identity is final for this attempt.
-    fun onId(v: String) { if (!_state.value.submitting) edit { it.copy(id = v.trim(), message = null) } }
+    fun onId(v: String) { if (!_state.value.submitting) edit { it.copy(id = v.trim().take(AuthValidation.MAX_ID_INPUT), message = null) } }
     // Passwords are kept exactly as typed: no trimming or truncation.
     fun onPassword(v: String) { if (!_state.value.submitting) edit { it.copy(password = v, message = null) } }
     fun onConfirm(v: String) { if (!_state.value.submitting) edit { it.copy(confirm = v, message = null) } }

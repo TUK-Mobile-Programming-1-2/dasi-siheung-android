@@ -64,6 +64,7 @@ fun approve(id: String, all: List<SpaceRequest>): List<SpaceRequest> {
 /** REG-02 four equipment categories (Figma 760:3790…). */
 enum class Equip(val label: String) { Included("포함"), Extra("추가 비용"), Bring("직접 준비"), Unknown("정보 없음") }
 
+/** Serializable so [ProviderViewModel] can keep it in saved state; holds only typed text and mock flags. */
 data class SpaceDraft(
     val name: String = "",
     val address: String = "",
@@ -75,7 +76,7 @@ data class SpaceDraft(
     val negotiable: Boolean = true,
     val proofAttached: Boolean = false,
     val photoCount: Int = 0,
-)
+) : java.io.Serializable
 
 /** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
 fun SpaceDraft.stepError(step: Int): String? = when (step) {

@@ -86,15 +86,17 @@ private fun AuthNavHost(savedRole: UserRole?) {
             )
         }
         composable(Routes.RECOVERY) {
-            PasswordRecoveryRoute(onExit = { nav.popBackStack() })
+            // Pop by route, not "top": a second tap during the exit transition finds nothing to pop instead of the login screen.
+            PasswordRecoveryRoute(onExit = { nav.popBackStack(Routes.RECOVERY, inclusive = true) })
         }
         composable(Routes.SIGNUP) {
             SignupRoute(
                 role = role,
                 onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
-                onExit = { nav.popBackStack() },
+                onExit = { nav.popBackStack(Routes.SIGNUP, inclusive = true) },
                 // ponytail: USR-01 / HST-00 are not in this graph yet (shared tab bar pending), so finishing returns to login.
-                onFinished = { nav.navigate(Routes.PHONE) { popUpTo(Routes.SIGNUP) { inclusive = true }; launchSingleTop = true } },
+                // Clear the whole graph so signup started from ID login does not leave ID under the new login root.
+                onFinished = { nav.navigate(Routes.PHONE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
             )
         }
     }

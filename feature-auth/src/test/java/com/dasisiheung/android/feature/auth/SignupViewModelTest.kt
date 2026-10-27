@@ -2,6 +2,7 @@ package com.dasisiheung.android.feature.auth
 
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.AuthRepository
+import com.dasisiheung.android.core.data.AuthValidation
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.UserRole
 import kotlinx.coroutines.CompletableDeferred
@@ -264,5 +265,33 @@ class SignupViewModelTest {
         vm.readyToSubmit(); vm.submit(UserRole.CREATOR); runCurrent()
         assertEquals(SignupStep.Done, vm.state.value.step)
         assertFalse(vm.back()) // SignupRoute maps this to onFinished() on Done
+    }
+
+    @Test fun verifyChecksTheDeadlineEvenWhenTheTickerIsStalled() = runTest(dispatcher) {
+        var clock = 0L
+        OtpCountdown.now = { clock }
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        vm.toAccount(); runCurrent(); vm.onCode("582914")
+        clock = 181_000L // real time passed, no tick ran yet
+        assertTrue(vm.state.value.canVerify) // stale displayed value
+        vm.verify()
+        assertEquals(SignupStep.Phone, vm.state.value.step); assertEquals(0, vm.state.value.remainingSec)
+    }
+
+    @Test fun restoreDropsADeadlineFromBeforeAReboot() = runTest(dispatcher) {
+        val handle = SavedStateHandle(mapOf("signup_step" to "Phone", "signup_phone" to "01087654321",
+            "signup_challenge_deadline" to OtpCountdown.now() + (OTP_SECONDS + 60) * 1000L))
+        val s = SignupViewModel(FakeAuth(), handle).state.value
+        assertNull(s.challengePhone); assertEquals(0, s.remainingSec)
+        assertNull(handle.get<Long>("signup_challenge_deadline"))
+    }
+
+    @Test fun leavingAccountClearsTypedPasswordsAndIdIsCapped() = runTest(dispatcher) {
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
+        vm.onId("x".repeat(500)); vm.onPassword("siheung2026!"); vm.onConfirm("siheung2026!")
+        assertEquals(AuthValidation.MAX_ID_INPUT, vm.state.value.id.length)
+        assertTrue(vm.back())
+        assertEquals("", vm.state.value.password); assertEquals("", vm.state.value.confirm)
     }
 }

@@ -208,7 +208,7 @@ class IdLoginViewModel @Inject constructor(private val auth: AuthRepository, pri
     val state: StateFlow<IdLoginState> = _state.asStateFlow()
 
     fun onId(v: String) {
-        val id = v.trim()
+        val id = v.trim().take(AuthValidation.MAX_ID_INPUT)
         saved[KEY_ID] = id
         _state.update { it.copy(id = id, idError = null, message = null) }
     }

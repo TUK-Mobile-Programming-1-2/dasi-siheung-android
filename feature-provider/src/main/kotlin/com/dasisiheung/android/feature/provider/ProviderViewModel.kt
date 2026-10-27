@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -33,15 +34,32 @@ data class ProviderUiState(
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
 }
 
-class ProviderViewModel(private val repo: ProviderRepository = FakeProviderRepository()) : ViewModel() {
-    private val _state = MutableStateFlow(ProviderUiState())
+class ProviderViewModel(
+    private val repo: ProviderRepository = FakeProviderRepository(),
+    private val saved: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
+    // Survives process death: the registration draft and its step. Other screens restart at Home with fresh data.
+    private val _state = MutableStateFlow(
+        ProviderUiState(
+            draft = saved.get<SpaceDraft>(KEY_DRAFT) ?: SpaceDraft(),
+            stack = listOfNotNull(ProviderScreen.Home, saved.get<Int>(KEY_STEP)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
+        )
+    )
     val state: StateFlow<ProviderUiState> = _state
 
     private var loadJob: Job? = null
     /** Bumped by every completed mutation, so a load that started earlier cannot overwrite its result. */
     private var mutations = 0
 
-    init { load() }
+    init {
+        load()
+        viewModelScope.launch {
+            _state.collect {
+                saved[KEY_DRAFT] = it.draft
+                saved[KEY_STEP] = (it.screen as? ProviderScreen.Register)?.step
+            }
+        }
+    }
 
     fun load() {
         loadJob?.cancel()
@@ -162,7 +180,7 @@ class ProviderViewModel(private val repo: ProviderRepository = FakeProviderRepos
         }
     }
 
-    /** Leaves registration; the draft lives in memory only and is lost when the app process ends. */
+    /** Leaves registration; the draft is kept for this task (incl. process death) but is not a saved draft: closing the app drops it. */
     fun saveDraftAndExit() {
         if (_state.value.submitting) return
         _state.update {
@@ -175,5 +193,9 @@ class ProviderViewModel(private val repo: ProviderRepository = FakeProviderRepos
 
     private fun replaceTop(screen: ProviderScreen) = _state.update { it.copy(stack = it.stack.dropLast(1) + screen) }
 
-    companion object { const val LAST_STEP = 4 }
+    companion object {
+        const val LAST_STEP = 4
+        private const val KEY_DRAFT = "provider_draft"
+        private const val KEY_STEP = "provider_register_step"
+    }
 }
