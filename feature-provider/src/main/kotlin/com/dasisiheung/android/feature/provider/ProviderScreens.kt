@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
@@ -73,9 +75,9 @@ fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: (ProviderTab) -> Unit = {},
     onOpenChat: (requestId: String) -> Unit = {},
-    viewModel: ProviderViewModel = viewModel(),
+    viewModel: ProviderViewModel = viewModel { ProviderViewModel(saved = createSavedStateHandle()) },
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val c = Ds.colors
     BackHandler { if (!viewModel.back()) onExit() }
     val snackbar = remember { SnackbarHostState() }

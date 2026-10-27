@@ -223,4 +223,24 @@ class ProviderViewModelTest {
         assertEquals(RequestStatus.Confirmed, vm.state.value.requests.first { it.id == "r1" }.status)
         assertFalse(vm.state.value.loading)
     }
+
+    @Test fun registrationDraftAndStepSurviveRecreation() = runTest(dispatcher) {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val vm = ProviderViewModel(FakeProviderRepository(0), handle); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { it.copy(name = "배곧 창고", equipment = mapOf(Equip.Included to "의자")) }
+        vm.goToStep(2); advanceUntilIdle()
+        val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value // process death: same saved state
+        assertEquals("배곧 창고", restored.draft.name); assertEquals("의자", restored.draft.equipment[Equip.Included])
+        assertEquals(ProviderScreen.Register(2), restored.screen)
+    }
+
+    @Test fun leavingRegistrationIsNotRestoredAsRegistration() = runTest(dispatcher) {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val vm = ProviderViewModel(FakeProviderRepository(0), handle); advanceUntilIdle()
+        vm.open(ProviderScreen.Register()); vm.editDraft { it.copy(name = "배곧 창고") }
+        vm.saveDraftAndExit(); advanceUntilIdle()
+        val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value
+        assertEquals(ProviderScreen.Home, restored.screen); assertEquals("배곧 창고", restored.draft.name)
+    }
 }
