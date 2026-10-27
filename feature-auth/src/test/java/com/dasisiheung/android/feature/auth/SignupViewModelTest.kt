@@ -25,6 +25,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SignupViewModelTest {
     private val dispatcher = StandardTestDispatcher()
+    private val bootSession = OtpBootSession(1)
 
     private val realNow = OtpCountdown.now
 
@@ -57,7 +58,7 @@ class SignupViewModelTest {
     }
 
     @Test fun termsNeedEveryRequiredItemButNotTheOptionalOne() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.next(); assertEquals(SignupStep.Terms, vm.state.value.step)
         Term.entries.filter { it.required }.forEach(vm::toggle)
         assertTrue(vm.state.value.termsOk); assertFalse(vm.state.value.allAgreed)
@@ -68,7 +69,7 @@ class SignupViewModelTest {
     }
 
     @Test fun phoneStepNeedsAChallengeForThisNumberAndAnUnexpiredCode() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent()
         vm.onCode("123456")
         vm.onPhone("01011112222") // changing the number drops the challenge
@@ -83,7 +84,7 @@ class SignupViewModelTest {
 
     @Test fun accountRulesGateSubmitAndPasswordIsKeptVerbatim() = runTest(dispatcher) {
         val auth = FakeAuth().apply { gate = CompletableDeferred() }
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         vm.onId(" creator_shg ")
         assertEquals("creator_shg", vm.state.value.id)
@@ -102,7 +103,7 @@ class SignupViewModelTest {
 
     @Test fun submitFailureStaysOnAccountWithAGenericError() = runTest(dispatcher) {
         val auth = FakeAuth().apply { error = java.io.IOException("socket detail") }
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         vm.onId("creator"); vm.onPassword("siheung2026!"); vm.onConfirm("siheung2026!")
         vm.submit(UserRole.CREATOR); runCurrent()
@@ -111,7 +112,7 @@ class SignupViewModelTest {
     }
 
     @Test fun backWalksStepsAndExitsFromTheFirst() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         assertTrue(vm.back()); assertEquals(SignupStep.Phone, vm.state.value.step)
         assertTrue(vm.back()); assertEquals(SignupStep.Terms, vm.state.value.step)
@@ -127,7 +128,7 @@ class SignupViewModelTest {
 
     @Test fun submitAfterDoneIsRejected() = runTest(dispatcher) {
         val auth = FakeAuth()
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.readyToSubmit(); vm.submit(UserRole.CREATOR); runCurrent()
         assertEquals(SignupStep.Done, vm.state.value.step)
         vm.submit(UserRole.CREATOR); runCurrent()
@@ -136,7 +137,7 @@ class SignupViewModelTest {
 
     @Test fun changedPhoneDropsVerificationAndBlocksSubmit() = runTest(dispatcher) {
         val auth = FakeAuth()
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.readyToSubmit()
         vm.onPhone("01011112222")
         assertNull(vm.state.value.verifiedPhone)
@@ -149,7 +150,7 @@ class SignupViewModelTest {
 
     @Test fun revokedRequiredTermBlocksSubmit() = runTest(dispatcher) {
         val auth = FakeAuth()
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.readyToSubmit()
         vm.toggle(Term.Privacy)
         vm.submit(UserRole.CREATOR); runCurrent()
@@ -160,7 +161,7 @@ class SignupViewModelTest {
     }
 
     @Test fun backToPhoneRequiresReverification() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.readyToSubmit()
         assertTrue(vm.back())
         val s = vm.state.value
@@ -176,7 +177,7 @@ class SignupViewModelTest {
 
     @Test fun inFlightIdentityEditsAreIgnoredAndDoneClearsCredentials() = runTest(dispatcher) {
         val auth = FakeAuth().apply { gate = CompletableDeferred() }
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.readyToSubmit()
         vm.submit(UserRole.CREATOR); runCurrent()
         vm.onId("someone_else"); vm.onPassword("changed9!"); vm.onConfirm("changed9!")
@@ -193,7 +194,7 @@ class SignupViewModelTest {
     // ---- auth-logic-review #5 / #6 / #8 / #9 ----
 
     @Test fun backFromPhoneToTermsClearsTheChallenge() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent()
         assertEquals(OTP_SECONDS, vm.state.value.remainingSec)
         assertTrue(vm.back())
@@ -206,7 +207,7 @@ class SignupViewModelTest {
 
     @Test fun otpResultArrivingAfterLeavingPhoneIsIgnored() = runTest(dispatcher) {
         val auth = FakeAuth().apply { otpGate = CompletableDeferred() }
-        val vm = SignupViewModel(auth, SavedStateHandle())
+        val vm = SignupViewModel(auth, SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent()
         assertTrue(vm.back())
         auth.otpGate!!.complete(Unit); runCurrent()
@@ -217,7 +218,7 @@ class SignupViewModelTest {
     @Test fun countdownIsDerivedFromTheDeadlineNotCountedTicks() = runTest(dispatcher) {
         var clock = 0L
         OtpCountdown.now = { clock }
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent()
         assertEquals(180, vm.state.value.remainingSec)
         clock = 100_000L // 100 s passed while ticks were stalled (background / Doze)
@@ -231,10 +232,10 @@ class SignupViewModelTest {
 
     @Test fun restoreKeepsTheChallengeDeadlineOnThePhoneStep() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val first = SignupViewModel(FakeAuth(), handle)
+        val first = SignupViewModel(FakeAuth(), handle, bootSession)
         first.toAccount(); runCurrent()
         advanceTimeBy(10_000); runCurrent()
-        val restored = SignupViewModel(FakeAuth(), handle) // new VM, same saved state
+        val restored = SignupViewModel(FakeAuth(), handle, bootSession) // new VM, same saved state
         val s = restored.state.value
         assertEquals(SignupStep.Phone, s.step)
         assertTrue(s.allAgreed); assertEquals("01087654321", s.phone)
@@ -244,10 +245,10 @@ class SignupViewModelTest {
 
     @Test fun restorePastPhoneFallsBackToPhoneAndNeverPersistsSecrets() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val first = SignupViewModel(FakeAuth(), handle)
+        val first = SignupViewModel(FakeAuth(), handle, bootSession)
         first.readyToSubmit()
         assertEquals(SignupStep.Account, first.state.value.step)
-        val restored = SignupViewModel(FakeAuth(), handle).state.value
+        val restored = SignupViewModel(FakeAuth(), handle, bootSession).state.value
         assertEquals(SignupStep.Phone, restored.step) // verification is not persisted
         assertEquals("creator_shg", restored.id); assertEquals("01087654321", restored.phone)
         assertNull(restored.verifiedPhone); assertNull(restored.challengePhone)
@@ -255,13 +256,13 @@ class SignupViewModelTest {
         val saved = handle.keys().map { handle.get<Any>(it) }
         assertTrue(saved.none { it == "siheung2026!" || it == "582914" })
         // Re-verifying is required before submit.
-        val vm = SignupViewModel(FakeAuth(), handle)
+        val vm = SignupViewModel(FakeAuth(), handle, bootSession)
         vm.submit(UserRole.CREATOR); runCurrent()
         assertEquals(SignupStep.Phone, vm.state.value.step)
     }
 
     @Test fun backOnDoneIsLeftToTheCaller() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.readyToSubmit(); vm.submit(UserRole.CREATOR); runCurrent()
         assertEquals(SignupStep.Done, vm.state.value.step)
         assertFalse(vm.back()) // SignupRoute maps this to onFinished() on Done
@@ -270,7 +271,7 @@ class SignupViewModelTest {
     @Test fun verifyChecksTheDeadlineEvenWhenTheTickerIsStalled() = runTest(dispatcher) {
         var clock = 0L
         OtpCountdown.now = { clock }
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent(); vm.onCode("582914")
         clock = 181_000L // real time passed, no tick ran yet
         assertTrue(vm.state.value.canVerify) // stale displayed value
@@ -280,14 +281,36 @@ class SignupViewModelTest {
 
     @Test fun restoreDropsADeadlineFromBeforeAReboot() = runTest(dispatcher) {
         val handle = SavedStateHandle(mapOf("signup_step" to "Phone", "signup_phone" to "01087654321",
-            "signup_challenge_deadline" to OtpCountdown.now() + (OTP_SECONDS + 60) * 1000L))
-        val s = SignupViewModel(FakeAuth(), handle).state.value
+            "signup_challenge_deadline" to OtpCountdown.now() + (OTP_SECONDS + 60) * 1000L,
+            "signup_challenge_boot" to bootSession.id))
+        val s = SignupViewModel(FakeAuth(), handle, bootSession).state.value
         assertNull(s.challengePhone); assertEquals(0, s.remainingSec)
         assertNull(handle.get<Long>("signup_challenge_deadline"))
     }
 
+    @Test fun rebootDropsExpiredChallengeEvenWhenUptimesOverlap() = runTest(dispatcher) {
+        OtpCountdown.now = { dispatcher.scheduler.currentTime + 100_000L }
+        val handle = SavedStateHandle(mapOf("signup_step" to "Phone", "signup_phone" to "01087654321",
+            "signup_challenge_deadline" to 200_000L, "signup_challenge_boot" to 1))
+        val vm = SignupViewModel(FakeAuth(), handle, OtpBootSession(2))
+        assertNull(vm.state.value.challengePhone); assertEquals(0, vm.state.value.remainingSec)
+        assertFalse(handle.contains("signup_challenge_deadline")); assertFalse(handle.contains("signup_challenge_boot"))
+        vm.onCode("123456"); vm.verify()
+        assertEquals(SignupStep.Phone, vm.state.value.step); assertNull(vm.state.value.verifiedPhone)
+    }
+
+    @Test fun missingOrUnavailableBootIdentityDropsRestoredChallenge() = runTest(dispatcher) {
+        for ((savedBoot, currentBoot) in listOf(null to 1, 1 to null)) {
+            val handle = SavedStateHandle(mapOf("signup_step" to "Phone", "signup_phone" to "01087654321",
+                "signup_challenge_deadline" to 180_000L, "signup_challenge_boot" to savedBoot))
+            val vm = SignupViewModel(FakeAuth(), handle, OtpBootSession(currentBoot))
+            assertEquals(SignupStep.Phone, vm.state.value.step); assertEquals("01087654321", vm.state.value.phone)
+            assertNull(vm.state.value.challengePhone); assertFalse(handle.contains("signup_challenge_deadline"))
+        }
+    }
+
     @Test fun leavingAccountClearsTypedPasswordsAndIdIsCapped() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle(), bootSession)
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         vm.onId("x".repeat(500)); vm.onPassword("siheung2026!"); vm.onConfirm("siheung2026!")
         assertEquals(AuthValidation.MAX_ID_INPUT, vm.state.value.id.length)

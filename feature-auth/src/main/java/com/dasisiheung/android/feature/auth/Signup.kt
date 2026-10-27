@@ -113,7 +113,11 @@ data class SignupState(
 }
 
 @HiltViewModel
-class SignupViewModel @Inject constructor(private val auth: AuthRepository, private val handle: SavedStateHandle) : ViewModel() {
+class SignupViewModel @Inject constructor(
+    private val auth: AuthRepository,
+    private val handle: SavedStateHandle,
+    private val bootSession: OtpBootSession,
+) : ViewModel() {
     private val _state = MutableStateFlow(restore())
     val state: StateFlow<SignupState> = _state.asStateFlow()
     private var countdown: Job? = null
@@ -129,9 +133,13 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
     private fun restore(): SignupState {
         val step = SignupStep.entries.firstOrNull { it.name == handle.get<String>(KEY_STEP) } ?: SignupStep.Terms
         val phone = handle.get<String>(KEY_PHONE).orEmpty()
-        // A deadline longer than the OTP lifetime comes from before a reboot (the monotonic clock restarted): drop it.
-        val deadline = handle.get<Long>(KEY_DEADLINE)?.takeIf { OtpCountdown.remainingSec(it) <= OTP_SECONDS }
-        if (deadline == null) handle.remove<Long>(KEY_DEADLINE) // init then starts no countdown
+        // A deadline can look valid after reboot, so require a matching boot as well as a plausible lifetime.
+        val sameBoot = bootSession.id != null && handle.get<Int>(KEY_BOOT) == bootSession.id
+        val deadline = handle.get<Long>(KEY_DEADLINE)?.takeIf { sameBoot && OtpCountdown.remainingSec(it) <= OTP_SECONDS }
+        if (deadline == null) {
+            handle.remove<Long>(KEY_DEADLINE) // init then starts no countdown
+            handle.remove<Int>(KEY_BOOT)
+        }
         return SignupState(
             step = if (step > SignupStep.Phone) SignupStep.Phone else step,
             agreed = handle.get<ArrayList<String>>(KEY_AGREED).orEmpty().mapNotNull { n -> Term.entries.firstOrNull { it.name == n } }.toSet(),
@@ -154,6 +162,7 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
 
     /** The UI countdown is derived from [deadline] each tick, so delays or background time never add seconds. */
     private fun startCountdown(deadline: Long) {
+        handle[KEY_BOOT] = bootSession.id
         handle[KEY_DEADLINE] = deadline
         countdown?.cancel()
         countdown = viewModelScope.launch {
@@ -169,6 +178,7 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
     private fun stopCountdown() {
         countdown?.cancel()
         handle.remove<Long>(KEY_DEADLINE)
+        handle.remove<Int>(KEY_BOOT)
     }
 
     // Terms
@@ -293,6 +303,7 @@ private const val KEY_AGREED = "signup_agreed"
 private const val KEY_PHONE = "signup_phone"
 private const val KEY_ID = "signup_id"
 private const val KEY_DEADLINE = "signup_challenge_deadline"
+private const val KEY_BOOT = "signup_challenge_boot"
 
 @Composable
 fun SignupRoute(role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
