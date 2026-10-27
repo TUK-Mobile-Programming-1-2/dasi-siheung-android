@@ -66,7 +66,7 @@ node_modules/
 *.tmp
 *.temp
 
-# Agent runtime state; retain shared skills and project instructions
+# Agent runtime state
 .claude-flow/
 .swarm/
 .claude/settings.local.json
@@ -126,3 +126,13 @@ htmlcov/
 *.sql.gz
 *.perfetto-trace
 *.heapprofile
+
+# Local AI agent settings, installed skills and project instructions
+/.agents/
+/.claude/
+/AGENTS.md
+/CLAUDE.md
+/ANTIGRAVITY.md
+/agents.md
+/claude.md
+/antigravity.md
