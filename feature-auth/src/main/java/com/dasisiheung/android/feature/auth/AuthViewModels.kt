@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.auth
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.AuthRepository
@@ -22,25 +23,27 @@ import javax.inject.Inject
 class RoleViewModel @Inject constructor(private val roles: RoleStore) : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+    private val _confirmed = MutableStateFlow<UserRole?>(null)
+    /** Set once the role is saved. The route navigates from this state, so no UI lambda (or stale NavController) lives here. */
+    val confirmed: StateFlow<UserRole?> = _confirmed.asStateFlow()
     private var inFlight = false
 
-    /** Saves once and calls [then] once; repeated taps while saving (or after success) are ignored. */
-    fun confirm(role: UserRole, then: () -> Unit) {
-        if (inFlight) return
+    /** Saves once; repeated taps while saving (or after success) are ignored. */
+    fun confirm(role: UserRole) {
+        if (inFlight || _confirmed.value != null) return
         inFlight = true
         _error.value = null
         viewModelScope.launch {
             try {
                 roles.setRole(role)
+                _confirmed.value = role
             } catch (e: CancellationException) {
-                inFlight = false
                 throw e
             } catch (e: Exception) {
-                inFlight = false
                 _error.value = "선택을 저장하지 못했어요. 다시 시도해 주세요"
-                return@launch
+            } finally {
+                inFlight = false // success is guarded by [confirmed], so a failure or cancellation never leaves the screen stuck
             }
-            then() // inFlight stays true: this screen is done
         }
     }
 }
@@ -69,15 +72,34 @@ data class PhoneLoginState(
 }
 
 @HiltViewModel
-class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
-    private val _state = MutableStateFlow(PhoneLoginState())
+class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository, private val saved: SavedStateHandle) : ViewModel() {
+    // Survives process death: phone digits, the phone a code was requested for, and the monotonic deadline. Never the code.
+    private var deadline: Long? = null
+    private val _state = MutableStateFlow(restore())
     val state: StateFlow<PhoneLoginState> = _state.asStateFlow()
-    private var countdown: Job? = null
+    private var ticker: Job? = null
+
+    init { if (deadline != null && _state.value.remainingSec > 0) startTicker() }
+
+    private fun restore(): PhoneLoginState {
+        val phone = saved.get<String>(KEY_PHONE).orEmpty()
+        val challenge = saved.get<String>(KEY_CHALLENGE)
+        val saveDeadline = saved.get<Long>(KEY_DEADLINE)
+        val left = saveDeadline?.let(OtpCountdown::remainingSec) ?: 0
+        // A deadline longer than the OTP lifetime comes from before a reboot (the monotonic clock restarted): drop it.
+        if (challenge == null || saveDeadline == null || left > OTP_SECONDS) {
+            saved.remove<String>(KEY_CHALLENGE); saved.remove<Long>(KEY_DEADLINE)
+            return PhoneLoginState(phone = phone)
+        }
+        deadline = saveDeadline
+        return PhoneLoginState(phone = phone, challengePhone = challenge, remainingSec = left)
+    }
 
     fun onPhone(v: String) {
         val digits = v.filter(Char::isDigit).take(11)
+        saved[KEY_PHONE] = digits
         val invalidate = _state.value.challengePhone.let { it != null && it != digits }
-        if (invalidate) countdown?.cancel()
+        if (invalidate) clearChallenge()
         _state.update {
             if (invalidate) it.copy(phone = digits, challengePhone = null, code = "", remainingSec = 0, codeError = null, phoneError = null, message = null)
             else it.copy(phone = digits, phoneError = null, message = null)
@@ -104,18 +126,34 @@ class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository) 
             }
             // The number may have been edited while the request was in flight; a code for the old number is not a challenge for the new one.
             if (result is AuthResult.CodeSent && _state.value.phone == phone) {
-                _state.update { it.copy(sending = false, challengePhone = phone, code = "", codeError = null) }
-                startCountdown()
+                val end = OtpCountdown.deadline()
+                deadline = end
+                saved[KEY_CHALLENGE] = phone; saved[KEY_DEADLINE] = end
+                _state.update { it.copy(sending = false, challengePhone = phone, code = "", codeError = null, remainingSec = OtpCountdown.remainingSec(end)) }
+                startTicker()
             } else {
                 _state.update { it.copy(sending = false, message = if (result is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else null) }
             }
         }
     }
 
-    private fun startCountdown() {
-        countdown?.cancel()
-        countdown = viewModelScope.launch {
-            for (t in OTP_SECONDS downTo 0) { _state.update { it.copy(remainingSec = t) }; if (t > 0) delay(1000) }
+    private fun clearChallenge() {
+        ticker?.cancel()
+        deadline = null
+        saved.remove<String>(KEY_CHALLENGE); saved.remove<Long>(KEY_DEADLINE)
+    }
+
+    /** Only refreshes the UI; the remaining time is always derived from [deadline], so a late tick cannot show extra time. */
+    private fun startTicker() {
+        ticker?.cancel()
+        val end = deadline ?: return
+        ticker = viewModelScope.launch {
+            while (true) {
+                val left = OtpCountdown.remainingSec(end)
+                _state.update { it.copy(remainingSec = left) }
+                if (left == 0) break
+                delay(1000)
+            }
         }
     }
 
@@ -133,7 +171,7 @@ class PhoneLoginViewModel @Inject constructor(private val auth: AuthRepository) 
         }
         // Client-side checks only; the server must still verify the code, its lifetime and attempt limits.
         if (s.challengePhone != phone) return _state.update { it.copy(codeError = "인증번호를 먼저 요청해 주세요") }
-        if (s.remainingSec == 0) return _state.update { it.copy(codeError = "인증번호 입력 시간이 지났어요. 다시 요청해 주세요") }
+        if (deadline.let { it == null || OtpCountdown.remainingSec(it) == 0 }) return _state.update { it.copy(codeError = "인증번호 입력 시간이 지났어요. 다시 요청해 주세요") }
         _state.update { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
             val message = try {
@@ -158,12 +196,22 @@ data class IdLoginState(
     val message: String? = null,
 )
 
+private const val KEY_PHONE = "phone"
+private const val KEY_CHALLENGE = "challengePhone"
+private const val KEY_DEADLINE = "deadline"
+private const val KEY_ID = "id"
+
 @HiltViewModel
-class IdLoginViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
-    private val _state = MutableStateFlow(IdLoginState())
+class IdLoginViewModel @Inject constructor(private val auth: AuthRepository, private val saved: SavedStateHandle) : ViewModel() {
+    // Only the ID survives process death; the password is never persisted.
+    private val _state = MutableStateFlow(IdLoginState(id = saved.get<String>(KEY_ID).orEmpty()))
     val state: StateFlow<IdLoginState> = _state.asStateFlow()
 
-    fun onId(v: String) = _state.update { it.copy(id = v.trim(), idError = null, message = null) }
+    fun onId(v: String) {
+        val id = v.trim().take(AuthValidation.MAX_ID_INPUT)
+        saved[KEY_ID] = id
+        _state.update { it.copy(id = id, idError = null, message = null) }
+    }
     // Passwords are kept exactly as typed: no trimming or truncation.
     fun onPassword(v: String) = _state.update { it.copy(password = v, passwordError = null, message = null) }
 

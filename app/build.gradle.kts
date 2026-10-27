@@ -37,6 +37,7 @@ dependencies {
     debugImplementation(libs.compose.material3) // ServerCheckActivity
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)
+    implementation(libs.lifecycle.runtime.compose)
     implementation(libs.hilt.android)
     implementation(libs.kakao.map)
     ksp(libs.hilt.compiler)

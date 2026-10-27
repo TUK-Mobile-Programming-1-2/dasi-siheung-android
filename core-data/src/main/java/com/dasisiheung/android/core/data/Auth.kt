@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.Binds
@@ -11,7 +12,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,7 +31,10 @@ private val ROLE = stringPreferencesKey("role")
 /** COM-00 first-run role, chosen once and stored on device. */
 @Singleton
 class OnboardingRepository @Inject constructor(@param:ApplicationContext private val context: Context) : RoleStore {
-    val role: Flow<UserRole?> = context.onboarding.data.map { p -> p[ROLE]?.let { v -> UserRole.entries.firstOrNull { it.name == v } } }
+    val role: Flow<UserRole?> = context.onboarding.data
+        // A corrupt/unreadable file falls back to "no role saved" (COM-00 again) instead of crashing launch.
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { p -> p[ROLE]?.let { v -> UserRole.entries.firstOrNull { it.name == v } } }
     override suspend fun setRole(role: UserRole) { context.onboarding.edit { it[ROLE] = role.name } }
 }
 
@@ -66,6 +72,9 @@ abstract class AuthModule {
 }
 
 object AuthValidation {
+    /** Docs "계정·정책 규칙 > 아이디" (확정 2026-10-27): at most 12 characters; extra input is not accepted. */
+    const val MAX_ID_INPUT = 12
+
     /** Korean mobile: 010 + 8 digits, hyphens optional. */
     fun normalizePhone(input: String): String? =
         input.filter(Char::isDigit).takeIf { it.length == 11 && it.startsWith("010") }

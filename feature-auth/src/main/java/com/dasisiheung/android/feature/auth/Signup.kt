@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -112,19 +113,72 @@ data class SignupState(
 }
 
 @HiltViewModel
-class SignupViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
-    private val _state = MutableStateFlow(SignupState())
+class SignupViewModel @Inject constructor(private val auth: AuthRepository, private val handle: SavedStateHandle) : ViewModel() {
+    private val _state = MutableStateFlow(restore())
     val state: StateFlow<SignupState> = _state.asStateFlow()
     private var countdown: Job? = null
 
+    init {
+        handle.get<Long>(KEY_DEADLINE)?.let(::startCountdown)
+    }
+
+    /**
+     * Process-death restore. Only step, agreed terms, phone, ID and the challenge deadline survive;
+     * password, confirm, code and the verified phone are never persisted, so a step past Phone falls back to Phone.
+     */
+    private fun restore(): SignupState {
+        val step = SignupStep.entries.firstOrNull { it.name == handle.get<String>(KEY_STEP) } ?: SignupStep.Terms
+        val phone = handle.get<String>(KEY_PHONE).orEmpty()
+        // A deadline longer than the OTP lifetime comes from before a reboot (the monotonic clock restarted): drop it.
+        val deadline = handle.get<Long>(KEY_DEADLINE)?.takeIf { OtpCountdown.remainingSec(it) <= OTP_SECONDS }
+        if (deadline == null) handle.remove<Long>(KEY_DEADLINE) // init then starts no countdown
+        return SignupState(
+            step = if (step > SignupStep.Phone) SignupStep.Phone else step,
+            agreed = handle.get<ArrayList<String>>(KEY_AGREED).orEmpty().mapNotNull { n -> Term.entries.firstOrNull { it.name == n } }.toSet(),
+            phone = phone,
+            id = handle.get<String>(KEY_ID).orEmpty(),
+            challengePhone = phone.takeIf { deadline != null && it.isNotEmpty() },
+            remainingSec = deadline?.let(OtpCountdown::remainingSec) ?: 0,
+        )
+    }
+
+    private fun edit(f: (SignupState) -> SignupState) {
+        _state.update(f)
+        _state.value.let {
+            handle[KEY_STEP] = it.step.name
+            handle[KEY_AGREED] = ArrayList(it.agreed.map(Term::name))
+            handle[KEY_PHONE] = it.phone
+            handle[KEY_ID] = it.id
+        }
+    }
+
+    /** The UI countdown is derived from [deadline] each tick, so delays or background time never add seconds. */
+    private fun startCountdown(deadline: Long) {
+        handle[KEY_DEADLINE] = deadline
+        countdown?.cancel()
+        countdown = viewModelScope.launch {
+            while (true) {
+                val left = OtpCountdown.remainingSec(deadline)
+                _state.update { it.copy(remainingSec = left) }
+                if (left == 0) break
+                delay(1000)
+            }
+        }
+    }
+
+    private fun stopCountdown() {
+        countdown?.cancel()
+        handle.remove<Long>(KEY_DEADLINE)
+    }
+
     // Terms
-    fun toggleAll() = _state.update { it.copy(agreed = if (it.allAgreed) emptySet() else Term.entries.toSet()) }
-    fun toggle(term: Term) = _state.update { it.copy(agreed = if (term in it.agreed) it.agreed - term else it.agreed + term) }
-    fun view(term: Term?) = _state.update { it.copy(viewing = term) }
+    fun toggleAll() = edit { it.copy(agreed = if (it.allAgreed) emptySet() else Term.entries.toSet()) }
+    fun toggle(term: Term) = edit { it.copy(agreed = if (term in it.agreed) it.agreed - term else it.agreed + term) }
+    fun view(term: Term?) = edit { it.copy(viewing = term) }
 
     fun next() {
         val s = _state.value
-        if (s.step == SignupStep.Terms && s.termsOk) _state.update { it.copy(step = SignupStep.Phone) }
+        if (s.step == SignupStep.Terms && s.termsOk) edit { it.copy(step = SignupStep.Phone) }
     }
 
     /** Returns false at the first step so the caller can leave signup. */
@@ -133,11 +187,15 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository) : Vi
         if (s.submitting) return true
         when (s.step) {
             SignupStep.Terms -> return false
-            SignupStep.Phone -> _state.update { it.copy(step = SignupStep.Terms) }
+            SignupStep.Phone -> {
+                // Same as Account -> Phone: leaving the step drops the challenge, so a late requestOtp cannot attach one to Terms.
+                stopCountdown()
+                edit { it.copy(step = SignupStep.Terms, challengePhone = null, code = "", remainingSec = 0) }
+            }
             SignupStep.Account -> {
-                // Re-verification required: drop the frozen challenge, code, timer and the verified phone.
-                countdown?.cancel()
-                _state.update { it.copy(step = SignupStep.Phone, challengePhone = null, code = "", remainingSec = 0, verifiedPhone = null) }
+                // Re-verification required: drop the frozen challenge, code, timer, the verified phone and typed passwords.
+                stopCountdown()
+                edit { it.copy(step = SignupStep.Phone, challengePhone = null, code = "", remainingSec = 0, verifiedPhone = null, password = "", confirm = "") }
             }
             SignupStep.Done -> return false
         }
@@ -149,8 +207,8 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository) : Vi
         val digits = v.filter(Char::isDigit).take(11)
         val s0 = _state.value
         val invalidate = s0.challengePhone.let { it != null && it != digits }
-        if (invalidate) countdown?.cancel()
-        _state.update {
+        if (invalidate) stopCountdown()
+        edit {
             val base = if (invalidate) it.copy(phone = digits, challengePhone = null, code = "", remainingSec = 0, phoneError = null, message = null)
                 else it.copy(phone = digits, phoneError = null, message = null)
             // A verification only ever covers the exact number it was made for.
@@ -158,32 +216,29 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository) : Vi
         }
     }
 
-    fun onCode(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(6), message = null) }
+    fun onCode(v: String) = edit { it.copy(code = v.filter(Char::isDigit).take(6), message = null) }
 
     fun sendCode() {
         val s = _state.value
         if (s.step != SignupStep.Phone || s.sending) return
         val phone = AuthValidation.normalizePhone(s.phone)
-            ?: return _state.update { it.copy(phoneError = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요") }
-        _state.update { it.copy(sending = true, message = null) }
+            ?: return edit { it.copy(phoneError = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요") }
+        edit { it.copy(sending = true, message = null) }
         viewModelScope.launch {
             val result = try {
                 auth.requestOtp(phone)
             } catch (e: CancellationException) {
-                _state.update { it.copy(sending = false) }
+                edit { it.copy(sending = false) }
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(sending = false, message = GENERIC_ERROR) }
+                edit { it.copy(sending = false, message = GENERIC_ERROR) }
                 return@launch
             }
-            if (result is AuthResult.CodeSent && _state.value.phone == phone) {
-                _state.update { it.copy(sending = false, challengePhone = phone, code = "") }
-                countdown?.cancel()
-                countdown = viewModelScope.launch {
-                    for (t in OTP_SECONDS downTo 0) { _state.update { it.copy(remainingSec = t) }; if (t > 0) delay(1000) }
-                }
+            if (result is AuthResult.CodeSent && _state.value.phone == phone && _state.value.step == SignupStep.Phone) {
+                edit { it.copy(sending = false, challengePhone = phone, code = "") }
+                startCountdown(OtpCountdown.deadline())
             } else {
-                _state.update { it.copy(sending = false, message = if (result is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else null) }
+                edit { it.copy(sending = false, message = if (result is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else null) }
             }
         }
     }
@@ -192,16 +247,18 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository) : Vi
     fun verify() {
         val s = _state.value
         if (s.step != SignupStep.Phone || s.sending || !s.canVerify) return
-        countdown?.cancel()
-        _state.update { it.copy(verifiedPhone = s.phone, step = SignupStep.Account) }
+        // remainingSec is only the last tick; a stalled ticker must not let an expired challenge through.
+        if (handle.get<Long>(KEY_DEADLINE).let { it == null || OtpCountdown.remainingSec(it) == 0 }) return _state.update { it.copy(remainingSec = 0) }
+        stopCountdown()
+        edit { it.copy(verifiedPhone = s.phone, step = SignupStep.Account) }
     }
 
     // Account
     // Edits are ignored while submitting: the submitted identity is final for this attempt.
-    fun onId(v: String) { if (!_state.value.submitting) _state.update { it.copy(id = v.trim(), message = null) } }
+    fun onId(v: String) { if (!_state.value.submitting) edit { it.copy(id = v.trim().take(AuthValidation.MAX_ID_INPUT), message = null) } }
     // Passwords are kept exactly as typed: no trimming or truncation.
-    fun onPassword(v: String) { if (!_state.value.submitting) _state.update { it.copy(password = v, message = null) } }
-    fun onConfirm(v: String) { if (!_state.value.submitting) _state.update { it.copy(confirm = v, message = null) } }
+    fun onPassword(v: String) { if (!_state.value.submitting) edit { it.copy(password = v, message = null) } }
+    fun onConfirm(v: String) { if (!_state.value.submitting) edit { it.copy(confirm = v, message = null) } }
 
     fun submit(role: UserRole) {
         val s = _state.value
@@ -210,19 +267,19 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository) : Vi
         if (s.step != SignupStep.Account || s.submitting || !s.termsOk || !s.canSubmit) return
         if (phone == null || phone != AuthValidation.normalizePhone(s.phone)) return
         val submittedId = s.id
-        _state.update { it.copy(submitting = true, message = null) }
+        edit { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
             val result = try {
                 auth.signup(role, phone, submittedId, s.password)
             } catch (e: CancellationException) {
-                _state.update { it.copy(submitting = false) }
+                edit { it.copy(submitting = false) }
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(submitting = false, message = GENERIC_ERROR) }
+                edit { it.copy(submitting = false, message = GENERIC_ERROR) }
                 return@launch
             }
             // No signup API yet: the fake answers Unavailable and the completion screen is shown as a labelled demo.
-            _state.update {
+            edit {
                 // Done shows the submitted identity and keeps no credentials in memory.
                 if (result is AuthResult.Unavailable) it.copy(submitting = false, step = SignupStep.Done, id = submittedId, password = "", confirm = "")
                 else it.copy(submitting = false, message = GENERIC_ERROR)
@@ -231,11 +288,18 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository) : Vi
     }
 }
 
+private const val KEY_STEP = "signup_step"
+private const val KEY_AGREED = "signup_agreed"
+private const val KEY_PHONE = "signup_phone"
+private const val KEY_ID = "signup_id"
+private const val KEY_DEADLINE = "signup_challenge_deadline"
+
 @Composable
 fun SignupRoute(role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    androidx.activity.compose.BackHandler { if (!vm.back()) onExit() }
-    val back = { if (!vm.back()) onExit() }
+    // Back on Done leaves the same way as the CTA instead of returning to the screen below signup.
+    val back = { if (!vm.back()) { if (s.step == SignupStep.Done) onFinished() else onExit() } }
+    androidx.activity.compose.BackHandler(onBack = back)
     when (s.step) {
         SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, vm::view, onChangeRole, vm::next)
         SignupStep.Phone -> PhoneStep(s, back, vm::onPhone, vm::onCode, vm::sendCode, vm::verify)
