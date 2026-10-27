@@ -6,9 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -19,6 +19,7 @@ import com.dasisiheung.android.feature.auth.IdLoginRoute
 import com.dasisiheung.android.feature.auth.PhoneLoginRoute
 import com.dasisiheung.android.feature.auth.RoleSelectionRoute
 import com.dasisiheung.android.feature.auth.SignupRoute
+import com.dasisiheung.android.feature.auth.PasswordRecoveryRoute
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             // null = DataStore not read yet; List wrapper distinguishes "no role saved".
-            val saved by remember { onboarding.role.map { listOf(it) } }.collectAsState(initial = null)
+            val saved by remember { onboarding.role.map { listOf(it) } }.collectAsStateWithLifecycle(initialValue = null)
             saved?.let { DasiTheme { AuthNavHost(it.first()) } }
         }
     }
@@ -53,6 +54,7 @@ private object Routes {
     const val PHONE = "login/phone"
     const val ID = "login/id"
     const val SIGNUP = "signup"
+    const val RECOVERY = "password-recovery"
 }
 
 /** Pre-login graph (no tab bar). Post-login destinations (USR-01 / HST-00) are owned by other modules. */
@@ -71,21 +73,25 @@ private fun AuthNavHost(savedRole: UserRole?) {
         }
         composable(Routes.PHONE) {
             PhoneLoginRoute(
-                onSwitchToId = { nav.navigate(Routes.ID) { popUpTo(Routes.PHONE) { inclusive = true } } },
-                onSignup = { nav.navigate(Routes.SIGNUP) },
+                // Tabs swap roots but save/restore each other's state, so a typed number and OTP timer survive a tab switch.
+                onSwitchToId = { nav.navigate(Routes.ID) { popUpTo(Routes.PHONE) { inclusive = true; saveState = true }; launchSingleTop = true; restoreState = true } },
+                onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } },
             )
         }
         composable(Routes.ID) {
             IdLoginRoute(
-                onSwitchToPhone = { nav.navigate(Routes.PHONE) { popUpTo(Routes.ID) { inclusive = true } } },
-                onSignup = { nav.navigate(Routes.SIGNUP) },
-                onForgotPassword = {}, // AUTH-* reset flow not implemented yet
+                onSwitchToPhone = { nav.navigate(Routes.PHONE) { popUpTo(Routes.ID) { inclusive = true; saveState = true }; launchSingleTop = true; restoreState = true } },
+                onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } },
+                onForgotPassword = { nav.navigate(Routes.RECOVERY) { launchSingleTop = true } },
             )
+        }
+        composable(Routes.RECOVERY) {
+            PasswordRecoveryRoute(onExit = { nav.popBackStack() })
         }
         composable(Routes.SIGNUP) {
             SignupRoute(
                 role = role,
-                onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(0) } },
+                onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
                 onExit = { nav.popBackStack() },
                 // ponytail: USR-01 / HST-00 are not in this graph yet (shared tab bar pending), so finishing returns to login.
                 onFinished = { nav.navigate(Routes.PHONE) { popUpTo(Routes.SIGNUP) { inclusive = true }; launchSingleTop = true } },

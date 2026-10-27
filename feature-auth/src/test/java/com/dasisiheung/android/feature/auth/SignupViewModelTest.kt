@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.auth
 
+import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.UserRole
@@ -24,13 +25,23 @@ import org.junit.Test
 class SignupViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
-    @Before fun setUp() = Dispatchers.setMain(dispatcher)
-    @After fun tearDown() = Dispatchers.resetMain()
+    private val realNow = OtpCountdown.now
+
+    @Before fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        OtpCountdown.now = { dispatcher.scheduler.currentTime } // virtual time stands in for elapsedRealtime
+    }
+
+    @After fun tearDown() {
+        Dispatchers.resetMain()
+        OtpCountdown.now = realNow
+    }
 
     private class FakeAuth : AuthRepository {
         var signupCalls = 0; var lastSignup: List<Any>? = null
         var gate: CompletableDeferred<Unit>? = null; var error: Exception? = null
-        override suspend fun requestOtp(phone: String) = AuthResult.CodeSent
+        var otpGate: CompletableDeferred<Unit>? = null
+        override suspend fun requestOtp(phone: String): AuthResult { otpGate?.await(); return AuthResult.CodeSent }
         override suspend fun loginWithOtp(phone: String, code: String) = AuthResult.Unavailable
         override suspend fun loginWithId(id: String, password: String) = AuthResult.Unavailable
         override suspend fun signup(role: UserRole, phone: String, id: String, password: String): AuthResult {
@@ -45,7 +56,7 @@ class SignupViewModelTest {
     }
 
     @Test fun termsNeedEveryRequiredItemButNotTheOptionalOne() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
         vm.next(); assertEquals(SignupStep.Terms, vm.state.value.step)
         Term.entries.filter { it.required }.forEach(vm::toggle)
         assertTrue(vm.state.value.termsOk); assertFalse(vm.state.value.allAgreed)
@@ -56,7 +67,7 @@ class SignupViewModelTest {
     }
 
     @Test fun phoneStepNeedsAChallengeForThisNumberAndAnUnexpiredCode() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
         vm.toAccount(); runCurrent()
         vm.onCode("123456")
         vm.onPhone("01011112222") // changing the number drops the challenge
@@ -71,7 +82,7 @@ class SignupViewModelTest {
 
     @Test fun accountRulesGateSubmitAndPasswordIsKeptVerbatim() = runTest(dispatcher) {
         val auth = FakeAuth().apply { gate = CompletableDeferred() }
-        val vm = SignupViewModel(auth)
+        val vm = SignupViewModel(auth, SavedStateHandle())
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         vm.onId(" creator_siheung ")
         assertEquals("creator_siheung", vm.state.value.id)
@@ -90,7 +101,7 @@ class SignupViewModelTest {
 
     @Test fun submitFailureStaysOnAccountWithAGenericError() = runTest(dispatcher) {
         val auth = FakeAuth().apply { error = java.io.IOException("socket detail") }
-        val vm = SignupViewModel(auth)
+        val vm = SignupViewModel(auth, SavedStateHandle())
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         vm.onId("creator"); vm.onPassword("siheung2026!"); vm.onConfirm("siheung2026!")
         vm.submit(UserRole.CREATOR); runCurrent()
@@ -99,7 +110,7 @@ class SignupViewModelTest {
     }
 
     @Test fun backWalksStepsAndExitsFromTheFirst() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
         assertTrue(vm.back()); assertEquals(SignupStep.Phone, vm.state.value.step)
         assertTrue(vm.back()); assertEquals(SignupStep.Terms, vm.state.value.step)
@@ -115,7 +126,7 @@ class SignupViewModelTest {
 
     @Test fun submitAfterDoneIsRejected() = runTest(dispatcher) {
         val auth = FakeAuth()
-        val vm = SignupViewModel(auth)
+        val vm = SignupViewModel(auth, SavedStateHandle())
         vm.readyToSubmit(); vm.submit(UserRole.CREATOR); runCurrent()
         assertEquals(SignupStep.Done, vm.state.value.step)
         vm.submit(UserRole.CREATOR); runCurrent()
@@ -124,7 +135,7 @@ class SignupViewModelTest {
 
     @Test fun changedPhoneDropsVerificationAndBlocksSubmit() = runTest(dispatcher) {
         val auth = FakeAuth()
-        val vm = SignupViewModel(auth)
+        val vm = SignupViewModel(auth, SavedStateHandle())
         vm.readyToSubmit()
         vm.onPhone("01011112222")
         assertNull(vm.state.value.verifiedPhone)
@@ -137,7 +148,7 @@ class SignupViewModelTest {
 
     @Test fun revokedRequiredTermBlocksSubmit() = runTest(dispatcher) {
         val auth = FakeAuth()
-        val vm = SignupViewModel(auth)
+        val vm = SignupViewModel(auth, SavedStateHandle())
         vm.readyToSubmit()
         vm.toggle(Term.Privacy)
         vm.submit(UserRole.CREATOR); runCurrent()
@@ -148,7 +159,7 @@ class SignupViewModelTest {
     }
 
     @Test fun backToPhoneRequiresReverification() = runTest(dispatcher) {
-        val vm = SignupViewModel(FakeAuth())
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
         vm.readyToSubmit()
         assertTrue(vm.back())
         val s = vm.state.value
@@ -164,7 +175,7 @@ class SignupViewModelTest {
 
     @Test fun inFlightIdentityEditsAreIgnoredAndDoneClearsCredentials() = runTest(dispatcher) {
         val auth = FakeAuth().apply { gate = CompletableDeferred() }
-        val vm = SignupViewModel(auth)
+        val vm = SignupViewModel(auth, SavedStateHandle())
         vm.readyToSubmit()
         vm.submit(UserRole.CREATOR); runCurrent()
         vm.onId("someone_else"); vm.onPassword("changed9!"); vm.onConfirm("changed9!")
@@ -176,5 +187,82 @@ class SignupViewModelTest {
         assertEquals("creator_siheung", s.id)
         assertEquals("", s.password); assertEquals("", s.confirm)
         assertEquals(listOf(UserRole.CREATOR, "01087654321", "creator_siheung", "siheung2026!"), auth.lastSignup)
+    }
+
+    // ---- auth-logic-review #5 / #6 / #8 / #9 ----
+
+    @Test fun backFromPhoneToTermsClearsTheChallenge() = runTest(dispatcher) {
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        vm.toAccount(); runCurrent()
+        assertEquals(OTP_SECONDS, vm.state.value.remainingSec)
+        assertTrue(vm.back())
+        val s = vm.state.value
+        assertEquals(SignupStep.Terms, s.step)
+        assertNull(s.challengePhone); assertEquals("", s.code); assertEquals(0, s.remainingSec)
+        advanceTimeBy(5000); runCurrent()
+        assertEquals(0, vm.state.value.remainingSec) // the countdown stopped with the challenge
+    }
+
+    @Test fun otpResultArrivingAfterLeavingPhoneIsIgnored() = runTest(dispatcher) {
+        val auth = FakeAuth().apply { otpGate = CompletableDeferred() }
+        val vm = SignupViewModel(auth, SavedStateHandle())
+        vm.toAccount(); runCurrent()
+        assertTrue(vm.back())
+        auth.otpGate!!.complete(Unit); runCurrent()
+        assertNull(vm.state.value.challengePhone); assertFalse(vm.state.value.sending)
+        assertEquals(0, vm.state.value.remainingSec)
+    }
+
+    @Test fun countdownIsDerivedFromTheDeadlineNotCountedTicks() = runTest(dispatcher) {
+        var clock = 0L
+        OtpCountdown.now = { clock }
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        vm.toAccount(); runCurrent()
+        assertEquals(180, vm.state.value.remainingSec)
+        clock = 100_000L // 100 s passed while ticks were stalled (background / Doze)
+        advanceTimeBy(1000); runCurrent()
+        assertEquals(80, vm.state.value.remainingSec)
+        clock = 181_000L
+        advanceTimeBy(1000); runCurrent()
+        assertEquals(0, vm.state.value.remainingSec)
+        vm.onCode("582914"); assertFalse(vm.state.value.canVerify)
+    }
+
+    @Test fun restoreKeepsTheChallengeDeadlineOnThePhoneStep() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SignupViewModel(FakeAuth(), handle)
+        first.toAccount(); runCurrent()
+        advanceTimeBy(10_000); runCurrent()
+        val restored = SignupViewModel(FakeAuth(), handle) // new VM, same saved state
+        val s = restored.state.value
+        assertEquals(SignupStep.Phone, s.step)
+        assertTrue(s.allAgreed); assertEquals("01087654321", s.phone)
+        assertEquals("01087654321", s.challengePhone); assertEquals(170, s.remainingSec)
+        restored.onCode("582914"); assertTrue(restored.state.value.canVerify)
+    }
+
+    @Test fun restorePastPhoneFallsBackToPhoneAndNeverPersistsSecrets() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SignupViewModel(FakeAuth(), handle)
+        first.readyToSubmit()
+        assertEquals(SignupStep.Account, first.state.value.step)
+        val restored = SignupViewModel(FakeAuth(), handle).state.value
+        assertEquals(SignupStep.Phone, restored.step) // verification is not persisted
+        assertEquals("creator_siheung", restored.id); assertEquals("01087654321", restored.phone)
+        assertNull(restored.verifiedPhone); assertNull(restored.challengePhone)
+        assertEquals("", restored.password); assertEquals("", restored.confirm); assertEquals("", restored.code)
+        val saved = handle.keys().map { handle.get<Any>(it) }
+        assertTrue(saved.none { it == "siheung2026!" || it == "582914" })
+        // Re-verifying is required before submit.
+        val vm = SignupViewModel(FakeAuth(), handle)
+        vm.submit(UserRole.CREATOR); runCurrent()
+        assertEquals(SignupStep.Phone, vm.state.value.step)
+    }
+
+    @Test fun backOnDoneIsLeftToTheCaller() = runTest(dispatcher) {
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle())
+        vm.readyToSubmit(); vm.submit(UserRole.CREATOR); runCurrent()
+        assertEquals(SignupStep.Done, vm.state.value.step)
+        assertFalse(vm.back()) // SignupRoute maps this to onFinished() on Done
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,7 +97,10 @@ const val DEMO_AUTH_NOTICE = "개발용 화면이에요 · 실제 인증 서버�
 @Composable
 fun RoleSelectionRoute(onConfirmed: (UserRole) -> Unit, vm: RoleViewModel = hiltViewModel()) {
     val error by vm.error.collectAsStateWithLifecycle()
-    RoleSelectionScreen(error = error, onStart = { role -> vm.confirm(role) { onConfirmed(role) } })
+    val confirmed by vm.confirmed.collectAsStateWithLifecycle()
+    // Navigation is driven by state, so a recreated activity (new NavController) still moves on.
+    LaunchedEffect(confirmed) { confirmed?.let(onConfirmed) }
+    RoleSelectionScreen(error = error, onStart = vm::confirm)
 }
 
 @Composable
