@@ -85,9 +85,9 @@ class SignupViewModelTest {
         val auth = FakeAuth().apply { gate = CompletableDeferred() }
         val vm = SignupViewModel(auth, SavedStateHandle())
         vm.toAccount(); runCurrent(); vm.onCode("582914"); vm.verify()
-        vm.onId(" creator_siheung ")
-        assertEquals("creator_siheung", vm.state.value.id)
-        vm.onPassword("creator_siheung"); vm.onConfirm("creator_siheung")
+        vm.onId(" creator_shg ")
+        assertEquals("creator_shg", vm.state.value.id)
+        vm.onPassword("creator_shg"); vm.onConfirm("creator_shg")
         assertFalse(vm.state.value.canSubmit) // no digit/symbol mix and equals ID
         val pw = " siheung2026! "
         vm.onPassword(pw); vm.onConfirm("different1!")
@@ -96,7 +96,7 @@ class SignupViewModelTest {
         vm.submit(UserRole.PROVIDER); vm.submit(UserRole.PROVIDER); runCurrent(); vm.submit(UserRole.PROVIDER)
         auth.gate!!.complete(Unit); runCurrent()
         assertEquals(1, auth.signupCalls)
-        assertEquals(listOf(UserRole.PROVIDER, "01087654321", "creator_siheung", pw), auth.lastSignup)
+        assertEquals(listOf(UserRole.PROVIDER, "01087654321", "creator_shg", pw), auth.lastSignup)
         assertEquals(SignupStep.Done, vm.state.value.step) // labelled demo completion
     }
 
@@ -122,7 +122,7 @@ class SignupViewModelTest {
 
     private fun SignupViewModel.readyToSubmit() {
         toAccount(); dispatcher.scheduler.runCurrent(); onCode("582914"); verify()
-        onId("creator_siheung"); onPassword("siheung2026!"); onConfirm("siheung2026!")
+        onId("creator_shg"); onPassword("siheung2026!"); onConfirm("siheung2026!")
     }
 
     @Test fun submitAfterDoneIsRejected() = runTest(dispatcher) {
@@ -180,14 +180,14 @@ class SignupViewModelTest {
         vm.readyToSubmit()
         vm.submit(UserRole.CREATOR); runCurrent()
         vm.onId("someone_else"); vm.onPassword("changed9!"); vm.onConfirm("changed9!")
-        assertEquals("creator_siheung", vm.state.value.id)
+        assertEquals("creator_shg", vm.state.value.id)
         assertEquals("siheung2026!", vm.state.value.password)
         auth.gate!!.complete(Unit); runCurrent()
         val s = vm.state.value
         assertEquals(SignupStep.Done, s.step)
-        assertEquals("creator_siheung", s.id)
+        assertEquals("creator_shg", s.id)
         assertEquals("", s.password); assertEquals("", s.confirm)
-        assertEquals(listOf(UserRole.CREATOR, "01087654321", "creator_siheung", "siheung2026!"), auth.lastSignup)
+        assertEquals(listOf(UserRole.CREATOR, "01087654321", "creator_shg", "siheung2026!"), auth.lastSignup)
     }
 
     // ---- auth-logic-review #5 / #6 / #8 / #9 ----
@@ -249,7 +249,7 @@ class SignupViewModelTest {
         assertEquals(SignupStep.Account, first.state.value.step)
         val restored = SignupViewModel(FakeAuth(), handle).state.value
         assertEquals(SignupStep.Phone, restored.step) // verification is not persisted
-        assertEquals("creator_siheung", restored.id); assertEquals("01087654321", restored.phone)
+        assertEquals("creator_shg", restored.id); assertEquals("01087654321", restored.phone)
         assertNull(restored.verifiedPhone); assertNull(restored.challengePhone)
         assertEquals("", restored.password); assertEquals("", restored.confirm); assertEquals("", restored.code)
         val saved = handle.keys().map { handle.get<Any>(it) }

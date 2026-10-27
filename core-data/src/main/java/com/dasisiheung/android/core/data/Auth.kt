@@ -72,8 +72,8 @@ abstract class AuthModule {
 }
 
 object AuthValidation {
-    // ponytail: storage guard only (keeps saved-state Bundles small), not the product ID rule; replace when the ID policy is confirmed.
-    const val MAX_ID_INPUT = 100
+    /** Docs "계정·정책 규칙 > 아이디" (확정 2026-10-27): at most 12 characters; extra input is not accepted. */
+    const val MAX_ID_INPUT = 12
 
     /** Korean mobile: 010 + 8 digits, hyphens optional. */
     fun normalizePhone(input: String): String? =
