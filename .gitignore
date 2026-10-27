@@ -99,3 +99,30 @@ node_modules/
 /docs/orchestration/development-*/source-and-dispatch.json
 /docs/orchestration/development-*/*-assembly.json
 /docs/orchestration/development-*/security-review/background-e2e-handoff.json
+
+# Generated local knowledge graph
+/graphify-out/
+
+# Local authentication and tool state
+.envrc
+.netrc
+.pypirc
+id_rsa
+id_ed25519
+*.kdbx
+*.secret
+
+# Python analysis caches and local coverage output
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local backups, database dumps and performance captures
+/backups/
+/dumps/
+*.dump
+*.sql.gz
+*.perfetto-trace
+*.heapprofile
