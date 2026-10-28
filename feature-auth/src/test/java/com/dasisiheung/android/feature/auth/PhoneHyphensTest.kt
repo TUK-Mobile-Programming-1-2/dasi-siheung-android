@@ -18,7 +18,7 @@ class PhoneHyphensTest {
     }
 
     @Test fun partialInputMapsEveryOffset() {
-        for (d in listOf("", "010", "0101", "0101234", "01012345")) {
+        for (d in listOf("", "010", "0101", "0101234", "01012345", "0111234567", "01012345678")) {
             val r = t(d)
             for (i in 0..d.length) assertEquals(i, r.offsetMapping.transformedToOriginal(r.offsetMapping.originalToTransformed(i)))
         }
