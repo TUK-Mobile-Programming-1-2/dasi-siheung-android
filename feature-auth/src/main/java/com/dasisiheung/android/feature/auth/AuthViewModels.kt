@@ -54,6 +54,10 @@ const val OTP_SECONDS = 180
 const val UNAVAILABLE_MESSAGE = "인증 서버가 아직 연결되지 않았어요. 개발용 화면이라 실제 로그인은 되지 않아요."
 const val GENERIC_ERROR = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요"
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
+private suspend fun deferredOtpResult(): AuthResult { delay(600); return AuthResult.Unavailable }
+
+// Deferred: OTP is post-MVP (decision 2026-10-28)
 data class PhoneLoginState(
     /** Digits only; hyphens are display formatting. */
     val phone: String = "",
@@ -71,6 +75,7 @@ data class PhoneLoginState(
     val codeSent get() = challengePhone != null
 }
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
 @HiltViewModel
 class PhoneLoginViewModel @Inject constructor(
     private val auth: AuthRepository,
@@ -121,7 +126,7 @@ class PhoneLoginViewModel @Inject constructor(
         _state.update { it.copy(sending = true, message = null) }
         viewModelScope.launch {
             val result = try {
-                auth.requestOtp(phone)
+                deferredOtpResult()
             } catch (e: CancellationException) {
                 _state.update { it.copy(sending = false) }
                 throw e
@@ -182,7 +187,7 @@ class PhoneLoginViewModel @Inject constructor(
         _state.update { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
             val message = try {
-                if (auth.loginWithOtp(phone, s.code) is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else GENERIC_ERROR
+                if (deferredOtpResult() is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else GENERIC_ERROR
             } catch (e: CancellationException) {
                 _state.update { it.copy(submitting = false) }
                 throw e
@@ -194,10 +199,10 @@ class PhoneLoginViewModel @Inject constructor(
     }
 }
 
-data class IdLoginState(
-    val id: String = "",
+data class EmailLoginState(
+    val email: String = "",
     val password: String = "",
-    val idError: String? = null,
+    val emailError: String? = null,
     val passwordError: String? = null,
     val submitting: Boolean = false,
     val message: String? = null,
@@ -207,45 +212,42 @@ private const val KEY_PHONE = "phone"
 private const val KEY_CHALLENGE = "challengePhone"
 private const val KEY_DEADLINE = "deadline"
 private const val KEY_BOOT = "otp_boot"
-private const val KEY_ID = "id"
+private const val KEY_EMAIL = "email"
 
 @HiltViewModel
-class IdLoginViewModel @Inject constructor(private val auth: AuthRepository, private val saved: SavedStateHandle) : ViewModel() {
-    // Only the ID survives process death; the password is never persisted.
-    private val _state = MutableStateFlow(IdLoginState(id = saved.get<String>(KEY_ID).orEmpty()))
-    val state: StateFlow<IdLoginState> = _state.asStateFlow()
+class EmailLoginViewModel @Inject constructor(private val auth: AuthRepository, private val saved: SavedStateHandle) : ViewModel() {
+    // Only email survives process death; passwords remain in memory only.
+    private val _state = MutableStateFlow(EmailLoginState(email = saved.get<String>(KEY_EMAIL).orEmpty()))
+    val state: StateFlow<EmailLoginState> = _state.asStateFlow()
 
-    fun onId(v: String) {
-        val id = v.trim().take(AuthValidation.MAX_ID_INPUT)
-        saved[KEY_ID] = id
-        _state.update { it.copy(id = id, idError = null, message = null) }
+    fun onEmail(v: String) {
+        if (_state.value.submitting) return
+        val email = v.trim() // keyboard-added spaces are never part of an address; passwords are not trimmed
+        saved[KEY_EMAIL] = email
+        _state.update { it.copy(email = email, emailError = null, message = null) }
     }
-    // Passwords are kept exactly as typed: no trimming or truncation.
-    fun onPassword(v: String) = _state.update { it.copy(password = v, passwordError = null, message = null) }
+    fun onPassword(v: String) {
+        if (!_state.value.submitting) _state.update { it.copy(password = v, passwordError = null, message = null) }
+    }
 
     fun submit() {
         val s = _state.value
         if (s.submitting) return
-        // Login preserves the supplied credential. Signup policy (8–20, letters/digits/special, different from ID)
-        // is confirmed in Google Docs and belongs to signup validation; the server verifies login credentials.
-        if (s.id.isEmpty() || s.password.isEmpty()) {
-            return _state.update {
-                it.copy(
-                    idError = if (s.id.isEmpty()) "아이디를 입력해 주세요" else null,
-                    passwordError = if (s.password.isEmpty()) "비밀번호를 입력해 주세요" else null,
-                )
-            }
+        // LoginRequest only requires non-blank values; signup format rules are not login restrictions.
+        if (s.email.isBlank() || s.password.isBlank()) {
+            return _state.update { it.copy(
+                emailError = if (s.email.isBlank()) "이메일을 입력해 주세요" else null,
+                passwordError = if (s.password.isBlank()) "비밀번호를 입력해 주세요" else null,
+            ) }
         }
         _state.update { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
             val message = try {
-                if (auth.loginWithId(s.id, s.password) is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else GENERIC_ERROR
+                if (auth.login(s.email, s.password) is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else GENERIC_ERROR
             } catch (e: CancellationException) {
                 _state.update { it.copy(submitting = false) }
                 throw e
-            } catch (e: Exception) {
-                GENERIC_ERROR
-            }
+            } catch (e: Exception) { GENERIC_ERROR }
             _state.update { it.copy(submitting = false, message = message) }
         }
     }

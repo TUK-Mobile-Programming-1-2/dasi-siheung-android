@@ -31,9 +31,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
@@ -61,8 +65,6 @@ import com.dasisiheung.android.core.ui.DsTextField
 import com.dasisiheung.android.core.ui.DsType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,23 +83,15 @@ enum class Term(val label: String, val required: Boolean, val viewable: Boolean)
     Marketing("[선택] 혜택 및 공간 이벤트 알림", false, false),
 }
 
-enum class SignupStep(val label: String) { Terms("약관 동의"), Phone("휴대폰 인증"), Account("로그인 계정 설정"), Done("") }
+enum class SignupStep(val label: String) { Terms("약관 동의"), Account("계정 정보"), Done("") }
 
 data class SignupState(
     val step: SignupStep = SignupStep.Terms,
     val agreed: Set<Term> = emptySet(),
     val viewing: Term? = null,
-    /** Digits only. */
+    val email: String = "",
+    val name: String = "",
     val phone: String = "",
-    val code: String = "",
-    val phoneError: String? = null,
-    val sending: Boolean = false,
-    /** Phone the current code was requested for; null = no challenge (see PhoneLoginViewModel). */
-    val challengePhone: String? = null,
-    /** DEMO-ONLY countdown (OTP_SECONDS); the server owns the real lifetime. */
-    val remainingSec: Int = 0,
-    val verifiedPhone: String? = null,
-    val id: String = "",
     val password: String = "",
     val confirm: String = "",
     val submitting: Boolean = false,
@@ -105,216 +99,86 @@ data class SignupState(
 ) {
     val termsOk get() = Term.entries.filter { it.required }.all { it in agreed }
     val allAgreed get() = agreed.size == Term.entries.size
-    val codeSent get() = challengePhone != null
-    val canVerify get() = challengePhone != null && challengePhone == phone && remainingSec > 0 && AuthValidation.isOtp(code)
-    val passwordCheck get() = AuthValidation.checkPassword(password, id)
+    val passwordCheck get() = AuthValidation.checkPassword(password)
     val confirmMatches get() = confirm.isNotEmpty() && confirm == password
-    val canSubmit get() = id.isNotBlank() && passwordCheck.ok && confirmMatches
+    val canSubmit get() = AuthValidation.isEmail(email) && AuthValidation.isName(name) &&
+        AuthValidation.normalizePhone(phone) != null && passwordCheck.ok && confirmMatches
 }
 
 @HiltViewModel
-class SignupViewModel @Inject constructor(
-    private val auth: AuthRepository,
-    private val handle: SavedStateHandle,
-    private val bootSession: OtpBootSession,
-) : ViewModel() {
+class SignupViewModel @Inject constructor(private val auth: AuthRepository, private val handle: SavedStateHandle) : ViewModel() {
     private val _state = MutableStateFlow(restore())
     val state: StateFlow<SignupState> = _state.asStateFlow()
-    private var countdown: Job? = null
 
-    init {
-        handle.get<Long>(KEY_DEADLINE)?.let(::startCountdown)
-    }
-
-    /**
-     * Process-death restore. Only step, agreed terms, phone, ID and the challenge deadline survive;
-     * password, confirm, code and the verified phone are never persisted, so a step past Phone falls back to Phone.
-     */
     private fun restore(): SignupState {
-        val step = SignupStep.entries.firstOrNull { it.name == handle.get<String>(KEY_STEP) } ?: SignupStep.Terms
-        val phone = handle.get<String>(KEY_PHONE).orEmpty()
-        // A deadline can look valid after reboot, so require a matching boot as well as a plausible lifetime.
-        val sameBoot = bootSession.id != null && handle.get<Int>(KEY_BOOT) == bootSession.id
-        val deadline = handle.get<Long>(KEY_DEADLINE)?.takeIf { sameBoot && OtpCountdown.remainingSec(it) <= OTP_SECONDS }
-        if (deadline == null) {
-            handle.remove<Long>(KEY_DEADLINE) // init then starts no countdown
-            handle.remove<Int>(KEY_BOOT)
-        }
+        // Old OTP challenges never participate in the MVP signup flow.
+        handle.remove<String>("signup_id")
+        handle.remove<Long>("signup_challenge_deadline")
+        handle.remove<Int>("signup_challenge_boot")
+        val savedStep = handle.get<String>(KEY_STEP)
         return SignupState(
-            step = if (step > SignupStep.Phone) SignupStep.Phone else step,
+            step = if (savedStep in setOf("Phone", "Account", "Done")) SignupStep.Account else SignupStep.Terms,
             agreed = handle.get<ArrayList<String>>(KEY_AGREED).orEmpty().mapNotNull { n -> Term.entries.firstOrNull { it.name == n } }.toSet(),
-            phone = phone,
-            id = handle.get<String>(KEY_ID).orEmpty(),
-            challengePhone = phone.takeIf { deadline != null && it.isNotEmpty() },
-            remainingSec = deadline?.let(OtpCountdown::remainingSec) ?: 0,
+            email = handle.get<String>(KEY_EMAIL).orEmpty(),
+            name = handle.get<String>(KEY_NAME).orEmpty(),
+            phone = handle.get<String>(KEY_PHONE).orEmpty(),
         )
     }
-
     private fun edit(f: (SignupState) -> SignupState) {
         _state.update(f)
         _state.value.let {
             handle[KEY_STEP] = it.step.name
             handle[KEY_AGREED] = ArrayList(it.agreed.map(Term::name))
-            handle[KEY_PHONE] = it.phone
-            handle[KEY_ID] = it.id
+            handle[KEY_EMAIL] = it.email; handle[KEY_NAME] = it.name; handle[KEY_PHONE] = it.phone
         }
     }
-
-    /** The UI countdown is derived from [deadline] each tick, so delays or background time never add seconds. */
-    private fun startCountdown(deadline: Long) {
-        handle[KEY_BOOT] = bootSession.id
-        handle[KEY_DEADLINE] = deadline
-        countdown?.cancel()
-        countdown = viewModelScope.launch {
-            while (true) {
-                val left = OtpCountdown.remainingSec(deadline)
-                _state.update { it.copy(remainingSec = left) }
-                if (left == 0) break
-                delay(1000)
-            }
-        }
-    }
-
-    private fun stopCountdown() {
-        countdown?.cancel()
-        handle.remove<Long>(KEY_DEADLINE)
-        handle.remove<Int>(KEY_BOOT)
-    }
-
-    // Terms
-    fun toggleAll() = edit { it.copy(agreed = if (it.allAgreed) emptySet() else Term.entries.toSet()) }
-    fun toggle(term: Term) = edit { it.copy(agreed = if (term in it.agreed) it.agreed - term else it.agreed + term) }
+    fun toggleAll() { if (!_state.value.submitting) edit { it.copy(agreed = if (it.allAgreed) emptySet() else Term.entries.toSet()) } }
+    fun toggle(term: Term) { if (!_state.value.submitting) edit { it.copy(agreed = if (term in it.agreed) it.agreed - term else it.agreed + term) } }
     fun view(term: Term?) = edit { it.copy(viewing = term) }
-
-    fun next() {
-        val s = _state.value
-        if (s.step == SignupStep.Terms && s.termsOk) edit { it.copy(step = SignupStep.Phone) }
-    }
-
-    /** Returns false at the first step so the caller can leave signup. */
+    fun next() { if (_state.value.step == SignupStep.Terms && _state.value.termsOk) edit { it.copy(step = SignupStep.Account) } }
     fun back(): Boolean {
-        val s = _state.value
-        if (s.submitting) return true
-        when (s.step) {
-            SignupStep.Terms -> return false
-            SignupStep.Phone -> {
-                // Same as Account -> Phone: leaving the step drops the challenge, so a late requestOtp cannot attach one to Terms.
-                stopCountdown()
-                edit { it.copy(step = SignupStep.Terms, challengePhone = null, code = "", remainingSec = 0) }
-            }
-            SignupStep.Account -> {
-                // Re-verification required: drop the frozen challenge, code, timer, the verified phone and typed passwords.
-                stopCountdown()
-                edit { it.copy(step = SignupStep.Phone, challengePhone = null, code = "", remainingSec = 0, verifiedPhone = null, password = "", confirm = "") }
-            }
-            SignupStep.Done -> return false
-        }
+        if (_state.value.submitting) return true
+        if (_state.value.step != SignupStep.Account) return false
+        edit { it.copy(step = SignupStep.Terms, password = "", confirm = "", message = null) }
         return true
     }
-
-    // Phone (same client rules as PhoneLoginViewModel; the server must still verify the code)
-    fun onPhone(v: String) {
-        val digits = v.filter(Char::isDigit).take(11)
-        val s0 = _state.value
-        val invalidate = s0.challengePhone.let { it != null && it != digits }
-        if (invalidate) stopCountdown()
-        edit {
-            val base = if (invalidate) it.copy(phone = digits, challengePhone = null, code = "", remainingSec = 0, phoneError = null, message = null)
-                else it.copy(phone = digits, phoneError = null, message = null)
-            // A verification only ever covers the exact number it was made for.
-            if (base.verifiedPhone != null && base.verifiedPhone != digits) base.copy(verifiedPhone = null) else base
-        }
-    }
-
-    fun onCode(v: String) = edit { it.copy(code = v.filter(Char::isDigit).take(6), message = null) }
-
-    fun sendCode() {
-        val s = _state.value
-        if (s.step != SignupStep.Phone || s.sending) return
-        val phone = AuthValidation.normalizePhone(s.phone)
-            ?: return edit { it.copy(phoneError = "010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요") }
-        edit { it.copy(sending = true, message = null) }
-        viewModelScope.launch {
-            val result = try {
-                auth.requestOtp(phone)
-            } catch (e: CancellationException) {
-                edit { it.copy(sending = false) }
-                throw e
-            } catch (e: Exception) {
-                edit { it.copy(sending = false, message = GENERIC_ERROR) }
-                return@launch
-            }
-            if (result is AuthResult.CodeSent && _state.value.phone == phone && _state.value.step == SignupStep.Phone) {
-                edit { it.copy(sending = false, challengePhone = phone, code = "") }
-                startCountdown(OtpCountdown.deadline())
-            } else {
-                edit { it.copy(sending = false, message = if (result is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else null) }
-            }
-        }
-    }
-
-    /** DEMO: client-side check only (challenge for this phone, 6 digits, not expired). No server verification exists yet. */
-    fun verify() {
-        val s = _state.value
-        if (s.step != SignupStep.Phone || s.sending || !s.canVerify) return
-        // remainingSec is only the last tick; a stalled ticker must not let an expired challenge through.
-        if (handle.get<Long>(KEY_DEADLINE).let { it == null || OtpCountdown.remainingSec(it) == 0 }) return _state.update { it.copy(remainingSec = 0) }
-        stopCountdown()
-        edit { it.copy(verifiedPhone = s.phone, step = SignupStep.Account) }
-    }
-
-    // Account
-    // Edits are ignored while submitting: the submitted identity is final for this attempt.
-    fun onId(v: String) { if (!_state.value.submitting) edit { it.copy(id = v.trim().take(AuthValidation.MAX_ID_INPUT), message = null) } }
-    // Passwords are kept exactly as typed: no trimming or truncation.
+    fun onEmail(v: String) { if (!_state.value.submitting) edit { it.copy(email = v.trim(), message = null) } }
+    fun onName(v: String) { if (!_state.value.submitting) edit { it.copy(name = v, message = null) } }
+    fun onPhone(v: String) { if (!_state.value.submitting) edit { it.copy(phone = v, message = null) } }
     fun onPassword(v: String) { if (!_state.value.submitting) edit { it.copy(password = v, message = null) } }
     fun onConfirm(v: String) { if (!_state.value.submitting) edit { it.copy(confirm = v, message = null) } }
 
     fun submit(role: UserRole) {
         val s = _state.value
-        val phone = s.verifiedPhone
-        // The VM owns the invariants, not the UI: account step, required terms, verification of the current number, valid fields, one attempt.
         if (s.step != SignupStep.Account || s.submitting || !s.termsOk || !s.canSubmit) return
-        if (phone == null || phone != AuthValidation.normalizePhone(s.phone)) return
-        val submittedId = s.id
+        val phone = AuthValidation.normalizePhone(s.phone) ?: return
         edit { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
-            val result = try {
-                auth.signup(role, phone, submittedId, s.password)
-            } catch (e: CancellationException) {
-                edit { it.copy(submitting = false) }
-                throw e
-            } catch (e: Exception) {
-                edit { it.copy(submitting = false, message = GENERIC_ERROR) }
-                return@launch
-            }
-            // No signup API yet: the fake answers Unavailable and the completion screen is shown as a labelled demo.
+            val result = try { auth.signup(role, s.email, s.password, s.name, phone) }
+            catch (e: CancellationException) { edit { it.copy(submitting = false) }; throw e }
+            catch (e: Exception) { edit { it.copy(submitting = false, message = GENERIC_ERROR) }; return@launch }
             edit {
-                // Done shows the submitted identity and keeps no credentials in memory.
-                if (result is AuthResult.Unavailable) it.copy(submitting = false, step = SignupStep.Done, id = submittedId, password = "", confirm = "")
+                // A labelled preview, never a successful server signup or an authenticated session.
+                if (result is AuthResult.Unavailable) it.copy(step = SignupStep.Done, submitting = false, password = "", confirm = "")
                 else it.copy(submitting = false, message = GENERIC_ERROR)
             }
         }
     }
 }
-
 private const val KEY_STEP = "signup_step"
 private const val KEY_AGREED = "signup_agreed"
+private const val KEY_EMAIL = "signup_email"
+private const val KEY_NAME = "signup_name"
 private const val KEY_PHONE = "signup_phone"
-private const val KEY_ID = "signup_id"
-private const val KEY_DEADLINE = "signup_challenge_deadline"
-private const val KEY_BOOT = "signup_challenge_boot"
 
 @Composable
 fun SignupRoute(role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    // Back on Done leaves the same way as the CTA instead of returning to the screen below signup.
     val back = { if (!vm.back()) { if (s.step == SignupStep.Done) onFinished() else onExit() } }
     androidx.activity.compose.BackHandler(onBack = back)
     when (s.step) {
         SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, vm::view, onChangeRole, vm::next)
-        SignupStep.Phone -> PhoneStep(s, back, vm::onPhone, vm::onCode, vm::sendCode, vm::verify)
-        SignupStep.Account -> AccountStep(s, back, vm::onId, vm::onPassword, vm::onConfirm) { vm.submit(role) }
+        SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone) { vm.submit(role) }
         SignupStep.Done -> DoneStep(s, role, onFinished)
     }
 }
@@ -346,10 +210,10 @@ private fun SignupScaffold(
             val index = step.ordinal + 1
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Text(step.label, style = DsType.captionMedium, color = c.textSub)
-                Text("$index/4", style = DsType.captionMedium, color = c.pointText)
+                Text("$index/3", style = DsType.captionMedium, color = c.pointText)
             }
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surface)) {
-                Box(Modifier.fillMaxWidth(index / 4f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.point))
+                Box(Modifier.fillMaxWidth(index / 3f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.point))
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 24.dp, 16.dp, 0.dp), content = body)
@@ -445,78 +309,38 @@ private fun TermsStep(
     }
 }
 
-// ---- COM-01-D 휴대폰 인증 (2/4) ----
+// ---- MVP account fields ----
 
 @Composable
-private fun PhoneStep(s: SignupState, onBack: () -> Unit, onPhone: (String) -> Unit, onCode: (String) -> Unit, onSend: () -> Unit, onVerify: () -> Unit) {
-    val c = Ds.colors
-    SignupScaffold(SignupStep.Phone, onBack, bottom = {
-        Text("휴대폰 번호는 본인 확인과 신청 결과 알림에만 사용해요. 시범 운영이 끝나면 파기돼요.", style = DsType.caption, color = c.textSub,
-            modifier = Modifier.fillMaxWidth())
-        DsPrimaryButton("인증 완료", onVerify, enabled = s.canVerify)
-    }) {
-        Text("휴대폰 번호로\n인증번호를 받아 주세요", style = DsType.display, color = c.text)
-        Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DsTextField("휴대폰 번호", s.phone, onPhone, placeholder = "010-1234-5678", error = s.phoneError,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), visualTransformation = PhoneHyphens)
-            Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                Box(Modifier.heightIn(min = 48.dp).clickable(enabled = !s.sending, role = Role.Button, onClick = onSend).padding(start = 8.dp), Alignment.CenterEnd) {
-                    Text(if (s.codeSent) "재전송" else "인증요청", style = DsType.label, color = if (s.sending) c.textSub else c.pointText)
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DsTextField("인증번호 6자리", s.code, onCode, placeholder = "000000", enabled = s.codeSent,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-            if (s.codeSent) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    if (s.remainingSec > 0) Hint("인증번호를 요청했어요", true) else Hint("입력 시간이 지났어요. 재전송해 주세요", false)
-                }
-                Text("남은 시간 %d:%02d".format(s.remainingSec / 60, s.remainingSec % 60), style = DsType.label, color = c.pointText)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        // Truthful demo copy: no SMS is sent and no resend interval is promised until the OTP API defines one.
-        Note("문자가 오지 않나요?", "스팸 문자함을 먼저 확인해 주세요. 개발용 화면이라 지금은 실제 문자가 발송되지 않아요.")
-        s.message?.let { Spacer(Modifier.height(12.dp)); DsFakeDataBanner(it) }
-    }
-}
-
-// ---- COM-01-E 로그인 계정 설정 (3/4), incl. 비밀번호 규칙 미충족 ----
-
-@Composable
-private fun AccountStep(s: SignupState, onBack: () -> Unit, onId: (String) -> Unit, onPassword: (String) -> Unit, onConfirm: (String) -> Unit, onSubmit: () -> Unit) {
+private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) -> Unit, onPassword: (String) -> Unit, onConfirm: (String) -> Unit, onName: (String) -> Unit, onPhone: (String) -> Unit, onSubmit: () -> Unit) {
     val c = Ds.colors
     SignupScaffold(SignupStep.Account, onBack, bottom = {
-        Note("가입 후 로그인 방법", "휴대폰 인증번호 또는 지금 만든 아이디·비밀번호로 로그인할 수 있어요.")
-        Spacer(Modifier.height(4.dp))
-        DsPrimaryButton("회원가입 완료", onSubmit, enabled = s.canSubmit, loading = s.submitting)
+        DsFakeDataBanner(DEMO_AUTH_NOTICE)
+        DsPrimaryButton("가입 정보 확인", onSubmit, enabled = s.canSubmit, loading = s.submitting)
     }) {
-        Text("아이디와 비밀번호를\n만들어 주세요", style = DsType.display, color = c.text)
+        Text("계정 정보를\n입력해 주세요", style = DsType.display, color = c.text)
         Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DsTextField("아이디", s.id, onId)
-            // Availability needs the server; never claim "사용 가능한 아이디예요" from a fake.
-            if (s.id.isNotBlank()) Hint("아이디 중복 확인은 서버 연결 후에 할 수 있어요", null)
-        }
-        Spacer(Modifier.height(16.dp))
-        val pw = s.passwordCheck
-        val typed = s.password.isNotEmpty()
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DsTextField("비밀번호", s.password, onPassword, errorBorder = typed && !pw.ok,
+        // The email error waits until the field is left once, so it never flashes on the first typed character.
+        // (Submit is disabled while invalid, so leaving the field is the only path to a visible error.)
+        var emailLeft by rememberSaveable { mutableStateOf(false) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            DsTextField("이메일", s.email, onEmail, enabled = !s.submitting,
+                modifier = Modifier.onFocusChanged { if (!it.hasFocus && s.email.isNotEmpty()) emailLeft = true },
+                error = if (emailLeft && !AuthValidation.isEmail(s.email)) "올바른 이메일을 254자 이내로 입력해 주세요" else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DsTextField("비밀번호", s.password, onPassword, enabled = !s.submitting, errorBorder = s.password.isNotEmpty() && !s.passwordCheck.ok,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+                Hint("영문과 숫자를 포함해 8~64자", s.passwordCheck.ok.takeIf { s.password.isNotEmpty() })
+            }
+            DsTextField("비밀번호 확인", s.confirm, onConfirm, enabled = !s.submitting,
+                error = if (s.confirm.isNotEmpty() && !s.confirmMatches) "비밀번호가 일치하지 않아요" else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
-            Hint("8~20자 영문·숫자·특수문자 조합", if (typed) pw.lengthAndMix else null)
-            if (typed && !pw.differsFromId) Hint("아이디와 다른 비밀번호를 사용해 주세요", false)
-            else Hint("아이디와 다른 비밀번호", if (typed) pw.differsFromId else null)
-        }
-        Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val typedConfirm = s.confirm.isNotEmpty()
-            DsTextField("비밀번호 확인", s.confirm, onConfirm, errorBorder = typedConfirm && !s.confirmMatches,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
-            if (typedConfirm) Hint(if (s.confirmMatches) "비밀번호가 일치해요" else "비밀번호가 일치하지 않아요", s.confirmMatches)
+            DsTextField("이름", s.name, onName, enabled = !s.submitting,
+                error = if (s.name.isNotEmpty() && !AuthValidation.isName(s.name)) "이름을 30자 이내로 입력해 주세요" else null)
+            DsTextField("휴대폰 번호", s.phone, { onPhone(it.filter { ch -> ch in '0'..'9' }) }, enabled = !s.submitting,
+                error = if (s.phone.isNotEmpty() && AuthValidation.normalizePhone(s.phone) == null) "휴대폰 번호 형식을 확인해 주세요" else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), visualTransformation = PhoneHyphens)
         }
         s.message?.let { Spacer(Modifier.height(12.dp)); DsFakeDataBanner(it) }
     }
@@ -533,14 +357,15 @@ private fun DoneStep(s: SignupState, role: UserRole, onFinished: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.size(80.dp).clip(CircleShape).background(c.pointTint), Alignment.Center) { Icon(R.drawable.signup_ic_party, 36, c.point) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("가입을 축하해요!", style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() })
-                Text(if (provider) "다시, 시흥의 제공자로 함께해요." else "다시, 시흥의 창작자로 함께해요.", style = DsType.body, color = c.textSub)
+                Text("가입 정보 확인", style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() })
+                Text("실제 가입은 서버 연결 후 가능해요.", style = DsType.body, color = c.textSub)
             }
             DsFakeDataBanner("개발용 화면이에요 · 서버 연결 전이라 실제 계정은 만들어지지 않았어요")
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SummaryRow("아이디", s.id)
-                SummaryRow("휴대폰 번호", AuthValidation.formatPhone(s.verifiedPhone.orEmpty()))
+                SummaryRow("이메일", s.email)
+                SummaryRow("이름", s.name)
+                SummaryRow("휴대폰 번호", AuthValidation.formatPhone(s.phone))
                 SummaryRow("회원 유형", if (provider) "제공자" else "창작자")
             }
             Text("이렇게 시작해 보세요", style = DsType.heading, color = c.text)
@@ -568,7 +393,7 @@ private fun DoneStep(s: SignupState, role: UserRole, onFinished: () -> Unit) {
             }
         }
         Column(Modifier.padding(16.dp, 12.dp, 16.dp, 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DsPrimaryButton(if (provider) "내 공간 관리 시작하기" else "서비스 시작하기", onFinished)
+            DsPrimaryButton("로그인 화면으로", onFinished)
             Text("개인정보 처리방침 · 서비스 이용약관", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
         }
     }

@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.auth
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -92,7 +94,7 @@ fun PasswordRecoveryScreen(
                 } else {
                     DsTextField("새 비밀번호", s.password, onPassword, enabled = !s.busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
-                    Text("${if (s.passwordCheck.lengthAndMix) "✓" else "·"} 8~20자 영문·숫자·특수문자 조합\n${if (s.passwordCheck.differsFromId) "✓" else "·"} 아이디와 다른 비밀번호",
+                    Text("${if (s.passwordCheck.lengthAndMix) "✓" else "·"} 영문과 숫자를 포함해 8~64자",
                         style = DsType.caption, color = c.text)
                     DsTextField("비밀번호 확인", s.confirm, onConfirm, enabled = !s.busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation(),

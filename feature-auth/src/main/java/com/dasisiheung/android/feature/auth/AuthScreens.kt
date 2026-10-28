@@ -169,12 +169,14 @@ private fun SignupLink(onSignup: () -> Unit) {
     }
 }
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
 @Composable
 fun PhoneLoginRoute(onSwitchToId: () -> Unit, onSignup: () -> Unit, vm: PhoneLoginViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     PhoneLoginScreen(s, vm::onPhone, vm::onCode, vm::sendCode, vm::submit, onSwitchToId, onSignup)
 }
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
 @Composable
 fun PhoneLoginScreen(
     s: PhoneLoginState,
@@ -215,34 +217,25 @@ fun PhoneLoginScreen(
 }
 
 @Composable
-fun IdLoginRoute(onSwitchToPhone: () -> Unit, onSignup: () -> Unit, onForgotPassword: () -> Unit, vm: IdLoginViewModel = hiltViewModel()) {
+fun EmailLoginRoute(onSignup: () -> Unit, vm: EmailLoginViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    IdLoginScreen(s, vm::onId, vm::onPassword, vm::submit, onSwitchToPhone, onSignup, onForgotPassword)
+    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup)
 }
 
 @Composable
-fun IdLoginScreen(
-    s: IdLoginState,
-    onId: (String) -> Unit,
+fun EmailLoginScreen(
+    s: EmailLoginState,
+    onEmail: (String) -> Unit,
     onPassword: (String) -> Unit,
     onSubmit: () -> Unit,
-    onSwitchToPhone: () -> Unit,
     onSignup: () -> Unit,
-    onForgotPassword: () -> Unit,
 ) {
     AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit) }) {
-        Headline("아이디로 로그인", "등록한 아이디와 비밀번호를 입력해 주세요")
-        DsSegmented(LOGIN_TABS, 1, onSelect = { if (it == 0) onSwitchToPhone() })
-        DsTextField("아이디", s.id, onId, error = s.idError)
-        DsTextField(
-            "비밀번호", s.password, onPassword,
-            error = s.passwordError,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            visualTransformation = PasswordVisualTransformation(),
-        )
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onForgotPassword).padding(top = 12.dp), contentAlignment = Alignment.TopEnd) {
-            Text("비밀번호를 잊으셨나요?", style = DsType.label, color = Ds.colors.textSub)
-        }
+        Headline("이메일로 로그인", "이메일과 비밀번호를 입력해 주세요")
+        DsTextField("이메일", s.email, onEmail, error = s.emailError, enabled = !s.submitting,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        DsTextField("비밀번호", s.password, onPassword, error = s.passwordError, enabled = !s.submitting,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
         s.message?.let { DsFakeDataBanner(it) }
         Spacer(Modifier.weight(1f))
         DsFakeDataBanner(DEMO_AUTH_NOTICE)
@@ -263,15 +256,22 @@ private fun PhonePreview() = DasiTheme { PhoneLoginScreen(PhoneLoginState(phone 
 
 @Preview(widthDp = 360, heightDp = 780)
 @Composable
-private fun IdPreview() = DasiTheme { IdLoginScreen(IdLoginState(id = "creator_siheung"), {}, {}, {}, {}, {}, {}) }
+private fun EmailPreview() = DasiTheme { EmailLoginScreen(EmailLoginState(email = "creator@example.com"), {}, {}, {}, {}) }
 
 /** State holds digits only; hyphens are display-only so the cursor never lands behind an inserted "-". */
 internal val PhoneHyphens = VisualTransformation { text ->
     val out = AuthValidation.formatPhone(text.text)
-    // A hyphen sits before digit index 3 and 7; each one passed shifts the offset by one.
-    fun hyphensBefore(i: Int) = (if (i > 3 && text.length > 3) 1 else 0) + (if (i > 7 && text.length > 7) 1 else 0)
+    fun transformedOffset(i: Int): Int {
+        if (i == 0) return 0
+        var digits = 0
+        out.forEachIndexed { index, char ->
+            if (char != '-') digits++
+            if (digits == i) return index + 1
+        }
+        return out.length
+    }
     TransformedText(AnnotatedString(out), object : OffsetMapping {
-        override fun originalToTransformed(offset: Int) = offset + hyphensBefore(offset)
-        override fun transformedToOriginal(offset: Int) = (0..text.length).last { it + hyphensBefore(it) <= offset }
+        override fun originalToTransformed(offset: Int) = transformedOffset(offset)
+        override fun transformedToOriginal(offset: Int) = out.take(offset).count { it != '-' }.coerceAtMost(text.length)
     })
 }

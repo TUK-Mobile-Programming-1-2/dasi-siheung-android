@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.auth
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.AuthValidation
@@ -36,7 +38,7 @@ data class RecoveryState(
 ) {
     val canVerify get() = !busy && challengePhone == phone && remainingSec > 0 &&
         attempts < DEMO_ATTEMPTS && AuthValidation.isOtp(code)
-    val passwordCheck get() = AuthValidation.checkPassword(password, RECOVERY_DEMO_ID)
+    val passwordCheck get() = AuthValidation.checkPassword(password)
     val canSave get() = step == RecoveryStep.Password && !busy && verifiedPhone == phone &&
         verifiedPhone != null && remainingSec > 0 && passwordCheck.ok && password == confirm
 }
