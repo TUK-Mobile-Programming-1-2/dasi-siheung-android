@@ -1,0 +1,201 @@
+package com.dasisiheung.android.feature.provider
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class ReviewConfirm { Approve, Reject }
+
+sealed interface ProviderScreen {
+    data object Home : ProviderScreen
+    data class Requests(val tab: RequestStatus = RequestStatus.Pending) : ProviderScreen
+    data class Review(val requestId: String, val confirm: ReviewConfirm? = null) : ProviderScreen
+    data class Register(val step: Int = 0) : ProviderScreen
+}
+
+data class ProviderUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val submitting: Boolean = false,
+    val spaces: List<Space> = emptyList(),
+    val requests: List<SpaceRequest> = emptyList(),
+    val stack: List<ProviderScreen> = listOf(ProviderScreen.Home),
+    val draft: SpaceDraft = SpaceDraft(),
+    val draftError: String? = null,
+    val toast: String? = null,
+) {
+    val screen get() = stack.last()
+    val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
+}
+
+class ProviderViewModel(
+    private val repo: ProviderRepository = FakeProviderRepository(),
+    private val saved: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
+    // Survives process death: the registration draft and its step. Other screens restart at Home with fresh data.
+    private val _state = MutableStateFlow(
+        ProviderUiState(
+            draft = saved.get<Any?>(KEY_DRAFT) as? SpaceDraft ?: SpaceDraft(),
+            stack = listOfNotNull(ProviderScreen.Home, (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
+        )
+    )
+    val state: StateFlow<ProviderUiState> = _state
+
+    private var loadJob: Job? = null
+    /** Bumped by every completed mutation, so a load that started earlier cannot overwrite its result. */
+    private var mutations = 0
+
+    init {
+        load()
+        viewModelScope.launch {
+            _state.collect {
+                saved[KEY_DRAFT] = it.draft
+                saved[KEY_STEP] = (it.screen as? ProviderScreen.Register)?.step
+            }
+        }
+    }
+
+    fun load() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            val startedAt = mutations
+            try {
+                val spaces = repo.spaces()
+                val requests = repo.requests()
+                if (startedAt != mutations) return@launch _state.update { it.copy(loading = false) } // stale snapshot
+                _state.update { it.copy(loading = false, spaces = spaces, requests = requests) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, error = "내 공간을 불러오지 못했어요") }
+            }
+        }
+    }
+
+    fun open(screen: ProviderScreen) = _state.update { it.copy(stack = it.stack + screen, draftError = null) }
+
+    /** Returns false when already at the root so the caller can exit the provider flow. */
+    fun back(): Boolean {
+        val s = _state.value
+        if (s.submitting) return true
+        val top = s.screen
+        when {
+            top is ProviderScreen.Review && top.confirm != null -> cancelConfirm()
+            top is ProviderScreen.Register && top.step > 0 -> replaceTop(ProviderScreen.Register(top.step - 1))
+            s.stack.size > 1 -> _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null) }
+            else -> return false
+        }
+        return true
+    }
+
+    fun selectRequestTab(tab: RequestStatus) = replaceTop(ProviderScreen.Requests(tab))
+
+    fun askApprove() = ask(ReviewConfirm.Approve)
+    fun askReject() = ask(ReviewConfirm.Reject)
+
+    fun cancelConfirm() {
+        val review = _state.value.screen as? ProviderScreen.Review ?: return
+        if (!_state.value.submitting) replaceTop(review.copy(confirm = null))
+    }
+
+    fun confirmApprove() = act(ReviewConfirm.Approve, "승인했어요. 겹치는 신청은 자동 취소됐어요") { repo.approve(it) }
+
+    fun confirmReject() = act(ReviewConfirm.Reject, "신청을 거절했어요") { repo.reject(it) }
+
+    private fun ask(kind: ReviewConfirm) {
+        val s = _state.value
+        val review = s.screen as? ProviderScreen.Review ?: return
+        if (s.submitting || !isPending(review.requestId)) return
+        replaceTop(review.copy(confirm = kind))
+    }
+
+    private fun isPending(id: String) = _state.value.requests.any { it.id == id && it.status == RequestStatus.Pending }
+
+    /** Runs only with the matching confirmation open on a still-pending request; one action at a time. */
+    private fun act(kind: ReviewConfirm, done: String, block: suspend (String) -> List<SpaceRequest>) {
+        val s = _state.value
+        val review = s.screen as? ProviderScreen.Review ?: return
+        if (review.confirm != kind || s.submitting || !isPending(review.requestId)) return
+        _state.update { it.copy(submitting = true, stack = it.stack.dropLast(1) + review.copy(confirm = null)) }
+        viewModelScope.launch {
+            try {
+                val requests = block(review.requestId)
+                mutations++
+                _state.update { it.copy(submitting = false, requests = requests, stack = it.stack.dropLast(1), toast = done) }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(submitting = false) }
+                throw e
+            } catch (e: Exception) {
+                val msg = (e as? ApprovalBlockedException)?.message ?: "처리하지 못했어요. 다시 시도해 주세요"
+                _state.update { it.copy(submitting = false, toast = msg) }
+            }
+        }
+    }
+
+    /** Ignored while a submit is in flight: the submitted snapshot is final and the draft is reset on success. */
+    fun editDraft(transform: (SpaceDraft) -> SpaceDraft) {
+        if (_state.value.submitting) return
+        _state.update { it.copy(draft = transform(it.draft), draftError = null) }
+    }
+
+    fun goToStep(step: Int) {
+        if (_state.value.screen is ProviderScreen.Register && !_state.value.submitting) replaceTop(ProviderScreen.Register(step.coerceIn(0, LAST_STEP)))
+    }
+
+    fun nextStep() {
+        val s = _state.value
+        val step = (s.screen as? ProviderScreen.Register)?.step ?: return
+        if (s.submitting) return
+        val error = s.draft.stepError(step)
+        if (error != null) return _state.update { it.copy(draftError = error) }
+        if (step < LAST_STEP) return replaceTop(ProviderScreen.Register(step + 1))
+        // Final gate: every step must still be valid (earlier steps may have been skipped or edited since).
+        val firstInvalid = (0 until LAST_STEP).firstOrNull { s.draft.stepError(it) != null }
+        if (firstInvalid != null) {
+            return _state.update { it.copy(stack = it.stack.dropLast(1) + ProviderScreen.Register(firstInvalid), draftError = it.draft.stepError(firstInvalid)) }
+        }
+        val snapshot = s.draft
+        _state.update { it.copy(submitting = true) }
+        viewModelScope.launch {
+            try {
+                val spaces = repo.submit(snapshot)
+                mutations++
+                _state.update {
+                    it.copy(submitting = false, spaces = spaces, draft = SpaceDraft(), stack = listOf(ProviderScreen.Home),
+                        toast = "검수 요청을 기기 안에서만 모의로 처리했어요")
+                }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(submitting = false) }
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(submitting = false, toast = "제출하지 못했어요. 입력한 내용은 그대로 있어요") }
+            }
+        }
+    }
+
+    /** Leaves registration; the draft is kept for this task (incl. process death) but is not a saved draft: closing the app drops it. */
+    fun saveDraftAndExit() {
+        if (_state.value.submitting) return
+        _state.update {
+            it.copy(stack = it.stack.filterNot { s -> s is ProviderScreen.Register }, draftError = null,
+                toast = "앱을 닫으면 작성 중인 내용이 사라져요 (임시저장 미지원)")
+        }
+    }
+
+    fun toastShown() = _state.update { it.copy(toast = null) }
+
+    private fun replaceTop(screen: ProviderScreen) = _state.update { it.copy(stack = it.stack.dropLast(1) + screen) }
+
+    companion object {
+        const val LAST_STEP = 4
+        private const val KEY_DRAFT = "provider_draft"
+        private const val KEY_STEP = "provider_register_step"
+    }
+}

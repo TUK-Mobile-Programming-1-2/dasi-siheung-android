@@ -1,0 +1,34 @@
+{
+  "exitCode": 0,
+  "tests": {
+    "core-data": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    "feature-auth": {
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-provider": {
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "lintSummary": "0 errors, 6 warnings",
+  "log": ".cache/frontend-remediation-build.log",
+  "tasks": [
+    "core-data:testDebugUnitTest",
+    "feature-auth:testDebugUnitTest",
+    "feature-provider:testDebugUnitTest",
+    "app:assembleDebug",
+    "app:lintDebug",
+    "app:processReleaseMainManifest"
+  ],
+  "liveBackend": "explicitly disabled; DASI_LIVE_BACKEND removed from build env"
+}

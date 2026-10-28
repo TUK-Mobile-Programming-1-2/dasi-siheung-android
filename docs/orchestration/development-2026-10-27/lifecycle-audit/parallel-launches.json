@@ -1,0 +1,86 @@
+[
+  {
+    "taskId": "task_16a42475bb2e",
+    "dispatchId": "ctx_2a43fe4383ac",
+    "state": "ready",
+    "launch": {
+      "requested": {
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "effort": null
+      },
+      "effective": {
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "effort": null
+      }
+    },
+    "effects": [
+      {
+        "kind": "worktree",
+        "action": "reused",
+        "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
+      },
+      {
+        "kind": "setup",
+        "action": "not_applicable",
+        "state": "not_applicable"
+      },
+      {
+        "kind": "terminal",
+        "role": "agent",
+        "action": "created",
+        "id": "term_864172cb-5c3c-474e-9590-d17979375e91",
+        "surface": "visible"
+      },
+      {
+        "kind": "dispatch_input",
+        "role": "agent",
+        "id": "term_864172cb-5c3c-474e-9590-d17979375e91",
+        "state": "accepted"
+      }
+    ]
+  },
+  {
+    "taskId": "task_6f6ca0d0afbc",
+    "dispatchId": "ctx_d1da0f8a3606",
+    "state": "ready",
+    "launch": {
+      "requested": {
+        "agent": "codex",
+        "model": "gpt-6.1-sol",
+        "effort": null
+      },
+      "effective": {
+        "agent": "codex",
+        "model": "gpt-6.1-sol",
+        "effort": null
+      }
+    },
+    "effects": [
+      {
+        "kind": "worktree",
+        "action": "reused",
+        "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
+      },
+      {
+        "kind": "setup",
+        "action": "not_applicable",
+        "state": "not_applicable"
+      },
+      {
+        "kind": "terminal",
+        "role": "agent",
+        "action": "created",
+        "id": "term_9e3fa153-4037-42a1-aa15-90f29c5a2d5f",
+        "surface": "visible"
+      },
+      {
+        "kind": "dispatch_input",
+        "role": "agent",
+        "id": "term_9e3fa153-4037-42a1-aa15-90f29c5a2d5f",
+        "state": "accepted"
+      }
+    ]
+  }
+]

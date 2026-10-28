@@ -1,0 +1,154 @@
+diff --git a/feature-provider/build.gradle.kts b/feature-provider/build.gradle.kts
+index 3fcca81..fc9c2fb 100644
+--- a/feature-provider/build.gradle.kts
++++ b/feature-provider/build.gradle.kts
+@@ -15,6 +15,7 @@ dependencies {
+     implementation(project(":core-ui"))
+     implementation(libs.activity.compose)
+     implementation(libs.lifecycle.viewmodel.compose)
++    implementation(libs.lifecycle.runtime.compose)
+     testImplementation(libs.junit)
+     testImplementation(libs.coroutines.test)
+ }
+diff --git a/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt b/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt
+index a4fb210..51bb88c 100644
+--- a/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt
++++ b/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt
+@@ -64,6 +64,7 @@ fun approve(id: String, all: List<SpaceRequest>): List<SpaceRequest> {
+ /** REG-02 four equipment categories (Figma 760:3790…). */
+ enum class Equip(val label: String) { Included("포함"), Extra("추가 비용"), Bring("직접 준비"), Unknown("정보 없음") }
+ 
++/** Serializable so [ProviderViewModel] can keep it in saved state; holds only typed text and mock flags. */
+ data class SpaceDraft(
+     val name: String = "",
+     val address: String = "",
+@@ -75,7 +76,7 @@ data class SpaceDraft(
+     val negotiable: Boolean = true,
+     val proofAttached: Boolean = false,
+     val photoCount: Int = 0,
+-)
++) : java.io.Serializable
+ 
+ /** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
+ fun SpaceDraft.stepError(step: Int): String? = when (step) {
+diff --git a/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt b/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt
+index 5eaac78..2595948 100644
+--- a/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt
++++ b/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt
+@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.KeyboardType
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import androidx.lifecycle.createSavedStateHandle
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import com.dasisiheung.android.core.ui.DarkDsColors
+ import com.dasisiheung.android.core.ui.Ds
+@@ -73,9 +75,9 @@ fun ProviderRoute(
+     onExit: () -> Unit = {},
+     onTabSelected: (ProviderTab) -> Unit = {},
+     onOpenChat: (requestId: String) -> Unit = {},
+-    viewModel: ProviderViewModel = viewModel(),
++    viewModel: ProviderViewModel = viewModel { ProviderViewModel(saved = createSavedStateHandle()) },
+ ) {
+-    val state by viewModel.state.collectAsState()
++    val state by viewModel.state.collectAsStateWithLifecycle()
+     val c = Ds.colors
+     BackHandler { if (!viewModel.back()) onExit() }
+     val snackbar = remember { SnackbarHostState() }
+diff --git a/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt b/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt
+index 1fa4752..8a19c10 100644
+--- a/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt
++++ b/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt
+@@ -1,5 +1,6 @@
+ package com.dasisiheung.android.feature.provider
+ 
++import androidx.lifecycle.SavedStateHandle
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import kotlinx.coroutines.CancellationException
+@@ -33,15 +34,32 @@ data class ProviderUiState(
+     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
+ }
+ 
+-class ProviderViewModel(private val repo: ProviderRepository = FakeProviderRepository()) : ViewModel() {
+-    private val _state = MutableStateFlow(ProviderUiState())
++class ProviderViewModel(
++    private val repo: ProviderRepository = FakeProviderRepository(),
++    private val saved: SavedStateHandle = SavedStateHandle(),
++) : ViewModel() {
++    // Survives process death: the registration draft and its step. Other screens restart at Home with fresh data.
++    private val _state = MutableStateFlow(
++        ProviderUiState(
++            draft = saved.get<SpaceDraft>(KEY_DRAFT) ?: SpaceDraft(),
++            stack = listOfNotNull(ProviderScreen.Home, saved.get<Int>(KEY_STEP)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
++        )
++    )
+     val state: StateFlow<ProviderUiState> = _state
+ 
+     private var loadJob: Job? = null
+     /** Bumped by every completed mutation, so a load that started earlier cannot overwrite its result. */
+     private var mutations = 0
+ 
+-    init { load() }
++    init {
++        load()
++        viewModelScope.launch {
++            _state.collect {
++                saved[KEY_DRAFT] = it.draft
++                saved[KEY_STEP] = (it.screen as? ProviderScreen.Register)?.step
++            }
++        }
++    }
+ 
+     fun load() {
+         loadJob?.cancel()
+@@ -162,7 +180,7 @@ class ProviderViewModel(private val repo: ProviderRepository = FakeProviderRepos
+         }
+     }
+ 
+-    /** Leaves registration; the draft lives in memory only and is lost when the app process ends. */
++    /** Leaves registration; the draft is kept for this task (incl. process death) but is not a saved draft: closing the app drops it. */
+     fun saveDraftAndExit() {
+         if (_state.value.submitting) return
+         _state.update {
+@@ -175,5 +193,9 @@ class ProviderViewModel(private val repo: ProviderRepository = FakeProviderRepos
+ 
+     private fun replaceTop(screen: ProviderScreen) = _state.update { it.copy(stack = it.stack.dropLast(1) + screen) }
+ 
+-    companion object { const val LAST_STEP = 4 }
++    companion object {
++        const val LAST_STEP = 4
++        private const val KEY_DRAFT = "provider_draft"
++        private const val KEY_STEP = "provider_register_step"
++    }
+ }
+diff --git a/feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModelTest.kt b/feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModelTest.kt
+index aa7c68e..a8f63fd 100644
+--- a/feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModelTest.kt
++++ b/feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModelTest.kt
+@@ -223,4 +223,24 @@ class ProviderViewModelTest {
+         assertEquals(RequestStatus.Confirmed, vm.state.value.requests.first { it.id == "r1" }.status)
+         assertFalse(vm.state.value.loading)
+     }
++
++    @Test fun registrationDraftAndStepSurviveRecreation() = runTest(dispatcher) {
++        val handle = androidx.lifecycle.SavedStateHandle()
++        val vm = ProviderViewModel(FakeProviderRepository(0), handle); advanceUntilIdle()
++        vm.open(ProviderScreen.Register())
++        vm.editDraft { it.copy(name = "배곧 창고", equipment = mapOf(Equip.Included to "의자")) }
++        vm.goToStep(2); advanceUntilIdle()
++        val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value // process death: same saved state
++        assertEquals("배곧 창고", restored.draft.name); assertEquals("의자", restored.draft.equipment[Equip.Included])
++        assertEquals(ProviderScreen.Register(2), restored.screen)
++    }
++
++    @Test fun leavingRegistrationIsNotRestoredAsRegistration() = runTest(dispatcher) {
++        val handle = androidx.lifecycle.SavedStateHandle()
++        val vm = ProviderViewModel(FakeProviderRepository(0), handle); advanceUntilIdle()
++        vm.open(ProviderScreen.Register()); vm.editDraft { it.copy(name = "배곧 창고") }
++        vm.saveDraftAndExit(); advanceUntilIdle()
++        val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value
++        assertEquals(ProviderScreen.Home, restored.screen); assertEquals("배곧 창고", restored.draft.name)
++    }
+ }

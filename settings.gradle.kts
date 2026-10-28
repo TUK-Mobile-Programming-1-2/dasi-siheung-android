@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "dasi-siheung-android"
-include(":app", ":core-ui", ":core-data", ":feature-auth")
-// :feature-provider is owned by the provider worktree; include it here when assembled.
+include(":app", ":core-ui", ":core-data", ":feature-auth", ":feature-provider")
+// Reviewed provider source assembled locally; shared integration/main remain unchanged.
