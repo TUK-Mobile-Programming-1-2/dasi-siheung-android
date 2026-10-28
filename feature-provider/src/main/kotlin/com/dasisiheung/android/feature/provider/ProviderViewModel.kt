@@ -29,6 +29,9 @@ data class ProviderUiState(
     val draft: SpaceDraft = SpaceDraft(),
     val draftError: String? = null,
     val toast: String? = null,
+    val attachmentBusy: Boolean = false,
+    val attachmentError: String? = null,
+    val attachmentVersion: Int = 0,
 ) {
     val screen get() = stack.last()
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
@@ -37,17 +40,20 @@ data class ProviderUiState(
 class ProviderViewModel(
     private val repo: ProviderRepository = FakeProviderRepository(),
     private val saved: SavedStateHandle = SavedStateHandle(),
+    private val attachmentReader: ProviderAttachmentReader = UnavailableAttachmentReader,
 ) : ViewModel() {
     // Survives process death: the registration draft and its step. Other screens restart at Home with fresh data.
     private val _state = MutableStateFlow(
         ProviderUiState(
-            draft = saved.get<Any?>(KEY_DRAFT) as? SpaceDraft ?: SpaceDraft(),
+            draft = (saved.get<Any?>(KEY_DRAFT) as? SpaceDraft)?.forRestore() ?: SpaceDraft(),
             stack = listOfNotNull(ProviderScreen.Home, (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
         )
     )
     val state: StateFlow<ProviderUiState> = _state
 
     private var loadJob: Job? = null
+    private var attachmentJob: Job? = null
+    private var attachmentRevision = 0
     /** Bumped by every completed mutation, so a load that started earlier cannot overwrite its result. */
     private var mutations = 0
 
@@ -79,7 +85,10 @@ class ProviderViewModel(
         }
     }
 
-    fun open(screen: ProviderScreen) = _state.update { it.copy(stack = it.stack + screen, draftError = null) }
+    fun open(screen: ProviderScreen) {
+        if (screen !is ProviderScreen.Register) cancelAttachmentWork()
+        _state.update { it.copy(stack = it.stack + screen, draftError = null) }
+    }
 
     /** Returns false when already at the root so the caller can exit the provider flow. */
     fun back(): Boolean {
@@ -89,7 +98,10 @@ class ProviderViewModel(
         when {
             top is ProviderScreen.Review && top.confirm != null -> cancelConfirm()
             top is ProviderScreen.Register && top.step > 0 -> replaceTop(ProviderScreen.Register(top.step - 1))
-            s.stack.size > 1 -> _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null) }
+            s.stack.size > 1 -> {
+                if (top is ProviderScreen.Register) cancelAttachmentWork()
+                _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null) }
+            }
             else -> return false
         }
         return true
@@ -145,6 +157,113 @@ class ProviderViewModel(
         _state.update { it.copy(draft = transform(it.draft), draftError = null) }
     }
 
+    fun selectRegion(code: String?, choices: ProviderChoiceState) = editDraft { it.withRegion(code, choices) }
+
+    fun selectBuildingUse(code: String?, choices: ProviderChoiceState) = editDraft { it.withBuildingUse(code, choices) }
+
+    fun setFacilitySelected(code: String, selected: Boolean, choices: ProviderChoiceState) =
+        editDraft { it.withFacility(code, selected, choices) }
+
+    fun clearFacilities() = editDraft { it.copy(facilityCodes = emptySet()) }
+
+    /** Empty/cancelled picker results leave the whole draft, including the old selection, intact. */
+    fun selectAttachments(kind: AttachmentKind, uris: List<String>) {
+        if (uris.isEmpty() || _state.value.submitting || _state.value.screen !is ProviderScreen.Register) return
+        cancelAttachmentWork()
+        val revision = attachmentRevision
+        _state.update { it.copy(attachmentBusy = true, attachmentError = null) }
+        attachmentJob = viewModelScope.launch {
+            try {
+                // A batch is applied only after every item passes; cancellation/failure keeps the old draft.
+                val selected = uris.distinct().map { inspectAttachment(it, kind) }
+                val selectedUris = selected.map { it.uri }.toHashSet()
+                if (revision != attachmentRevision) return@launch
+                _state.update { state ->
+                    state.copy(draft = if (kind == AttachmentKind.Proof) state.draft.copy(proof = selected.single())
+                        else state.draft.copy(photos = state.draft.photos.filterNot { it.uri in selectedUris } + selected),
+                        draftError = null, attachmentVersion = state.attachmentVersion + 1)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (revision == attachmentRevision) _state.update {
+                    it.copy(attachmentError = (e as? LocalAttachmentException)?.message ?: "파일을 읽지 못했어요. 다시 선택해 주세요")
+                }
+            } finally {
+                if (revision == attachmentRevision) _state.update { it.copy(attachmentBusy = false) }
+            }
+        }
+    }
+
+    fun removeAttachment(file: LocalAttachment) {
+        if (_state.value.submitting) return
+        cancelAttachmentWork()
+        _state.update { it.copy(draft = if (file.kind == AttachmentKind.Proof)
+            it.draft.copy(proof = it.draft.proof?.takeUnless { proof -> proof.uri == file.uri })
+            else it.draft.copy(photos = it.draft.photos.filterNot { photo -> photo.uri == file.uri }),
+            attachmentError = null, draftError = null) }
+    }
+
+    fun cancelAttachmentSelection() {
+        cancelAttachmentWork()
+        _state.update { it.copy(attachmentError = null) }
+    }
+
+    fun attachmentPickerUnavailable() = _state.update {
+        it.copy(attachmentError = "파일 선택기를 열지 못했어요. 잠시 후 다시 시도해 주세요")
+    }
+
+    /**
+     * Explicit retry re-reads everything. Host resume passes [onlyIfNeeded] so routine resumes do not re-read
+     * already validated files; the final local submission still re-reads every file before submitting.
+     */
+    fun recheckAttachments(onlyIfNeeded: Boolean = false) {
+        val snapshot = _state.value.draft
+        if (_state.value.submitting || _state.value.attachmentBusy || (snapshot.proof == null && snapshot.photos.isEmpty())) return
+        if (onlyIfNeeded && snapshot.proof?.access != AttachmentAccess.NeedsCheck &&
+            snapshot.photos.none { it.access == AttachmentAccess.NeedsCheck }) return
+        cancelAttachmentWork()
+        val revision = attachmentRevision
+        _state.update { it.copy(attachmentBusy = true, attachmentError = null) }
+        attachmentJob = viewModelScope.launch {
+            try {
+                val checked = checkedAttachments(snapshot)
+                if (revision == attachmentRevision) _state.update {
+                    it.copy(draft = it.draft.copy(proof = checked.proof, photos = checked.photos), attachmentVersion = it.attachmentVersion + 1)
+                }
+            } finally {
+                if (revision == attachmentRevision) _state.update { it.copy(attachmentBusy = false) }
+            }
+        }
+    }
+
+    private suspend fun inspectAttachment(uri: String, kind: AttachmentKind): LocalAttachment {
+        requireContentUri(uri)
+        val file = attachmentReader.inspect(uri, kind)
+        if (file.uri != uri || file.kind != kind || file.sizeBytes !in 1..kind.maxBytes || file.mimeType !in kind.mimeTypes) {
+            throw LocalAttachmentException("파일 정보를 다시 확인해 주세요")
+        }
+        return file.copy(access = AttachmentAccess.LocalSelected)
+    }
+
+    private suspend fun checkedAttachments(draft: SpaceDraft): SpaceDraft {
+        suspend fun check(file: LocalAttachment, kind: AttachmentKind): LocalAttachment = try {
+            inspectAttachment(file.uri, kind)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            file.copy(access = AttachmentAccess.Unavailable)
+        }
+        return draft.copy(proof = draft.proof?.let { check(it, AttachmentKind.Proof) },
+            photos = draft.photos.map { check(it, AttachmentKind.Photo) })
+    }
+
+    private fun cancelAttachmentWork() {
+        attachmentRevision++
+        attachmentJob?.cancel()
+        _state.update { it.copy(attachmentBusy = false) }
+    }
+
     fun goToStep(step: Int) {
         if (_state.value.screen is ProviderScreen.Register && !_state.value.submitting) replaceTop(ProviderScreen.Register(step.coerceIn(0, LAST_STEP)))
     }
@@ -152,7 +271,8 @@ class ProviderViewModel(
     fun nextStep() {
         val s = _state.value
         val step = (s.screen as? ProviderScreen.Register)?.step ?: return
-        if (s.submitting) return
+        // Steps 0-2 never read attachments, so a background file check must not block them.
+        if (s.submitting || (s.attachmentBusy && step >= ATTACHMENT_STEP)) return
         val error = s.draft.stepError(step)
         if (error != null) return _state.update { it.copy(draftError = error) }
         if (step < LAST_STEP) return replaceTop(ProviderScreen.Register(step + 1))
@@ -165,7 +285,14 @@ class ProviderViewModel(
         _state.update { it.copy(submitting = true) }
         viewModelScope.launch {
             try {
-                val spaces = repo.submit(snapshot)
+                val checked = checkedAttachments(snapshot)
+                val attachmentError = checked.stepError(3)
+                if (attachmentError != null) {
+                    _state.update { it.copy(submitting = false, draft = checked,
+                        stack = it.stack.dropLast(1) + ProviderScreen.Register(3), draftError = attachmentError) }
+                    return@launch
+                }
+                val spaces = repo.submit(checked)
                 mutations++
                 _state.update {
                     it.copy(submitting = false, spaces = spaces, draft = SpaceDraft(), stack = listOf(ProviderScreen.Home),
@@ -183,6 +310,7 @@ class ProviderViewModel(
     /** Leaves registration; the draft is kept for this task (incl. process death) but is not a saved draft: closing the app drops it. */
     fun saveDraftAndExit() {
         if (_state.value.submitting) return
+        cancelAttachmentWork()
         _state.update {
             it.copy(stack = it.stack.filterNot { s -> s is ProviderScreen.Register }, draftError = null,
                 toast = "앱을 닫으면 작성 중인 내용이 사라져요 (임시저장 미지원)")
@@ -195,6 +323,7 @@ class ProviderViewModel(
 
     companion object {
         const val LAST_STEP = 4
+        const val ATTACHMENT_STEP = 3
         private const val KEY_DRAFT = "provider_draft"
         private const val KEY_STEP = "provider_register_step"
     }

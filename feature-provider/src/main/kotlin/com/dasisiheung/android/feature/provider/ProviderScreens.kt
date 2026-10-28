@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import android.os.Bundle
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.createSavedStateHandle
@@ -72,18 +74,23 @@ enum class ProviderTab(val label: String) { MySpace("내 공간"), Requests("받
 /**
  * Standalone provider entry, expected inside core-ui DasiTheme. [onTabSelected] lets the host's shared bottom bar
  * react to in-flow tab jumps (e.g. "받은 신청 검토" → Requests); this module does not draw a bottom bar.
+ * A custom [viewModel] must pass `AndroidProviderAttachments(context.applicationContext.contentResolver)` as its
+ * attachmentReader; otherwise every file selection is rejected.
  */
 @Composable
 fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: (ProviderTab) -> Unit = {},
     onOpenChat: (requestId: String) -> Unit = {},
-    // Empty DEFAULT_ARGS: host intent extras must never seed provider state; registry-saved state still restores.
-    viewModel: ProviderViewModel = viewModel {
-        ProviderViewModel(saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle())
-    },
+    viewModel: ProviderViewModel = defaultProviderViewModel(),
+    regions: ProviderChoicePresentation = ProviderChoicePresentation(),
+    facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
+    buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val attachments = rememberProviderAttachments()
+    val pickers = rememberAttachmentPickers(viewModel)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.recheckAttachments(onlyIfNeeded = true) }
     val c = Ds.colors
     BackHandler { if (!viewModel.back()) onExit() }
     val snackbar = remember { SnackbarHostState() }
@@ -96,9 +103,19 @@ fun ProviderRoute(
             }
             is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel)
             is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel, onOpenChat)
-            is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel)
+            is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, regions, facilities, buildingUses)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+    }
+}
+
+@Composable
+private fun defaultProviderViewModel(): ProviderViewModel {
+    val attachments = rememberProviderAttachments()
+    // Empty DEFAULT_ARGS: host intent extras must not seed provider state; registry state still restores.
+    return viewModel {
+        ProviderViewModel(saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle(),
+            attachmentReader = attachments)
     }
 }
 
@@ -435,7 +452,9 @@ private fun KV(k: String, v: String, c: DsColors) = Row(Modifier.fillMaxWidth(),
 private val STEPS = listOf("기본 정보", "비품", "일정·요금", "증빙", "제출")
 
 @Composable
-private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: ProviderViewModel) =
+private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: ProviderViewModel,
+    pickers: AttachmentPickerActions, attachments: AndroidProviderAttachments,
+    regions: ProviderChoicePresentation, facilities: ProviderChoicePresentation, buildingUses: ProviderChoicePresentation) =
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
         val d = state.draft
         TopBar("공간 등록", c, { vm.back() }) { Icon(R.drawable.provider_ic_help, 22) }
@@ -456,17 +475,26 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                         Text("${d.name.length} / 50", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                     }
                     Field("도로명 주소", d.address, c) { v -> vm.editDraft { it.copy(address = v) } }
+                    ProviderChoiceField("지역", setOfNotNull(d.regionCode), false, regions, c, !state.submitting,
+                        onChecked = { code, selected -> vm.selectRegion(code.takeIf { selected }, regions.state) },
+                        onClear = { vm.selectRegion(null, regions.state) })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter(Char::isDigit)) } }
                         Field("최대 수용 인원", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명")) { v -> vm.editDraft { it.copy(capacity = v.filter(Char::isDigit)) } }
                     }
-                    Note(R.drawable.provider_ic_info, "증빙 서류는 4단계에서 올려요", "등기사항증명서나 임대차계약서 중 하나가 필요해요.", c)
+                    ProviderChoiceField("건축물 용도", setOfNotNull(d.buildingUseCode), false, buildingUses, c, !state.submitting,
+                        onChecked = { code, selected -> vm.selectBuildingUse(code.takeIf { selected }, buildingUses.state) },
+                        onClear = { vm.selectBuildingUse(null, buildingUses.state) })
+                    Note(R.drawable.provider_ic_info, "증빙 서류는 4단계에서 선택해요", "등기사항증명서나 임대차계약서 중 하나가 필요해요.", c)
                 }
                 1 -> {
-                    Headline("비품과 시설을\n구분해 주세요", "항목마다 포함·추가 비용·직접 준비·정보 없음 중 하나를 골라요.", c)
+                    Headline("비품 제공 조건을\n알려 주세요", "시설 선택과 별개로 비품의 포함·추가 비용·직접 준비·정보 없음을 입력해요.", c)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Equip.entries.forEach { e -> EquipRow(e, d.equipment[e].orEmpty(), c) { v -> vm.editDraft { it.copy(equipment = it.equipment + (e to v)) } } }
                     }
+                    ProviderChoiceField("보유 시설", d.facilityCodes, true, facilities, c, !state.submitting,
+                        onChecked = { code, selected -> vm.setFacilitySelected(code, selected, facilities.state) },
+                        onClear = vm::clearFacilities)
                 }
                 2 -> {
                     Headline("일정과 요금을\n정해 주세요", "공개할 기본 이용 조건이에요.", c)
@@ -486,33 +514,31 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     }
                 }
                 3 -> {
-                    Headline("제공 권한 증빙을\n올려 주세요", "증빙은 관리자 검수에만 쓰고 외부에 공개하지 않아요.", c)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (d.proofAttached) FileRow(R.drawable.provider_ic_file, "임대차계약서.pdf", "✓ 모의 첨부 · 제공 권한 증빙", c) { vm.editDraft { it.copy(proofAttached = false) } }
-                    if (d.photoCount > 0) FileRow(R.drawable.provider_ic_camera, "현장 사진 ${d.photoCount}장", "✓ 모의 첨부 · 입구·내부", c) { vm.editDraft { it.copy(photoCount = 0) } }
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).dashedBorder(c.lineStrong, 14.dp)
-                            .clickable(role = Role.Button) { vm.editDraft { if (!it.proofAttached) it.copy(proofAttached = true) else it.copy(photoCount = it.photoCount + 1) } },
-                        Arrangement.Center, Alignment.CenterVertically,
-                    ) { Icon(R.drawable.provider_ic_upload, 20); Spacer(Modifier.width(8.dp)); Text("파일 추가 (모의)", style = DsType.label, color = c.textSub) }
-                    }
+                    Headline("제공 권한 증빙을\n선택해 주세요", "파일은 기기에서만 확인해요. 실제 업로드는 하지 않아요.", c)
+                    LocalAttachmentSection(state, c, vm, pickers, attachments)
                     Note(R.drawable.provider_ic_info, "검수 방식", "관리자가 주소·호실·면적·용도와 제공 권한을 확인해요.", c)
                 }
                 else -> {
                     Headline("제출 내용을\n확인해 주세요", "검수를 통과하면 탐색 목록과 지도에 공개돼요.", c)
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Summary("공간 기본 정보", "${d.name} · ${d.area}㎡ · 최대 ${d.capacity}명", c)
+                        Summary("지역 (선택)", describeProviderChoice(d.regionCode, regions.state), c)
+                        Summary("건축물 용도 (선택)", describeProviderChoice(d.buildingUseCode, buildingUses.state), c)
+                        Summary("보유 시설 (선택)", d.facilityCodes.takeIf { it.isNotEmpty() }
+                            ?.joinToString(" · ") { describeProviderChoice(it, facilities.state) } ?: "선택 안 함", c)
                         Summary("기본 요금 · 비품", "${d.pricePerDay.toIntOrNull()?.let(won::format) ?: "-"}원/일 · 비품 ${d.equipment.values.count { it.isNotBlank() }}분류 입력 완료", c)
-                        Summary("첨부 자료", "제공 권한 증빙 ${if (d.proofAttached) 1 else 0}건 · 현장 사진 ${d.photoCount}장 (모의)", c)
+                        Summary("로컬 선택 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 안 됨", c)
                     }
                     Text("서버 연동 전이라 검수 요청은 이 기기 안에서만 모의로 처리돼요.", style = DsType.caption, color = c.textSub)
+                    if (state.attachmentBusy) Text("선택한 파일을 확인하고 있어요", style = DsType.caption, color = c.textSub)
                 }
             }
             state.draftError?.let { Text(it, style = DsType.captionMedium, color = c.danger) }
         }
         Column(Modifier.background(c.bg).padding(16.dp, 12.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val last = step == ProviderViewModel.LAST_STEP
-            DsPrimaryButton(if (last) "검수 요청" else "다음", vm::nextStep, loading = state.submitting)
+            DsPrimaryButton(if (last) "검수 요청 (로컬 모의)" else "다음", vm::nextStep,
+                enabled = !(state.attachmentBusy && step >= ProviderViewModel.ATTACHMENT_STEP), loading = state.submitting)
             val (ghost, action) = when {
                 step == 0 -> "임시저장하고 나가기" to { vm.saveDraftAndExit() }
                 last -> "첨부 자료 수정" to { vm.goToStep(3) }
@@ -556,18 +582,6 @@ private fun EquipRow(e: Equip, value: String, c: DsColors, onChange: (String) ->
         Box(Modifier.size(48.dp), Alignment.Center) { Icon(R.drawable.provider_ic_edit, 18) }
     }
 }
-
-@Composable
-private fun FileRow(@DrawableRes icon: Int, title: String, sub: String, c: DsColors, onRemove: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceRaised).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(14.dp, 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(40.dp).clip(PillShape).background(c.surface), Alignment.Center) { Icon(icon, 20) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = BodyBold, color = c.text)
-            Text(sub, style = DsType.caption, color = c.textSub)
-        }
-        TextButton(onRemove, Modifier.heightIn(min = 48.dp)) { Text("삭제", style = DsType.captionMedium, color = c.textSub) }
-    }
 
 @Composable
 private fun Summary(label: String, value: String, c: DsColors) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -4,7 +4,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 // FAKE DATA ONLY: no provider/space/application API contract is confirmed yet
-// (only GET /api/v1/system/ping, currently 404). Swap the ProviderRepository implementation when one exists.
+// Auth/member/options source contracts do not define space registration or uploads.
 
 enum class SpaceStatus(val label: String) { Public("공개 중"), Reviewing("검수 중"), NeedsFix("보완 요청") }
 
@@ -64,7 +64,7 @@ fun approve(id: String, all: List<SpaceRequest>): List<SpaceRequest> {
 /** REG-02 four equipment categories (Figma 760:3790…). */
 enum class Equip(val label: String) { Included("포함"), Extra("추가 비용"), Bring("직접 준비"), Unknown("정보 없음") }
 
-/** Serializable so [ProviderViewModel] can keep it in saved state; holds only typed text and mock flags. */
+/** Saved-state metadata only. Content remains with its document provider; nothing is uploaded. */
 data class SpaceDraft(
     val name: String = "",
     val address: String = "",
@@ -74,9 +74,17 @@ data class SpaceDraft(
     val pricePerDay: String = "",
     val period: String = "",
     val negotiable: Boolean = true,
-    val proofAttached: Boolean = false,
-    val photoCount: Int = 0,
-) : java.io.Serializable
+    val proof: LocalAttachment? = null,
+    val photos: List<LocalAttachment> = emptyList(),
+    val regionCode: String? = null,
+    val facilityCodes: Set<String> = emptySet(),
+    val buildingUseCode: String? = null,
+) : java.io.Serializable {
+    internal fun forRestore() = copy(
+        proof = proof?.copy(access = AttachmentAccess.NeedsCheck),
+        photos = photos.map { it.copy(access = AttachmentAccess.NeedsCheck) },
+    )
+}
 
 /** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
 fun SpaceDraft.stepError(step: Int): String? = when (step) {
@@ -94,7 +102,12 @@ fun SpaceDraft.stepError(step: Int): String? = when (step) {
         period.isBlank() -> "이용 가능 기간을 입력해 주세요"
         else -> null
     }
-    3 -> if (!proofAttached) "제공 권한 증빙을 첨부해 주세요" else null
+    3 -> when {
+        proof == null -> "제공 권한 증빙을 선택해 주세요"
+        proof.access != AttachmentAccess.LocalSelected -> "증빙 파일을 다시 확인하거나 선택해 주세요"
+        photos.any { it.access != AttachmentAccess.LocalSelected } -> "현장 사진을 다시 확인하거나 삭제해 주세요"
+        else -> null
+    }
     else -> null
 }
 
