@@ -43,7 +43,7 @@ class ProviderViewModelTest {
         }
     }
 
-    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", mapOf(Equip.Included to "Wi-Fi"), "30000", "2026.11.01 ~ 11.30", true, true, 2)
+    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", mapOf(Equip.Included to "Wi-Fi"), "30000", "2026.11.01 ~ 11.30", true, attachmentFixture(AttachmentKind.Proof), listOf(attachmentFixture(AttachmentKind.Photo)))
 
     @Test fun overlapClassificationMatchesFigmaFixture() {
         val repo = FakeProviderRepository()
@@ -128,7 +128,7 @@ class ProviderViewModelTest {
 
     @Test fun registrationValidatesEachStepAndSubmitsSnapshotOnce() = runTest(dispatcher) {
         val spy = Spy().apply { gate = CompletableDeferred() }
-        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register())
         vm.nextStep(); assertEquals("공간명을 입력해 주세요", vm.state.value.draftError)
         vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10") }; vm.nextStep()
@@ -137,7 +137,7 @@ class ProviderViewModelTest {
         vm.editDraft { it.copy(pricePerDay = "30000") }; vm.nextStep(); assertNotNull(vm.state.value.draftError) // period empty
         vm.editDraft { it.copy(period = "2026.11.01 ~ 11.30") }; vm.nextStep()
         vm.nextStep(); assertNotNull(vm.state.value.draftError) // proof missing
-        vm.editDraft { it.copy(proofAttached = true) }; vm.nextStep()
+        vm.editDraft { it.copy(proof = attachmentFixture(AttachmentKind.Proof)) }; vm.nextStep()
         assertEquals(ProviderScreen.Register(4), vm.state.value.screen)
         vm.nextStep(); vm.nextStep(); advanceUntilIdle()
         vm.editDraft { it.copy(name = "changed during submit") }
@@ -152,7 +152,7 @@ class ProviderViewModelTest {
 
     @Test fun submitFailureKeepsDraftAndAllowsRetry() = runTest(dispatcher) {
         val spy = Spy().apply { submitError = IllegalStateException("boom") }
-        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register(4)); vm.editDraft { validDraft() }
         vm.nextStep(); advanceUntilIdle()
         val s = vm.state.value
@@ -167,7 +167,7 @@ class ProviderViewModelTest {
 
     @Test fun submitCancellationIsNotReportedAsFailure() = runTest(dispatcher) {
         val spy = Spy().apply { submitError = CancellationException("scope gone") }
-        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register(4)); vm.editDraft { validDraft() }
         vm.nextStep(); advanceUntilIdle()
         val s = vm.state.value
@@ -185,9 +185,9 @@ class ProviderViewModelTest {
 
     @Test fun finalSubmitRevalidatesAllStepsAndReturnsToTheFirstInvalidOne() = runTest(dispatcher) {
         val spy = Spy()
-        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register())
-        vm.editDraft { validDraft().copy(equipment = emptyMap(), proofAttached = false) } // steps 1 and 3 invalid
+        vm.editDraft { validDraft().copy(equipment = emptyMap(), proof = null) } // steps 1 and 3 invalid
         vm.goToStep(ProviderViewModel.LAST_STEP) // jump past the per-step checks
         vm.nextStep(); advanceUntilIdle()
         assertEquals(0, spy.submitCalls)
@@ -197,7 +197,7 @@ class ProviderViewModelTest {
 
     @Test fun draftCannotBeEditedWhileSubmitting() = runTest(dispatcher) {
         val spy = Spy().apply { gate = CompletableDeferred(); submitError = IllegalStateException("fail") }
-        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register(ProviderViewModel.LAST_STEP)); vm.editDraft { validDraft() }
         vm.nextStep(); runCurrent()
         vm.editDraft { it.copy(name = "edited mid-flight") }
