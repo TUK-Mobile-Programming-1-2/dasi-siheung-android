@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "mode": "supervised-policy-only",
+  "policy": "fallback-policy.md",
+  "roster": "teams.json",
+  "eventTemplate": "handoff-template.json",
+  "automaticRuntimeFailover": false,
+  "createSessions": false,
+  "changeAssignedModels": false,
+  "credentialOrAccountSwitching": false,
+  "crossWorktreeWrites": false,
+  "singleWriterRequired": true,
+  "previousWriterStopProofRequired": true,
+  "independentAcceptanceRequired": true,
+  "retry": {
+    "idempotentReadsOnly": true,
+    "maxRetries": 2,
+    "minimumDelaysSeconds": [
+      2,
+      10
+    ],
+    "honorRetryAfter": true,
+    "retryQuotaExhaustion": false,
+    "retryAmbiguousWrites": false
+  },
+  "routes": {
+    "codex": {
+      "replacement": "claude",
+      "scope": "same-team-own-worktree",
+      "requiresRecordedHandoff": true
+    },
+    "claude": {
+      "replacement": "codex",
+      "scope": "same-team-assigned-files",
+      "requiresRecordedHandoff": true
+    },
+    "antigravity": {
+      "replacementOrder": [
+        "codex",
+        "claude"
+      ],
+      "scope": "same-team-review-only",
+      "mustNotBeChangeAuthor": true,
+      "requiresActualToolsAndEvidence": true
+    }
+  },
+  "bothCodexAndClaudeUnavailable": "antigravity-read-only-triage-then-user-escalation",
+  "noEligibleReplacement": "checkpoint-and-block",
+  "failback": "explicit-release-and-acknowledgement-at-safe-checkpoint"
+}

@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp" android:height="36dp" android:viewportWidth="36" android:viewportHeight="36">
+    <!-- Exact geometry from Figma AUTH completion 744:3282. -->
+    <path android:pathData="M7.5 18L15 25.5L28.5 10.5" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:strokeColor="#FF8C09" android:fillColor="#00000000" />
+</vector>

@@ -1,0 +1,23 @@
+{
+  "network_policy_assertions": "passed",
+  "release_url_checks": [
+    {
+      "case": "https",
+      "exit_code": 0,
+      "expected_behavior": true,
+      "log": ".cache/frontend-config-https.log"
+    },
+    {
+      "case": "http",
+      "exit_code": 1,
+      "expected_behavior": true,
+      "log": ".cache/frontend-config-http.log"
+    },
+    {
+      "case": "credentials",
+      "exit_code": 1,
+      "expected_behavior": true,
+      "log": ".cache/frontend-config-credentials.log"
+    }
+  ]
+}

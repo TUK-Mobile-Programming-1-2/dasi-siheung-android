@@ -1,0 +1,349 @@
+{
+  "owner": "test GPT/Codex",
+  "installedAt": "2026-10-23",
+  "scope": "current test Android worktree only",
+  "skills": [
+    {
+      "name": "jetpack-compose-performance",
+      "repo": "android/skills",
+      "ref": "95ea931a1ad8f9b2be132ae0cfb2aad964d71118",
+      "sourcePath": "jetpack-compose/jetpack-compose-performance",
+      "sourceUrl": "https://github.com/android/skills/tree/95ea931a1ad8f9b2be132ae0cfb2aad964d71118/jetpack-compose/jetpack-compose-performance",
+      "installedPath": ".claude/skills/jetpack-compose-performance",
+      "codexAlias": ".agents/skills/jetpack-compose-performance",
+      "licenseFile": "LICENSE.txt",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e0c47467b828c8750951a79fd4dba996efd059942ff8fe815c7c073da593f503"
+        },
+        {
+          "path": "references/android/develop/ui/compose/custom-modifiers.md",
+          "sha256": "b4ede8f37dc56c54f3621a5ad21f91a649450a9854bc1bacc1a24eb65fe31b38"
+        },
+        {
+          "path": "references/android/develop/ui/compose/performance/backwards-write.md",
+          "sha256": "1b57e441da65b8e14a495709d404df5414fa3ba71f4948160b794a505771ed5e"
+        },
+        {
+          "path": "references/android/develop/ui/compose/performance/stability/strongskipping.md",
+          "sha256": "d1352185c164e5debc6cd53c816913f2cb20618d3fcdede8a6b4980bf33c0fd6"
+        },
+        {
+          "path": "references/animation.md",
+          "sha256": "0951013832d4e448f239144b8b7e3b8c43c2a6b505cecd69dff3804fb269ec2f"
+        },
+        {
+          "path": "references/effects-and-threading.md",
+          "sha256": "6bd1aa73b0567a1f980c601582bb5031d8c5751565a3dab10e57f686f6efb8c3"
+        },
+        {
+          "path": "references/graphics-performance.md",
+          "sha256": "b01f635b4b686ee5e6a4a45fe37615a19eae98770a44e1ce363e27d41270e41a"
+        },
+        {
+          "path": "references/layouts.md",
+          "sha256": "05b2b55e1e0cc074627ef0e223408b87dba0fe1beb9fa2516de46b4243cd87ab"
+        },
+        {
+          "path": "references/lazy-layouts.md",
+          "sha256": "68a0a4f43d311e4d57238ce745d0de775b1948748ab462608d5cbfe8f07b9bfe"
+        },
+        {
+          "path": "references/state-and-stability.md",
+          "sha256": "46aff96f166d19d1b2f5510c35679a0efac4fe9f578b4a1e186f5017a696ba37"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "edge-to-edge",
+      "repo": "android/skills",
+      "ref": "95ea931a1ad8f9b2be132ae0cfb2aad964d71118",
+      "sourcePath": "system/edge-to-edge",
+      "sourceUrl": "https://github.com/android/skills/tree/95ea931a1ad8f9b2be132ae0cfb2aad964d71118/system/edge-to-edge",
+      "installedPath": ".claude/skills/edge-to-edge",
+      "codexAlias": ".agents/skills/edge-to-edge",
+      "licenseFile": "LICENSE.txt",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4ca04cb6a5330b96e51410bc815f878b4ca642fba46fe5e1ad724c94e04d6eb8"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "testing-setup",
+      "repo": "android/skills",
+      "ref": "95ea931a1ad8f9b2be132ae0cfb2aad964d71118",
+      "sourcePath": "testing/testing-setup",
+      "sourceUrl": "https://github.com/android/skills/tree/95ea931a1ad8f9b2be132ae0cfb2aad964d71118/testing/testing-setup",
+      "installedPath": ".claude/skills/testing-setup",
+      "codexAlias": ".agents/skills/testing-setup",
+      "licenseFile": "LICENSE.txt",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "56d85c76b6771c7b1fdabdf0090953f4e0b4d2b332a3690c59985fb2e7a1e2ed"
+        },
+        {
+          "path": "references/android/develop/ui/compose/testing/common-patterns.md",
+          "sha256": "57fc697835d875cae7179d1b164db371e1b8c37881719fb32be51c09fa5c8c35"
+        },
+        {
+          "path": "references/android/studio/preview/compose-screenshot-testing-with-testsuites.md",
+          "sha256": "4b4ada7a50201bcf9ab90b0d9f00cc2ceb16513d1de7f63c12d634318a2ec20d"
+        },
+        {
+          "path": "references/android/studio/preview/compose-screenshot-testing.md",
+          "sha256": "4ca92f3168f2bee631822f4505730314b85169dfb8c3615b486a330c6d72ebf7"
+        },
+        {
+          "path": "references/android/training/dependency-injection/hilt-testing.md",
+          "sha256": "5e774a6ab09c0f469b4712ea8c468402b38dd4a19dce9570bacc49ad9af9c814"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "mobile-android-design",
+      "repo": "wshobson/agents",
+      "ref": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+      "sourcePath": "plugins/ui-design/skills/mobile-android-design",
+      "sourceUrl": "https://github.com/wshobson/agents/tree/0874a27b17a22e2b7c2e2bcd725768e0803cad06/plugins/ui-design/skills/mobile-android-design",
+      "installedPath": ".claude/skills/mobile-android-design",
+      "codexAlias": ".agents/skills/mobile-android-design",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0a209a1c45585ce0056548cc2f0fd352b7fde5980a3b5dd397a9daf5dff19fe7"
+        },
+        {
+          "path": "references/android-navigation.md",
+          "sha256": "6a28f9a113c4af16f9f8581d9d494ed7b278de8c6258cef58e3ecb822707d190"
+        },
+        {
+          "path": "references/compose-components.md",
+          "sha256": "22d9a47cc8ec4c4bbec36f15cb7a5eea33d5a0b5b6c3ba29378fc37197a8a8a0"
+        },
+        {
+          "path": "references/details.md",
+          "sha256": "854f692ebe2b6adbf42f1406d0e7e1f7bc895ee34baa4ceff1ef1afc9f2dd962"
+        },
+        {
+          "path": "references/material3-theming.md",
+          "sha256": "72ba4c1ef77fba5740b039b3f8b3676902967495141e3f40e0b800df3e85da7c"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "code-review-excellence",
+      "repo": "wshobson/agents",
+      "ref": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+      "sourcePath": "plugins/developer-essentials/skills/code-review-excellence",
+      "sourceUrl": "https://github.com/wshobson/agents/tree/0874a27b17a22e2b7c2e2bcd725768e0803cad06/plugins/developer-essentials/skills/code-review-excellence",
+      "installedPath": ".claude/skills/code-review-excellence",
+      "codexAlias": ".agents/skills/code-review-excellence",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1e264e04e7d2db9f4de3d34576f444650233752ba79396ea96c1f8dc8df486ea"
+        },
+        {
+          "path": "references/review-patterns.md",
+          "sha256": "c3841a3a0e0a21103de5e3ad23d073b565e87b8f54b07b2b56db23c8c94040c6"
+        },
+        {
+          "path": "references/review-techniques.md",
+          "sha256": "3a6486a255659ec98a4b88299a498a63e4a7d17395327d95d84b74d27b205f5e"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "android-architecture",
+      "repo": "new-silvermoon/awesome-android-agent-skills",
+      "ref": "82900eacc8dbe13de93c6310af27b9df4b2bd2f6",
+      "sourcePath": ".github/skills/architecture/android-architecture",
+      "sourceUrl": "https://github.com/new-silvermoon/awesome-android-agent-skills/tree/82900eacc8dbe13de93c6310af27b9df4b2bd2f6/.github/skills/architecture/android-architecture",
+      "installedPath": ".claude/skills/android-architecture",
+      "codexAlias": ".agents/skills/android-architecture",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "3006147eab5b68f4cfebc4d5afbf84a77244e7a8e4dd7a01e0f191cd56e550ed"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "android-coroutines",
+      "repo": "new-silvermoon/awesome-android-agent-skills",
+      "ref": "82900eacc8dbe13de93c6310af27b9df4b2bd2f6",
+      "sourcePath": ".github/skills/concurrency_and_networking/android-coroutines",
+      "sourceUrl": "https://github.com/new-silvermoon/awesome-android-agent-skills/tree/82900eacc8dbe13de93c6310af27b9df4b2bd2f6/.github/skills/concurrency_and_networking/android-coroutines",
+      "installedPath": ".claude/skills/android-coroutines",
+      "codexAlias": ".agents/skills/android-coroutines",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "05af55ae8d5bdc76d559264f254d00fe5d4231fe1396eec8b523d9f45f29b82a"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "android-accessibility",
+      "repo": "new-silvermoon/awesome-android-agent-skills",
+      "ref": "82900eacc8dbe13de93c6310af27b9df4b2bd2f6",
+      "sourcePath": ".github/skills/ui/android-accessibility",
+      "sourceUrl": "https://github.com/new-silvermoon/awesome-android-agent-skills/tree/82900eacc8dbe13de93c6310af27b9df4b2bd2f6/.github/skills/ui/android-accessibility",
+      "installedPath": ".claude/skills/android-accessibility",
+      "codexAlias": ".agents/skills/android-accessibility",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "016110473c04b6b4c097a09ad043013f87a1ffde2c878d41c569b5882684f28c"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "debugging-strategies",
+      "repo": "wshobson/agents",
+      "ref": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+      "sourcePath": "plugins/developer-essentials/skills/debugging-strategies",
+      "sourceUrl": "https://github.com/wshobson/agents/tree/0874a27b17a22e2b7c2e2bcd725768e0803cad06/plugins/developer-essentials/skills/debugging-strategies",
+      "installedPath": ".claude/skills/debugging-strategies",
+      "codexAlias": ".agents/skills/debugging-strategies",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1c8a71ccf478690589b6c7fc9d375e774b77910a38d01c7ca35e1220c2873f7d"
+        },
+        {
+          "path": "references/tools-and-techniques.md",
+          "sha256": "4d604ce42201f9a829d230732ae13b0542f8c7ce13b98e95df5d295eb946fd99"
+        }
+      ],
+      "validation": "all upstream file hashes matched; documentation files only; no scripts executed"
+    },
+    {
+      "name": "writing-plans",
+      "repo": "obra/superpowers",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "sourcePath": "skills/writing-plans",
+      "sourceUrl": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/writing-plans",
+      "installedPath": ".claude/skills/writing-plans",
+      "codexAlias": ".agents/skills/writing-plans",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "upstreamSha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a",
+          "sha256": "71cab707dd7f6ab255ac5af0c487a15b78e31999ca66ab59fd51ac3938584e62"
+        }
+      ],
+      "localFiles": [
+        {
+          "path": "LICENSE",
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+        }
+      ],
+      "localAdaptation": "Opt-in invocation and Android/Orca scope overrides; original body retained.",
+      "validation": "Pinned raw upstream files matched original or deterministic adaptation; both hashes recorded. No hooks or executable scripts installed."
+    },
+    {
+      "name": "grill-me",
+      "repo": "mattpocock/skills",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "sourcePath": "skills/productivity/grill-me",
+      "sourceUrl": "https://github.com/mattpocock/skills/tree/5beb35b040e3de97e54fa9e386d7e42d15c295c2/skills/productivity/grill-me",
+      "installedPath": ".claude/skills/grill-me",
+      "codexAlias": ".agents/skills/grill-me",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "upstreamSha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+          "sha256": "2c5297ce55091282b8c67c135083c58d5821c23e28433ba5c75e21d4a33ad434"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "upstreamSha256": "c061e39c3e0f9d865fb1b97556d485704af2a8a58f4b8221a8917a5c2074a32b",
+          "sha256": "c061e39c3e0f9d865fb1b97556d485704af2a8a58f4b8221a8917a5c2074a32b"
+        }
+      ],
+      "localFiles": [
+        {
+          "path": "LICENSE",
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"
+        }
+      ],
+      "localAdaptation": "Opt-in invocation and Android/Orca scope overrides; original body retained.",
+      "validation": "Pinned raw upstream files matched original or deterministic adaptation; both hashes recorded. No hooks or executable scripts installed."
+    },
+    {
+      "name": "grilling",
+      "repo": "mattpocock/skills",
+      "ref": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+      "sourcePath": "skills/productivity/grilling",
+      "sourceUrl": "https://github.com/mattpocock/skills/tree/5beb35b040e3de97e54fa9e386d7e42d15c295c2/skills/productivity/grilling",
+      "installedPath": ".claude/skills/grilling",
+      "codexAlias": ".agents/skills/grilling",
+      "licenseFile": "LICENSE",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "upstreamSha256": "befdff1e27a1dfe2a294d5871169ac1afe16d983911daa4f32627514a48c1e15",
+          "sha256": "27e6af6cd660703a578fdfce822736f32c97f5b31436b41ca09b647c3405b60e"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "upstreamSha256": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
+          "sha256": "43ba1da595c9516a716a38542fa6e4e1faad021f4b9861c669c332e3f555a5f4"
+        }
+      ],
+      "localFiles": [
+        {
+          "path": "LICENSE",
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"
+        }
+      ],
+      "localAdaptation": "Opt-in invocation and Android/Orca scope overrides; original body retained.",
+      "validation": "Pinned raw upstream files matched original or deterministic adaptation; both hashes recorded. No hooks or executable scripts installed."
+    },
+    {
+      "name": "karpathy-guidelines",
+      "repo": "multica-ai/andrej-karpathy-skills",
+      "ref": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+      "sourcePath": "skills/karpathy-guidelines",
+      "sourceUrl": "https://github.com/multica-ai/andrej-karpathy-skills/tree/2c606141936f1eeef17fa3043a72095b4765b9c2/skills/karpathy-guidelines",
+      "installedPath": ".claude/skills/karpathy-guidelines",
+      "codexAlias": ".agents/skills/karpathy-guidelines",
+      "licenseFile": "SKILL.md",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "upstreamSha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7",
+          "sha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7"
+        }
+      ],
+      "localFiles": [],
+      "localAdaptation": null,
+      "validation": "Pinned raw upstream files matched original or deterministic adaptation; both hashes recorded. No hooks or executable scripts installed."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "command": "GRADLE_USER_HOME=$PWD/.cache/gradle ANDROID_USER_HOME=$PWD/.cache/android TMPDIR=$PWD/.cache/tmp JAVA_HOME=<installed Android Studio JBR> <installed Gradle9.8.0>/bin/gradle --no-daemon -Djava.io.tmpdir=$PWD/.cache/tmp :core-data:testDebugUnitTest :app:assembleDebug",
+  "exitCode": 0,
+  "result": "BUILD SUCCESSFUL in37s",
+  "tests": [
+    {
+      "name": "com.dasisiheung.android.core.data.AuthValidationTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "apk": "app/build/outputs/apk/debug/app-debug.apk",
+  "log": ".cache/android-baseline-build.log",
+  "providerIncluded": false,
+  "runtimeUiVerified": false
+}

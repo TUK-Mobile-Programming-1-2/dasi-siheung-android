@@ -1,0 +1,8 @@
+{
+  "name": "다시시흥 Android 전용 오케스트라",
+  "manifest": "teams.json",
+  "teamCount": 6,
+  "memberCount": 15,
+  "boundary": "Android worktree만 수정. backend/web/infra/docs 및 Figma/Notion 원본은 읽기 전용. user 담당 개발과 main 릴리스 변경은 별도 배정 전 수행하지 않음.",
+  "fallbackPolicy": "docs/orchestration/fallback-policy.json"
+}

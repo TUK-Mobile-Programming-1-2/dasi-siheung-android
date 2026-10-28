@@ -1,0 +1,15 @@
+{
+  "version": "0.9.96",
+  "mode": "local code-only; GRAPHIFY_BACKEND=none",
+  "files_scanned": 30,
+  "nodes": 587,
+  "edges": 1378,
+  "communities": 27,
+  "query": "AuthRepository",
+  "query_nodes_found": 138,
+  "limitations": [
+    "Seven Gradle KTS/wrapper files yielded no symbols",
+    "No runtime dependency or security completeness claim",
+    "No MCP or background service enabled"
+  ]
+}
