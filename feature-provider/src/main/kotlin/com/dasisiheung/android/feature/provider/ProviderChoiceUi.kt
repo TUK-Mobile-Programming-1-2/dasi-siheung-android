@@ -1,7 +1,10 @@
 package com.dasisiheung.android.feature.provider
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -29,17 +32,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.DsColors
+import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsType
 
-/** All values come from the host; these fields introduce no server enums or requiredness rules. */
+/**
+ * Select box in the v3/TextField shape (label, 52dp, DsRadius.sm). All values come from the host; users see labels,
+ * never server codes. No server enums or requiredness rules are introduced here.
+ */
 @Composable
 internal fun ProviderChoiceField(
     title: String,
@@ -52,55 +60,51 @@ internal fun ProviderChoiceField(
     onClear: () -> Unit,
 ) {
     val shown = presentation.state.forDisplay()
+    val loaded = shown is ProviderChoiceState.Content
     var open by rememberSaveable(title) { mutableStateOf(false) }
     LaunchedEffect(shown, enabled) {
-        if (shown !is ProviderChoiceState.Content || !enabled) open = false
+        if (!loaded || !enabled) open = false
+    }
+    val value = when {
+        selectedCodes.isEmpty() -> null
+        !loaded -> "${selectedCodes.size}개 선택됨 · 목록을 불러오면 이름이 보여요"
+        else -> selectedCodes.joinToString(", ") { describeProviderChoice(it, shown) }
+    }
+    val placeholder = when (shown) {
+        ProviderChoiceState.NotRequested -> "선택 목록이 연결되지 않았어요"
+        ProviderChoiceState.Loading -> "목록을 불러오고 있어요"
+        ProviderChoiceState.Empty -> "선택할 항목이 없어요"
+        is ProviderChoiceState.Error -> shown.message
+        is ProviderChoiceState.Content -> if (multiple) "여러 개 선택할 수 있어요" else "선택해 주세요"
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("$title (선택)", style = DsType.bodyMedium, color = colors.text,
-            modifier = Modifier.semantics { heading() })
-        Text(if (multiple) "여러 항목을 선택할 수 있어요" else "한 항목을 선택할 수 있어요",
-            style = DsType.caption, color = colors.textSub)
-        if (selectedCodes.isEmpty()) Text("선택 안 함", style = DsType.caption, color = colors.textSub)
-        selectedCodes.forEach { code ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(describeProviderChoice(code, shown), style = DsType.caption, color = colors.text,
-                    modifier = Modifier.weight(1f))
-                TextButton({ onChecked(code, false) }, Modifier.heightIn(min = 48.dp)
-                    .semantics { contentDescription = "$title ${describeProviderChoice(code, shown)} 선택 해제" }, enabled = enabled) {
-                    Text("해제", color = colors.textSub)
-                }
-            }
+        Text("$title (선택)", style = DsType.label, color = colors.text)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(DsRadius.sm)).background(colors.surfaceRaised)
+                .border(1.dp, if (shown is ProviderChoiceState.Error) colors.danger else colors.lineStrong, RoundedCornerShape(DsRadius.sm))
+                .clickable(enabled = enabled && loaded, role = Role.DropdownList, onClickLabel = "$title 선택 목록 열기") { open = true }
+                .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(value ?: placeholder, style = DsType.body, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = when { value != null -> colors.text; shown is ProviderChoiceState.Error -> colors.danger; else -> colors.textSub },
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            if (shown == ProviderChoiceState.Loading) CircularProgressIndicator(Modifier.size(18.dp), color = colors.point)
+            else if (loaded) Box(Modifier.rotate(90f)) { Icon(R.drawable.provider_ic_right, 18) }
         }
-        // Only a loaded list can prove a code is stale; Loading/Error/NotRequested just cannot resolve labels yet.
-        if (shown is ProviderChoiceState.Content && selectedCodes.any { shown.choice(it) == null }) {
-            Text("저장된 코드를 현재 목록에서 확인하지 못했어요. 자동으로 바꾸지 않으며 해제하거나 다시 선택할 수 있어요.",
-                style = DsType.caption, color = colors.textSub)
-        }
-        when (shown) {
-            ProviderChoiceState.NotRequested -> ChoiceMessage("선택 목록이 연결되지 않았어요. 비워 두고 계속할 수 있어요.", colors)
-            ProviderChoiceState.Loading -> Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = colors.point)
-                ChoiceMessage("$title 목록을 불러오고 있어요", colors)
-            }
-            ProviderChoiceState.Empty -> ChoiceMessage("$title 목록에 선택할 항목이 없어요", colors)
-            is ProviderChoiceState.Error -> ChoiceMessage(shown.message, colors, error = true)
-            is ProviderChoiceState.Content -> OutlinedButton({ open = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                enabled = enabled, border = BorderStroke(1.dp, colors.lineStrong)) {
-                Text("$title 선택 목록 열기", style = DsType.label, color = colors.text)
-            }
+        if (loaded && selectedCodes.any { shown.choice(it) == null }) {
+            Text("목록에 없는 항목은 자동으로 바꾸지 않아요. 해제하거나 다시 선택해 주세요.", style = DsType.caption, color = colors.textSub)
         }
         val retry = presentation.onRetry
-        if (retry != null && shown !is ProviderChoiceState.Content && shown != ProviderChoiceState.Loading) {
-            TextButton(retry, Modifier.heightIn(min = 48.dp)
-                .semantics { contentDescription = "$title 목록 다시 불러오기" }, enabled = enabled) {
-                Text("$title 목록 다시 불러오기", color = colors.pointText)
-            }
-        }
-        if (multiple && selectedCodes.isNotEmpty()) {
-            TextButton(onClear, Modifier.heightIn(min = 48.dp), enabled = enabled) {
-                Text("$title 선택 모두 해제", color = colors.textSub)
+        val showRetry = retry != null && !loaded && shown != ProviderChoiceState.Loading
+        if (showRetry || selectedCodes.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showRetry) TextButton(retry!!, Modifier.heightIn(min = 48.dp), enabled = enabled) {
+                    Text("다시 불러오기", style = DsType.captionMedium, color = colors.pointText)
+                }
+                if (selectedCodes.isNotEmpty()) TextButton(onClear, Modifier.heightIn(min = 48.dp), enabled = enabled) {
+                    Text(if (multiple) "모두 해제" else "선택 해제", style = DsType.captionMedium, color = colors.textSub)
+                }
             }
         }
     }
@@ -124,7 +128,7 @@ internal fun ProviderChoiceField(
                                 checkedColor = colors.point, uncheckedColor = colors.textSub, checkmarkColor = colors.onPoint))
                             else RadioButton(selected, null, colors = RadioButtonDefaults.colors(
                                 selectedColor = colors.point, unselectedColor = colors.textSub))
-                            Text("${choice.label} (${choice.code})", style = DsType.body, color = colors.text)
+                            Text(choice.label, style = DsType.body, color = colors.text)
                         }
                     }
                 }
@@ -133,9 +137,3 @@ internal fun ProviderChoiceField(
         )
     }
 }
-
-@Composable
-private fun ChoiceMessage(message: String, colors: DsColors, error: Boolean = false) = Text(
-    message, style = DsType.caption, color = if (error) colors.danger else colors.textSub,
-    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-)

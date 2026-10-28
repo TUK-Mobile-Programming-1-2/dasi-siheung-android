@@ -76,7 +76,6 @@ data class SpaceDraft(
     val negotiable: Boolean = true,
     val proof: LocalAttachment? = null,
     val photos: List<LocalAttachment> = emptyList(),
-    val regionCode: String? = null,
     val facilityCodes: Set<String> = emptySet(),
     val buildingUseCode: String? = null,
 ) : java.io.Serializable {

@@ -83,7 +83,6 @@ fun ProviderRoute(
     onTabSelected: (ProviderTab) -> Unit = {},
     onOpenChat: (requestId: String) -> Unit = {},
     viewModel: ProviderViewModel = defaultProviderViewModel(),
-    regions: ProviderChoicePresentation = ProviderChoicePresentation(),
     facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
     buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
 ) {
@@ -103,7 +102,7 @@ fun ProviderRoute(
             }
             is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel)
             is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel, onOpenChat)
-            is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, regions, facilities, buildingUses)
+            is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilities, buildingUses)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
@@ -130,16 +129,16 @@ private fun t(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
 private val Subhead = t(15, 22, FontWeight.Bold)
 private val LabelBold = t(13, 18, FontWeight.Bold)
 private val CaptionBold = t(12, 16, FontWeight.Bold)
-private val BodyBold = t(14, 22, FontWeight.Bold)
+internal val BodyBold = t(14, 22, FontWeight.Bold)
 
 private val won = NumberFormat.getInstance(Locale.KOREA)
 private val md = DateTimeFormatter.ofPattern("MM.dd")
 private fun SpaceRequest.period() = "${md.format(start)} ~ ${md.format(end)}"
-private val PillShape = RoundedCornerShape(999.dp)
+internal val PillShape = RoundedCornerShape(999.dp)
 
 /** Drawables are single-colour light-mode strokes; tint from tokens so dark mode stays legible. */
 @Composable
-private fun Icon(@DrawableRes id: Int, size: Int, contentDescription: String? = null) {
+internal fun Icon(@DrawableRes id: Int, size: Int, contentDescription: String? = null) {
     val c = Ds.colors
     val tint = when (id) {
         R.drawable.provider_ic_alert -> c.warning
@@ -454,7 +453,7 @@ private val STEPS = listOf("기본 정보", "비품", "일정·요금", "증빙"
 @Composable
 private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: ProviderViewModel,
     pickers: AttachmentPickerActions, attachments: AndroidProviderAttachments,
-    regions: ProviderChoicePresentation, facilities: ProviderChoicePresentation, buildingUses: ProviderChoicePresentation) =
+    facilities: ProviderChoicePresentation, buildingUses: ProviderChoicePresentation) =
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
         val d = state.draft
         TopBar("공간 등록", c, { vm.back() }) { Icon(R.drawable.provider_ic_help, 22) }
@@ -475,9 +474,6 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                         Text("${d.name.length} / 50", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                     }
                     Field("도로명 주소", d.address, c) { v -> vm.editDraft { it.copy(address = v) } }
-                    ProviderChoiceField("지역", setOfNotNull(d.regionCode), false, regions, c, !state.submitting,
-                        onChecked = { code, selected -> vm.selectRegion(code.takeIf { selected }, regions.state) },
-                        onClear = { vm.selectRegion(null, regions.state) })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter(Char::isDigit)) } }
                         Field("최대 수용 인원", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명")) { v -> vm.editDraft { it.copy(capacity = v.filter(Char::isDigit)) } }
@@ -488,7 +484,7 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     Note(R.drawable.provider_ic_info, "증빙 서류는 4단계에서 선택해요", "등기사항증명서나 임대차계약서 중 하나가 필요해요.", c)
                 }
                 1 -> {
-                    Headline("비품 제공 조건을\n알려 주세요", "시설 선택과 별개로 비품의 포함·추가 비용·직접 준비·정보 없음을 입력해요.", c)
+                    Headline("비품과 시설을\n구분해 주세요", "항목마다 포함·추가 비용·직접 준비·정보 없음 중 하나를 골라요.", c)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Equip.entries.forEach { e -> EquipRow(e, d.equipment[e].orEmpty(), c) { v -> vm.editDraft { it.copy(equipment = it.equipment + (e to v)) } } }
                     }
@@ -514,7 +510,7 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     }
                 }
                 3 -> {
-                    Headline("제공 권한 증빙을\n선택해 주세요", "파일은 기기에서만 확인해요. 실제 업로드는 하지 않아요.", c)
+                    Headline("제공 권한 증빙을\n선택해 주세요", "증빙은 관리자 검수에만 쓰고 외부에 공개하지 않아요.", c)
                     LocalAttachmentSection(state, c, vm, pickers, attachments)
                     Note(R.drawable.provider_ic_info, "검수 방식", "관리자가 주소·호실·면적·용도와 제공 권한을 확인해요.", c)
                 }
@@ -522,12 +518,11 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     Headline("제출 내용을\n확인해 주세요", "검수를 통과하면 탐색 목록과 지도에 공개돼요.", c)
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Summary("공간 기본 정보", "${d.name} · ${d.area}㎡ · 최대 ${d.capacity}명", c)
-                        Summary("지역 (선택)", describeProviderChoice(d.regionCode, regions.state), c)
                         Summary("건축물 용도 (선택)", describeProviderChoice(d.buildingUseCode, buildingUses.state), c)
                         Summary("보유 시설 (선택)", d.facilityCodes.takeIf { it.isNotEmpty() }
                             ?.joinToString(" · ") { describeProviderChoice(it, facilities.state) } ?: "선택 안 함", c)
                         Summary("기본 요금 · 비품", "${d.pricePerDay.toIntOrNull()?.let(won::format) ?: "-"}원/일 · 비품 ${d.equipment.values.count { it.isNotBlank() }}분류 입력 완료", c)
-                        Summary("로컬 선택 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 안 됨", c)
+                        Summary("첨부 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 전", c)
                     }
                     Text("서버 연동 전이라 검수 요청은 이 기기 안에서만 모의로 처리돼요.", style = DsType.caption, color = c.textSub)
                     if (state.attachmentBusy) Text("선택한 파일을 확인하고 있어요", style = DsType.caption, color = c.textSub)
@@ -602,7 +597,7 @@ private fun Field(
 )
 
 /** Figma dashed 1.5dp outline (v3 dashed card / upload button). */
-private fun Modifier.dashedBorder(color: Color, radius: Dp) = drawBehind {
+internal fun Modifier.dashedBorder(color: Color, radius: Dp) = drawBehind {
     val stroke = 1.5.dp.toPx()
     drawRoundRect(
         color, topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),

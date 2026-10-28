@@ -157,8 +157,6 @@ class ProviderViewModel(
         _state.update { it.copy(draft = transform(it.draft), draftError = null) }
     }
 
-    fun selectRegion(code: String?, choices: ProviderChoiceState) = editDraft { it.withRegion(code, choices) }
-
     fun selectBuildingUse(code: String?, choices: ProviderChoiceState) = editDraft { it.withBuildingUse(code, choices) }
 
     fun setFacilitySelected(code: String, selected: Boolean, choices: ProviderChoiceState) =
@@ -169,6 +167,12 @@ class ProviderViewModel(
     /** Empty/cancelled picker results leave the whole draft, including the old selection, intact. */
     fun selectAttachments(kind: AttachmentKind, uris: List<String>) {
         if (uris.isEmpty() || _state.value.submitting || _state.value.screen !is ProviderScreen.Register) return
+        if (kind == AttachmentKind.Photo) {
+            val existing = _state.value.draft.photos.map { it.uri }.toSet()
+            if (existing.size + uris.distinct().count { it !in existing } > MAX_PHOTOS) {
+                return _state.update { it.copy(attachmentError = "사진은 공간당 최대 ${MAX_PHOTOS}장까지 선택할 수 있어요") }
+            }
+        }
         cancelAttachmentWork()
         val revision = attachmentRevision
         _state.update { it.copy(attachmentBusy = true, attachmentError = null) }

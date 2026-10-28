@@ -73,3 +73,27 @@ All tool output went to the session scratchpad outside the provider worktree. Pr
 - L1/L2 have no unit test, because they need a real `ContentResolver`/`BitmapFactory`.
 - No live API, upload or options integration. Final submit is still the `FakeProviderRepository` local simulation.
 - **Independent acceptance of these fixes: pending.** A reviewer who did not author them must recheck.
+
+## Design alignment follow-up — 2026-10-28 (user-approved)
+
+Approved by the user after an emulator and Figma comparison. The API reference is the deployed Swagger (`/swagger-ui/index.html`, Cloudtype).
+
+Changes:
+- REG-05 (Figma 802:13085): restored the Figma file-row structure. Each row has a 40dp icon, or a thumbnail for photos, plus name, type, size, status and 삭제. Two dashed add buttons replace the outlined buttons, the large preview carousel and the 2 caption lines. Status copy is "✓ 선택됨 · 업로드 전", because nothing is uploaded.
+- Photo limit: `MAX_PHOTOS = 10`, from Swagger `POST /provider/spaces/{id}/photos` (공간당 최대 10장). It is enforced in `selectAttachments` before any file read. Reselecting a photo that is already chosen does not count against the limit. Size messages now say MB, matching Swagger.
+- REG-03 (Figma 802:13083): restored the headline "비품과 시설을 구분해 주세요".
+- Choice fields are select boxes in the v3/TextField shape: label, 52dp, `DsRadius.sm`, ▾ chevron. Users see labels only. A code appears only when a loaded list proves it stale. When a list is not loaded, the field shows "선택됨 · 목록을 불러오면 이름이 보여요" instead of "미확인 코드".
+- Removed the region field (`ProviderRoute.regions`, `SpaceDraft.regionCode`, `selectRegion`). Swagger `SpaceRequest` has no region, so the server derives it.
+- Emulator finding fixed: stacking clip + drawBehind + alpha on one node dropped the dashed border after state changes. The border is now drawn before the clip, and alpha only wraps the content.
+
+Checks:
+- Gradle (offline, provider worktree): `:feature-provider:testDebugUnitTest --rerun` 48/48 passed, including the new photo-limit test. `:app:assembleDebug` succeeded.
+- Emulator (Pixel 3a API 35), using a scratchpad host that maps live `/api/v1/options` (not committed):
+  - Building-use error → retry → select (label only), then 선택 해제.
+  - Facilities multi-select.
+  - Proof plus 2 photo rows with thumbnails.
+  - Dashed borders survive file adds and rotation.
+  - Summary has no region row.
+  - Local mock submit works. No crashes.
+
+Not run: lint, Compose UI tests, live upload/register API. Submit is still the local `FakeProviderRepository`.

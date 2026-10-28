@@ -35,14 +35,15 @@ internal fun ProviderChoiceState.forDisplay(): ProviderChoiceState = when (this)
 internal fun ProviderChoiceState.choice(code: String): ProviderChoice? =
     (forDisplay() as? ProviderChoiceState.Content)?.choices?.singleOrNull { it.code == code }
 
-/** Labels are resolved from the current host state, not persisted in place of stable codes. */
+/**
+ * Labels are resolved from the current host state, not persisted in place of stable codes. Users see labels only;
+ * a code appears only when a loaded list proves it stale, so it can still be identified and removed.
+ */
 internal fun describeProviderChoice(code: String?, state: ProviderChoiceState): String = when {
     code == null -> "선택 안 함"
-    else -> state.choice(code)?.let { "${it.label} (${it.code})" } ?: "미확인 코드: $code"
+    state.forDisplay() !is ProviderChoiceState.Content -> "선택됨 · 목록을 불러오면 이름이 보여요"
+    else -> state.choice(code)?.label ?: "목록에 없는 항목 ($code)"
 }
-
-internal fun SpaceDraft.withRegion(code: String?, state: ProviderChoiceState): SpaceDraft =
-    if (code == null || state.choice(code) != null) copy(regionCode = code) else this
 
 internal fun SpaceDraft.withBuildingUse(code: String?, state: ProviderChoiceState): SpaceDraft =
     if (code == null || state.choice(code) != null) copy(buildingUseCode = code) else this

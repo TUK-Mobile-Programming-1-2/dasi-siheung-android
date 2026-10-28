@@ -5,11 +5,14 @@ import java.io.Serializable
 import java.net.URI
 import java.util.Locale
 
-/** Local preparation based on UNMERGED UploadPolicy c60df286, not an upload API contract. */
+/** Matches the deployed Swagger upload limits (photos 10MB, proofs 20MB, same MIME sets); nothing is uploaded yet. */
 enum class AttachmentKind(val maxBytes: Long, val mimeTypes: Set<String>) {
     Photo(10L * 1024 * 1024, setOf("image/jpeg", "image/png", "image/webp")),
     Proof(20L * 1024 * 1024, setOf("application/pdf", "image/jpeg", "image/png")),
 }
+
+/** Swagger POST /api/v1/provider/spaces/{spaceId}/photos: 공간당 최대 10장. */
+internal const val MAX_PHOTOS = 10
 
 enum class AttachmentAccess { NeedsCheck, LocalSelected, Unavailable }
 
@@ -84,7 +87,7 @@ internal fun inspectAttachmentStream(
 }
 
 private fun tooLarge(kind: AttachmentKind) = LocalAttachmentException(
-    if (kind == AttachmentKind.Photo) "사진은 파일당 10MiB 이하로 선택해 주세요" else "증빙은 파일당 20MiB 이하로 선택해 주세요"
+    if (kind == AttachmentKind.Photo) "사진은 파일당 10MB 이하로 선택해 주세요" else "증빙은 파일당 20MB 이하로 선택해 주세요"
 )
 
 private fun headerType(bytes: ByteArray, size: Int): String? {

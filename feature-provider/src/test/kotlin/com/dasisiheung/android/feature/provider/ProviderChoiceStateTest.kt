@@ -29,12 +29,11 @@ class ProviderChoiceStateTest {
         val vm = ProviderViewModel(FakeProviderRepository(0), saved)
         advanceUntilIdle(); vm.open(ProviderScreen.Register())
         vm.editDraft { it.copy(proof = attachmentFixture(AttachmentKind.Proof), equipment = mapOf(Equip.Bring to "의자")) }
-        vm.selectRegion("fixture-a", choices); vm.selectBuildingUse("fixture-b", choices)
+        vm.selectBuildingUse("fixture-b", choices)
         vm.setFacilitySelected("fixture-a", true, choices); vm.setFacilitySelected("fixture-b", true, choices)
         vm.goToStep(1); vm.back(); advanceUntilIdle()
         val restored = ProviderViewModel(FakeProviderRepository(0), saved).state.value
         assertEquals(ProviderScreen.Register(0), restored.screen)
-        assertEquals("fixture-a", restored.draft.regionCode)
         assertEquals("fixture-b", restored.draft.buildingUseCode)
         assertEquals(setOf("fixture-a", "fixture-b"), restored.draft.facilityCodes)
         assertEquals(mapOf(Equip.Bring to "의자"), restored.draft.equipment)
@@ -42,17 +41,16 @@ class ProviderChoiceStateTest {
     }
 
     @Test fun restoredUnknownCodesAreKeptAndCanBeClearedDuringFetchFailure() = runTest(dispatcher) {
-        val saved = SavedStateHandle(mapOf("provider_draft" to SpaceDraft(regionCode = "old-region",
+        val saved = SavedStateHandle(mapOf("provider_draft" to SpaceDraft(
             facilityCodes = setOf("old-facility"), buildingUseCode = "old-use"), "provider_register_step" to 1))
         val vm = ProviderViewModel(FakeProviderRepository(0), saved)
         advanceUntilIdle()
-        vm.selectRegion("fixture-a", ProviderChoiceState.Loading)
-        assertEquals("old-region", vm.state.value.draft.regionCode)
-        vm.selectRegion(null, ProviderChoiceState.Empty)
-        vm.setFacilitySelected("old-facility", false, ProviderChoiceState.Error("unavailable"))
-        assertNull(vm.state.value.draft.regionCode)
-        assertEquals(emptySet<String>(), vm.state.value.draft.facilityCodes)
+        vm.selectBuildingUse("fixture-a", ProviderChoiceState.Loading)
         assertEquals("old-use", vm.state.value.draft.buildingUseCode)
+        vm.setFacilitySelected("old-facility", false, ProviderChoiceState.Error("unavailable"))
+        assertEquals(emptySet<String>(), vm.state.value.draft.facilityCodes)
+        vm.selectBuildingUse(null, ProviderChoiceState.Empty)
+        assertNull(vm.state.value.draft.buildingUseCode)
     }
 
     @Test fun optionEditsCannotChangeAnInFlightLocalSubmissionSnapshot() = runTest(dispatcher) {
@@ -68,14 +66,13 @@ class ProviderChoiceStateTest {
         advanceUntilIdle(); vm.open(ProviderScreen.Register(4))
         vm.editDraft { SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100", "기간",
             proof = attachmentFixture(AttachmentKind.Proof)) }
-        vm.selectRegion("fixture-a", choices); vm.setFacilitySelected("fixture-a", true, choices)
+        vm.selectBuildingUse("fixture-a", choices); vm.setFacilitySelected("fixture-a", true, choices)
         vm.nextStep(); runCurrent()
-        vm.selectRegion("fixture-b", choices); vm.clearFacilities(); vm.selectBuildingUse("fixture-b", choices)
-        assertEquals("fixture-a", vm.state.value.draft.regionCode)
+        vm.clearFacilities(); vm.selectBuildingUse("fixture-b", choices)
         assertEquals(setOf("fixture-a"), vm.state.value.draft.facilityCodes)
-        assertNull(vm.state.value.draft.buildingUseCode)
+        assertEquals("fixture-a", vm.state.value.draft.buildingUseCode)
         gate.complete(Unit); advanceUntilIdle()
-        assertEquals("fixture-a", submitted!!.regionCode)
+        assertEquals("fixture-a", submitted!!.buildingUseCode)
         assertEquals(setOf("fixture-a"), submitted!!.facilityCodes)
         assertFalse(vm.state.value.submitting)
     }

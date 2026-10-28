@@ -180,6 +180,23 @@ class ProviderAttachmentStateTest {
         assertEquals(ProviderScreen.Register(4), vm.state.value.screen)
     }
 
+    @Test fun photosAreCappedAtTheApiLimitWithoutReadingRejectedBatches() = runTest(dispatcher) {
+        var reads = 0
+        val reader = ProviderAttachmentReader { uri, kind -> reads++; attachmentFixture(kind, uri) }
+        val vm = ProviderViewModel(FakeProviderRepository(0), attachmentReader = reader)
+        advanceUntilIdle(); vm.open(ProviderScreen.Register(3))
+        val nine = (1..9).map { attachmentFixture(AttachmentKind.Photo, "content://fixture/p$it") }
+        vm.editDraft { validDraft().copy(photos = nine) }
+        vm.selectAttachments(AttachmentKind.Photo, listOf("content://fixture/new1", "content://fixture/new2")); advanceUntilIdle()
+        assertEquals(0, reads)
+        assertEquals(9, vm.state.value.draft.photos.size)
+        assertNotNull(vm.state.value.attachmentError)
+        // Reselecting already chosen photos does not count against the limit.
+        vm.selectAttachments(AttachmentKind.Photo, listOf(nine[0].uri, "content://fixture/new1")); advanceUntilIdle()
+        assertEquals(MAX_PHOTOS, vm.state.value.draft.photos.size)
+        assertNull(vm.state.value.attachmentError)
+    }
+
     @Test fun resumeRecheckReadsFilesOnlyWhenSomethingNeedsCheck() = runTest(dispatcher) {
         var reads = 0
         val reader = ProviderAttachmentReader { uri, kind -> reads++; attachmentFixture(kind, uri) }
