@@ -35,6 +35,9 @@ data class ProviderUiState(
 ) {
     val screen get() = stack.last()
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
+    /** Root tab owning the stack; the bottom bar shows only on that root, never over registration/review flows. */
+    val rootTab get() = if (stack.first() is ProviderScreen.Requests) ProviderTab.Requests else ProviderTab.MySpace
+    val showsTabBar get() = stack.size == 1
 }
 
 class ProviderViewModel(
@@ -42,11 +45,15 @@ class ProviderViewModel(
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val attachmentReader: ProviderAttachmentReader = UnavailableAttachmentReader,
 ) : ViewModel() {
-    // Survives process death: the registration draft and its step. Other screens restart at Home with fresh data.
+    // Survives process death: the root tab, its request filter, the registration draft and its step. Other screens restart at their root.
+    private var requestsFilter = RequestStatus.entries.firstOrNull { it.name == saved.get<Any?>(KEY_FILTER) } ?: RequestStatus.Pending
     private val _state = MutableStateFlow(
         ProviderUiState(
             draft = (saved.get<Any?>(KEY_DRAFT) as? SpaceDraft)?.forRestore() ?: SpaceDraft(),
-            stack = listOfNotNull(ProviderScreen.Home, (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) }),
+            stack = listOfNotNull(
+                if (saved.get<Any?>(KEY_ROOT) == ProviderTab.Requests.name) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home,
+                (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) },
+            ),
         )
     )
     val state: StateFlow<ProviderUiState> = _state
@@ -54,8 +61,9 @@ class ProviderViewModel(
     private var loadJob: Job? = null
     private var attachmentJob: Job? = null
     private var attachmentRevision = 0
-    /** Bumped by every completed mutation, so a load that started earlier cannot overwrite its result. */
-    private var mutations = 0
+    /** Bumped per dataset by every completed mutation, so an earlier load cannot overwrite that dataset only. */
+    private var spacesRevision = 0
+    private var requestsRevision = 0
 
     init {
         load()
@@ -63,6 +71,8 @@ class ProviderViewModel(
             _state.collect {
                 saved[KEY_DRAFT] = it.draft
                 saved[KEY_STEP] = (it.screen as? ProviderScreen.Register)?.step
+                saved[KEY_ROOT] = it.rootTab.name
+                saved[KEY_FILTER] = requestsFilter.name
             }
         }
     }
@@ -71,12 +81,17 @@ class ProviderViewModel(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
-            val startedAt = mutations
+            val spacesAt = spacesRevision
+            val requestsAt = requestsRevision
             try {
                 val spaces = repo.spaces()
                 val requests = repo.requests()
-                if (startedAt != mutations) return@launch _state.update { it.copy(loading = false) } // stale snapshot
-                _state.update { it.copy(loading = false, spaces = spaces, requests = requests) }
+                // A dataset a mutation already replaced is stale; the other one is still applied.
+                _state.update {
+                    it.copy(loading = false,
+                        spaces = if (spacesAt == spacesRevision) spaces else it.spaces,
+                        requests = if (requestsAt == requestsRevision) requests else it.requests)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -85,7 +100,10 @@ class ProviderViewModel(
         }
     }
 
+    /** Ignored while submitting and when the same kind of screen is already on top, so a double tap cannot stack it twice. */
     fun open(screen: ProviderScreen) {
+        val s = _state.value
+        if (s.submitting || s.screen::class == screen::class) return
         if (screen !is ProviderScreen.Register) cancelAttachmentWork()
         _state.update { it.copy(stack = it.stack + screen, draftError = null) }
     }
@@ -102,12 +120,64 @@ class ProviderViewModel(
                 if (top is ProviderScreen.Register) cancelAttachmentWork()
                 _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null) }
             }
+            // Standard Android tabs: back from a non-start root returns to the start tab before leaving.
+            top is ProviderScreen.Requests -> selectTab(ProviderTab.MySpace)
             else -> return false
         }
         return true
     }
 
-    fun selectRequestTab(tab: RequestStatus) = replaceTop(ProviderScreen.Requests(tab))
+    fun selectRequestTab(tab: RequestStatus) {
+        val s = _state.value
+        if (s.submitting || s.screen !is ProviderScreen.Requests) return
+        requestsFilter = tab
+        replaceTop(ProviderScreen.Requests(tab))
+    }
+
+    /**
+     * "받은 신청 검토" shortcut: always the pending list, not the remembered filter. Root-only like the bar, and the
+     * remembered filter changes only when the visible list does, so a refused call leaves no hidden state behind.
+     */
+    fun showPendingRequests() {
+        val s = _state.value
+        if (s.submitting || !s.showsTabBar) return
+        if (s.rootTab == ProviderTab.Requests) return selectRequestTab(RequestStatus.Pending)
+        requestsFilter = RequestStatus.Pending
+        selectTab(ProviderTab.Requests)
+    }
+
+    /**
+     * Bottom-bar selection. Only roots switch, so registration drafts, review dialogs and in-flight work are never
+     * dropped; re-selecting the active tab is a no-op (no duplicate root). Provider roots only: Chat/My are host-owned
+     * and go through [onBottomTab], which knows whether the host wired them.
+     */
+    internal fun selectTab(tab: ProviderTab) {
+        val s = _state.value
+        if (s.submitting || !s.showsTabBar || tab == ProviderTab.Chat || tab == ProviderTab.My || tab == s.rootTab) return
+        val root = if (tab == ProviderTab.Requests) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home
+        _state.update { it.copy(stack = listOf(root), draftError = null) }
+    }
+
+    /** A host-owned destination (Chat/My) has no host screen wired; the current screen and drafts stay as they are. */
+    private fun hostUnavailable(tab: ProviderTab) = _state.update { it.copy(toast = "${tab.label} 화면은 아직 연결되지 않았어요") }
+
+    /**
+     * Single gate for every bottom-bar tap, host-owned tabs included. State is read at tap time, so a callback the
+     * renderer retained or deferred cannot leave registration, review, a dialog or an in-flight submit.
+     */
+    fun onBottomTab(tab: ProviderTab, host: ((ProviderTab) -> Unit)?) {
+        val s = _state.value
+        if (s.submitting || !s.showsTabBar) return
+        if (tab == ProviderTab.Chat || tab == ProviderTab.My) host?.invoke(tab) ?: hostUnavailable(tab) else selectTab(tab)
+    }
+
+    /** HST-04 "채팅": the host owns the conversation screen; without one the action says so. */
+    fun openChat(requestId: String, host: ((String) -> Unit)?) {
+        val s = _state.value
+        val review = s.screen as? ProviderScreen.Review ?: return
+        if (s.submitting || review.confirm != null || review.requestId != requestId) return
+        host?.invoke(requestId) ?: hostUnavailable(ProviderTab.Chat)
+    }
 
     fun askApprove() = ask(ReviewConfirm.Approve)
     fun askReject() = ask(ReviewConfirm.Reject)
@@ -139,8 +209,12 @@ class ProviderViewModel(
         viewModelScope.launch {
             try {
                 val requests = block(review.requestId)
-                mutations++
-                _state.update { it.copy(submitting = false, requests = requests, stack = it.stack.dropLast(1), toast = done) }
+                requestsRevision++
+                // The decided request no longer has a review, wherever it sits in the stack.
+                _state.update {
+                    it.copy(submitting = false, requests = requests, toast = done,
+                        stack = it.stack.filterNot { s -> s is ProviderScreen.Review && s.requestId == review.requestId })
+                }
             } catch (e: CancellationException) {
                 _state.update { it.copy(submitting = false) }
                 throw e
@@ -297,7 +371,7 @@ class ProviderViewModel(
                     return@launch
                 }
                 val spaces = repo.submit(checked)
-                mutations++
+                spacesRevision++
                 _state.update {
                     it.copy(submitting = false, spaces = spaces, draft = SpaceDraft(), stack = listOf(ProviderScreen.Home),
                         toast = "검수 요청을 기기 안에서만 모의로 처리했어요")
@@ -323,12 +397,16 @@ class ProviderViewModel(
 
     fun toastShown() = _state.update { it.copy(toast = null) }
 
-    private fun replaceTop(screen: ProviderScreen) = _state.update { it.copy(stack = it.stack.dropLast(1) + screen) }
+    /** Validation errors belong to the step that raised them, so any in-place screen change clears them. */
+    private fun replaceTop(screen: ProviderScreen) =
+        _state.update { it.copy(stack = it.stack.dropLast(1) + screen, draftError = null) }
 
     companion object {
         const val LAST_STEP = 4
         const val ATTACHMENT_STEP = 3
         private const val KEY_DRAFT = "provider_draft"
         private const val KEY_STEP = "provider_register_step"
+        private const val KEY_ROOT = "provider_root_tab"
+        private const val KEY_FILTER = "provider_requests_filter"
     }
 }

@@ -1,10 +1,12 @@
 package com.dasisiheung.android.feature.provider
 
+import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -169,11 +171,75 @@ class ProviderViewModelTest {
         val spy = Spy().apply { submitError = CancellationException("scope gone") }
         val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register(4)); vm.editDraft { validDraft() }
-        vm.nextStep(); advanceUntilIdle()
+        val before = vm.viewModelScope.coroutineContext[Job]!!.children.toSet()
+        vm.nextStep()
+        val submitJob = vm.viewModelScope.coroutineContext[Job]!!.children.single { it !in before }
+        advanceUntilIdle()
         val s = vm.state.value
         assertFalse(s.submitting)
         assertNull(s.toast) // rethrown, no error toast
         assertEquals(validDraft(), s.draft)
+        assertTrue(submitJob.isCancelled) // fails if the catch swallows CancellationException instead of rethrowing
+    }
+
+    @Test fun doubleTappingARequestOpensOneReviewAndRejectingReturnsToTheList() = runTest(dispatcher) {
+        val vm = ProviderViewModel(Spy()); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests)
+        vm.open(ProviderScreen.Review("r1")); vm.open(ProviderScreen.Review("r1"))
+        assertEquals(listOf(ProviderScreen.Requests(), ProviderScreen.Review("r1")), vm.state.value.stack)
+        vm.askReject(); vm.confirmReject(); advanceUntilIdle()
+        assertEquals(listOf(ProviderScreen.Requests()), vm.state.value.stack)
+    }
+
+    @Test fun aSlowInitialLoadStillFillsTheDatasetASubmitDidNotTouch() = runTest(dispatcher) {
+        class SlowInitial(val inner: FakeProviderRepository = FakeProviderRepository(0)) : ProviderRepository by inner {
+            val gate = CompletableDeferred<Unit>()
+            override suspend fun requests(): List<SpaceRequest> { val snap = inner.requests; gate.await(); return snap }
+        }
+        val repo = SlowInitial()
+        val vm = ProviderViewModel(repo, attachmentReader = fixtureAttachmentReader)
+        vm.open(ProviderScreen.Register(4)); vm.editDraft { validDraft() }
+        vm.nextStep(); runCurrent() // submit finishes while the initial load is still waiting on requests()
+        assertEquals("정왕 팝업", vm.state.value.spaces.last().name)
+        repo.gate.complete(Unit); advanceUntilIdle()
+        assertEquals(3, vm.state.value.pendingCount) // loaded requests were not discarded
+        assertEquals("정왕 팝업", vm.state.value.spaces.last().name) // submit's spaces were not overwritten
+        assertFalse(vm.state.value.loading)
+    }
+
+    @Test fun homeShortcutOpensPendingEvenAfterAnotherFilterWasUsed() = runTest(dispatcher) {
+        val vm = ProviderViewModel(Spy()); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests); vm.selectRequestTab(RequestStatus.Confirmed)
+        vm.selectTab(ProviderTab.MySpace)
+        vm.showPendingRequests()
+        assertEquals(ProviderScreen.Requests(RequestStatus.Pending), vm.state.value.screen)
+    }
+
+    @Test fun pendingShortcutSwitchesTheVisibleFilterOnRequestsRootAndIsRefusedOffRoot() = runTest(dispatcher) {
+        val vm = ProviderViewModel(Spy()); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests); vm.selectRequestTab(RequestStatus.Confirmed)
+        vm.showPendingRequests()
+        assertEquals(listOf(ProviderScreen.Requests(RequestStatus.Pending)), vm.state.value.stack)
+
+        // Off-root: neither the screen nor the remembered filter changes.
+        vm.selectRequestTab(RequestStatus.Confirmed); vm.open(ProviderScreen.Review("r1"))
+        vm.showPendingRequests()
+        assertEquals(ProviderScreen.Review("r1"), vm.state.value.screen)
+        vm.back(); vm.selectTab(ProviderTab.MySpace); vm.selectTab(ProviderTab.Requests)
+        assertEquals(ProviderScreen.Requests(RequestStatus.Confirmed), vm.state.value.screen)
+    }
+
+    @Test fun validationErrorStaysWithItsStepWhenNavigating() = runTest(dispatcher) {
+        val vm = ProviderViewModel(Spy()); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10") }; vm.nextStep()
+        vm.nextStep(); assertNotNull(vm.state.value.draftError) // equipment missing
+        assertTrue(vm.back())
+        assertEquals(ProviderScreen.Register(0), vm.state.value.screen)
+        assertNull(vm.state.value.draftError)
+        vm.nextStep(); vm.nextStep(); assertNotNull(vm.state.value.draftError)
+        vm.goToStep(2)
+        assertNull(vm.state.value.draftError)
     }
 
     @Test fun goToStepIsClampedToTheWizard() = runTest(dispatcher) {
