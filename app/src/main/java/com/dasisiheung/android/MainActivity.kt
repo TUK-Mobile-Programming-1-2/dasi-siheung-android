@@ -5,9 +5,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -15,6 +19,7 @@ import androidx.navigation.compose.rememberNavController
 import com.dasisiheung.android.core.data.OnboardingRepository
 import com.dasisiheung.android.core.data.UserRole
 import com.dasisiheung.android.core.ui.DasiTheme
+import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.feature.auth.EmailLoginRoute
 import com.dasisiheung.android.feature.auth.RoleSelectionRoute
 import com.dasisiheung.android.feature.auth.SignupRoute
@@ -42,7 +47,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             // null = DataStore not read yet; List wrapper distinguishes "no role saved".
             val saved by remember { onboarding.role.map { listOf(it) } }.collectAsStateWithLifecycle(initialValue = null)
-            saved?.let { DasiTheme { AuthNavHost(it.first()) } }
+            DasiTheme {
+                // Opaque themed host under every destination. NavHost's default transition fades the outgoing and
+                // incoming screens at the same time (fadeIn/fadeOut, 700ms), so mid-transition both are translucent;
+                // without this layer the light window background (Theme.Material.Light) bleeds through as a
+                // screen-wide grey veil in dark mode. Also covers the DataStore-loading frame.
+                Box(Modifier.fillMaxSize().background(Ds.colors.bg)) {
+                    saved?.let { AuthNavHost(it.first()) }
+                }
+            }
         }
     }
 }
