@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.auth
 
+// Deferred: OTP is post-MVP (decision 2026-10-28)
+
 import android.os.SystemClock
 
 /**

@@ -39,29 +39,27 @@ class OnboardingRepository @Inject constructor(@param:ApplicationContext private
 }
 
 sealed interface AuthResult {
-    data object CodeSent : AuthResult
-    /** No verified backend contract yet (only GET /api/v1/system/ping is confirmed). */
+    data object CodeSent : AuthResult // Deferred OTP code only; never a real server response.
     data object Unavailable : AuthResult
 }
 
-/** Seam for the future real auth client. Implementations may throw on network/server failure; callers must handle it. */
+/** Email/password source contract; real server binding is pending secure session storage. */
 interface AuthRepository {
-    suspend fun requestOtp(phone: String): AuthResult
-    suspend fun loginWithOtp(phone: String, code: String): AuthResult
-    suspend fun loginWithId(id: String, password: String): AuthResult
-    suspend fun signup(role: UserRole, phone: String, id: String, password: String): AuthResult
+    suspend fun login(email: String, password: String): AuthResult
+    suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult
 }
 
-/**
- * FAKE. No network, no credentials. Every login answers [AuthResult.Unavailable]
- * until the backend publishes auth endpoints; replace this class then.
- */
+/** Explicit API-boundary conversion only; the onboarding preference never grants authorization. */
+fun UserRole.toSignupRole(): SignupRole = when (this) {
+    UserRole.CREATOR -> SignupRole.USER
+    UserRole.PROVIDER -> SignupRole.PROVIDER
+}
+
+/** FAKE: no network, account creation, tokens or successful authentication. */
 @Singleton
 class FakeAuthRepository @Inject constructor() : AuthRepository {
-    override suspend fun requestOtp(phone: String): AuthResult { delay(600); return AuthResult.CodeSent }
-    override suspend fun loginWithOtp(phone: String, code: String): AuthResult { delay(800); return AuthResult.Unavailable }
-    override suspend fun loginWithId(id: String, password: String): AuthResult { delay(800); return AuthResult.Unavailable }
-    override suspend fun signup(role: UserRole, phone: String, id: String, password: String): AuthResult { delay(800); return AuthResult.Unavailable }
+    override suspend fun login(email: String, password: String): AuthResult { delay(800); return AuthResult.Unavailable }
+    override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult { delay(800); return AuthResult.Unavailable }
 }
 
 @Module
@@ -72,31 +70,29 @@ abstract class AuthModule {
 }
 
 object AuthValidation {
-    /** Docs "계정·정책 규칙 > 아이디" (확정 2026-10-27): at most 12 characters; extra input is not accepted. */
-    const val MAX_ID_INPUT = 12
+    private val phonePattern = Regex("^01[016789]-?\\d{3,4}-?\\d{4}$")
+    private val emailPattern = Regex("^[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)*$")
+    private val passwordPattern = Regex("^(?=.*[A-Za-z])(?=.*\\d).{8,64}$")
 
-    /** Korean mobile: 010 + 8 digits, hyphens optional. */
-    fun normalizePhone(input: String): String? =
-        input.filter(Char::isDigit).takeIf { it.length == 11 && it.startsWith("010") }
+    fun normalizePhone(input: String): String? = input.takeIf(phonePattern::matches)?.replace("-", "")
+    fun isOtp(code: String) = code.length == 6 && code.all { it in '0'..'9' }
+    fun isName(name: String) = name.isNotBlank() && name.length <= 30
+    /**
+     * Required, at most 254 chars, and a single `local@domain` shape: no whitespace, exactly one `@`,
+     * a non-empty local part, and a domain of non-empty dot-separated labels (no leading/trailing/double dot).
+     * Deliberately looser than the server's @Email; the server stays authoritative and answers 400 otherwise.
+     */
+    fun isEmail(email: String) = email.length <= 254 && emailPattern.matches(email)
 
-    fun isOtp(code: String) = code.length == 6 && code.all(Char::isDigit)
+    data class PasswordCheck(val lengthAndMix: Boolean) { val ok get() = lengthAndMix }
+    fun checkPassword(password: String) = PasswordCheck(passwordPattern.matches(password))
 
-    /** Docs "계정·정책 규칙 > 비밀번호" (확정): 8–20 chars mixing letters, digits and symbols, and not equal to the ID. */
-    data class PasswordCheck(val lengthAndMix: Boolean, val differsFromId: Boolean) {
-        val ok get() = lengthAndMix && differsFromId
-    }
-
-    fun checkPassword(password: String, id: String) = PasswordCheck(
-        lengthAndMix = password.length in 8..20 &&
-            password.any { it in 'a'..'z' || it in 'A'..'Z' } &&
-            password.any(Char::isDigit) &&
-            password.any { !it.isLetterOrDigit() && !it.isWhitespace() },
-        differsFromId = password.isNotEmpty() && password != id,
-    )
-
-    fun formatPhone(digits: String): String = when {
-        digits.length <= 3 -> digits
-        digits.length <= 7 -> "${digits.take(3)}-${digits.drop(3)}"
-        else -> "${digits.take(3)}-${digits.substring(3, 7)}-${digits.drop(7).take(4)}"
+    fun formatPhone(digits: String): String {
+        val split = if (digits.length == 10) 6 else 7
+        return when {
+            digits.length <= 3 -> digits
+            digits.length <= split -> "${digits.take(3)}-${digits.drop(3)}"
+            else -> "${digits.take(3)}-${digits.substring(3, split)}-${digits.drop(split)}"
+        }
     }
 }
