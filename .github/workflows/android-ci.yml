@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, test, common, provider]
   push:
-    branches: [main, test]
+    branches: [main, test, common, provider]
 
 concurrency:
   group: android-ci-${{ github.event_name }}-${{ github.ref }}
