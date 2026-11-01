@@ -94,7 +94,7 @@ internal fun LocalAttachmentSection(
         photos.forEach { photo ->
             key(photo.uri) {
                 AttachmentRow(photo, colors, !state.submitting, vm::removeAttachment) {
-                    PhotoThumb(photo, colors, reader, state.attachmentVersion)
+                    PhotoThumb(photo, colors, reader, state.previewTokens[photo.uri] ?: 0)
                 }
             }
         }
@@ -175,8 +175,9 @@ private data class Preview(val loading: Boolean = true, val bitmap: Bitmap? = nu
 
 /** 40dp local thumbnail in the FileRow icon slot; falls back to the camera icon. */
 @Composable
-private fun PhotoThumb(file: LocalAttachment, colors: DsColors, reader: AndroidProviderAttachments, version: Int) {
-    val preview by key(file, reader, version) {
+private fun PhotoThumb(file: LocalAttachment, colors: DsColors, reader: AndroidProviderAttachments, token: Int) {
+    // Per-photo token: reselecting/rechecking this photo re-decodes it even with equal metadata; other photos are left alone.
+    val preview by key(file, reader, token) {
         produceState(Preview()) {
             value = try { Preview(loading = false, bitmap = reader.preview(file)) }
             catch (e: CancellationException) { throw e }

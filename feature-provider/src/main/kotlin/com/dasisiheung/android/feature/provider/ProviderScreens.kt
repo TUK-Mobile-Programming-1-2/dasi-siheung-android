@@ -359,7 +359,10 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
 // region HST-04 받은 신청 검토 (Figma 802:13078)
 @Composable
 private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: DsColors, vm: ProviderViewModel, onOpenChat: (String) -> Unit) {
-    val r = state.requests.firstOrNull { it.id == s.requestId } ?: return
+    val r = state.requests.firstOrNull { it.id == s.requestId } ?: return Column(Modifier.fillMaxSize()) {
+        TopBar("받은 신청 검토", c, { vm.back() })
+        Text("신청을 찾을 수 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
+    }
     val conflicts = conflictsOf(r, state.requests)
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {

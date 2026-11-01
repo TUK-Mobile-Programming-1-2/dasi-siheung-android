@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import androidx.lifecycle.SavedStateHandle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -314,5 +315,139 @@ class ProviderViewModelTest {
         val handle = androidx.lifecycle.SavedStateHandle(mapOf("provider_draft" to "x", "provider_register_step" to "3"))
         val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value
         assertEquals(ProviderScreen.Home, restored.screen); assertEquals(SpaceDraft(), restored.draft)
+    }
+
+    @Test fun rejectOfAlreadyProcessedRequestSaysSoInsteadOfRetry() = runTest(dispatcher) {
+        val repo = FakeProviderRepository(0)
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests); vm.open(ProviderScreen.Review("r1"))
+        repo.requests = repo.requests.map { if (it.id == "r1") it.copy(status = RequestStatus.Confirmed) else it } // decided elsewhere
+        vm.askReject(); vm.confirmReject(); advanceUntilIdle()
+        assertEquals("이미 처리된 신청이에요", vm.state.value.toast)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    @Test fun reloadWithoutOpenReviewRequestPopsReview() = runTest(dispatcher) {
+        val inner = FakeProviderRepository(0)
+        var calls = 0
+        val repo = object : ProviderRepository by inner {
+            override suspend fun requests() = inner.requests().let { if (++calls > 1) it.filterNot { r -> r.id == "r1" } else it }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests); vm.open(ProviderScreen.Review("r1"))
+        vm.load(); advanceUntilIdle()
+        assertEquals(listOf(ProviderScreen.Requests()), vm.state.value.stack)
+        assertEquals("신청을 찾을 수 없어요", vm.state.value.toast)
+    }
+
+    @Test fun openingAReviewForAMissingRequestSaysSoWithoutPushing() = runTest(dispatcher) {
+        val inner = FakeProviderRepository(0)
+        var calls = 0
+        val repo = object : ProviderRepository by inner {
+            override suspend fun requests() = inner.requests().let { if (++calls > 1) it.filterNot { r -> r.id == "r1" } else it }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests); vm.load(); advanceUntilIdle()
+        vm.open(ProviderScreen.Review("r1")) // stale row callback after the refresh
+        assertEquals(listOf(ProviderScreen.Requests()), vm.state.value.stack)
+        assertEquals("신청을 찾을 수 없어요", vm.state.value.toast)
+        vm.toastShown(); vm.open(ProviderScreen.Review("r2"))
+        assertEquals(ProviderScreen.Review("r2"), vm.state.value.screen)
+    }
+
+    @Test fun hugePastesAreRejectedWithAnErrorAndNeverReachTheDraft() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        val huge = "가".repeat(100_000)
+        vm.editDraft { it.copy(address = "시흥시 정왕동") }
+        listOf<(SpaceDraft) -> SpaceDraft>(
+            { it.copy(address = huge) }, { it.copy(name = huge) }, { it.copy(period = huge) },
+            { it.copy(equipment = mapOf(Equip.Included to huge)) },
+        ).forEach { edit ->
+            vm.editDraft(edit)
+            assertEquals("시흥시 정왕동", vm.state.value.draft.address)
+            assertTrue(vm.state.value.draft.let { d -> d.name.isEmpty() && d.period.isEmpty() && d.equipment.isEmpty() })
+            assertNotNull(vm.state.value.draftError)
+        }
+        val ok = "가".repeat(ProviderViewModel.MAX_TEXT)
+        vm.editDraft { it.copy(address = ok) }
+        assertEquals(ok, vm.state.value.draft.address)
+        assertNull(vm.state.value.draftError)
+    }
+
+    @Test fun overlongPriceDigitsAreRejectedNotTruncatedOrReformatted() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { it.copy(pricePerDay = "30000") }
+        val maxDigits = Int.MAX_VALUE.toString().length
+        listOf("9".repeat(maxDigits + 1), "1".repeat(30_000)).forEach { pasted ->
+            vm.editDraft { it.copy(pricePerDay = pasted, area = pasted, capacity = pasted) }
+            assertEquals("30000", vm.state.value.draft.pricePerDay)
+            assertEquals("", vm.state.value.draft.area)
+            assertEquals("숫자는 ${maxDigits}자리까지 입력할 수 있어요", vm.state.value.draftError)
+        }
+        vm.editDraft { it.copy(pricePerDay = "9".repeat(maxDigits)) }
+        assertEquals("9".repeat(maxDigits), vm.state.value.draft.pricePerDay)
+    }
+
+    private fun restoredVm(draft: SpaceDraft, saved: SavedStateHandle = SavedStateHandle(mapOf("provider_draft" to draft, "provider_register_step" to 2))) =
+        ProviderViewModel(FakeProviderRepository(0), saved)
+
+    @Test fun overLimitRestoredDraftIsCutOnceKeepingValidFields() = runTest(dispatcher) {
+        val saved = SavedStateHandle(mapOf("provider_draft" to SpaceDraft(
+            name = "정왕 팝업", address = "a".repeat(1001), period = "b".repeat(1001), area = "1234567890123", capacity = "12",
+            pricePerDay = "3".repeat(30_000), equipment = mapOf(Equip.Included to "의자", Equip.Extra to "c".repeat(5000)),
+        ), "provider_register_step" to 2))
+        val vm = restoredVm(SpaceDraft(), saved)
+        val d = vm.state.value.draft
+        assertEquals("a".repeat(1000), d.address); assertEquals("b".repeat(1000), d.period)
+        assertEquals("c".repeat(1000), d.equipment[Equip.Extra]); assertEquals("의자", d.equipment[Equip.Included])
+        assertEquals("1234567890", d.area) // cut stays a valid positive Int
+        assertEquals("", d.pricePerDay) // 3333333333 overflows Int, so it is cleared rather than kept wrong
+        assertEquals("정왕 팝업", d.name); assertEquals("12", d.capacity)
+        assertEquals("일부 입력이 너무 길어 줄였어요", vm.state.value.toast)
+        advanceUntilIdle()
+        assertEquals("written back bounded", d, saved.get<SpaceDraft>("provider_draft"))
+        vm.toastShown()
+        val again = ProviderViewModel(FakeProviderRepository(0), SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
+        assertNull("toast shown once", again.state.value.toast)
+        assertEquals(d, again.state.value.draft)
+    }
+
+    @Test fun twoRestoredLongFieldsCanBeRepairedInEitherOrder() = runTest(dispatcher) {
+        val legacy = SpaceDraft(address = "a".repeat(1001), period = "b".repeat(1001))
+        listOf(listOf("address", "period"), listOf("period", "address")).forEach { order ->
+            val vm = restoredVm(legacy)
+            order.forEach { f -> vm.editDraft { if (f == "address") it.copy(address = "시흥시") else it.copy(period = "2026.11") } }
+            assertEquals("시흥시", vm.state.value.draft.address); assertEquals("2026.11", vm.state.value.draft.period)
+            assertNull(vm.state.value.draftError)
+        }
+    }
+
+    @Test fun eachNumericFieldIsGatedIndependently() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { it.copy(area = "40", capacity = "10", pricePerDay = "30000") }
+        val long = "9".repeat(11)
+        listOf<(SpaceDraft) -> SpaceDraft>({ it.copy(pricePerDay = long) }, { it.copy(area = long) }, { it.copy(capacity = long) }).forEach { edit ->
+            vm.editDraft(edit)
+            val d = vm.state.value.draft
+            assertEquals(listOf("40", "10", "30000"), listOf(d.area, d.capacity, d.pricePerDay))
+            assertEquals("숫자는 10자리까지 입력할 수 있어요", vm.state.value.draftError)
+        }
+    }
+
+    @Test fun tenDigitOverflowIsStoppedByNextAndFinalSubmit() = runTest(dispatcher) {
+        val spy = Spy()
+        val vm = ProviderViewModel(spy); advanceUntilIdle()
+        vm.open(ProviderScreen.Register(2))
+        vm.editDraft { it.copy(pricePerDay = "9999999999", period = "2026.11") }
+        assertEquals("9999999999", vm.state.value.draft.pricePerDay)
+        vm.nextStep()
+        assertEquals(ProviderScreen.Register(2), vm.state.value.screen)
+        assertEquals("기본 요금을 숫자로 입력해 주세요", vm.state.value.draftError)
+        vm.goToStep(4); vm.nextStep(); advanceUntilIdle()
+        assertEquals(0, spy.submitCalls)
+        assertTrue((vm.state.value.screen as ProviderScreen.Register).step < 4)
     }
 }

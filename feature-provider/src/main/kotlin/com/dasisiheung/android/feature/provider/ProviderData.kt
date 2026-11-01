@@ -115,6 +115,7 @@ interface ProviderRepository {
     suspend fun requests(): List<SpaceRequest>
     /** Returns the updated request list. Throws [ApprovalBlockedException] when approval is not allowed. */
     suspend fun approve(id: String): List<SpaceRequest>
+    /** Returns the updated request list. Throws [ApprovalBlockedException] when the request is no longer pending. */
     suspend fun reject(id: String): List<SpaceRequest>
     /** Local simulation only: no upload or submit contract exists. Returns the updated space list. */
     suspend fun submit(draft: SpaceDraft): List<Space>
@@ -145,7 +146,7 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
 
     override suspend fun reject(id: String): List<SpaceRequest> {
         step()
-        check(requests.any { it.id == id && it.status == RequestStatus.Pending }) { "이미 처리된 신청이에요" }
+        if (requests.none { it.id == id && it.status == RequestStatus.Pending }) throw ApprovalBlockedException("이미 처리된 신청이에요")
         requests = requests.filterNot { it.id == id }
         return requests
     }
