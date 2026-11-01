@@ -1,0 +1,31 @@
+{
+  "source": "https://api.osv.dev/v1/querybatch",
+  "scope": "five declared direct runtime dependencies only; excludes transitive dependencies and unresolved platform artifacts; absence is not proof of security",
+  "results": [
+    {
+      "package": "com.squareup.okhttp3:okhttp",
+      "version": "5.1.0",
+      "advisory_ids": []
+    },
+    {
+      "package": "com.squareup.retrofit2:retrofit",
+      "version": "3.0.0",
+      "advisory_ids": []
+    },
+    {
+      "package": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+      "version": "1.9.0",
+      "advisory_ids": []
+    },
+    {
+      "package": "com.google.dagger:hilt-android",
+      "version": "2.60.1",
+      "advisory_ids": []
+    },
+    {
+      "package": "com.kakao.maps.open:android",
+      "version": "2.15.2",
+      "advisory_ids": []
+    }
+  ]
+}

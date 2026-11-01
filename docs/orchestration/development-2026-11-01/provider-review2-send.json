@@ -1,0 +1,32 @@
+{
+  "id": "e78c4ebd-e396-4464-b90e-adae0a14a3f6",
+  "ok": true,
+  "result": {
+    "send": {
+      "handle": "term_9e029afa-3199-46c8-8e6c-cb20397b8815",
+      "accepted": true,
+      "bytesWritten": 2681,
+      "prompt": {
+        "requestId": "3b436763-7aec-4154-9dcc-0ab6e81377e6",
+        "stages": [
+          "input_accepted",
+          "turn_started"
+        ],
+        "provider": "codex",
+        "observation": "supported",
+        "processIncarnation": "665a0988-121e-4cab-880c-434071e443f6",
+        "generation": 11,
+        "baselineWorkingSequence": 1,
+        "baselineExplicitWorkingStartedAt": null,
+        "baselinePermissionSequence": 0
+      }
+    },
+    "mutation": {
+      "requestId": "3b436763-7aec-4154-9dcc-0ab6e81377e6",
+      "replayed": false
+    }
+  },
+  "_meta": {
+    "runtimeId": "6aede3fb-f26a-4661-ae87-c8bc3c4a521f"
+  }
+}

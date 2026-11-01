@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "policy": "docs/orchestration/branch-policy.md",
+  "observedAt": "2026-10-23T01:39:23.373098+00:00",
+  "enforcement": "agent-instructions-only",
+  "worktrees": [
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "branch": "refs/heads/test",
+      "displayName": "test"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+      "branch": "refs/heads/dldnwls07/common",
+      "displayName": "dldnwls07/common"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+      "branch": "refs/heads/integration",
+      "displayName": "integration"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/main",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/main",
+      "branch": "refs/heads/main",
+      "displayName": "main"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+      "branch": "refs/heads/dldnwls07/provider",
+      "displayName": "dldnwls07/provider"
+    }
+  ],
+  "readOnlyBranch": "main",
+  "teamBranches": {
+    "test": "test",
+    "common": "dldnwls07/common",
+    "provider": "dldnwls07/provider"
+  },
+  "confirmationTeamsWorktree": "test",
+  "excludedFeatureBranch": "user",
+  "directPushToMainOrTest": false,
+  "automaticMerge": false,
+  "forcePush": false,
+  "createDevelop": false,
+  "remoteProtectionConfigured": false,
+  "orcaGeneratedUnusedBranch": "dldnwls07/main",
+  "unusedBranchNote": "Created by Orca naming convention; main worktree was switched to actual main. Preserved because arbitrary branch deletion is prohibited.",
+  "personalDevelopmentBranch": "test",
+  "personalDevelopmentOwner": "Lee Woojin",
+  "sharedIntegrationBranch": "integration",
+  "sharedIntegrationPolicy": "docs/orchestration/shared-integration-policy.md",
+  "releaseFlow": [
+    "personal test and other developer branch",
+    "integration",
+    "main"
+  ],
+  "directPushToMainTestOrIntegration": false,
+  "initialIntegrationSetupPublicationAllowed": true
+}

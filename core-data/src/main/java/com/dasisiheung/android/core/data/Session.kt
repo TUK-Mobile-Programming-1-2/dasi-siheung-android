@@ -1,0 +1,91 @@
+package com.dasisiheung.android.core.data
+
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Implementations must atomically replace the pair using private encrypted storage backed by Android Keystore.
+ * No production implementation is supplied until device storage behavior is verified. Never persist passwords or OTPs. */
+interface SessionStore {
+    suspend fun read(): SessionTokens?
+    suspend fun replace(tokens: SessionTokens?)
+}
+class SessionTokens(val tokenType: String, val accessToken: String, val refreshToken: String) {
+    override fun toString(): String = "SessionTokens(redacted)"
+}
+
+/** One instance must own each store. The Retrofit client must use a bounded callTimeout because
+ * refresh and its commit run noncancellably. The supplied closure must be read-only: it may be
+ * replayed once after a 401. Mutations must never be passed to this helper. */
+class SessionRepository(private val store: SessionStore, private val auth: RemoteAuthApi) {
+    private val mutex = Mutex()
+    private val refreshMutex = Mutex()
+    private var generation = 0L
+
+    /** Capture before starting login; logout or a newer login invalidates older responses. */
+    suspend fun beginLogin(): Long = mutex.withLock { ++generation }
+    suspend fun replaceAfterLogin(ticket: Long, response: TokenResponse): Boolean = withContext(NonCancellable) {
+        mutex.withLock {
+            if (ticket != generation) false else { generation++; store.replace(response.tokens()); true }
+        }
+    }
+
+    suspend fun logout(): ApiResult<kotlinx.serialization.json.JsonElement>? {
+        val previous = withContext(NonCancellable) {
+            mutex.withLock { generation++; store.read().also { store.replace(null) } }
+        }
+        return previous?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
+    }
+
+    suspend fun <T> readWithRefresh(call: suspend (String) -> ApiResult<T>): ApiResult<T> {
+        val snapshot = mutex.withLock { store.read()?.let { generation to it } }
+            ?: return ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+        val first = call(snapshot.second.authorization())
+        if (first !is ApiResult.Failure || first.status != 401) return first
+
+        val refreshed = refreshMutex.withLock {
+            val current = mutex.withLock {
+                if (generation == snapshot.first) store.read() else null
+            } ?: return@withLock ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+            if (current.refreshToken != snapshot.second.refreshToken) return@withLock ApiResult.Success(current, 200)
+
+            val result = withContext(NonCancellable) {
+                val response = apiCall { auth.refresh(RefreshTokenRequest(current.refreshToken)) }
+                val normalized = if (response is ApiResult.Success && response.data == null)
+                    ApiResult.Failure(ApiResult.Kind.PROTOCOL, response.status) else response
+                var revoke: SessionTokens? = null
+                val committed: ApiResult<SessionTokens> = mutex.withLock {
+                    if (generation != snapshot.first) {
+                        if (normalized is ApiResult.Success) revoke = normalized.data?.tokens()
+                        ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+                    } else when (normalized) {
+                        is ApiResult.Success -> {
+                            val tokens = requireNotNull(normalized.data).tokens()
+                            store.replace(tokens)
+                            ApiResult.Success(tokens, normalized.status)
+                        }
+                        is ApiResult.Failure -> {
+                            if (normalized.status == 401 || normalized.status == 403 || normalized.kind == ApiResult.Kind.PROTOCOL) {
+                                generation++; store.replace(null)
+                            }
+                            normalized
+                        }
+                    }
+                }
+                revoke?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
+                committed
+            }
+            currentCoroutineContext().ensureActive()
+            result
+        }
+        if (refreshed is ApiResult.Failure) return refreshed
+        val tokens = (refreshed as ApiResult.Success).data ?: return ApiResult.Failure(ApiResult.Kind.PROTOCOL)
+        val valid = mutex.withLock { generation == snapshot.first && store.read()?.refreshToken == tokens.refreshToken }
+        return if (valid) call(tokens.authorization()) else ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+    }
+}
+private fun TokenResponse.tokens() = SessionTokens(tokenType, accessToken, refreshToken)
+private fun SessionTokens.authorization() = "$tokenType $accessToken"

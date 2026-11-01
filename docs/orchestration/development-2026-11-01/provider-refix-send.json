@@ -1,0 +1,32 @@
+{
+  "id": "833935bc-e664-4259-9ba5-2ada021f18ac",
+  "ok": true,
+  "result": {
+    "send": {
+      "handle": "term_c20abf95-6c9d-459e-9c17-2d45a5a47356",
+      "accepted": true,
+      "bytesWritten": 3066,
+      "prompt": {
+        "requestId": "4d7e5f70-2ed1-4076-a134-8136a04e8148",
+        "stages": [
+          "input_accepted",
+          "turn_started"
+        ],
+        "provider": "claude",
+        "observation": "supported",
+        "processIncarnation": "af0146f4-7208-44bc-94e3-e9448ff45970",
+        "generation": 4,
+        "baselineWorkingSequence": 1,
+        "baselineExplicitWorkingStartedAt": null,
+        "baselinePermissionSequence": 0
+      }
+    },
+    "mutation": {
+      "requestId": "4d7e5f70-2ed1-4076-a134-8136a04e8148",
+      "replayed": false
+    }
+  },
+  "_meta": {
+    "runtimeId": "6aede3fb-f26a-4661-ae87-c8bc3c4a521f"
+  }
+}

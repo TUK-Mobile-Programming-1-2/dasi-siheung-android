@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
+cd "$ROOT"
+export GRAPHIFY_BACKEND=none
+export GRAPHIFY_OUT=graphify-out
+export PYTHONDONTWRITEBYTECODE=1
+export TMPDIR="$ROOT/.cache/graphify/tmp"
+export XDG_CACHE_HOME="$ROOT/.cache/graphify/xdg"
+mkdir -p "$TMPDIR" "$XDG_CACHE_HOME"
+CLI="$ROOT/.cache/graphify/venv/bin/graphify"
+if [ ! -x "$CLI" ]; then
+  echo 'Run tools/graphify/setup first.' >&2
+  exit 1
+fi
+case "${1:-}" in
+  build) [ "$#" -eq 1 ] || exit 2; "$CLI" extract "$ROOT" --code-only
+    exec "$CLI" cluster-only "$ROOT" ;;
+  query|explain|path|affected) exec "$CLI" "$@" ;;
+  version) exec "$CLI" --version ;;
+  *) echo 'Usage: tools/graphify/run build|query QUESTION|explain SYMBOL|path FROM TO|affected SYMBOL|version' >&2; exit 2 ;;
+esac

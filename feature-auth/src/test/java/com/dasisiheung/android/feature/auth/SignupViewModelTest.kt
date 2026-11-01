@@ -1,0 +1,97 @@
+package com.dasisiheung.android.feature.auth
+
+import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.AuthRepository
+import com.dasisiheung.android.core.data.AuthResult
+import com.dasisiheung.android.core.data.RoleStore
+import com.dasisiheung.android.core.data.UserRole
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SignupViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    @Before fun setup() { Dispatchers.setMain(dispatcher) }
+    @After fun teardown() { Dispatchers.resetMain() }
+    private class FakeAuth : AuthRepository {
+        var calls = 0; var gate: CompletableDeferred<Unit>? = null; var error: Exception? = null
+        var submitted: List<String>? = null; var role: UserRole? = null
+        override suspend fun login(email: String, password: String) = AuthResult.Unavailable
+        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult {
+            calls++; this.role = role; submitted = listOf(email, password, name, phone)
+            gate?.await(); error?.let { error = null; throw it }; return AuthResult.Unavailable
+        }
+    }
+    private fun account(auth: FakeAuth = FakeAuth(), handle: SavedStateHandle = SavedStateHandle()) = SignupViewModel(auth, handle).apply {
+        toggleAll(); next(); onEmail(" creator-with-long-email@example.com "); onName("이름"); onPhone("011-123-4567"); onPassword("hello123"); onConfirm("hello123")
+    }
+    @Test fun termsGoDirectlyToAccountAndRequiredTermsAreEnforced() {
+        val vm = SignupViewModel(FakeAuth(), SavedStateHandle()); vm.next(); assertEquals(SignupStep.Terms, vm.state.value.step)
+        Term.entries.filter { it.required }.forEach(vm::toggle); vm.next(); assertEquals(SignupStep.Account, vm.state.value.step)
+        assertEquals(listOf(SignupStep.Terms, SignupStep.Account, SignupStep.Done), SignupStep.entries)
+    }
+    @Test fun invalidFieldsAndUnagreedTermsCannotSubmit() = runTest(dispatcher) {
+        val auth = FakeAuth(); val vm = account(auth)
+        for (invalid in listOf<(SignupViewModel) -> Unit>({ it.onEmail("bad") }, { it.onName(" ") }, { it.onPhone("01212345678") }, { it.onPassword("short1") }, { it.onConfirm("different") })) {
+            val candidate = account(auth); invalid(candidate); candidate.submit(UserRole.CREATOR); runCurrent()
+        }
+        vm.toggle(Term.Privacy); vm.submit(UserRole.CREATOR); runCurrent(); assertEquals(0, auth.calls)
+    }
+    @Test fun submitsOnceFreezesFieldsAndShowsOnlyLabelledPreview() = runTest(dispatcher) {
+        val auth = FakeAuth().apply { gate = CompletableDeferred() }; val handle = SavedStateHandle(); val vm = account(auth, handle)
+        vm.submit(UserRole.PROVIDER); vm.submit(UserRole.PROVIDER); runCurrent()
+        vm.onEmail("other@example.com"); vm.onPhone("01099998888"); vm.onName("other"); vm.onPassword("other123"); vm.onConfirm("other123"); vm.back()
+        auth.gate!!.complete(Unit); runCurrent()
+        assertEquals(1, auth.calls); assertEquals(UserRole.PROVIDER, auth.role)
+        assertEquals(listOf("creator-with-long-email@example.com", "hello123", "이름", "0111234567"), auth.submitted)
+        assertEquals(SignupStep.Done, vm.state.value.step); assertEquals("", vm.state.value.password); assertEquals("", vm.state.value.confirm)
+        assertTrue(handle.keys().none { handle.get<Any>(it) == "hello123" })
+    }
+    @Test fun networkFailureAndCancellationResetAndAllowRetry() = runTest(dispatcher) {
+        val auth = FakeAuth().apply { error = java.io.IOException("private") }; val vm = account(auth)
+        vm.submit(UserRole.CREATOR); runCurrent(); assertEquals(SignupStep.Account, vm.state.value.step); assertEquals(GENERIC_ERROR, vm.state.value.message); assertFalse(vm.state.value.submitting)
+        auth.error = CancellationException(); vm.submit(UserRole.CREATOR); runCurrent(); assertNull(vm.state.value.message); assertFalse(vm.state.value.submitting)
+        vm.submit(UserRole.CREATOR); runCurrent(); assertEquals(SignupStep.Done, vm.state.value.step); assertEquals(3, auth.calls)
+    }
+    @Test fun restoreRetainsOnlyNonsecretFieldsAndNeverCompletesSignup() = runTest(dispatcher) {
+        val handle = SavedStateHandle(); account(handle = handle)
+        val restored = SignupViewModel(FakeAuth(), handle).state.value
+        assertEquals(SignupStep.Account, restored.step); assertEquals("이름", restored.name); assertEquals("0111234567", restored.phone)
+        assertEquals("creator-with-long-email@example.com", restored.email); assertEquals("", restored.password); assertEquals("", restored.confirm); assertFalse(restored.canSubmit)
+        handle["signup_step"] = "Done"; assertEquals(SignupStep.Account, SignupViewModel(FakeAuth(), handle).state.value.step)
+    }
+    @Test fun oldOtpStateMigratesWithoutVerification() {
+        val handle = SavedStateHandle(mapOf("signup_step" to "Phone", "signup_phone" to "01012345678", "signup_challenge_deadline" to 100L, "signup_challenge_boot" to 1, "signup_id" to "old"))
+        val vm = SignupViewModel(FakeAuth(), handle)
+        assertEquals(SignupStep.Account, vm.state.value.step); assertEquals("", vm.state.value.email)
+        assertFalse(handle.contains("signup_challenge_deadline")); assertFalse(handle.contains("signup_id"))
+    }
+    @Test fun backToTermsClearsPasswordsAndPreservesAccountFields() {
+        val vm = account(); assertTrue(vm.back()); assertEquals(SignupStep.Terms, vm.state.value.step)
+        assertEquals("", vm.state.value.password); assertEquals("", vm.state.value.confirm); assertEquals("이름", vm.state.value.name)
+        vm.next(); assertEquals(SignupStep.Account, vm.state.value.step); assertFalse(vm.state.value.canSubmit)
+    }
+
+    /** R1: the role confirmed on COM-00 reaches signup even if the stored role has not been read successfully. */
+    @Test fun signupGetsTheConfirmedRoleWithoutASuccessfulRead() = runTest(dispatcher) {
+        val roles = RoleViewModel(object : RoleStore { override suspend fun setRole(role: UserRole) {} })
+        roles.confirm(UserRole.PROVIDER); runCurrent()
+        val role = checkNotNull(signupRole(confirmed = roles.confirmed.value, saved = null)) // DataStore not read yet
+        val auth = FakeAuth(); account(auth).submit(role); runCurrent()
+        assertEquals(UserRole.PROVIDER, auth.role)
+    }
+
+    /** R1: an unknown role is reported as unknown (the host then returns to COM-00); it never becomes CREATOR. */
+    @Test fun unknownRoleIsNeverDefaultedToCreator() {
+        assertNull(signupRole(confirmed = null, saved = null))
+        assertEquals(UserRole.PROVIDER, signupRole(confirmed = null, saved = UserRole.PROVIDER))
+        assertEquals(UserRole.PROVIDER, signupRole(confirmed = UserRole.PROVIDER, saved = UserRole.CREATOR)) // the newer confirmation wins
+    }
+}

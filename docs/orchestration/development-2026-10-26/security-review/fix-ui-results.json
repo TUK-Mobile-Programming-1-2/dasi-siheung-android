@@ -1,0 +1,16 @@
+{
+  "serial": "emulator-5554",
+  "variant": "debug",
+  "passedChecks": [
+    "fake banner retained after OTP typing and keyboard dismissal",
+    "truthful OTP helper without auto-input claim",
+    "ID login fake banner"
+  ],
+  "notVerifiedDynamically": [
+    "phone edit challenge invalidation (covered by unit test)",
+    "role double tap (covered by unit test)",
+    "map native leak freedom"
+  ],
+  "evidenceDirectory": ".cache/frontend-remediation-qa",
+  "notes": "Synthetic inputs only; no real SMS/auth. Back/IME automation exited app during phone-edit check, so that dynamic result is not claimed. Banner remains in scrollable content and can be below keyboard viewport."
+}
