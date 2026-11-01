@@ -1,5 +1,7 @@
 # 다시시흥 Android 프론트 구현·백엔드 연결 지침
 
+> Current source-contract update (2026-10-28): merged backend main now contains auth/member/options contracts. See [the bounded Android assignments](../orchestration/development-2026-10-28/backend-contracts-and-assignments.md) before implementation. The old ping-only source statements below are historical; deployed contracts remain unverified (documented origin returned 404), and existing ID/OTP/password UI policies must not be silently replaced by email auth. Storage is still an unmerged proposal without an upload endpoint.
+
 > Current update (2026-10-26): read ../orchestration/development-2026-10-26/work-plan.md and its current Google Docs snapshot before implementation. The source now confirms the Compose/M3 stack and assigns 02 common screens to Kim Yeji. test is personal and integration is joint. Old Cloudtype OpenAPI and ping URLs below both returned HTTP404 on 2026-10-26; historical connectivity is not current live availability. Admin-web writes are now allowed only for separately assigned web workers in dasi-siheung-web. All other original repository/source boundaries remain in force.
 
 작성·확인: 2026-10-22. 대상: common/provider 개발팀과 test 통합팀.

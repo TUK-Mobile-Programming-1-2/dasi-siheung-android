@@ -1,12 +1,14 @@
 package com.dasisiheung.android
 
 import android.os.Bundle
+import android.util.Log
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import com.kakao.vectormap.KakaoMap
 import com.kakao.vectormap.KakaoMapReadyCallback
+import com.kakao.vectormap.KakaoMapSdk
 import com.kakao.vectormap.LatLng
 import com.kakao.vectormap.MapLifeCycleCallback
 import com.kakao.vectormap.MapView
@@ -26,18 +28,27 @@ class MapCheckActivity : ComponentActivity() {
             root.addView(status)
             return
         }
-        val map = MapView(this).also { mapView = it }
-        root.addView(map)
-        root.addView(status)
-        status.text = "지도 불러오는 중…"
-        map.start(object : MapLifeCycleCallback() {
-            override fun onMapDestroy() {}
-            // Generic UI text only: no SDK error payload or key diagnostics on screen. For 401/403 causes see logcat "k3f".
-            override fun onMapError(error: Exception) { status.text = "지도를 불러오지 못했어요. 키·키 해시·카카오맵 사용 설정을 확인해 주세요." }
-        }, object : KakaoMapReadyCallback() {
-            override fun onMapReady(kakaoMap: KakaoMap) { status.text = "" }
-            override fun getPosition(): LatLng = LatLng.from(37.3786, 126.7307)
-        })
+        try {
+            // Process-wide; MainActivity may not have run when this screen is launched directly.
+            KakaoMapSdk.init(applicationContext, BuildConfig.KAKAO_NATIVE_APP_KEY)
+            val map = MapView(this).also { mapView = it }
+            root.addView(map)
+            root.addView(status)
+            status.text = "지도 불러오는 중…"
+            map.start(object : MapLifeCycleCallback() {
+                override fun onMapDestroy() {}
+                // Generic UI text only: no SDK error payload or key diagnostics on screen. For 401/403 causes see logcat "k3f".
+                override fun onMapError(error: Exception) { status.text = "지도를 불러오지 못했어요. 키·키 해시·카카오맵 사용 설정을 확인해 주세요." }
+            }, object : KakaoMapReadyCallback() {
+                override fun onMapReady(kakaoMap: KakaoMap) { status.text = "" }
+                override fun getPosition(): LatLng = LatLng.from(37.3786, 126.7307)
+            })
+        } catch (t: Throwable) { // debug screen: show a generic message instead of crashing (includes native-lib load errors)
+            Log.w("MapCheck", "map init failed", t)
+            mapView = null // never started: skip resume/pause/finish
+            status.text = "지도 초기화에 실패했어요. logcat 'MapCheck'를 확인해 주세요."
+            if (status.parent == null) root.addView(status)
+        }
     }
 
     override fun onResume() { super.onResume(); mapView?.resume() }

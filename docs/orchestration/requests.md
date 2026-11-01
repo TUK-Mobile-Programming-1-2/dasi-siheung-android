@@ -19,3 +19,30 @@ Android 외 저장소와 Notion/Figma는 읽기 전용이다. 이 문서는 요�
 ## 2026-10-26 — Current backend URL and first business contracts
 
 Owner: test GPT/Codex. Read-only GET to the previously verified Cloudtype /v3/api-docs and /api/v1/system/ping both returned HTTP404 today. Please provide the current deployment/base URL and tested OpenAPI artifact before remote wiring. Android auth/provider and admin web development may continue using explicit fixtures; do not infer auth, registration, provider approval or administrator endpoints from prose. Need exact method/path, request/response/error schemas, session/role authorization and upload/review contracts. Evidence: development-2026-10-26/api-read-check.json. No backend/infra/docs/Notion/Figma originals were changed or external messages sent.
+
+
+## 2026-10-28 — Auth policy alignment and missing deployment/upload contracts
+
+Owner: test GPT/Codex. Backend PR12/13/16 source inspection now enables client
+DTO/session/options work. Before wiring the current auth UI, confirm general ID
+(max12) versus email login, signup name, password8..20+symbols versus backend
+8..64+letters/digits, phone/OTP policies, and logged-out recovery contracts. Need
+the current HTTPS base URL and refreshed tested/runtime OpenAPI (old origin GETs
+returned404). The actual logout controller is200 success-only while PR12 says204.
+Storage branch c60df286 is unmerged and has no upload endpoint: need exact method,
+path, multipart part names, response shape, ownership and file-count policy.
+Provider Facility codes are not its existing Included/Extra/Bring/Unknown categories.
+These are local proposals only; no message/comment/issue sent to backend or
+Figma/Notion/Docs originals. No production mutation or credential test performed.
+
+## 2026-10-28 — USR-02 Creator Space Map & Discovery API Request
+
+Owner: test GPT/Codex. Per GitHub Issue #10 assigned to Kim Yeji (@yeji798), the creator space map view (USR-02, Figma node 802:12987) and preview popup (USR-02-POPUP, Figma node 802:12988) require a public/creator space discovery API.
+Current deployed backend only provides provider self-space list (`GET /api/v1/provider/spaces`) and admin inspection list (`GET /api/v1/admin/spaces`).
+Required contracts for USR-02:
+1. Public Space Map/List Endpoint (e.g., `GET /api/v1/spaces` or `GET /api/v1/spaces/map`):
+   - Query params: region filter (`JEONGWANG`, `GEOBUKSEOM`, `BAEGOT`, etc. matching `GET /api/v1/options`), keyword, price range, coordinates bounding box.
+   - Response items for map markers: spaceId, name, latitude, longitude, rental fee, region, main thumbnail URL.
+2. Space Preview BottomSheet Details (or embedded in list item):
+   - spaceId, name, photo URLs (up to 5), activity tags, rating, review count, address, area, capacity, rental fee, verified status.
+Local client implementation will proceed with explicit fake/mock fixtures until endpoints are published in Swagger.
