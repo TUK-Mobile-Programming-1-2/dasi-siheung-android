@@ -50,6 +50,15 @@ class AuthViewModelsTest {
         assertEquals(1, auth.calls); assertEquals(email, auth.lastEmail); assertEquals(password, auth.lastPassword)
         assertEquals(email, vm.state.value.email); assertEquals(UNAVAILABLE_MESSAGE, vm.state.value.message)
     }
+    /** R2: login never truncates; the exact password reaches the repository at and above the signup limit (64). */
+    @Test fun loginSubmitsPasswordVerbatimAtAndAboveTheSignupLimit() = runTest(dispatcher) {
+        for (length in listOf(64, 65, 66, 105, 10_000)) {
+            val auth = FakeAuth(); val vm = EmailLoginViewModel(auth, SavedStateHandle())
+            val password = "p".repeat(length)
+            vm.onEmail("x@example.com"); vm.onPassword(password); vm.submit(); runCurrent()
+            assertEquals("length $length", password, auth.lastPassword)
+        }
+    }
     @Test fun loginOnlyRequiresNonblankLikeBackendLoginRequest() = runTest(dispatcher) {
         val auth = FakeAuth(); val vm = EmailLoginViewModel(auth, SavedStateHandle())
         vm.onEmail(" "); vm.onPassword(" "); vm.submit(); runCurrent()

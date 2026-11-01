@@ -94,6 +94,18 @@ const val DEMO_AUTH_NOTICE = "개발용 화면이에요 · 실제 인증 서버�
 
 // ---- COM-00 첫 실행 · 이용 유형 선택 (802:12876 / provider selected 812:2488) ----
 
+/** Startup error when the stored role could not be read (audit S1). Retry re-subscribes the read. */
+@Composable
+fun StartupErrorScreen(onRetry: () -> Unit) {
+    AuthScaffold(bottom = { DsPrimaryButton("다시 시도", onClick = onRetry) }) {
+        Headline("저장된 정보를 불러오지 못했어요", "잠시 후 다시 시도해 주세요")
+    }
+}
+
+/** Role handed to signup: the COM-00 confirmation from this session wins over the stored role, which may lag
+ * behind a slow or failed read. null = unknown; the host returns to COM-00 rather than defaulting (audit R1). */
+fun signupRole(confirmed: UserRole?, saved: UserRole?): UserRole? = confirmed ?: saved
+
 @Composable
 fun RoleSelectionRoute(onConfirmed: (UserRole) -> Unit, vm: RoleViewModel = hiltViewModel()) {
     val error by vm.error.collectAsStateWithLifecycle()

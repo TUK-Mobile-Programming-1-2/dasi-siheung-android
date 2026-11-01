@@ -1,19 +1,27 @@
 package com.dasisiheung.android.core.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.map
+import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,17 +33,24 @@ interface RoleStore {
     suspend fun setRole(role: UserRole)
 }
 
-private val Context.onboarding by preferencesDataStore("onboarding")
+/** The production onboarding store. A corrupt file is replaced with empty preferences instead of failing every
+ * read and write (audit F1). One instance per file: only the @Singleton [OnboardingRepository] calls this. */
+internal fun onboardingStore(scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()), file: () -> File) =
+    PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { emptyPreferences() }, scope = scope, produceFile = file)
 private val ROLE = stringPreferencesKey("role")
 
 /** COM-00 first-run role, chosen once and stored on device. */
 @Singleton
-class OnboardingRepository @Inject constructor(@param:ApplicationContext private val context: Context) : RoleStore {
-    val role: Flow<UserRole?> = context.onboarding.data
-        // A corrupt/unreadable file falls back to "no role saved" (COM-00 again) instead of crashing launch.
-        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+class OnboardingRepository(private val store: DataStore<Preferences>) : RoleStore {
+    @Inject constructor(@ApplicationContext context: Context) : this(onboardingStore { context.preferencesDataStoreFile("onboarding") })
+
+    val role: Flow<UserRole?> = store.data
+        // A read error is "unknown", never "no role saved": emit nothing, keep the last known role, retry (audit F1/R1).
+        // The host stays on its loading frame until a read succeeds. ponytail: fixed 1 s retry, no cap; collection is
+        // lifecycle-scoped, so it only retries while a screen observes it.
+        .retryWhen { cause, _ -> (cause is IOException).also { if (it) delay(1_000) } }
         .map { p -> p[ROLE]?.let { v -> UserRole.entries.firstOrNull { it.name == v } } }
-    override suspend fun setRole(role: UserRole) { context.onboarding.edit { it[ROLE] = role.name } }
+    override suspend fun setRole(role: UserRole) { store.edit { it[ROLE] = role.name } }
 }
 
 sealed interface AuthResult {
