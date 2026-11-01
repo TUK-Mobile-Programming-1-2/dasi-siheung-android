@@ -9,8 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -23,10 +28,13 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.feature.auth.EmailLoginRoute
 import com.dasisiheung.android.feature.auth.RoleSelectionRoute
 import com.dasisiheung.android.feature.auth.SignupRoute
+import com.dasisiheung.android.feature.auth.StartupErrorScreen
+import com.dasisiheung.android.feature.auth.StartupRole
+import com.dasisiheung.android.feature.auth.StartupRoleState
+import com.dasisiheung.android.feature.auth.signupRole
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -45,15 +53,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            // null = DataStore not read yet; List wrapper distinguishes "no role saved".
-            val saved by remember { onboarding.role.map { listOf(it) } }.collectAsStateWithLifecycle(initialValue = null)
+            // Loading until a read succeeds; Unavailable after 3 s without one (audit S1). "다시 시도" bumps the attempt,
+            // which creates a fresh holder and re-subscribes the read.
+            var attempt by remember { mutableIntStateOf(0) }
+            val startup by remember(attempt) { StartupRoleState(onboarding.role) }.events
+                .collectAsStateWithLifecycle(initialValue = StartupRole.Loading)
             DasiTheme {
                 // Opaque themed host under every destination. NavHost's default transition fades the outgoing and
                 // incoming screens at the same time (fadeIn/fadeOut, 700ms), so mid-transition both are translucent;
                 // without this layer the light window background (Theme.Material.Light) bleeds through as a
                 // screen-wide grey veil in dark mode. Also covers the DataStore-loading frame.
                 Box(Modifier.fillMaxSize().background(Ds.colors.bg)) {
-                    saved?.let { AuthNavHost(it.first()) }
+                    when (val s = startup) {
+                        StartupRole.Loading -> Unit
+                        StartupRole.Unavailable -> StartupErrorScreen(onRetry = { attempt++ })
+                        // Only a successful read builds the auth graph; signup still needs a known/confirmed role.
+                        is StartupRole.Known -> AuthNavHost(s.role)
+                    }
                 }
             }
         }
@@ -72,10 +88,13 @@ private fun AuthNavHost(savedRole: UserRole?) {
     val nav = rememberNavController()
     // savedRole updates from DataStore after COM-00; start destination is fixed at first composition.
     val start = remember { if (savedRole == null) Routes.ROLE else Routes.EMAIL }
-    val role = savedRole ?: UserRole.CREATOR
+    // The role confirmed on COM-00 in this session; signup never falls back to a default role (audit R1).
+    var confirmed by rememberSaveable { mutableStateOf<UserRole?>(null) }
+    val role = signupRole(confirmed, savedRole)
     NavHost(nav, startDestination = start) {
         composable(Routes.ROLE) {
             RoleSelectionRoute(onConfirmed = {
+                confirmed = it
                 // Single top: a repeated callback can never stack a second login screen.
                 nav.navigate(Routes.EMAIL) { popUpTo(Routes.ROLE) { inclusive = true }; launchSingleTop = true }
             })
@@ -84,6 +103,10 @@ private fun AuthNavHost(savedRole: UserRole?) {
             EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } })
         }
         composable(Routes.SIGNUP) {
+            if (role == null) {
+                LaunchedEffect(Unit) { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } }
+                return@composable
+            }
             SignupRoute(
                 role = role,
                 onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },

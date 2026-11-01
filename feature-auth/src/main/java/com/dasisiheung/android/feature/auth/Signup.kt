@@ -103,6 +103,7 @@ data class SignupState(
     val confirmMatches get() = confirm.isNotEmpty() && confirm == password
     val canSubmit get() = AuthValidation.isEmail(email) && AuthValidation.isName(name) &&
         AuthValidation.normalizePhone(phone) != null && passwordCheck.ok && confirmMatches
+    override fun toString() = "SignupState(step=$step, submitting=$submitting)" // never print passwords (audit F2)
 }
 
 @HiltViewModel
@@ -142,11 +143,12 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
         edit { it.copy(step = SignupStep.Terms, password = "", confirm = "", message = null) }
         return true
     }
-    fun onEmail(v: String) { if (!_state.value.submitting) edit { it.copy(email = v.trim(), message = null) } }
-    fun onName(v: String) { if (!_state.value.submitting) edit { it.copy(name = v, message = null) } }
-    fun onPhone(v: String) { if (!_state.value.submitting) edit { it.copy(phone = v, message = null) } }
-    fun onPassword(v: String) { if (!_state.value.submitting) edit { it.copy(password = v, message = null) } }
-    fun onConfirm(v: String) { if (!_state.value.submitting) edit { it.copy(confirm = v, message = null) } }
+    // Input caps keep SavedStateHandle bounded (audit F5). Name and password allow max+1 so their errors still show.
+    fun onEmail(v: String) { if (!_state.value.submitting) edit { it.copy(email = v.trim().take(254), message = null) } }
+    fun onName(v: String) { if (!_state.value.submitting) edit { it.copy(name = v.take(31), message = null) } }
+    fun onPhone(v: String) { if (!_state.value.submitting) edit { it.copy(phone = v.filter(Char::isDigit).take(11), message = null) } }
+    fun onPassword(v: String) { if (!_state.value.submitting) edit { it.copy(password = v.take(65), message = null) } }
+    fun onConfirm(v: String) { if (!_state.value.submitting) edit { it.copy(confirm = v.take(65), message = null) } }
 
     fun submit(role: UserRole) {
         val s = _state.value

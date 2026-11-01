@@ -41,6 +41,7 @@ data class RecoveryState(
     val passwordCheck get() = AuthValidation.checkPassword(password)
     val canSave get() = step == RecoveryStep.Password && !busy && verifiedPhone == phone &&
         verifiedPhone != null && remainingSec > 0 && passwordCheck.ok && password == confirm
+    override fun toString() = "RecoveryState(step=$step, busy=$busy)" // never print codes or passwords (audit F2)
 }
 
 /** UI-only demo; no network, real account lookup or persisted password. */
@@ -127,11 +128,11 @@ class PasswordRecoveryViewModel @Inject constructor() : ViewModel() {
 
     fun onPassword(value: String) {
         if (!mutable.value.busy && mutable.value.step == RecoveryStep.Password)
-            mutable.update { it.copy(password = value, error = null) }
+            mutable.update { it.copy(password = value.take(65), error = null) } // max+1 (audit F5)
     }
     fun onConfirm(value: String) {
         if (!mutable.value.busy && mutable.value.step == RecoveryStep.Password)
-            mutable.update { it.copy(confirm = value, error = null) }
+            mutable.update { it.copy(confirm = value.take(65), error = null) }
     }
 
     fun save() {

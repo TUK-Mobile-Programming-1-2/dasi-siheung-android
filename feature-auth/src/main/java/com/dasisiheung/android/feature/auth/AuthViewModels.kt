@@ -12,9 +12,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -48,6 +51,35 @@ class RoleViewModel @Inject constructor(private val roles: RoleStore) : ViewMode
     }
 }
 
+/** What the app host knows about the stored COM-00 role at startup. */
+sealed interface StartupRole {
+    /** No successful read yet; the host shows its loading frame. */
+    data object Loading : StartupRole
+    /** Reading failed for too long; the host shows an error with a retry. Never "no role". */
+    data object Unavailable : StartupRole
+    /** A read succeeded. [role] null = nothing saved (or an unrecognized value): go to COM-00. */
+    data class Known(val role: UserRole?) : StartupRole
+}
+
+/**
+ * Host-side startup state for the stored role (audit S1). Emits [StartupRole.Known] for every successful read and
+ * [StartupRole.Unavailable] if no read has succeeded within [timeoutMs]; the host shows [StartupRole.Loading] before
+ * either. A later successful read still arrives. One instance per attempt: "다시 시도" creates a new one, which
+ * re-subscribes [role]; a lifecycle restart re-collects the same instance. Once a read succeeded it never times out,
+ * and a read whose delivery was cancelled is replayed to the next collection, so the host cannot stay on Loading.
+ */
+class StartupRoleState(private val role: Flow<UserRole?>, private val timeoutMs: Long = 3_000) {
+    /** Last successful read. Remembered even if its collection was cancelled before the host received it (audit T1). */
+    private var last: StartupRole.Known? = null
+    /** Last value that reached the collector (set in the collector's own coroutine, right before the host sees it). */
+    private var delivered: StartupRole.Known? = null
+    val events: Flow<StartupRole> = channelFlow {
+        last?.takeIf { it != delivered }?.let { send(it) } // replay a read the host never received
+        val timeout = if (last != null) null else launch { delay(timeoutMs); send(StartupRole.Unavailable) }
+        role.collect { StartupRole.Known(it).let { k -> last = k; timeout?.cancel(); send(k) } }
+    }.onEach { if (it is StartupRole.Known) delivered = it }
+}
+
 /** DEMO-ONLY countdown. The real OTP lifetime/resend policy is a server contract that does not exist yet. */
 const val OTP_SECONDS = 180
 
@@ -73,6 +105,7 @@ data class PhoneLoginState(
     val message: String? = null,
 ) {
     val codeSent get() = challengePhone != null
+    override fun toString() = "PhoneLoginState(sending=$sending, submitting=$submitting)" // never print the code (audit F2)
 }
 
 // Deferred: OTP is post-MVP (decision 2026-10-28)
@@ -206,7 +239,9 @@ data class EmailLoginState(
     val passwordError: String? = null,
     val submitting: Boolean = false,
     val message: String? = null,
-)
+) {
+    override fun toString() = "EmailLoginState(submitting=$submitting)" // never print the password (audit F2)
+}
 
 private const val KEY_PHONE = "phone"
 private const val KEY_CHALLENGE = "challengePhone"
@@ -222,7 +257,9 @@ class EmailLoginViewModel @Inject constructor(private val auth: AuthRepository, 
 
     fun onEmail(v: String) {
         if (_state.value.submitting) return
-        val email = v.trim() // keyboard-added spaces are never part of an address; passwords are not trimmed
+        // Keyboard-added spaces are never part of an address. The cap keeps SavedStateHandle bounded (audit F5).
+        // The password is neither trimmed nor capped: it is never saved and is submitted verbatim (audit R2).
+        val email = v.trim().take(254)
         saved[KEY_EMAIL] = email
         _state.update { it.copy(email = email, emailError = null, message = null) }
     }

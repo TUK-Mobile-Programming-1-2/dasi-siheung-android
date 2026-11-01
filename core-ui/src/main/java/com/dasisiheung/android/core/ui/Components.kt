@@ -185,17 +185,33 @@ fun DsFakeDataBanner(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Digits-only state shown with an optional thousands separator and unit, e.g. "30000" -> "30,000원", "80" -> "80㎡". */
-class NumberUnitTransformation(private val unit: String, private val grouped: Boolean = false) : VisualTransformation {
+/** Digits-only state shown with an optional thousands separator and unit, e.g. "30000" -> "30,000원", "80" -> "80㎡".
+ * [step] is a no-op counting seam called once per unit of work, so tests can check complexity deterministically. */
+class NumberUnitTransformation(private val unit: String, private val grouped: Boolean = false, private val step: () -> Unit = {}) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val d = text.text
         if (d.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
         val n = d.length
-        fun commas(i: Int) = if (grouped) (1..minOf(i, n - 1)).count { (n - it) % 3 == 0 } else 0
-        val body = buildString { d.forEachIndexed { i, ch -> if (i > 0 && commas(i) > commas(i - 1)) append(','); append(ch) } }
-        return TransformedText(AnnotatedString(body + unit), object : OffsetMapping {
+        // A comma goes before index k (1..n-1) when (n - k) % 3 == 0. commas(i) counts those k <= i in O(1),
+        // so formatting is linear and cursor mapping is O(1) / O(log n), even for pasted input (audit F12).
+        val first = if (n % 3 == 0) 3 else n % 3 // smallest k >= 1 with k ≡ n (mod 3)
+        fun commas(i: Int): Int {
+            step()
+            val m = minOf(i, n - 1)
+            return if (!grouped || m < first) 0 else (m - first) / 3 + 1
+        }
+        val body = buildString(n + n / 3 + unit.length) {
+            d.forEachIndexed { i, ch -> step(); if (grouped && i > 0 && (n - i) % 3 == 0) append(','); append(ch) }
+            append(unit)
+        }
+        return TransformedText(AnnotatedString(body), object : OffsetMapping {
             override fun originalToTransformed(offset: Int) = offset + commas(offset)
-            override fun transformedToOriginal(offset: Int) = (0..n).last { it + commas(it) <= offset }
+            // Largest original index whose transformed position is <= offset (it + commas(it) increases with it).
+            override fun transformedToOriginal(offset: Int): Int {
+                var lo = 0; var hi = n
+                while (lo < hi) { step(); val mid = (lo + hi + 1) / 2; if (mid + commas(mid) <= offset) lo = mid else hi = mid - 1 }
+                return lo
+            }
         })
     }
 }

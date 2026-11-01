@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.auth
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.AuthResult
+import com.dasisiheung.android.core.data.RoleStore
 import com.dasisiheung.android.core.data.UserRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -62,7 +63,7 @@ class SignupViewModelTest {
     @Test fun restoreRetainsOnlyNonsecretFieldsAndNeverCompletesSignup() = runTest(dispatcher) {
         val handle = SavedStateHandle(); account(handle = handle)
         val restored = SignupViewModel(FakeAuth(), handle).state.value
-        assertEquals(SignupStep.Account, restored.step); assertEquals("이름", restored.name); assertEquals("011-123-4567", restored.phone)
+        assertEquals(SignupStep.Account, restored.step); assertEquals("이름", restored.name); assertEquals("0111234567", restored.phone)
         assertEquals("creator-with-long-email@example.com", restored.email); assertEquals("", restored.password); assertEquals("", restored.confirm); assertFalse(restored.canSubmit)
         handle["signup_step"] = "Done"; assertEquals(SignupStep.Account, SignupViewModel(FakeAuth(), handle).state.value.step)
     }
@@ -76,5 +77,21 @@ class SignupViewModelTest {
         val vm = account(); assertTrue(vm.back()); assertEquals(SignupStep.Terms, vm.state.value.step)
         assertEquals("", vm.state.value.password); assertEquals("", vm.state.value.confirm); assertEquals("이름", vm.state.value.name)
         vm.next(); assertEquals(SignupStep.Account, vm.state.value.step); assertFalse(vm.state.value.canSubmit)
+    }
+
+    /** R1: the role confirmed on COM-00 reaches signup even if the stored role has not been read successfully. */
+    @Test fun signupGetsTheConfirmedRoleWithoutASuccessfulRead() = runTest(dispatcher) {
+        val roles = RoleViewModel(object : RoleStore { override suspend fun setRole(role: UserRole) {} })
+        roles.confirm(UserRole.PROVIDER); runCurrent()
+        val role = checkNotNull(signupRole(confirmed = roles.confirmed.value, saved = null)) // DataStore not read yet
+        val auth = FakeAuth(); account(auth).submit(role); runCurrent()
+        assertEquals(UserRole.PROVIDER, auth.role)
+    }
+
+    /** R1: an unknown role is reported as unknown (the host then returns to COM-00); it never becomes CREATOR. */
+    @Test fun unknownRoleIsNeverDefaultedToCreator() {
+        assertNull(signupRole(confirmed = null, saved = null))
+        assertEquals(UserRole.PROVIDER, signupRole(confirmed = null, saved = UserRole.PROVIDER))
+        assertEquals(UserRole.PROVIDER, signupRole(confirmed = UserRole.PROVIDER, saved = UserRole.CREATOR)) // the newer confirmation wins
     }
 }
