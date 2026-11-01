@@ -31,7 +31,8 @@ data class ProviderUiState(
     val toast: String? = null,
     val attachmentBusy: Boolean = false,
     val attachmentError: String? = null,
-    val attachmentVersion: Int = 0,
+    /** Per photo URI; bumped only when that photo is reselected or rechecked, so its thumbnail alone re-decodes. */
+    val previewTokens: Map<String, Int> = emptyMap(),
 ) {
     val screen get() = stack.last()
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
@@ -47,15 +48,21 @@ class ProviderViewModel(
 ) : ViewModel() {
     // Survives process death: the root tab, its request filter, the registration draft and its step. Other screens restart at their root.
     private var requestsFilter = RequestStatus.entries.firstOrNull { it.name == saved.get<Any?>(KEY_FILTER) } ?: RequestStatus.Pending
-    private val _state = MutableStateFlow(
-        ProviderUiState(
-            draft = (saved.get<Any?>(KEY_DRAFT) as? SpaceDraft)?.forRestore() ?: SpaceDraft(),
-            stack = listOfNotNull(
-                if (saved.get<Any?>(KEY_ROOT) == ProviderTab.Requests.name) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home,
-                (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) },
-            ),
+    private val _state = run {
+        // Older builds saved unbounded text; repair it once here, before the UI or SavedStateHandle sees it.
+        val restored = (saved.get<Any?>(KEY_DRAFT) as? SpaceDraft)?.forRestore()
+        val draft = restored?.bounded()
+        MutableStateFlow(
+            ProviderUiState(
+                draft = draft ?: SpaceDraft(),
+                stack = listOfNotNull(
+                    if (saved.get<Any?>(KEY_ROOT) == ProviderTab.Requests.name) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home,
+                    (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) },
+                ),
+                toast = if (draft != restored) "일부 입력이 너무 길어 줄였어요" else null,
+            )
         )
-    )
+    }
     val state: StateFlow<ProviderUiState> = _state
 
     private var loadJob: Job? = null
@@ -88,9 +95,11 @@ class ProviderViewModel(
                 val requests = repo.requests()
                 // A dataset a mutation already replaced is stale; the other one is still applied.
                 _state.update {
-                    it.copy(loading = false,
-                        spaces = if (spacesAt == spacesRevision) spaces else it.spaces,
-                        requests = if (requestsAt == requestsRevision) requests else it.requests)
+                    val fresh = if (requestsAt == requestsRevision) requests else it.requests
+                    // An open review whose request vanished would render blank; drop it and say why.
+                    val gone = it.stack.filter { s -> s is ProviderScreen.Review && fresh.none { r -> r.id == s.requestId } }
+                    it.copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces, requests = fresh,
+                        stack = it.stack - gone.toSet(), toast = if (gone.isEmpty()) it.toast else "신청을 찾을 수 없어요")
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -104,6 +113,8 @@ class ProviderViewModel(
     fun open(screen: ProviderScreen) {
         val s = _state.value
         if (s.submitting || s.screen::class == screen::class) return
+        // A stale row tap can name a request a refresh already removed or decided.
+        if (screen is ProviderScreen.Review && !isPending(screen.requestId)) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
         if (screen !is ProviderScreen.Register) cancelAttachmentWork()
         _state.update { it.copy(stack = it.stack + screen, draftError = null) }
     }
@@ -225,10 +236,36 @@ class ProviderViewModel(
         }
     }
 
-    /** Ignored while a submit is in flight: the submitted snapshot is final and the draft is reset on success. */
+    /**
+     * Ignored while a submit is in flight: the submitted snapshot is final and the draft is reset on success.
+     * An edit that makes a field over-limit is refused with an error, so neither saved state nor the price formatter
+     * sees unbounded text; only the fields the edit changed are judged.
+     */
     fun editDraft(transform: (SpaceDraft) -> SpaceDraft) {
         if (_state.value.submitting) return
-        _state.update { it.copy(draft = transform(it.draft), draftError = null) }
+        _state.update {
+            val next = transform(it.draft)
+            val error = next.inputLimitError(it.draft)
+            if (error != null) it.copy(draftError = error) else it.copy(draft = next, draftError = null)
+        }
+    }
+
+    private fun SpaceDraft.inputLimitError(prev: SpaceDraft): String? {
+        fun grew(field: (SpaceDraft) -> String?, limit: Int) = field(this).let { it != null && it != field(prev) && it.length > limit }
+        val text = listOf<(SpaceDraft) -> String?>({ it.name }, { it.address }, { it.period }) + Equip.entries.map { e -> { d -> d.equipment[e] } }
+        return when {
+            listOf<(SpaceDraft) -> String?>({ it.area }, { it.capacity }, { it.pricePerDay }).any { grew(it, MAX_DIGITS) } -> "숫자는 ${MAX_DIGITS}자리까지 입력할 수 있어요"
+            text.any { grew(it, MAX_TEXT) } -> "한 칸에 ${MAX_TEXT}자까지 입력할 수 있어요"
+            else -> null
+        }
+    }
+
+    /** Text keeps its leading [MAX_TEXT] chars; a number keeps its leading [MAX_DIGITS] digits only while still a positive Int. */
+    private fun SpaceDraft.bounded(): SpaceDraft {
+        fun text(v: String) = v.take(MAX_TEXT)
+        fun digits(v: String) = if (v.length <= MAX_DIGITS) v else v.take(MAX_DIGITS).takeIf { (it.toIntOrNull() ?: 0) > 0 }.orEmpty()
+        return copy(name = text(name), address = text(address), period = text(period), equipment = equipment.mapValues { text(it.value) },
+            area = digits(area), capacity = digits(capacity), pricePerDay = digits(pricePerDay))
     }
 
     fun selectBuildingUse(code: String?, choices: ProviderChoiceState) = editDraft { it.withBuildingUse(code, choices) }
@@ -257,9 +294,11 @@ class ProviderViewModel(
                 val selectedUris = selected.map { it.uri }.toHashSet()
                 if (revision != attachmentRevision) return@launch
                 _state.update { state ->
-                    state.copy(draft = if (kind == AttachmentKind.Proof) state.draft.copy(proof = selected.single())
-                        else state.draft.copy(photos = state.draft.photos.filterNot { it.uri in selectedUris } + selected),
-                        draftError = null, attachmentVersion = state.attachmentVersion + 1)
+                    val draft = if (kind == AttachmentKind.Proof) state.draft.copy(proof = selected.single())
+                        else state.draft.copy(photos = state.draft.photos.filterNot { it.uri in selectedUris } + selected)
+                    // Any photo just re-read (also as the proof, when one file plays both roles) re-decodes; others don't.
+                    state.copy(draft = draft, draftError = null,
+                        previewTokens = state.previewTokens.bump(selectedUris.filter { u -> draft.photos.any { it.uri == u } }))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -279,6 +318,7 @@ class ProviderViewModel(
         _state.update { it.copy(draft = if (file.kind == AttachmentKind.Proof)
             it.draft.copy(proof = it.draft.proof?.takeUnless { proof -> proof.uri == file.uri })
             else it.draft.copy(photos = it.draft.photos.filterNot { photo -> photo.uri == file.uri }),
+            previewTokens = if (file.kind == AttachmentKind.Photo) it.previewTokens - file.uri else it.previewTokens,
             attachmentError = null, draftError = null) }
     }
 
@@ -307,7 +347,8 @@ class ProviderViewModel(
             try {
                 val checked = checkedAttachments(snapshot)
                 if (revision == attachmentRevision) _state.update {
-                    it.copy(draft = it.draft.copy(proof = checked.proof, photos = checked.photos), attachmentVersion = it.attachmentVersion + 1)
+                    it.copy(draft = it.draft.copy(proof = checked.proof, photos = checked.photos),
+                        previewTokens = it.previewTokens.bump(checked.photos.map { p -> p.uri }))
                 }
             } finally {
                 if (revision == attachmentRevision) _state.update { it.copy(attachmentBusy = false) }
@@ -351,6 +392,8 @@ class ProviderViewModel(
         val step = (s.screen as? ProviderScreen.Register)?.step ?: return
         // Steps 0-2 never read attachments, so a background file check must not block them.
         if (s.submitting || (s.attachmentBusy && step >= ATTACHMENT_STEP)) return
+        // Restore and editDraft keep the draft bounded; never advance or submit if that invariant were broken.
+        if (s.draft.bounded() != s.draft) return _state.update { it.copy(draftError = "한 칸에 ${MAX_TEXT}자까지 입력할 수 있어요") }
         val error = s.draft.stepError(step)
         if (error != null) return _state.update { it.copy(draftError = error) }
         if (step < LAST_STEP) return replaceTop(ProviderScreen.Register(step + 1))
@@ -373,7 +416,7 @@ class ProviderViewModel(
                 val spaces = repo.submit(checked)
                 spacesRevision++
                 _state.update {
-                    it.copy(submitting = false, spaces = spaces, draft = SpaceDraft(), stack = listOf(ProviderScreen.Home),
+                    it.copy(submitting = false, spaces = spaces, draft = SpaceDraft(), previewTokens = emptyMap(), stack = listOf(ProviderScreen.Home),
                         toast = "검수 요청을 기기 안에서만 모의로 처리했어요")
                 }
             } catch (e: CancellationException) {
@@ -398,12 +441,17 @@ class ProviderViewModel(
     fun toastShown() = _state.update { it.copy(toast = null) }
 
     /** Validation errors belong to the step that raised them, so any in-place screen change clears them. */
+    private fun Map<String, Int>.bump(uris: Collection<String>) = this + uris.associateWith { (this[it] ?: 0) + 1 }
+
     private fun replaceTop(screen: ProviderScreen) =
         _state.update { it.copy(stack = it.stack.dropLast(1) + screen, draftError = null) }
 
     companion object {
         const val LAST_STEP = 4
         const val ATTACHMENT_STEP = 3
+        /** Technical input bounds (not product rules): free text per field, and the digits of a positive Int. */
+        const val MAX_TEXT = 1000
+        val MAX_DIGITS = Int.MAX_VALUE.toString().length
         private const val KEY_DRAFT = "provider_draft"
         private const val KEY_STEP = "provider_register_step"
         private const val KEY_ROOT = "provider_root_tab"
