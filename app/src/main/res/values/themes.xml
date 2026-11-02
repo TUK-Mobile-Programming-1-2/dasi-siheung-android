@@ -1,0 +1,4 @@
+<resources>
+    <!-- 화면은 Compose(DasiTheme)가 그린다. 이 테마는 창 배경·상태바용. -->
+    <style name="Theme.Dasi" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

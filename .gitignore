@@ -1,0 +1,20 @@
+*.iml
+.gradle
+/local.properties
+.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Kotlin 2.x 빌드 캐시
+.kotlin/
+
+# 앱 서명 키
+*.jks
+*.keystore
+
+# 환경변수 / 비밀값
+.env

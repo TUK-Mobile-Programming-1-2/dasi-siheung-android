@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/camera (02 공통). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4 8H8L10 5H14L16 8H20V19H4V8ZM12 17C12.394 17 12.7841 16.9224 13.1481 16.7716C13.512 16.6209 13.8427 16.3999 14.1213 16.1213C14.3999 15.8427 14.6209 15.512 14.7716 15.1481C14.9224 14.7841 15 14.394 15 14C15 13.606 14.9224 13.2159 14.7716 12.8519C14.6209 12.488 14.3999 12.1573 14.1213 11.8787C13.8427 11.6001 13.512 11.3791 13.1481 11.2284C12.7841 11.0776 12.394 11 12 11C11.2044 11 10.4413 11.3161 9.87868 11.8787C9.31607 12.4413 9 13.2044 9 14C9 14.7956 9.31607 15.5587 9.87868 16.1213C10.4413 16.6839 11.2044 17 12 17Z"
+        android:strokeWidth="2"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

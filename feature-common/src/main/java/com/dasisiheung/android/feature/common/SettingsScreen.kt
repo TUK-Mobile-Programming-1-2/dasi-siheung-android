@@ -1,0 +1,189 @@
+package com.dasisiheung.android.feature.common
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.ThemeMode
+import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsDialog
+import com.dasisiheung.android.core.ui.DsListRow
+import com.dasisiheung.android.core.ui.DsSectionLabel
+import com.dasisiheung.android.core.ui.DsSegmented
+import com.dasisiheung.android.core.ui.DsSwitch
+import com.dasisiheung.android.core.ui.DsType
+import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.rememberDsToastState
+
+/** 설정 화면에서 나가는 길. 설정은 창작자 마이·제공자 마이에서 함께 쓴다(뒤로 = 들어온 화면). */
+data class SettingsActions(
+    val onBack: () -> Unit,
+    val onProfile: () -> Unit,
+    val onAccountInfo: () -> Unit,
+    val onPhone: () -> Unit,
+    val onDnd: () -> Unit,
+    val onAppPermissions: () -> Unit,
+    val onBlocked: () -> Unit,
+    val onMyReports: () -> Unit,
+    val onNotices: () -> Unit,
+    val onFaq: () -> Unit,
+    val onInquiry: () -> Unit,
+    val onDocument: (CommonDoc) -> Unit,
+    val onLicenses: () -> Unit,
+    val onWithdraw: () -> Unit,
+    /** 로그아웃을 마친 뒤. 호스트가 로그인 화면으로 보낸다. */
+    val onLoggedOut: () -> Unit,
+    /** 계정 전환: 로그아웃한 뒤 [AccountRole] 계정의 로그인 화면으로 간다. */
+    val onSwitchAccount: (AccountRole) -> Unit,
+)
+
+private val themeOptions = listOf(ThemeMode.SYSTEM to "시스템", ThemeMode.LIGHT to "라이트", ThemeMode.DARK to "다크")
+
+private fun themeDescription(mode: ThemeMode) = when (mode) {
+    ThemeMode.SYSTEM -> "기기의 다크 모드 설정을 따라 자동으로 바뀌어요"
+    ThemeMode.LIGHT -> "기기 설정과 관계없이 항상 라이트 모드로 보여요"
+    ThemeMode.DARK -> "기기 설정과 관계없이 항상 다크 모드로 보여요"
+}
+
+private fun hour(h: Int) = "%02d:00".format(h)
+
+/**
+ * COM-08 설정 (+ COM-08 시스템 모드, SETTINGS 로그아웃 확인, SETTINGS 계정 전환 확인, TOAST 캐시 삭제).
+ * 화면 모드를 바꿔도 화면은 그대로 두고 테마만 바뀐다(스크롤 위치 유지).
+ */
+@Composable
+fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: SettingsViewModel = hiltViewModel()) {
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val s by viewModel.settings.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val cache by viewModel.cacheBytes.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+    val toast = rememberDsToastState()
+    val other = if (profile.role == AccountRole.CREATOR) AccountRole.PROVIDER else AccountRole.CREATOR
+
+    SubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
+        Spacer(Modifier.height(16.dp))
+        Group("계정") {
+            DsListRow("프로필 관리", subtitle = "사진·닉네임·소개", onClick = actions.onProfile)
+            DsListRow("계정 정보", subtitle = "로그인 계정·비밀번호", onClick = actions.onAccountInfo)
+            DsListRow("휴대폰 번호", value = profile.maskedPhone, onClick = actions.onPhone)
+            DsListRow(
+                "계정 전환",
+                subtitle = if (other == AccountRole.PROVIDER) "공간 제공자 계정으로 로그인해요" else "창작자 계정으로 로그인해요",
+                divider = false,
+                onClick = { dialog = DIALOG_SWITCH },
+            )
+        }
+        Group("알림") {
+            DsListRow("푸시 알림", subtitle = "끄면 아래 알림이 모두 꺼져요",
+                trailing = { DsSwitch(s.push, { v -> viewModel.update { it.copy(push = v) } }) })
+            // 푸시를 끄면 아래 알림은 꺼진 상태로 보이고 바꿀 수 없다(각 값은 기억해 둔다).
+            NotificationRow("채팅 알림", "1:1 대화 새 메시지", s.push && s.chat, s.push) { v -> viewModel.update { it.copy(chat = v) } }
+            NotificationRow("활동 알림", "신청·검수 결과·후기 요청", s.push && s.activity, s.push) { v -> viewModel.update { it.copy(activity = v) } }
+            NotificationRow("관심 공간 알림", "찜한 공간의 일정·가격 변경", s.push && s.favoriteSpace, s.push) { v -> viewModel.update { it.copy(favoriteSpace = v) } }
+            NotificationRow("마케팅 정보 수신", "이벤트·혜택 소식 (선택)", s.push && s.marketing, s.push) { v -> viewModel.update { it.copy(marketing = v) } }
+            DsListRow(
+                "방해금지 시간",
+                subtitle = if (s.dndEnabled) "${hour(s.dndStartHour)} ~ ${hour(s.dndEndHour)}" else "사용 안 함",
+                divider = false,
+                onClick = actions.onDnd,
+            )
+        }
+        Group("앱 설정") {
+            DsSegmented(
+                options = themeOptions.map { it.second },
+                selectedIndex = themeOptions.indexOfFirst { it.first == themeMode },
+                onSelect = { viewModel.setThemeMode(themeOptions[it].first) },
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(themeDescription(themeMode), style = DsType.caption, color = Ds.colors.textSub)
+            DsListRow(
+                "캐시 데이터 삭제",
+                subtitle = "이미지·지도 임시 파일",
+                value = formatBytes(cache),
+                divider = false,
+                onClick = { viewModel.clearCache { toast.show("캐시 데이터를 삭제했어요") } },
+            )
+        }
+        Group("개인정보·보안") {
+            DsListRow("앱 권한", subtitle = "알림·위치·카메라·사진", onClick = actions.onAppPermissions)
+            DsListRow("차단한 사용자", onClick = actions.onBlocked)
+            DsListRow("내 신고 내역", divider = false, onClick = actions.onMyReports)
+        }
+        Group("고객 지원") {
+            DsListRow("공지사항", onClick = actions.onNotices)
+            DsListRow("자주 묻는 질문", onClick = actions.onFaq)
+            DsListRow("1:1 문의", subtitle = "평일 10:00~18:00 답변", divider = false, onClick = actions.onInquiry)
+        }
+        Group("앱 정보") {
+            CommonDoc.entries.forEach { doc -> DsListRow(doc.title, onClick = { actions.onDocument(doc) }) }
+            DsListRow("오픈소스 라이선스", onClick = actions.onLicenses)
+            DsListRow("앱 버전", value = appVersion, divider = false, trailing = null)
+        }
+        DsListRow("로그아웃", divider = false, trailing = null, onClick = { dialog = DIALOG_LOGOUT })
+        Box(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                "회원 탈퇴",
+                style = DsType.caption.copy(textDecoration = TextDecoration.Underline),
+                color = Ds.colors.textSub,
+                modifier = Modifier.dsClickable(onClick = actions.onWithdraw).padding(vertical = 14.dp),
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    when (dialog) {
+        DIALOG_LOGOUT -> DsDialog(
+            title = "로그아웃할까요?",
+            message = "이 기기에서 로그아웃돼요. 다시 쓰려면 휴대폰 인증이나 아이디로 로그인해야 해요.",
+            confirmLabel = "로그아웃",
+            onConfirm = { dialog = null; viewModel.logout(actions.onLoggedOut) },
+            onDismiss = { dialog = null },
+        )
+        DIALOG_SWITCH -> DsDialog(
+            title = if (other == AccountRole.PROVIDER) "공간 제공자 계정으로 전환할까요?" else "창작자 계정으로 전환할까요?",
+            message = "지금 계정에서 로그아웃되고 ${if (other == AccountRole.PROVIDER) "공간 제공자" else "창작자"} 로그인 화면으로 이동해요. " +
+                "${other.label} 계정이 없으면 바로 가입할 수 있어요.",
+            confirmLabel = "전환하기",
+            onConfirm = { dialog = null; viewModel.logout { actions.onSwitchAccount(other) } },
+            onDismiss = { dialog = null },
+        )
+    }
+    SubmittingOverlay(busy)
+}
+
+private const val DIALOG_LOGOUT = "logout"
+private const val DIALOG_SWITCH = "switch"
+
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        DsSectionLabel(title)
+        content()
+    }
+}
+
+@Composable
+private fun NotificationRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    DsListRow(title, subtitle = subtitle, trailing = { DsSwitch(checked, onChange, enabled = enabled) })
+}
