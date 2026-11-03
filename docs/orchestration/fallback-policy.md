@@ -1,3 +1,5 @@
+> Current precedence (2026-11-03): model-routing.json and session-policy.md supersede older role/model assignments and automatic cross-family implementation fallbacks. Historical task records remain evidence only.
+
 # Exception recovery and role handoff
 
 Owner: test coordinator. Machine-readable companion: `fallback-policy.json`.

@@ -1,3 +1,5 @@
+> Current precedence (2026-11-03): model-routing.json and session-policy.md supersede older role/model assignments and automatic cross-family implementation fallbacks. Historical task records remain evidence only.
+
 # 다시시흥 Android 전용 오케스트라
 
 ## 실제 팀 배치

@@ -46,5 +46,7 @@
   },
   "bothCodexAndClaudeUnavailable": "antigravity-read-only-triage-then-user-escalation",
   "noEligibleReplacement": "checkpoint-and-block",
-  "failback": "explicit-release-and-acknowledgement-at-safe-checkpoint"
+  "failback": "explicit-release-and-acknowledgement-at-safe-checkpoint",
+  "currentRoutingOverride": "docs/orchestration/model-routing.json",
+  "automaticCrossFamilyImplementationFallback": false
 }
