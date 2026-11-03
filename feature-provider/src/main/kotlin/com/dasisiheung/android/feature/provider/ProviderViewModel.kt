@@ -33,6 +33,11 @@ data class ProviderUiState(
     val attachmentError: String? = null,
     /** Per photo URI; bumped only when that photo is reselected or rechecked, so its thumbnail alone re-decodes. */
     val previewTokens: Map<String, Int> = emptyMap(),
+    /** Reject dialog input for the open review; kept after a failed reject, cleared on success or another review. */
+    val rejectReason: String = "",
+    val rejectError: String? = null,
+    /** The latest request-list refresh failed, so statuses and counts may be outdated; the UI offers a retry. */
+    val requestsStale: Boolean = false,
 ) {
     val screen get() = stack.last()
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
@@ -47,7 +52,8 @@ class ProviderViewModel(
     private val attachmentReader: ProviderAttachmentReader = UnavailableAttachmentReader,
 ) : ViewModel() {
     // Survives process death: the root tab, its request filter, the registration draft and its step. Other screens restart at their root.
-    private var requestsFilter = RequestStatus.entries.firstOrNull { it.name == saved.get<Any?>(KEY_FILTER) } ?: RequestStatus.Pending
+    // Only a visible tab is restored; names saved by older builds (Confirmed/AutoCancelled) fall back to Pending.
+    private var requestsFilter = RequestStatus.tabs.firstOrNull { it.name == saved.get<Any?>(KEY_FILTER) } ?: RequestStatus.Pending
     private val _state = run {
         // Older builds saved unbounded text; repair it once here, before the UI or SavedStateHandle sees it.
         val restored = (saved.get<Any?>(KEY_DRAFT) as? SpaceDraft)?.forRestore()
@@ -71,6 +77,9 @@ class ProviderViewModel(
     /** Bumped per dataset by every completed mutation, so an earlier load cannot overwrite that dataset only. */
     private var spacesRevision = 0
     private var requestsRevision = 0
+    /** Ticket of every request-list read (load or refresh) and of the newest one applied, so reads land in start order. */
+    private var requestReads = 0
+    private var appliedRead = 0
 
     init {
         load()
@@ -90,23 +99,84 @@ class ProviderViewModel(
             _state.update { it.copy(loading = true, error = null) }
             val spacesAt = spacesRevision
             val requestsAt = requestsRevision
-            try {
-                val spaces = repo.spaces()
-                val requests = repo.requests()
-                // A dataset a mutation already replaced is stale; the other one is still applied.
-                _state.update {
-                    val fresh = if (requestsAt == requestsRevision) requests else it.requests
-                    // An open review whose request vanished would render blank; drop it and say why.
-                    val gone = it.stack.filter { s -> s is ProviderScreen.Review && fresh.none { r -> r.id == s.requestId } }
-                    it.copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces, requests = fresh,
-                        stack = it.stack - gone.toSet(), toast = if (gone.isEmpty()) it.toast else "신청을 찾을 수 없어요")
-                }
+            val ticket = ++requestReads
+            val spaces = try {
+                repo.spaces()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = "내 공간을 불러오지 못했어요") }
+            } catch (_: Exception) {
+                return@launch _state.update { it.copy(loading = false, error = "내 공간을 불러오지 못했어요") }
+            }
+            val requests = try {
+                repo.requests()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A request failure only counts if no newer read or mutation has already replaced this list since.
+                val superseded = requestsAt != requestsRevision || ticket < appliedRead
+                return@launch _state.update {
+                    it.copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces,
+                        error = if (superseded) it.error else "내 공간을 불러오지 못했어요")
+                }
+            }
+            // A dataset a mutation (or, for requests, a newer read) already replaced is stale; the other one is still applied.
+            val applyRequests = claimRead(ticket, requestsAt)
+            _state.update {
+                (if (applyRequests) it.withRequests(requests).copy(requestsStale = false) else it)
+                    .copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces)
             }
         }
+    }
+
+    /**
+     * A request-list read may be applied only if no local mutation happened since it started and no read started
+     * later was already applied; claiming it records it as the newest applied read.
+     */
+    private fun claimRead(ticket: Int, revisionAtStart: Int): Boolean {
+        if (revisionAtStart != requestsRevision || ticket < appliedRead) return false
+        appliedRead = ticket
+        return true
+    }
+
+    /**
+     * Re-reads the request list only, without the full-screen spinner: after a decision, after a refused decision and
+     * from the stale-list retry. A failure marks the list stale unless a newer read or mutation already superseded it;
+     * so does a cancellation (quietly, no toast), since the list may still hold rows the server closed.
+     */
+    private suspend fun refreshRequests() {
+        val at = requestsRevision
+        val ticket = ++requestReads
+        fun current() = at == requestsRevision && ticket > appliedRead
+        val fresh = try {
+            repo.requests()
+        } catch (e: CancellationException) {
+            if (current()) _state.update { it.copy(requestsStale = true) }
+            throw e
+        } catch (_: Exception) {
+            if (current()) _state.update { it.copy(requestsStale = true, toast = "목록을 새로 불러오지 못했어요") }
+            return
+        }
+        if (claimRead(ticket, at)) _state.update { it.withRequests(fresh).copy(requestsStale = false) }
+    }
+
+    /** Retry for a stale request list. Only reads; a decision that already succeeded is never sent again. */
+    fun retryRequests() {
+        viewModelScope.launch { refreshRequests() }
+    }
+
+    /**
+     * Applies a fetched request list. A review only makes sense for a pending request: one that vanished would render
+     * blank, and one decided elsewhere (decisions stay in the list) would offer actions that do nothing; both are dropped.
+     */
+    private fun ProviderUiState.withRequests(fresh: List<SpaceRequest>): ProviderUiState {
+        val gone = stack.filterIsInstance<ProviderScreen.Review>()
+            .filter { s -> fresh.none { r -> r.id == s.requestId && r.status == RequestStatus.Pending } }
+        val toast = when {
+            gone.isEmpty() -> toast
+            gone.any { s -> fresh.any { r -> r.id == s.requestId } } -> "이미 처리된 신청이에요"
+            else -> "신청을 찾을 수 없어요"
+        }
+        return copy(requests = fresh, stack = stack - gone.toSet(), toast = toast)
     }
 
     /** Ignored while submitting and when the same kind of screen is already on top, so a double tap cannot stack it twice. */
@@ -116,7 +186,11 @@ class ProviderViewModel(
         // A stale row tap can name a request a refresh already removed or decided.
         if (screen is ProviderScreen.Review && !isPending(screen.requestId)) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
         if (screen !is ProviderScreen.Register) cancelAttachmentWork()
-        _state.update { it.copy(stack = it.stack + screen, draftError = null) }
+        _state.update {
+            val review = screen is ProviderScreen.Review
+            it.copy(stack = it.stack + screen, draftError = null,
+                rejectReason = if (review) "" else it.rejectReason, rejectError = if (review) null else it.rejectError)
+        }
     }
 
     /** Returns false when already at the root so the caller can exit the provider flow. */
@@ -140,7 +214,7 @@ class ProviderViewModel(
 
     fun selectRequestTab(tab: RequestStatus) {
         val s = _state.value
-        if (s.submitting || s.screen !is ProviderScreen.Requests) return
+        if (s.submitting || s.screen !is ProviderScreen.Requests || tab !in RequestStatus.tabs) return
         requestsFilter = tab
         replaceTop(ProviderScreen.Requests(tab))
     }
@@ -198,41 +272,75 @@ class ProviderViewModel(
         if (!_state.value.submitting) replaceTop(review.copy(confirm = null))
     }
 
-    fun confirmApprove() = act(ReviewConfirm.Approve, "승인했어요. 겹치는 신청은 자동 취소됐어요") { repo.approve(it) }
+    fun confirmApprove() = act(ReviewConfirm.Approve, "승인했어요. 겹치는 신청은 자동 마감됐어요") { repo.approve(it) }
 
-    fun confirmReject() = act(ReviewConfirm.Reject, "신청을 거절했어요") { repo.reject(it) }
+    /**
+     * Reject dialog input. Like the draft fields, growth past the limit is refused with an error. The limit is judged
+     * on the trimmed text that is sent, with a raw bound so surrounding whitespace cannot grow without end.
+     */
+    fun editRejectReason(text: String) {
+        val s = _state.value
+        if (s.submitting || (s.screen as? ProviderScreen.Review)?.confirm != ReviewConfirm.Reject) return
+        val tooLong = text.trim().length > MAX_REJECT_REASON || text.length > MAX_REJECT_REASON * 2
+        // Growth of either length counts: replacing padding with text keeps the raw length but grows the trimmed one.
+        val grows = text.length > s.rejectReason.length || text.trim().length > s.rejectReason.trim().length
+        if (tooLong && grows) {
+            return _state.update { it.copy(rejectError = "거절 사유는 ${MAX_REJECT_REASON}자까지 쓸 수 있어요") }
+        }
+        _state.update { it.copy(rejectReason = text, rejectError = null) }
+    }
+
+    /** Sends the trimmed reason; an invalid one keeps the dialog open with the error instead of calling the server. */
+    fun confirmReject() {
+        val s = _state.value
+        if ((s.screen as? ProviderScreen.Review)?.confirm != ReviewConfirm.Reject || s.submitting) return
+        rejectReasonError(s.rejectReason)?.let { error -> return _state.update { it.copy(rejectError = error) } }
+        val reason = s.rejectReason.trim()
+        act(ReviewConfirm.Reject, "신청을 거절했어요") { repo.reject(it, reason) }
+    }
 
     private fun ask(kind: ReviewConfirm) {
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
         if (s.submitting || !isPending(review.requestId)) return
-        replaceTop(review.copy(confirm = kind))
+        _state.update { it.copy(stack = it.stack.dropLast(1) + review.copy(confirm = kind), draftError = null, rejectError = null) }
     }
 
     private fun isPending(id: String) = _state.value.requests.any { it.id == id && it.status == RequestStatus.Pending }
 
-    /** Runs only with the matching confirmation open on a still-pending request; one action at a time. */
-    private fun act(kind: ReviewConfirm, done: String, block: suspend (String) -> List<SpaceRequest>) {
+    /**
+     * Runs only with the matching confirmation open on a still-pending request; one action at a time. The server
+     * answers with the decided request only: that is shown at once, then the list is fetched for the requests it
+     * closed and the counts.
+     */
+    private fun act(kind: ReviewConfirm, done: String, block: suspend (String) -> SpaceRequest) {
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
         if (review.confirm != kind || s.submitting || !isPending(review.requestId)) return
         _state.update { it.copy(submitting = true, stack = it.stack.dropLast(1) + review.copy(confirm = null)) }
         viewModelScope.launch {
-            try {
-                val requests = block(review.requestId)
-                requestsRevision++
-                // The decided request no longer has a review, wherever it sits in the stack.
-                _state.update {
-                    it.copy(submitting = false, requests = requests, toast = done,
-                        stack = it.stack.filterNot { s -> s is ProviderScreen.Review && s.requestId == review.requestId })
-                }
+            val decided = try {
+                block(review.requestId)
             } catch (e: CancellationException) {
                 _state.update { it.copy(submitting = false) }
                 throw e
             } catch (e: Exception) {
                 val msg = (e as? ApprovalBlockedException)?.message ?: "처리하지 못했어요. 다시 시도해 주세요"
                 _state.update { it.copy(submitting = false, toast = msg) }
+                // A refusal means this list disagrees with the server (decided or closed elsewhere): read it again.
+                if (e is ApprovalBlockedException) refreshRequests()
+                return@launch
             }
+            requestsRevision++
+            // The decided request no longer has a review, wherever it sits in the stack.
+            _state.update {
+                it.copy(submitting = false, requests = it.requests.map { r -> if (r.id == decided.id) decided else r },
+                    toast = done, rejectReason = "", rejectError = null,
+                    stack = it.stack.filterNot { s -> s is ProviderScreen.Review && s.requestId == review.requestId })
+            }
+            // Outside the decision's cleanup: by now another decision may hold the lock, and a cancelled refresh must not
+            // release it. Until this lands, requests the server closed still read as pending.
+            refreshRequests()
         }
     }
 

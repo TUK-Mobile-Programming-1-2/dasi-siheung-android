@@ -203,7 +203,17 @@ private fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel,
         Spacer(Modifier.height(12.dp))
         Btn("다시 시도", c.point, c.onPoint, Modifier.width(160.dp)) { vm.load() }
     }
-    else -> content()
+    else -> Column(Modifier.fillMaxSize()) {
+        // A failed refresh after a decision leaves statuses/counts possibly outdated; retrying only reads the list again.
+        if (state.requestsStale) Row(
+            Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.pointTint).padding(12.dp, 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("신청 목록이 최신이 아닐 수 있어요", Modifier.weight(1f), style = DsType.captionMedium, color = c.text)
+            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryRequests() }
+        }
+        Box(Modifier.weight(1f)) { content() }
+    }
 }
 
 // region HST-00 내 공간 (Figma 802:13076)
@@ -225,9 +235,10 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                         .padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Stat(state.spaces.count { it.status == SpaceStatus.Public }, "공개 중", c.text, c)
+                    Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c)
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
-                    Stat(state.spaces.count { it.status != SpaceStatus.Public }, "검수 중", c.text, c)
+                    // Paused/hidden spaces are neither public nor in review, so they are in neither count.
+                    Stat(state.spaces.count { it.status.inReview }, "검수 중", c.text, c)
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     Stat(state.pendingCount, "대기 신청", c.pointText, c)
                 }
@@ -270,14 +281,14 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)) {
         // Photo placeholder gradient from Figma; real photos come from the (unconfirmed) space API.
-        val (from, to, glyph) = if (space.status == SpaceStatus.NeedsFix) Triple(0xFFE6DAF3, 0xFFAE93D6, R.drawable.provider_ph_picture)
+        val (from, to, glyph) = if (space.status == SpaceStatus.RevisionRequested) Triple(0xFFE6DAF3, 0xFFAE93D6, R.drawable.provider_ph_picture)
             else Triple(0xFFF7D9C2, 0xFFE7A47C, R.drawable.provider_ph_store)
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.linearGradient(listOf(Color(from), Color(to))))) {
             // Figma Noto Emoji glyph (monochrome), white at 75% (color/on-media-sub); exported as vectors from 703:13862 / 703:13882.
             Image(painterResource(glyph), null, Modifier.align(Alignment.Center), alpha = .75f)
             Box(Modifier.padding(12.dp)) {
                 when (space.status) {
-                    SpaceStatus.Public -> Pill(space.status.label, c.surface, c.success)
+                    SpaceStatus.Published -> Pill(space.status.label, c.surface, c.success)
                     else -> Pill(space.status.label, c.pointTint, c.warning)
                 }
             }
@@ -322,7 +333,7 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
     TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
     Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RequestStatus.entries.forEach { tab ->
+        RequestStatus.tabs.forEach { tab ->
             val sel = tab == s.tab
             Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
                 Text(
@@ -414,7 +425,7 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.pointTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(R.drawable.provider_ic_alert, 18)
-                        Text("승인하면 겹치는 신청 ${conflicts.size}건이 자동 취소돼요", style = LabelBold, color = c.warning)
+                        Text("승인하면 겹치는 신청 ${conflicts.size}건이 자동 마감돼요", style = LabelBold, color = c.warning)
                     }
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg.copy(alpha = .7f))) {
                         conflicts.forEachIndexed { i, (o, overlap) ->
@@ -428,7 +439,8 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                             }
                         }
                     }
-                    Text("일부만 겹쳐도 취소돼요. 취소된 이용자에게는 사유가 전달되고, 남은 날짜를 확인해 다시 신청할 수 있어요.", style = DsType.caption, color = c.warning)
+                    // CLOSED, not CANCELLED: the server closes these; whether and how applicants are told is not in this slice.
+                    Text("일부만 겹쳐도 마감돼요. 신청자는 남은 날짜를 확인해 다시 신청할 수 있어요.", style = DsType.caption, color = c.warning)
                 }
             }
         }
@@ -445,15 +457,22 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
         ReviewConfirm.Approve -> AlertDialog(
             onDismissRequest = vm::cancelConfirm,
             title = { Text("이 신청을 승인할까요?") },
-            text = { Text(if (conflicts.isEmpty()) "승인하면 예약이 확정돼요." else "겹치는 신청 ${conflicts.size}건은 자동 취소돼요.") },
+            text = { Text(if (conflicts.isEmpty()) "승인하면 예약이 확정돼요." else "겹치는 신청 ${conflicts.size}건은 자동 마감돼요.") },
             confirmButton = { TextButton(vm::confirmApprove) { Text("승인하기", color = c.pointText) } },
             dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
         )
         ReviewConfirm.Reject -> AlertDialog(
             onDismissRequest = vm::cancelConfirm,
             title = { Text("이 신청을 거절할까요?") },
-            text = { Text("거절하면 되돌릴 수 없어요.") },
-            confirmButton = { TextButton(vm::confirmReject) { Text("거절하기", color = c.danger) } },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("거절하면 되돌릴 수 없어요. 사유는 신청자도 볼 수 있어요.")
+                    // Server requires a reason (1..500 chars); the VM refuses growth past the limit and validates on confirm.
+                    DsTextField("거절 사유", state.rejectReason, vm::editRejectReason, enabled = !state.submitting,
+                        error = state.rejectError, helper = "${state.rejectReason.trim().length} / $MAX_REJECT_REASON")
+                }
+            },
+            confirmButton = { TextButton(vm::confirmReject, enabled = !state.submitting) { Text("거절하기", color = c.danger) } },
             dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
         )
         null -> Unit
