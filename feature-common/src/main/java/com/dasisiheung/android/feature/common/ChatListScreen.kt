@@ -60,6 +60,28 @@ fun ChatListScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    ChatListContent(
+        state = state,
+        filter = filter,
+        onFilter = viewModel::setFilter,
+        onReload = { viewModel.reload() },
+        onOpenConversation = onOpenConversation,
+        onSearch = onSearch,
+        onBrowseSpaces = onBrowseSpaces,
+    )
+}
+
+/** [ChatListScreen]의 UI. 불러오기 상태([state])와 필터만 받는다. */
+@Composable
+internal fun ChatListContent(
+    state: LoadState<List<Conversation>>,
+    filter: ChatFilter,
+    onFilter: (ChatFilter) -> Unit,
+    onReload: () -> Unit,
+    onOpenConversation: (String) -> Unit,
+    onSearch: () -> Unit,
+    onBrowseSpaces: () -> Unit,
+) {
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
         DsTabHeader("채팅") {
             DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = onSearch, iconSize = 22.dp)
@@ -68,7 +90,7 @@ fun ChatListScreen(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = DsSpace.gutter).padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(DsSpace.sm),
         ) {
-            ChatFilter.entries.forEach { f -> DsChip(f.label, selected = f == filter, onClick = { viewModel.setFilter(f) }) }
+            ChatFilter.entries.forEach { f -> DsChip(f.label, selected = f == filter, onClick = { onFilter(f) }) }
         }
         when (val s = state) {
             LoadState.Pending -> Unit
@@ -80,7 +102,7 @@ fun ChatListScreen(
                 title = "대화 목록을 불러오지 못했어요",
                 message = "연결 상태를 확인하고 다시 시도해 주세요.",
                 action = "다시 시도",
-                onAction = viewModel::reload,
+                onAction = onReload,
             )
             is LoadState.Loaded -> {
                 val list = s.data.filteredBy(filter)
@@ -162,3 +184,36 @@ private fun EmptyChats(title: String, message: String, action: String, onAction:
         action = { DsButton(action, onAction, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Secondary) },
     )
 }
+
+// ── Preview ─────────────────────────────────────────────────
+// 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
+
+@Composable
+private fun ChatListPreview(state: LoadState<List<Conversation>>, filter: ChatFilter = ChatFilter.ALL) = PreviewTheme {
+    ChatListContent(state, filter, onFilter = {}, onReload = {}, onOpenConversation = {}, onSearch = {}, onBrowseSpaces = {})
+}
+
+/** [COM-06 채팅 목록] */
+@LightDarkPreview
+@Composable
+private fun ChatListLoadedPreview() = ChatListPreview(LoadState.Loaded(previewConversations))
+
+/** 채팅 목록 - 창작자 필터 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun ChatListCreatorFilterPreview() = ChatListPreview(LoadState.Loaded(previewConversations), filter = ChatFilter.CREATOR)
+
+/** [CONV 대화 목록 불러오는 중] */
+@LightDarkPreview
+@Composable
+private fun ChatListSkeletonPreview() = ChatListPreview(LoadState.Skeleton)
+
+/** [COM-06 대화 없음] */
+@LightDarkPreview
+@Composable
+private fun ChatListEmptyPreview() = ChatListPreview(LoadState.Loaded(emptyList()))
+
+/** 채팅 목록 - 불러오기 실패 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun ChatListFailedPreview() = ChatListPreview(LoadState.Failed)

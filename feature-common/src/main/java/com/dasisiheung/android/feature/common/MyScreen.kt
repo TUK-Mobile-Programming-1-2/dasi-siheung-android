@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.MyProfile
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsAvatar
@@ -51,6 +52,36 @@ fun MyScreen(
     viewModel: MyViewModel = hiltViewModel(),
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    MyContent(
+        profile = profile,
+        onSettings = onSettings,
+        onAccountInfo = onAccountInfo,
+        onProfile = onProfile,
+        onNotices = onNotices,
+        onFaq = onFaq,
+        onInquiry = onInquiry,
+        onApplications = onApplications,
+        onFavorites = onFavorites,
+        onReviews = onReviews,
+        onChats = onChats,
+    )
+}
+
+/** [MyScreen]의 UI. ViewModel 없이 [profile]만 받으므로 Preview에서 바로 그릴 수 있다. */
+@Composable
+internal fun MyContent(
+    profile: MyProfile,
+    onSettings: () -> Unit,
+    onAccountInfo: () -> Unit,
+    onProfile: () -> Unit,
+    onNotices: () -> Unit,
+    onFaq: () -> Unit,
+    onInquiry: () -> Unit,
+    onApplications: () -> Unit,
+    onFavorites: () -> Unit,
+    onReviews: () -> Unit,
+    onChats: () -> Unit,
+) {
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
         DsTabHeader("마이") {
             DsIconButton(UiR.drawable.ic_gear, contentDescription = "설정", onClick = onSettings)
@@ -131,3 +162,21 @@ private fun MenuRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit) 
         DsIcon(UiR.drawable.ic_right_16, tint = Ds.colors.lineStrong, size = 16.dp)
     }
 }
+
+// ── Preview ─────────────────────────────────────────────────
+// 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
+
+@Composable
+private fun MyPreview(profile: MyProfile = previewProfile) = PreviewTheme {
+    MyContent(profile, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+}
+
+/** [COM-05 마이페이지] */
+@LightDarkPreview
+@Composable
+private fun MyCreatorPreview() = MyPreview()
+
+/** 마이 - 제공자 계정 (피그마에 없음, 역할 배지 확인용) */
+@LightDarkPreview
+@Composable
+private fun MyProviderPreview() = MyPreview(profile = previewProfile.copy(name = "김제공", role = AccountRole.PROVIDER))

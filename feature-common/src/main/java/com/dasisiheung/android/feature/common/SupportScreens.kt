@@ -46,7 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.common.BlockedUser
+import com.dasisiheung.android.core.data.common.Faq
 import com.dasisiheung.android.core.data.common.InquiryTypes
+import com.dasisiheung.android.core.data.common.MyReport
 import com.dasisiheung.android.core.data.common.Notice
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBadge
@@ -63,7 +66,6 @@ import com.dasisiheung.android.core.ui.DsTextField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
-import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 
 /** 목록 상태 공통 처리: 스켈레톤·실패·내용. */
@@ -90,6 +92,12 @@ private fun <T> LoadContent(state: LoadState<T>, content: @Composable (T) -> Uni
 @Composable
 fun BlockedUsersScreen(onBack: () -> Unit, viewModel: BlockedUsersViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    BlockedUsersContent(state = state, onBack = onBack, onUnblock = { id -> viewModel.unblock(id) })
+}
+
+/** [BlockedUsersScreen]의 UI. */
+@Composable
+internal fun BlockedUsersContent(state: LoadState<List<BlockedUser>>, onBack: () -> Unit, onUnblock: (String) -> Unit) {
     SubScreen(title = "차단한 사용자", onBack = onBack, scroll = false) {
         val s = state
         if (s is LoadState.Loaded && s.data.isEmpty()) {
@@ -108,7 +116,7 @@ fun BlockedUsersScreen(onBack: () -> Unit, viewModel: BlockedUsersViewModel = hi
                         DsListRow(
                             user.nickname,
                             subtitle = "${user.blockedAt} 차단",
-                            trailing = { DsButton("차단 해제", { viewModel.unblock(user.id) }, Modifier.size(width = 96.dp, height = 40.dp), style = DsButtonStyle.Secondary) },
+                            trailing = { DsButton("차단 해제", { onUnblock(user.id) }, Modifier.size(width = 96.dp, height = 40.dp), style = DsButtonStyle.Secondary) },
                         )
                     }
                 }
@@ -122,6 +130,12 @@ fun BlockedUsersScreen(onBack: () -> Unit, viewModel: BlockedUsersViewModel = hi
 @Composable
 fun NoticesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: NoticesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    NoticesContent(state = state, onBack = onBack, onOpen = onOpen)
+}
+
+/** [NoticesScreen]의 UI. */
+@Composable
+internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, onOpen: (String) -> Unit) {
     SubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state) { list ->
@@ -147,6 +161,12 @@ fun NoticesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: Notic
 @Composable
 fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    NoticeDetailContent(noticeId = noticeId, state = state, onBack = onBack)
+}
+
+/** [NoticeDetailScreen]의 UI. */
+@Composable
+internal fun NoticeDetailContent(noticeId: String, state: LoadState<List<Notice>>, onBack: () -> Unit) {
     SubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state) { list ->
@@ -177,7 +197,13 @@ fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticesV
 @Composable
 fun FaqScreen(onBack: () -> Unit, viewModel: FaqViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var expanded by rememberSaveable { mutableIntStateOf(0) }
+    FaqContent(state = state, onBack = onBack)
+}
+
+/** [FaqScreen]의 UI. [initialExpanded]번째 질문을 펼친 채로 시작한다(-1이면 모두 접힘). */
+@Composable
+internal fun FaqContent(state: LoadState<List<Faq>>, onBack: () -> Unit, initialExpanded: Int = 0) {
+    var expanded by rememberSaveable { mutableIntStateOf(initialExpanded) }
     SubScreen(title = "자주 묻는 질문", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state) { list ->
@@ -215,14 +241,40 @@ const val INQUIRY_PHOTO_MAX = 3
 @Composable
 fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewModel()) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    var type by rememberSaveable { mutableStateOf(InquiryTypes.first()) }
-    var content by rememberSaveable { mutableStateOf("") }
-    var menuOpen by remember { mutableStateOf(false) }
     val photos = remember { mutableStateListOf<String>() }
-    val toast = rememberDsToastState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(INQUIRY_PHOTO_MAX)) { uris ->
         photos.addAll(uris.map { it.toString() }.take(INQUIRY_PHOTO_MAX - photos.size))
     }
+    InquiryContent(
+        busy = busy,
+        photos = photos,
+        onBack = onBack,
+        onAddPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRemovePhoto = { uri -> photos.remove(uri) },
+        onSend = { type, content, onSent, onFailed ->
+            viewModel.send(type, content, photos.size, onSent = { photos.clear(); onSent() }, onFailed = onFailed)
+        },
+    )
+}
+
+/**
+ * [InquiryScreen]의 UI. 사진 고르기 창(picker)과 사진 목록은 바깥 함수가 맡는다.
+ * [onSend]는 보내기가 끝나면 onSent(성공)나 onFailed(실패)를 부른다.
+ */
+@Composable
+internal fun InquiryContent(
+    busy: Boolean,
+    photos: List<String>,
+    onBack: () -> Unit,
+    onAddPhoto: () -> Unit,
+    onRemovePhoto: (String) -> Unit,
+    onSend: (type: String, content: String, onSent: () -> Unit, onFailed: () -> Unit) -> Unit,
+    initialToast: String? = null,
+) {
+    var type by rememberSaveable { mutableStateOf(InquiryTypes.first()) }
+    var content by rememberSaveable { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val toast = rememberToastState(initialToast)
 
     SubScreen(
         title = "1:1 문의",
@@ -230,9 +282,9 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
         toast = toast,
         bottomBar = {
             DsButton("문의 보내기", enabled = content.isNotBlank() && !busy, onClick = {
-                viewModel.send(type, content, photos.size,
-                    onSent = { content = ""; photos.clear(); toast.show("문의를 보냈어요. 답변이 오면 알려 드릴게요") },
-                    onFailed = { toast.show("문의를 보내지 못했어요. 다시 시도해 주세요") })
+                onSend(type, content,
+                    { content = ""; toast.show("문의를 보냈어요. 답변이 오면 알려 드릴게요") },
+                    { toast.show("문의를 보내지 못했어요. 다시 시도해 주세요") })
             })
         },
     ) {
@@ -271,10 +323,10 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
                     icon = UiR.drawable.ic_camera,
                     label = "사진 ${photos.size}/$INQUIRY_PHOTO_MAX",
                     size = 88,
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onClick = onAddPhoto,
                 )
             }
-            photos.forEach { uri -> PhotoThumb(uri, size = 88, onRemove = { photos.remove(uri) }) }
+            photos.forEach { uri -> PhotoThumb(uri, size = 88, onRemove = { onRemovePhoto(uri) }) }
         }
         Spacer(Modifier.height(16.dp))
         Text("평일 10:00~18:00에 순서대로 답변해요. 답변이 오면 알림으로 알려 드려요.", style = DsType.caption, color = Ds.colors.textSub)
@@ -311,6 +363,12 @@ internal fun DashedAddTile(icon: Int, label: String, size: Int, onClick: () -> U
 @Composable
 fun MyReportsScreen(onBack: () -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    MyReportsContent(state = state, onBack = onBack)
+}
+
+/** [MyReportsScreen]의 UI. */
+@Composable
+internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit) {
     SubScreen(title = "내 신고 내역", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state) { list ->
@@ -418,3 +476,153 @@ fun LicenseDetailScreen(kind: LicenseKind, onBack: () -> Unit) {
         }
     }
 }
+
+// ── Preview ─────────────────────────────────────────────────
+// 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
+
+/** [SET-04 차단한 사용자] 피그마 시안은 빈 목록 화면이다. */
+@LightDarkPreview
+@Composable
+private fun BlockedUsersEmptyPreview() = PreviewTheme {
+    BlockedUsersContent(LoadState.Loaded(emptyList()), onBack = {}, onUnblock = {})
+}
+
+/** 차단한 사용자 - 목록 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun BlockedUsersPreview() = PreviewTheme {
+    BlockedUsersContent(LoadState.Loaded(previewBlockedUsers), onBack = {}, onUnblock = {})
+}
+
+/** [SET-05 공지사항] */
+@LightDarkPreview
+@Composable
+private fun NoticesPreview() = PreviewTheme {
+    NoticesContent(LoadState.Loaded(previewNotices), onBack = {}, onOpen = {})
+}
+
+/** 공지사항 - 불러오는 중 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun NoticesSkeletonPreview() = PreviewTheme {
+    NoticesContent(LoadState.Skeleton, onBack = {}, onOpen = {})
+}
+
+/** 공지사항 - 불러오기 실패 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun NoticesFailedPreview() = PreviewTheme {
+    NoticesContent(LoadState.Failed, onBack = {}, onOpen = {})
+}
+
+@Composable
+private fun NoticeDetailPreview(id: String) = PreviewTheme {
+    NoticeDetailContent(noticeId = id, state = LoadState.Loaded(previewNotices), onBack = {})
+}
+
+/** [SET-05-1 공지 상세 · 정기 점검] */
+@LightDarkPreview
+@Composable
+private fun NoticeDetailMaintenancePreview() = NoticeDetailPreview("n1")
+
+/** [SET-05-2 공지 상세 · 캘린더] */
+@LightDarkPreview
+@Composable
+private fun NoticeDetailCalendarPreview() = NoticeDetailPreview("n2")
+
+/** [SET-05-3 공지 상세 · 약관 개정] */
+@LightDarkPreview
+@Composable
+private fun NoticeDetailPolicyPreview() = NoticeDetailPreview("n3")
+
+/** [SET-05-4 공지 상세 · 이벤트] */
+@LightDarkPreview
+@Composable
+private fun NoticeDetailEventPreview() = NoticeDetailPreview("n4")
+
+/** 공지 상세 - 없는 공지 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun NoticeDetailMissingPreview() = NoticeDetailPreview("deleted")
+
+/** [SET-06 자주 묻는 질문] */
+@LightDarkPreview
+@Composable
+private fun FaqPreview() = PreviewTheme {
+    FaqContent(LoadState.Loaded(previewFaqs), onBack = {})
+}
+
+/** 자주 묻는 질문 - 모두 접힘 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun FaqCollapsedPreview() = PreviewTheme {
+    FaqContent(LoadState.Loaded(previewFaqs), onBack = {}, initialExpanded = -1)
+}
+
+@Composable
+private fun InquiryPreview(photos: List<String> = emptyList(), initialToast: String? = null) = PreviewTheme {
+    InquiryContent(
+        busy = false, photos = photos,
+        onBack = {}, onAddPhoto = {}, onRemovePhoto = {}, onSend = { _, _, _, _ -> },
+        initialToast = initialToast,
+    )
+}
+
+/** [SET-07 1:1 문의] */
+@LightDarkPreview
+@Composable
+private fun InquiryEmptyPreview() = InquiryPreview()
+
+/** 1:1 문의 - 사진 2장 (피그마에 없음) Preview에서는 실제 사진을 불러오지 않아 회색 칸으로 보인다. */
+@LightDarkPreview
+@Composable
+private fun InquiryPhotosPreview() = InquiryPreview(photos = listOf("preview://1", "preview://2"))
+
+/** [TOAST 문의 전송] */
+@LightDarkPreview
+@Composable
+private fun InquirySentToastPreview() = InquiryPreview(initialToast = "문의를 보냈어요. 답변이 오면 알려 드릴게요")
+
+/** [SET-08 내 신고 내역] */
+@LightDarkPreview
+@Composable
+private fun MyReportsPreview() = PreviewTheme {
+    MyReportsContent(LoadState.Loaded(previewMyReports), onBack = {})
+}
+
+/** 내 신고 내역 - 없음 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun MyReportsEmptyPreview() = PreviewTheme {
+    MyReportsContent(LoadState.Loaded(emptyList()), onBack = {})
+}
+
+/** [SET-09 이용약관] */
+@LightDarkPreview
+@Composable
+private fun TermsPreview() = PreviewTheme { DocumentScreen(CommonDoc.Terms, onBack = {}) }
+
+/** [SET-10 개인정보 처리방침] */
+@LightDarkPreview
+@Composable
+private fun PrivacyPreview() = PreviewTheme { DocumentScreen(CommonDoc.Privacy, onBack = {}) }
+
+/** [SET-11 위치기반서비스 이용약관] */
+@LightDarkPreview
+@Composable
+private fun LocationTermsPreview() = PreviewTheme { DocumentScreen(CommonDoc.Location, onBack = {}) }
+
+/** [SET-12 오픈소스 라이선스] */
+@LightDarkPreview
+@Composable
+private fun LicensesPreview() = PreviewTheme { LicensesScreen(onBack = {}, onOpen = {}) }
+
+/** [SET-12-Apache Apache License 2.0] */
+@LightDarkPreview
+@Composable
+private fun ApacheLicensePreview() = PreviewTheme { LicenseDetailScreen(LicenseKind.Apache, onBack = {}) }
+
+/** [SET-12-Kakao 카카오 개발자 약관] */
+@LightDarkPreview
+@Composable
+private fun KakaoLicensePreview() = PreviewTheme { LicenseDetailScreen(LicenseKind.Kakao, onBack = {}) }

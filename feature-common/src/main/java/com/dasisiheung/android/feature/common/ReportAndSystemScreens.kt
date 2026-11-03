@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.dasisiheung.android.core.data.common.ReportReason
+import com.dasisiheung.android.core.data.common.ReportTarget
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
@@ -50,6 +52,32 @@ import com.dasisiheung.android.core.ui.R as UiR
 @Composable
 fun ReportScreen(onBack: () -> Unit, onMyReports: () -> Unit, viewModel: ReportViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    ReportContent(
+        target = viewModel.target,
+        reasons = viewModel.reasons,
+        s = s,
+        onBack = onBack,
+        onMyReports = onMyReports,
+        onSelectReason = { i -> viewModel.selectReason(i) },
+        onDetail = { v -> viewModel.onDetail(v) },
+        onSubmit = { viewModel.submit() },
+        onBackToEditing = { viewModel.backToEditing() },
+    )
+}
+
+/** [ReportScreen]의 UI. 신고 대상·사유 목록·입력 상태를 받는다. */
+@Composable
+internal fun ReportContent(
+    target: ReportTarget,
+    reasons: List<ReportReason>,
+    s: ReportState,
+    onBack: () -> Unit,
+    onMyReports: () -> Unit,
+    onSelectReason: (Int) -> Unit,
+    onDetail: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onBackToEditing: () -> Unit,
+) {
     when (s.phase) {
         ReportPhase.Done -> {
             StatusScreen(
@@ -64,19 +92,18 @@ fun ReportScreen(onBack: () -> Unit, onMyReports: () -> Unit, viewModel: ReportV
             StatusScreen(
                 topTitle = "신고하기", icon = UiR.drawable.ic_close, tone = StatusTone.Negative,
                 title = "신고를 보내지 못했어요", message = "입력한 내용은 그대로 남아 있어요.\n연결 상태를 확인하고 다시 시도해 주세요.",
-                primaryLabel = "다시 보내기", onPrimary = viewModel::submit, onBack = viewModel::backToEditing,
-                secondaryLabel = "내용 확인", onSecondary = viewModel::backToEditing,
+                primaryLabel = "다시 보내기", onPrimary = onSubmit, onBack = onBackToEditing,
+                secondaryLabel = "내용 확인", onSecondary = onBackToEditing,
             )
             return
         }
         else -> Unit
     }
 
-    val target = viewModel.target
     SubScreen(
         title = "신고하기",
         onBack = onBack,
-        bottomBar = { DsButton("신고 제출", enabled = s.canSubmit, onClick = viewModel::submit) },
+        bottomBar = { DsButton("신고 제출", enabled = s.canSubmit, onClick = onSubmit) },
     ) {
         Spacer(Modifier.height(16.dp))
         DsInfoBox {
@@ -87,13 +114,13 @@ fun ReportScreen(onBack: () -> Unit, onMyReports: () -> Unit, viewModel: ReportV
         Text("신고 사유 (필수)", style = DsType.captionStrong, color = Ds.colors.textSub)
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            viewModel.reasons.forEachIndexed { i, r ->
-                DsSelectOption(r.title, selected = s.reasonIndex == i, onClick = { viewModel.selectReason(i) }, description = r.description)
+            reasons.forEachIndexed { i, r ->
+                DsSelectOption(r.title, selected = s.reasonIndex == i, onClick = { onSelectReason(i) }, description = r.description)
             }
         }
         Spacer(Modifier.height(16.dp))
         DsTextField(
-            s.detail, viewModel::onDetail,
+            s.detail, onDetail,
             label = "자세한 내용 (최대 1,000자)",
             placeholder = "실제와 다르거나 부적절한 내용을 적어 주세요.",
             singleLine = false,
@@ -133,13 +160,44 @@ fun PhotoRecordScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PHOTO_MAX)) { uris ->
         viewModel.add(uris.map(Uri::toString))
     }
+    PhotoRecordContent(
+        spaceName = spaceName,
+        period = period,
+        s = s,
+        onBack = onBack,
+        onApplicationDetail = onApplicationDetail,
+        onSelectTab = { i -> viewModel.selectTab(i) },
+        onAddPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRemovePhoto = { uri -> viewModel.remove(uri) },
+        onSave = { viewModel.save() },
+        onBackToEditing = { viewModel.backToEditing() },
+    )
+}
+
+/**
+ * [PhotoRecordScreen]의 UI. 사진 고르기 창(picker)은 Preview에서 열 수 없어 바깥 함수가 맡고,
+ * 여기서는 [onAddPhoto]만 부른다.
+ */
+@Composable
+internal fun PhotoRecordContent(
+    spaceName: String,
+    period: String,
+    s: PhotoRecordState,
+    onBack: () -> Unit,
+    onApplicationDetail: () -> Unit,
+    onSelectTab: (Int) -> Unit,
+    onAddPhoto: () -> Unit,
+    onRemovePhoto: (String) -> Unit,
+    onSave: () -> Unit,
+    onBackToEditing: () -> Unit,
+) {
     when (s.phase) {
         PhotoPhase.Saved -> {
             StatusScreen(
                 topTitle = "사진 기록", icon = UiR.drawable.ic_check, tone = StatusTone.Positive,
                 title = "사진 기록을 저장했어요", message = "이용 전후 상태를 기록했어요.\n제공자와 운영자가 확인할 수 있어요.",
-                primaryLabel = "신청 상세 보기", onPrimary = onApplicationDetail, onBack = viewModel::backToEditing,
-                secondaryLabel = "사진 기록으로", onSecondary = viewModel::backToEditing,
+                primaryLabel = "신청 상세 보기", onPrimary = onApplicationDetail, onBack = onBackToEditing,
+                secondaryLabel = "사진 기록으로", onSecondary = onBackToEditing,
             )
             return
         }
@@ -147,7 +205,7 @@ fun PhotoRecordScreen(
             StatusScreen(
                 topTitle = "사진 업로드", icon = UiR.drawable.ic_image, tone = StatusTone.Negative,
                 title = "사진을 올리지 못했어요", message = "실패한 사진은 다시 올릴 수 있어요.\n원본 사진은 지우지 말고 다시 시도해 주세요.",
-                primaryLabel = "다시 올리기", onPrimary = viewModel::save, onBack = viewModel::backToEditing,
+                primaryLabel = "다시 올리기", onPrimary = onSave, onBack = onBackToEditing,
             )
             return
         }
@@ -157,7 +215,7 @@ fun PhotoRecordScreen(
     SubScreen(
         title = "사진 기록",
         onBack = onBack,
-        bottomBar = { DsButton("사진 기록 저장", enabled = (s.before.size + s.after.size) > 0 && s.phase == PhotoPhase.Editing, onClick = viewModel::save) },
+        bottomBar = { DsButton("사진 기록 저장", enabled = (s.before.size + s.after.size) > 0 && s.phase == PhotoPhase.Editing, onClick = onSave) },
     ) {
         Spacer(Modifier.height(16.dp))
         DsInfoBox {
@@ -166,7 +224,7 @@ fun PhotoRecordScreen(
             Text(period, style = DsType.caption, color = Ds.colors.textSub)
         }
         Spacer(Modifier.height(16.dp))
-        DsSegmented(listOf("사용 전", "사용 후 원상복구"), s.tab, viewModel::selectTab)
+        DsSegmented(listOf("사용 전", "사용 후 원상복구"), s.tab, onSelectTab)
         Spacer(Modifier.height(16.dp))
         val items = listOf<String?>(null) + s.current
         // 3열 그리드. 높이는 행 수에 맞춰 정해 바깥 스크롤과 겹치지 않게 한다.
@@ -181,10 +239,10 @@ fun PhotoRecordScreen(
             items(items) { uri ->
                 if (uri == null) {
                     if (s.current.size < PHOTO_MAX) DashedAddTile(UiR.drawable.ic_plus, "${s.current.size}/$PHOTO_MAX", 104) {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        onAddPhoto()
                     }
                 } else {
-                    PhotoThumb(uri, size = 104, onRemove = { viewModel.remove(uri) })
+                    PhotoThumb(uri, size = 104, onRemove = { onRemovePhoto(uri) })
                 }
             }
         }
@@ -271,3 +329,83 @@ fun OtherDeviceLoginScreen(onLogin: () -> Unit) {
         primaryLabel = "다시 로그인", onPrimary = onLogin, onBack = onLogin,
     )
 }
+
+// ── Preview ─────────────────────────────────────────────────
+// 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
+
+@Composable
+private fun ReportPreview(s: ReportState) = PreviewTheme {
+    ReportContent(
+        target = previewReportTarget,
+        reasons = previewReportReasons,
+        s = s,
+        onBack = {}, onMyReports = {}, onSelectReason = {}, onDetail = {}, onSubmit = {}, onBackToEditing = {},
+    )
+}
+
+/** [COM-07 통합 신고 센터] */
+@LightDarkPreview
+@Composable
+private fun ReportEmptyPreview() = ReportPreview(ReportState())
+
+/** [REPORT 신고 내용 입력 완료] */
+@LightDarkPreview
+@Composable
+private fun ReportFilledPreview() = ReportPreview(ReportState(reasonIndex = 0, detail = "사진에 있는 프로젝터가 실제로는 없었어요."))
+
+/** [REPORT 신고 접수 완료] */
+@LightDarkPreview
+@Composable
+private fun ReportDonePreview() = ReportPreview(ReportState(phase = ReportPhase.Done))
+
+/** [REPORT 신고 전송 실패] */
+@LightDarkPreview
+@Composable
+private fun ReportFailedPreview() = ReportPreview(ReportState(phase = ReportPhase.Failed))
+
+@Composable
+private fun PhotoRecordPreview(s: PhotoRecordState) = PreviewTheme {
+    PhotoRecordContent(
+        spaceName = "배곧 아브뉴프랑 팝업A",
+        period = "2026.11.07(토) ~ 11.08(일)",
+        s = s,
+        onBack = {}, onApplicationDetail = {}, onSelectTab = {}, onAddPhoto = {},
+        onRemovePhoto = {}, onSave = {}, onBackToEditing = {},
+    )
+}
+
+/** [COM-04 전후 사진 기록] Preview에서는 실제 사진을 불러오지 않아 썸네일 자리가 회색 칸으로 보인다. */
+@LightDarkPreview
+@Composable
+private fun PhotoRecordFilledPreview() =
+    PhotoRecordPreview(PhotoRecordState(before = listOf("preview://1", "preview://2", "preview://3")))
+
+/** 사진 기록 - 사진 없음 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun PhotoRecordEmptyPreview() = PhotoRecordPreview(PhotoRecordState())
+
+/** [PHOTO 사진 기록 저장 완료] */
+@LightDarkPreview
+@Composable
+private fun PhotoRecordSavedPreview() = PhotoRecordPreview(PhotoRecordState(phase = PhotoPhase.Saved))
+
+/** [PHOTO 사진 업로드 실패] */
+@LightDarkPreview
+@Composable
+private fun PhotoRecordFailedPreview() = PhotoRecordPreview(PhotoRecordState(phase = PhotoPhase.Failed))
+
+/** [COM-03 접근 권한 안내] */
+@LightDarkPreview
+@Composable
+private fun PermissionGuidePreview() = PreviewTheme { PermissionGuideScreen(onBack = {}, onBrowseWithout = {}) }
+
+/** [SYS 로그인 만료] */
+@LightDarkPreview
+@Composable
+private fun SessionExpiredPreview() = PreviewTheme { SessionExpiredScreen(onLogin = {}) }
+
+/** [SYS 다른 기기 로그인] */
+@LightDarkPreview
+@Composable
+private fun OtherDeviceLoginPreview() = PreviewTheme { OtherDeviceLoginScreen(onLogin = {}) }

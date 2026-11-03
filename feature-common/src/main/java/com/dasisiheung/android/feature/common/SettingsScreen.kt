@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.common
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.ThemeMode
 import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.MyProfile
+import com.dasisiheung.android.core.data.common.NotificationSettings
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsListRow
@@ -29,7 +32,6 @@ import com.dasisiheung.android.core.ui.DsSegmented
 import com.dasisiheung.android.core.ui.DsSwitch
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
-import com.dasisiheung.android.core.ui.rememberDsToastState
 
 /** 설정 화면에서 나가는 길. 설정은 창작자 마이·제공자 마이에서 함께 쓴다(뒤로 = 들어온 화면). */
 data class SettingsActions(
@@ -74,8 +76,41 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val cache by viewModel.cacheBytes.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    val toast = rememberDsToastState()
+    SettingsContent(
+        actions = actions,
+        appVersion = appVersion,
+        profile = profile,
+        s = s,
+        themeMode = themeMode,
+        cacheBytes = cache,
+        busy = busy,
+        onUpdate = { transform -> viewModel.update(transform) },
+        onThemeMode = { mode -> viewModel.setThemeMode(mode) },
+        onClearCache = { onDone -> viewModel.clearCache(onDone) },
+        onLogout = { onDone -> viewModel.logout(onDone) },
+    )
+}
+
+/** [SettingsScreen]의 UI. [onClearCache]·[onLogout]은 작업을 마치면 넘겨받은 함수(onDone)를 부른다. */
+@Composable
+internal fun SettingsContent(
+    actions: SettingsActions,
+    appVersion: String,
+    profile: MyProfile,
+    s: NotificationSettings,
+    themeMode: ThemeMode,
+    cacheBytes: Long,
+    busy: Boolean,
+    onUpdate: ((NotificationSettings) -> NotificationSettings) -> Unit,
+    onThemeMode: (ThemeMode) -> Unit,
+    onClearCache: (onDone: () -> Unit) -> Unit,
+    onLogout: (onDone: () -> Unit) -> Unit,
+    initialDialog: String? = null,
+    initialToast: String? = null,
+) {
+    val cache = cacheBytes
+    var dialog by rememberSaveable { mutableStateOf(initialDialog) }
+    val toast = rememberToastState(initialToast)
     val other = if (profile.role == AccountRole.CREATOR) AccountRole.PROVIDER else AccountRole.CREATOR
 
     SubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
@@ -93,12 +128,12 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
         }
         Group("알림") {
             DsListRow("푸시 알림", subtitle = "끄면 아래 알림이 모두 꺼져요",
-                trailing = { DsSwitch(s.push, { v -> viewModel.update { it.copy(push = v) } }) })
+                trailing = { DsSwitch(s.push, { v -> onUpdate { it.copy(push = v) } }) })
             // 푸시를 끄면 아래 알림은 꺼진 상태로 보이고 바꿀 수 없다(각 값은 기억해 둔다).
-            NotificationRow("채팅 알림", "1:1 대화 새 메시지", s.push && s.chat, s.push) { v -> viewModel.update { it.copy(chat = v) } }
-            NotificationRow("활동 알림", "신청·검수 결과·후기 요청", s.push && s.activity, s.push) { v -> viewModel.update { it.copy(activity = v) } }
-            NotificationRow("관심 공간 알림", "찜한 공간의 일정·가격 변경", s.push && s.favoriteSpace, s.push) { v -> viewModel.update { it.copy(favoriteSpace = v) } }
-            NotificationRow("마케팅 정보 수신", "이벤트·혜택 소식 (선택)", s.push && s.marketing, s.push) { v -> viewModel.update { it.copy(marketing = v) } }
+            NotificationRow("채팅 알림", "1:1 대화 새 메시지", s.push && s.chat, s.push) { v -> onUpdate { it.copy(chat = v) } }
+            NotificationRow("활동 알림", "신청·검수 결과·후기 요청", s.push && s.activity, s.push) { v -> onUpdate { it.copy(activity = v) } }
+            NotificationRow("관심 공간 알림", "찜한 공간의 일정·가격 변경", s.push && s.favoriteSpace, s.push) { v -> onUpdate { it.copy(favoriteSpace = v) } }
+            NotificationRow("마케팅 정보 수신", "이벤트·혜택 소식 (선택)", s.push && s.marketing, s.push) { v -> onUpdate { it.copy(marketing = v) } }
             DsListRow(
                 "방해금지 시간",
                 subtitle = if (s.dndEnabled) "${hour(s.dndStartHour)} ~ ${hour(s.dndEndHour)}" else "사용 안 함",
@@ -110,7 +145,7 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
             DsSegmented(
                 options = themeOptions.map { it.second },
                 selectedIndex = themeOptions.indexOfFirst { it.first == themeMode },
-                onSelect = { viewModel.setThemeMode(themeOptions[it].first) },
+                onSelect = { onThemeMode(themeOptions[it].first) },
             )
             Spacer(Modifier.height(6.dp))
             Text(themeDescription(themeMode), style = DsType.caption, color = Ds.colors.textSub)
@@ -119,7 +154,7 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
                 subtitle = "이미지·지도 임시 파일",
                 value = formatBytes(cache),
                 divider = false,
-                onClick = { viewModel.clearCache { toast.show("캐시 데이터를 삭제했어요") } },
+                onClick = { onClearCache { toast.show("캐시 데이터를 삭제했어요") } },
             )
         }
         Group("개인정보·보안") {
@@ -157,7 +192,7 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
             title = "로그아웃할까요?",
             message = "이 기기에서 로그아웃돼요. 다시 쓰려면 휴대폰 인증이나 아이디로 로그인해야 해요.",
             confirmLabel = "로그아웃",
-            onConfirm = { dialog = null; viewModel.logout(actions.onLoggedOut) },
+            onConfirm = { dialog = null; onLogout(actions.onLoggedOut) },
             onDismiss = { dialog = null },
         )
         DIALOG_SWITCH -> DsDialog(
@@ -165,15 +200,15 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
             message = "지금 계정에서 로그아웃되고 ${if (other == AccountRole.PROVIDER) "공간 제공자" else "창작자"} 로그인 화면으로 이동해요. " +
                 "${other.label} 계정이 없으면 바로 가입할 수 있어요.",
             confirmLabel = "전환하기",
-            onConfirm = { dialog = null; viewModel.logout { actions.onSwitchAccount(other) } },
+            onConfirm = { dialog = null; onLogout { actions.onSwitchAccount(other) } },
             onDismiss = { dialog = null },
         )
     }
     SubmittingOverlay(busy)
 }
 
-private const val DIALOG_LOGOUT = "logout"
-private const val DIALOG_SWITCH = "switch"
+internal const val DIALOG_LOGOUT = "logout"
+internal const val DIALOG_SWITCH = "switch"
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
@@ -187,3 +222,75 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 private fun NotificationRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     DsListRow(title, subtitle = subtitle, trailing = { DsSwitch(checked, onChange, enabled = enabled) })
 }
+
+// ── Preview ─────────────────────────────────────────────────
+// 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
+
+private val previewSettingsActions = SettingsActions(
+    onBack = {}, onProfile = {}, onAccountInfo = {}, onPhone = {}, onDnd = {}, onAppPermissions = {},
+    onBlocked = {}, onMyReports = {}, onNotices = {}, onFaq = {}, onInquiry = {}, onDocument = {},
+    onLicenses = {}, onWithdraw = {}, onLoggedOut = {}, onSwitchAccount = {},
+)
+
+/**
+ * [themeMode]를 넘기지 않으면 Preview의 라이트·다크에 맞춰 '라이트'·'다크'가 선택된 것으로 그린다.
+ */
+@Composable
+private fun SettingsPreview(
+    s: NotificationSettings = NotificationSettings(),
+    themeMode: ThemeMode? = null,
+    profile: MyProfile = previewProfile,
+    initialDialog: String? = null,
+    initialToast: String? = null,
+) = PreviewTheme {
+    SettingsContent(
+        actions = previewSettingsActions,
+        appVersion = "1.0.0",
+        profile = profile,
+        s = s,
+        themeMode = themeMode ?: if (isSystemInDarkTheme()) ThemeMode.DARK else ThemeMode.LIGHT,
+        cacheBytes = 12_345_678L,
+        busy = false,
+        onUpdate = {},
+        onThemeMode = {},
+        onClearCache = {},
+        onLogout = {},
+        initialDialog = initialDialog,
+        initialToast = initialToast,
+    )
+}
+
+/** [COM-08 설정] */
+@LightDarkPreview
+@Composable
+private fun SettingsDefaultPreview() = SettingsPreview()
+
+/** [COM-08 설정 (시스템 모드)] */
+@LightDarkPreview
+@Composable
+private fun SettingsSystemModePreview() = SettingsPreview(themeMode = ThemeMode.SYSTEM)
+
+/** 설정 - 푸시 끔 (피그마에 없음, 꺼진 알림 스위치 확인용) */
+@LightDarkPreview
+@Composable
+private fun SettingsPushOffPreview() = SettingsPreview(s = NotificationSettings(push = false, dndEnabled = false))
+
+/** [SETTINGS 로그아웃 확인] 팝업 */
+@LightDarkPreview
+@Composable
+private fun SettingsLogoutDialogPreview() = SettingsPreview(initialDialog = DIALOG_LOGOUT)
+
+/** [SETTINGS 계정 전환 확인] 팝업 */
+@LightDarkPreview
+@Composable
+private fun SettingsSwitchDialogPreview() = SettingsPreview(initialDialog = DIALOG_SWITCH)
+
+/** [TOAST 캐시 삭제] */
+@LightDarkPreview
+@Composable
+private fun SettingsCacheToastPreview() = SettingsPreview(initialToast = "캐시 데이터를 삭제했어요")
+
+/** 설정 - 제공자 계정 (피그마에 없음, 계정 전환 문구 확인용) */
+@LightDarkPreview
+@Composable
+private fun SettingsProviderPreview() = SettingsPreview(profile = previewProfile.copy(role = AccountRole.PROVIDER))
