@@ -1,347 +1,5 @@
 {
   "name": "다시시흥 Android 전용 오케스트라",
-  "teams": [
-    {
-      "id": "test",
-      "name": "test 개인 개발·총괄팀",
-      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-      "branch": "test",
-      "members": [
-        {
-          "agent": "codex",
-          "role": "팀장·통합",
-          "terminal": "term_a851b610-2483-4ffe-8451-07ef3a268487",
-          "status": "restarted",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "test | 팀장·통합 | codex",
-          "assignedModel": "gpt-6.1-sol",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_f04e661b-4bd1-4521-8aee-ef325832b19d",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/test-codex-launch.json"
-        },
-        {
-          "agent": "claude",
-          "role": "통합 오류 수정",
-          "terminal": "term_7a34379f-c44f-4595-88a0-f73ff844de24",
-          "status": "restarted",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "test | 통합 오류 수정 | claude",
-          "assignedModel": "claude-opus-5-5",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "low",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_1e8a5f2f-82a4-4de3-b218-eeb848212346",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/test-claude-launch.json"
-        },
-        {
-          "agent": "antigravity",
-          "role": "인수·UI 검수",
-          "terminal": "term_48a82d48-03df-4ca5-8f10-9924db9a14a3",
-          "status": "restarted",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "test | 인수·UI 검수 | antigravity",
-          "assignedModel": "gemini-4-argon-medium",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "medium",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_aec374ca-f8f2-46ab-badf-59e89d954a7e",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/test-antigravity-launch.json"
-        }
-      ],
-      "skills": {
-        "count": 13,
-        "installed": true,
-        "instructionsLanguage": "English",
-        "localCatalog": "docs/orchestration/shared-skills.md",
-        "localReceipt": "docs/orchestration/skills-installation.json",
-        "agentRuntimeDiscovery": "not verified in already-open sessions",
-        "pentagiDeployment": "single instance in test; do not replicate credentials"
-      },
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-      "scope": "Lee Woojin personal test consolidation; shared acceptance occurs in integration."
-    },
-    {
-      "id": "common",
-      "name": "common팀",
-      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
-      "branch": "dldnwls07/common",
-      "members": [
-        {
-          "agent": "codex",
-          "role": "공통 설계·리뷰",
-          "status": "restarted",
-          "terminal": "term_97fd07f9-5597-4f12-b089-f5d2badc254c",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "common | 공통 설계·리뷰 | codex",
-          "assignedModel": "gpt-6.1-sol",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
-          "previousTerminal": "term_8fb89d88-f131-4722-a3d2-96932fc62ea7",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-codex-launch.json"
-        },
-        {
-          "agent": "claude",
-          "role": "공통·인증·공용 컴포넌트 구현",
-          "status": "active-development",
-          "terminal": "term_0f30be68-68d0-4172-986c-41d3bd17ff56",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "common | 공통·인증·공용 컴포넌트 구현 | claude",
-          "assignedModel": "claude-opus-5-5",
-          "modelStatus": "Runtime model not independently verified",
-          "modelEffort": "low",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
-          "previousTerminal": "term_567e09de-f8b5-45de-9345-c4901d18be58",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-claude-launch.json",
-          "activeDispatch": "ctx_0e76febfd285"
-        },
-        {
-          "agent": "antigravity",
-          "role": "공통 UI·접근성 검수",
-          "status": "restarted",
-          "terminal": "term_7cbfd22a-d2fa-4364-be81-5661417a9ca9",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "common | 공통 UI·접근성 검수 | antigravity",
-          "assignedModel": "gemini-4-argon-medium",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "medium",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
-          "previousTerminal": "term_873a7ef4-112c-4c6c-9886-6475913e5815",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-antigravity-launch.json"
-        }
-      ],
-      "humanOwner": "이우진",
-      "scope": "로그인·회원가입, 공통 컴포넌트와 02 공통 화면(마이·설정·채팅 목록·신고·권한 안내·공통 시스템)",
-      "skills": {
-        "count": 13,
-        "installed": true,
-        "instructionsLanguage": "English",
-        "localCatalog": "docs/orchestration/shared-skills.md",
-        "localReceipt": "docs/orchestration/skills-installation.json",
-        "agentRuntimeDiscovery": "not verified in already-open sessions",
-        "pentagiDeployment": "single instance in test; do not replicate credentials"
-      },
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/common"
-    },
-    {
-      "id": "provider",
-      "name": "provider팀",
-      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
-      "branch": "dldnwls07/provider",
-      "members": [
-        {
-          "agent": "codex",
-          "role": "제공자 상태·계약 리뷰",
-          "status": "restarted",
-          "terminal": "term_733c48e8-e29c-4c86-a4f5-606531d61808",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "provider | 제공자 상태·계약 리뷰 | codex",
-          "assignedModel": "gpt-6.1-sol",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
-          "previousTerminal": "term_95bb01bf-03aa-4607-842a-b110b2dd7c41",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-codex-launch.json"
-        },
-        {
-          "agent": "claude",
-          "role": "제공자 화면 구현",
-          "status": "active-development",
-          "terminal": "term_df6d123b-8c15-4d16-86bd-e71b918a8b43",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "provider | 제공자 화면 구현 | claude",
-          "assignedModel": "claude-opus-5-5",
-          "modelStatus": "Runtime model not independently verified",
-          "modelEffort": "low",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
-          "previousTerminal": "term_8111da9e-7632-41e1-b4c5-c2cca9a8609f",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-claude-launch.json",
-          "activeDispatch": "ctx_71fa19e86251"
-        },
-        {
-          "agent": "antigravity",
-          "role": "제공자 UI·상태 검수",
-          "status": "restarted",
-          "terminal": "term_c896cea4-5b77-47c0-8dca-af0550912782",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "provider | 제공자 UI·상태 검수 | antigravity",
-          "assignedModel": "gemini-4-argon-medium",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "medium",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
-          "previousTerminal": "term_d30910ad-f32b-4f67-87e3-78e60226bfe0",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-antigravity-launch.json"
-        }
-      ],
-      "humanOwner": "이우진",
-      "scope": "제공자 전용 페이지(HST·REG, 제공자 설정·채팅 등)",
-      "skills": {
-        "count": 13,
-        "installed": true,
-        "instructionsLanguage": "English",
-        "localCatalog": "docs/orchestration/shared-skills.md",
-        "localReceipt": "docs/orchestration/skills-installation.json",
-        "agentRuntimeDiscovery": "not verified in already-open sessions",
-        "pentagiDeployment": "single instance in test; do not replicate credentials"
-      },
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/provider"
-    },
-    {
-      "id": "figma",
-      "name": "figma팀",
-      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-      "branch": "test",
-      "members": [
-        {
-          "agent": "antigravity",
-          "role": "Figma 디자인·토큰 확인",
-          "status": "restarted",
-          "terminal": "term_6e287b81-55d9-4325-a927-8640dcb01a76",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "figma | Figma 디자인·토큰 확인 | antigravity",
-          "assignedModel": "gemini-4-argon-medium",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "medium",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_182840d4-031a-421e-a845-0188e9c37ae3",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/figma-antigravity-launch.json"
-        },
-        {
-          "agent": "codex",
-          "role": "Figma 디자인과 Android 코드 대응 확인",
-          "status": "restarted",
-          "terminal": "term_f0888aad-6c49-4808-8ee7-d154fdc6d7bd",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "figma | Figma 디자인과 Android 코드 대응 확인 | codex",
-          "assignedModel": "gpt-6.1-sol",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_72e1a331-b85d-4f50-a506-e831f9fe6da9",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/figma-codex-launch.json"
-        }
-      ],
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
-    },
-    {
-      "id": "documents",
-      "name": "documents팀",
-      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-      "branch": "test",
-      "members": [
-        {
-          "agent": "codex",
-          "role": "문서 요구사항·결정 추적",
-          "status": "restarted",
-          "terminal": "term_9f0e0a03-4fd7-4c0b-a58c-b729e7027334",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "documents | 문서 요구사항·결정 추적 | codex",
-          "assignedModel": "gpt-6.1-sol",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_3d1d8924-b0b3-4394-9250-ee7c7a935c95",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/documents-codex-launch.json"
-        },
-        {
-          "agent": "claude",
-          "role": "문서 상충·누락 확인",
-          "status": "restarted",
-          "terminal": "term_b2f780d0-94c6-4653-bc1a-97fb5c516254",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "documents | 문서 상충·누락 확인 | claude",
-          "assignedModel": "claude-sonnet-5-5",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_c165a048-05e3-41c4-b642-d5d09fc0fd57",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/documents-claude-launch.json"
-        }
-      ],
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
-    },
-    {
-      "id": "notion",
-      "name": "notion팀",
-      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-      "branch": "test",
-      "members": [
-        {
-          "agent": "codex",
-          "role": "Notion 기획·결정 확인",
-          "status": "restarted",
-          "terminal": "term_12f2c658-639b-4ee7-ac03-324907e420ec",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "notion | Notion 기획·결정 확인 | codex",
-          "assignedModel": "gpt-6.1-sol",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "high",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_6d39c466-30a9-45f2-8ece-5b9386f00932",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/notion-codex-launch.json"
-        },
-        {
-          "agent": "antigravity",
-          "role": "Notion 화면 요구사항·디자인 대조",
-          "status": "restarted",
-          "terminal": "term_ae5d8f68-9291-4137-924a-1a8257b1ec91",
-          "surface": "terminal",
-          "observedTerminalStatus": "running",
-          "observation": "terminal_running_prompt_delivered",
-          "sessionTitle": "notion | Notion 화면 요구사항·디자인 대조 | antigravity",
-          "assignedModel": "gemini-3.8-flash-medium",
-          "modelStatus": "launch requested; actual confirmation pending",
-          "modelEffort": "medium",
-          "policy": "docs/orchestration/session-policy.md",
-          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-          "previousTerminal": "term_34b6c0df-eb2b-411c-9f04-4d65af80020b",
-          "restartReceipt": "docs/orchestration/restart-2026-10-23/notion-antigravity-launch.json"
-        }
-      ],
-      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
-    }
-  ],
   "referenceRoot": "/Users/woojin/orca/projects/Dasi Siheung Org",
   "figmaUrl": "https://www.figma.com/design/twRqxJHU5E51kuZMdH6xjD/",
   "notionUrl": "https://app.notion.com/p/40053450c35a80feb61fef1bc03642ec",
@@ -395,5 +53,424 @@
     "implementationTerminal": "term_6565771e-2d5b-49cc-9a85-1a9300e878b0",
     "implementationDispatch": "ctx_144dc5cb1819"
   },
-  "latestGapDecisions": "docs/orchestration/development-2026-10-26/gap-analysis/decisions.md"
+  "latestGapDecisions": "docs/orchestration/development-2026-10-26/gap-analysis/decisions.md",
+  "effectivePolicy": "2026-11-03",
+  "modelRouting": "docs/orchestration/model-routing.json",
+  "historicalTeams": [
+    {
+      "id": "test",
+      "name": "test 개인 개발·총괄팀",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "branch": "test",
+      "members": [
+        {
+          "agent": "codex",
+          "role": "팀장·통합",
+          "terminal": "term_a851b610-2483-4ffe-8451-07ef3a268487",
+          "status": "historical-unassigned",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "test | 팀장·통합 | codex",
+          "assignedModel": "gpt-6.1-sol",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_f04e661b-4bd1-4521-8aee-ef325832b19d",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/test-codex-launch.json"
+        },
+        {
+          "agent": "claude",
+          "role": "통합 오류 수정",
+          "terminal": "term_7a34379f-c44f-4595-88a0-f73ff844de24",
+          "status": "historical-unassigned",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "test | 통합 오류 수정 | claude",
+          "assignedModel": "claude-opus-5-5",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "low",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_1e8a5f2f-82a4-4de3-b218-eeb848212346",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/test-claude-launch.json"
+        },
+        {
+          "agent": "antigravity",
+          "role": "인수·UI 검수",
+          "terminal": "term_48a82d48-03df-4ca5-8f10-9924db9a14a3",
+          "status": "historical-unassigned",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "test | 인수·UI 검수 | antigravity",
+          "assignedModel": "gemini-4-argon-medium",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "medium",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_aec374ca-f8f2-46ab-badf-59e89d954a7e",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/test-antigravity-launch.json"
+        }
+      ],
+      "skills": {
+        "count": 13,
+        "installed": true,
+        "instructionsLanguage": "English",
+        "localCatalog": "docs/orchestration/shared-skills.md",
+        "localReceipt": "docs/orchestration/skills-installation.json",
+        "agentRuntimeDiscovery": "not verified in already-open sessions",
+        "pentagiDeployment": "single instance in test; do not replicate credentials"
+      },
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "scope": "Lee Woojin personal test consolidation; shared acceptance occurs in integration."
+    },
+    {
+      "id": "common",
+      "name": "common팀",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+      "branch": "dldnwls07/common",
+      "members": [
+        {
+          "agent": "codex",
+          "role": "공통 설계·리뷰",
+          "status": "historical-unassigned",
+          "terminal": "term_97fd07f9-5597-4f12-b089-f5d2badc254c",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "common | 공통 설계·리뷰 | codex",
+          "assignedModel": "gpt-6.1-sol",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+          "previousTerminal": "term_8fb89d88-f131-4722-a3d2-96932fc62ea7",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-codex-launch.json"
+        },
+        {
+          "agent": "claude",
+          "role": "공통·인증·공용 컴포넌트 구현",
+          "status": "historical-unassigned",
+          "terminal": "term_0f30be68-68d0-4172-986c-41d3bd17ff56",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "common | 공통·인증·공용 컴포넌트 구현 | claude",
+          "assignedModel": "claude-opus-5-5",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "low",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+          "previousTerminal": "term_567e09de-f8b5-45de-9345-c4901d18be58",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-claude-launch.json"
+        },
+        {
+          "agent": "antigravity",
+          "role": "공통 UI·접근성 검수",
+          "status": "historical-unassigned",
+          "terminal": "term_7cbfd22a-d2fa-4364-be81-5661417a9ca9",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "common | 공통 UI·접근성 검수 | antigravity",
+          "assignedModel": "gemini-4-argon-medium",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "medium",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+          "previousTerminal": "term_873a7ef4-112c-4c6c-9886-6475913e5815",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/common-antigravity-launch.json"
+        }
+      ],
+      "humanOwner": "이우진",
+      "scope": "로그인·회원가입, 공통 컴포넌트와 02 공통 화면(마이·설정·채팅 목록·신고·권한 안내·공통 시스템)",
+      "skills": {
+        "count": 13,
+        "installed": true,
+        "instructionsLanguage": "English",
+        "localCatalog": "docs/orchestration/shared-skills.md",
+        "localReceipt": "docs/orchestration/skills-installation.json",
+        "agentRuntimeDiscovery": "not verified in already-open sessions",
+        "pentagiDeployment": "single instance in test; do not replicate credentials"
+      },
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/common"
+    },
+    {
+      "id": "provider",
+      "name": "provider팀",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+      "branch": "dldnwls07/provider",
+      "members": [
+        {
+          "agent": "codex",
+          "role": "제공자 상태·계약 리뷰",
+          "status": "historical-unassigned",
+          "terminal": "term_733c48e8-e29c-4c86-a4f5-606531d61808",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "provider | 제공자 상태·계약 리뷰 | codex",
+          "assignedModel": "gpt-6.1-sol",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+          "previousTerminal": "term_95bb01bf-03aa-4607-842a-b110b2dd7c41",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-codex-launch.json"
+        },
+        {
+          "agent": "claude",
+          "role": "제공자 화면 구현",
+          "status": "historical-unassigned",
+          "terminal": "term_df6d123b-8c15-4d16-86bd-e71b918a8b43",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "provider | 제공자 화면 구현 | claude",
+          "assignedModel": "claude-opus-5-5",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "low",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+          "previousTerminal": "term_8111da9e-7632-41e1-b4c5-c2cca9a8609f",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-claude-launch.json"
+        },
+        {
+          "agent": "antigravity",
+          "role": "제공자 UI·상태 검수",
+          "status": "historical-unassigned",
+          "terminal": "term_c896cea4-5b77-47c0-8dca-af0550912782",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "provider | 제공자 UI·상태 검수 | antigravity",
+          "assignedModel": "gemini-4-argon-medium",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "medium",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+          "previousTerminal": "term_d30910ad-f32b-4f67-87e3-78e60226bfe0",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/provider-antigravity-launch.json"
+        }
+      ],
+      "humanOwner": "이우진",
+      "scope": "제공자 전용 페이지(HST·REG, 제공자 설정·채팅 등)",
+      "skills": {
+        "count": 13,
+        "installed": true,
+        "instructionsLanguage": "English",
+        "localCatalog": "docs/orchestration/shared-skills.md",
+        "localReceipt": "docs/orchestration/skills-installation.json",
+        "agentRuntimeDiscovery": "not verified in already-open sessions",
+        "pentagiDeployment": "single instance in test; do not replicate credentials"
+      },
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/provider"
+    },
+    {
+      "id": "figma",
+      "name": "figma팀",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "branch": "test",
+      "members": [
+        {
+          "agent": "antigravity",
+          "role": "Figma 디자인·토큰 확인",
+          "status": "historical-unassigned",
+          "terminal": "term_6e287b81-55d9-4325-a927-8640dcb01a76",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "figma | Figma 디자인·토큰 확인 | antigravity",
+          "assignedModel": "gemini-4-argon-medium",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "medium",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_182840d4-031a-421e-a845-0188e9c37ae3",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/figma-antigravity-launch.json"
+        },
+        {
+          "agent": "codex",
+          "role": "Figma 디자인과 Android 코드 대응 확인",
+          "status": "historical-unassigned",
+          "terminal": "term_f0888aad-6c49-4808-8ee7-d154fdc6d7bd",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "figma | Figma 디자인과 Android 코드 대응 확인 | codex",
+          "assignedModel": "gpt-6.1-sol",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_72e1a331-b85d-4f50-a506-e831f9fe6da9",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/figma-codex-launch.json"
+        }
+      ],
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
+    },
+    {
+      "id": "documents",
+      "name": "documents팀",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "branch": "test",
+      "members": [
+        {
+          "agent": "codex",
+          "role": "문서 요구사항·결정 추적",
+          "status": "historical-unassigned",
+          "terminal": "term_9f0e0a03-4fd7-4c0b-a58c-b729e7027334",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "documents | 문서 요구사항·결정 추적 | codex",
+          "assignedModel": "gpt-6.1-sol",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_3d1d8924-b0b3-4394-9250-ee7c7a935c95",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/documents-codex-launch.json"
+        },
+        {
+          "agent": "claude",
+          "role": "문서 상충·누락 확인",
+          "status": "historical-unassigned",
+          "terminal": "term_b2f780d0-94c6-4653-bc1a-97fb5c516254",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "documents | 문서 상충·누락 확인 | claude",
+          "assignedModel": "claude-sonnet-5-5",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_c165a048-05e3-41c4-b642-d5d09fc0fd57",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/documents-claude-launch.json"
+        }
+      ],
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
+    },
+    {
+      "id": "notion",
+      "name": "notion팀",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "branch": "test",
+      "members": [
+        {
+          "agent": "codex",
+          "role": "Notion 기획·결정 확인",
+          "status": "historical-unassigned",
+          "terminal": "term_12f2c658-639b-4ee7-ac03-324907e420ec",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "notion | Notion 기획·결정 확인 | codex",
+          "assignedModel": "gpt-6.1-sol",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "high",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_6d39c466-30a9-45f2-8ece-5b9386f00932",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/notion-codex-launch.json"
+        },
+        {
+          "agent": "antigravity",
+          "role": "Notion 화면 요구사항·디자인 대조",
+          "status": "historical-unassigned",
+          "terminal": "term_ae5d8f68-9291-4137-924a-1a8257b1ec91",
+          "surface": "terminal",
+          "observedTerminalStatus": "running",
+          "observation": "terminal_running_prompt_delivered",
+          "sessionTitle": "notion | Notion 화면 요구사항·디자인 대조 | antigravity",
+          "assignedModel": "gemini-3.8-flash-medium",
+          "modelStatus": "Historical assignment, not current runtime confirmation",
+          "modelEffort": "medium",
+          "policy": "docs/orchestration/session-policy.md",
+          "writeRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+          "previousTerminal": "term_34b6c0df-eb2b-411c-9f04-4d65af80020b",
+          "restartReceipt": "docs/orchestration/restart-2026-10-23/notion-antigravity-launch.json"
+        }
+      ],
+      "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android"
+    }
+  ],
+  "teams": [
+    {
+      "id": "common",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+      "members": [
+        {
+          "agent": "claude",
+          "role": "implementation",
+          "terminal": "term_6a3dfa29-204c-45c0-abd6-07736995de95",
+          "profile": "implementation-standard",
+          "status": "assigned-awaiting-ack"
+        },
+        {
+          "agent": "codex",
+          "role": "independent-analysis",
+          "terminal": "term_dadeb849-f841-4dcb-ab97-1952b39238e8",
+          "profile": "analysis-standard",
+          "status": "capacity-warning-model-medium-observed"
+        }
+      ]
+    },
+    {
+      "id": "provider",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+      "members": [
+        {
+          "agent": "claude",
+          "role": "implementation",
+          "terminal": "term_92369da8-80b7-4d85-92b0-06d4b0e15f80",
+          "profile": "implementation-standard",
+          "status": "assigned-awaiting-ack"
+        },
+        {
+          "agent": "codex",
+          "role": "independent-analysis",
+          "terminal": "term_ef4a9f89-33a0-4105-9644-ccff54e94455",
+          "profile": "analysis-standard",
+          "status": "capacity-warning-high-observed"
+        }
+      ]
+    },
+    {
+      "id": "test",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "members": [
+        {
+          "agent": "codex",
+          "role": "coordinator",
+          "profile": "analysis-standard",
+          "status": "current-turn"
+        },
+        {
+          "agent": "codex",
+          "role": "exclusive-device-qa",
+          "terminal": "term_85abcb32-8cd6-4e31-a51f-82956a6b9a38",
+          "profile": "device-qa",
+          "status": "reuse-only-after-model-and-capacity-check"
+        },
+        {
+          "agent": "antigravity",
+          "role": "shared-security-review",
+          "profile": "security-critical",
+          "status": "not-dispatched-capacity-check-required"
+        },
+        {
+          "agent": "antigravity",
+          "role": "shared-github-operations",
+          "terminal": "term_89224511-7108-491d-b10b-9c6be3920c3b",
+          "profile": "operations-read",
+          "status": "blocked-out-of-credits"
+        }
+      ]
+    }
+  ],
+  "contextPolicy": "docs/orchestration/model-routing.json#contextManagement",
+  "implementationDefault": "claude-sonnet-5-5 medium",
+  "implementationEscalation": "claude-opus-5-5 high"
 }

@@ -5,13 +5,13 @@ import java.io.Serializable
 import java.net.URI
 import java.util.Locale
 
-/** Matches the deployed Swagger upload limits (photos 10MB, proofs 20MB, same MIME sets); nothing is uploaded yet. */
+/** Matches the pinned backend source UploadPolicy (57ebad8a: photos 10MB, proofs 20MB, same MIME sets); deployment is unverified and nothing is uploaded yet. */
 enum class AttachmentKind(val maxBytes: Long, val mimeTypes: Set<String>) {
     Photo(10L * 1024 * 1024, setOf("image/jpeg", "image/png", "image/webp")),
     Proof(20L * 1024 * 1024, setOf("application/pdf", "image/jpeg", "image/png")),
 }
 
-/** Swagger POST /api/v1/provider/spaces/{spaceId}/photos: 공간당 최대 10장. */
+/** Pinned backend source POST /api/v1/provider/spaces/{spaceId}/photos: 공간당 최대 10장. */
 internal const val MAX_PHOTOS = 10
 
 enum class AttachmentAccess { NeedsCheck, LocalSelected, Unavailable }

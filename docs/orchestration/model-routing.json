@@ -1,0 +1,162 @@
+{
+  "version": 2,
+  "effective": "2026-11-03",
+  "scope": "Android assigned worktrees only",
+  "profiles": {
+    "implementation-standard": {
+      "agent": "claude",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium"
+    },
+    "implementation-complex": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "high"
+    },
+    "analysis-standard": {
+      "agent": "codex",
+      "model": "gpt-6.1-sol",
+      "effort": "high"
+    },
+    "analysis-complex": {
+      "agent": "codex",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh"
+    },
+    "device-qa": {
+      "agent": "codex",
+      "model": "gpt-6.1-terra",
+      "effort": "xhigh"
+    },
+    "security-standard": {
+      "agent": "antigravity",
+      "model": "gemini-4-argon-medium",
+      "effort": null
+    },
+    "security-critical": {
+      "agent": "antigravity",
+      "model": "gemini-4-argon-high",
+      "effort": null
+    },
+    "operations-read": {
+      "agent": "antigravity",
+      "model": "gemini-3.8-flash-low",
+      "effort": null
+    },
+    "operations-write": {
+      "agent": "antigravity",
+      "model": "gemini-3.8-flash-medium",
+      "effort": null
+    },
+    "implementation-trivial": {
+      "agent": "claude",
+      "model": "claude-sonnet-5-5",
+      "effort": "low"
+    },
+    "claude-orchestration": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "high"
+    }
+  },
+  "routing": {
+    "implementation": {
+      "standard": "implementation-standard",
+      "complex": "implementation-complex",
+      "critical": "implementation-complex"
+    },
+    "analysis": {
+      "standard": "analysis-standard",
+      "complex": "analysis-complex",
+      "critical": "analysis-complex"
+    },
+    "security": {
+      "standard": "security-standard",
+      "complex": "security-critical",
+      "critical": "security-critical"
+    },
+    "device-qa": {
+      "standard": "device-qa",
+      "complex": "device-qa",
+      "critical": "device-qa"
+    },
+    "operations": {
+      "standard": "operations-read",
+      "complex": "operations-write",
+      "critical": "analysis-complex"
+    }
+  },
+  "complexityTriggers": [
+    "multiple modules or contracts",
+    "coroutine/lifecycle race",
+    "two unsuccessful focused fix attempts",
+    "ambiguous crash/root cause"
+  ],
+  "criticalTriggers": [
+    "authentication or authorization",
+    "tokens or credentials",
+    "personal/location data",
+    "URI/file permissions",
+    "network trust or exported components",
+    "release/integration acceptance"
+  ],
+  "workflow": [
+    "coordinator: scope, immutable revision and file lease",
+    "Claude: implementation and meaningful tests",
+    "Codex: independent review, no source fixes",
+    "Gemini Argon: independent security review for any critical trigger",
+    "Claude: fix confirmed findings",
+    "original independent reviewers: recheck exact updated revision",
+    "Flash: authorized GitHub preparation/execution only",
+    "coordinator: consolidate actual build/test/runtime evidence"
+  ],
+  "invariants": {
+    "oneWriterPerFile": true,
+    "oneDeviceController": true,
+    "noAutomaticPushMergeDeploy": true,
+    "noSilentModelSubstitution": true,
+    "noGlobalSettingsChanges": true,
+    "noQuotaEvasion": true,
+    "maxActiveWorkers": 3,
+    "standingConfirmationTeams": false,
+    "reviewersWriteReportsOnly": true
+  },
+  "fallback": {
+    "quota": "Checkpoint and stop exhausted provider. Preserve task as blocked; independent available providers may investigate read-only but cannot count as missing requested approval. No new sessions to bypass quota.",
+    "transient": "At most two idempotent retries, honor Retry-After; inspect ambiguous writes before retry.",
+    "modelMismatch": "Stop task until exact approved model is verified. No silent substitutions.",
+    "writerHandoff": "Require previous writer stopped/no child writes, explicit lease release and successor acknowledgement. Claude remains source writer; Codex never automatically inherits implementation.",
+    "securityUnavailable": "Security-critical acceptance stays pending. Codex secondary review cannot replace Argon approval.",
+    "operationsUnavailable": "Prepare commands locally; coordinator may perform an already authorized read-only status check. No automatic remote writes."
+  },
+  "execution": "Routing policy, not a running automatic scheduler. Existing sessions must acknowledge exact role/model before next dispatch.",
+  "claudeRoleSplit": {
+    "standard": "Sonnet 5.5 medium: ordinary screens, bounded bug fixes, DTOs and focused tests",
+    "complex": "Opus 5.5 high: ambiguous architecture, multi-module changes, difficult concurrency and scoped subagent coordination",
+    "review": "Codex remains the independent reviewer; Opus self-analysis is not independent acceptance",
+    "delegation": "Only explicitly authorized bounded delegation; inherit worktree/file boundaries, existing worker limit and single-writer rules. No automatic new persistent Orca sessions or branches."
+  },
+  "contextManagement": {
+    "default": "compact/checkpoint; never automatically erase conversation history",
+    "triggers": [
+      "before beginning a different substantial task",
+      "context warning or increasingly unreliable recall",
+      "large tool output/repeated stale instructions",
+      "before authorized session reset or replacement"
+    ],
+    "checkpointRequired": [
+      "task and user constraints",
+      "current revision and dirty files; file owner",
+      "completed/pending work and exact next action",
+      "actual tests and artifact paths",
+      "open risks/decisions",
+      "active child commands/device leases",
+      "pending remote side effects"
+    ],
+    "checkpointPath": "docs/orchestration/checkpoints/<task-id>.md inside assigned worktree",
+    "handoff": "Stop old writer and child writes, record lease release, then new session reads checkpoint and acknowledges before writes. Never reset files, drop WIP, clear app data or remove credentials.",
+    "clearApproval": "A direct user request may reset the specific session after checkpoint; current preference is not permission to delete all saved histories or close all sessions.",
+    "quota": "Context reset does not reset provider quotas; do not spawn sessions to bypass quota.",
+    "globalSettings": "No automatic global compaction/reset setting changes."
+  }
+}
