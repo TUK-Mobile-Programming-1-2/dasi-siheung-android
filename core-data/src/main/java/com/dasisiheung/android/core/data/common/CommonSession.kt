@@ -20,7 +20,12 @@ sealed interface SignOutOutcome {
  * single emission. [scope] advances for EVERY identity replacement (sign-in, sign-out, withdraw, account switch),
  * also between two accounts of the same role, so state and in-flight work can be tied to exactly one identity.
  */
-data class SessionSnapshot(val role: AccountRole?, val scope: Long)
+data class SessionSnapshot(
+    val role: AccountRole?,
+    val scope: Long,
+    /** Signed out by the server (refresh token dead, account no longer usable), not by the user: the login screen says so. */
+    val expired: Boolean = false,
+)
 
 /**
  * Seam between the 02 common screens and the authentication/session layer owned by the auth host.
@@ -29,6 +34,9 @@ data class SessionSnapshot(val role: AccountRole?, val scope: Long)
  */
 interface AuthenticatedSession {
     val snapshot: StateFlow<SessionSnapshot>
+
+    /** Loads a stored identity into [snapshot]; the host waits for it before choosing login or signed-in. Idempotent. */
+    suspend fun restore() {}
 
     /** Role of the signed-in account, or null when nobody is authenticated (derived from [snapshot]). */
     val role: StateFlow<AccountRole?> get() = mapState(snapshot) { it.role }

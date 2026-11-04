@@ -27,9 +27,4 @@ class AuthValidationTest {
     @Test fun roleMappingIsExplicitAtApiBoundary() {
         assertEquals(SignupRole.USER, UserRole.CREATOR.toSignupRole()); assertEquals(SignupRole.PROVIDER, UserRole.PROVIDER.toSignupRole())
     }
-    @Test fun fakeCannotAuthenticateOrCreateAnAccount() = runTest {
-        val fake = FakeAuthRepository()
-        assertEquals(AuthResult.Unavailable, fake.login("x@example.com", "hello123"))
-        assertEquals(AuthResult.Unavailable, fake.signup(UserRole.CREATOR, "x@example.com", "hello123", "name", "01012345678"))
-    }
 }

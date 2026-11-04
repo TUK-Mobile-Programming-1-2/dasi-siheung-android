@@ -1,0 +1,275 @@
+package com.dasisiheung.android.core.data
+
+import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.SessionSnapshot
+import com.dasisiheung.android.core.data.common.SignOutOutcome
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import retrofit2.Response
+import retrofit2.create
+import java.util.concurrent.TimeUnit
+
+/** All against a local MockWebServer with synthetic values: this proves client behaviour, not the live server. */
+class ServerSessionTest {
+    private class MemoryStore(@Volatile var value: SessionTokens? = null) : SessionStore {
+        var failWrites = false
+        override suspend fun read() = value
+        override suspend fun replace(tokens: SessionTokens?) { if (failWrites) throw java.io.IOException("disk"); value = tokens }
+    }
+    private val server = MockWebServer().apply { start() }
+    private val store = MemoryStore()
+    private val retrofit = backendRetrofit(server.url("/").toString(), OkHttpClient())
+    private val session = ServerSession(store, retrofit.create(), retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+    @After fun tearDown() = server.close()
+
+    private fun tokenJson(role: String = "USER", id: Long = 7, access: String = "a1", refresh: String = "r1") =
+        """{"success":true,"data":{"tokenType":"Bearer","accessToken":"$access","accessTokenExpiresIn":1800,"refreshToken":"$refresh","refreshTokenExpiresIn":1209600,"member":{"id":$id,"email":"x@example.com","name":"n","role":"$role"},"future":1}}"""
+    private fun profileJson(role: String = "USER", id: Long = 7, status: String = "ACTIVE") =
+        """{"success":true,"data":{"id":$id,"email":"x@example.com","name":"n","phone":"01012345678","role":"$role","status":"$status","createdAt":"2026-10-20T21:00:00"}}"""
+    private fun respond(code: Int, body: String) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
+    private fun error(code: String, fields: String = "null") = """{"success":false,"error":{"code":"$code","message":"m","fieldErrors":$fields}}"""
+    private fun stored(role: String = "USER") = SessionTokens("Bearer", "old-access", "old-refresh", 7, role)
+    private fun next() = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)) { "no request reached the server" }
+
+    // ---- login ----
+
+    @Test fun loginStoresTokensAndTakesTheRoleFromTheServer() = runTest {
+        respond(200, tokenJson(role = "PROVIDER"))
+        assertEquals(AuthResult.Success, session.login("x@example.com", "hello123"))
+        val request = next()
+        assertEquals("POST", request.method); assertEquals("/api/v1/auth/login", request.url.encodedPath)
+        assertEquals("""{"email":"x@example.com","password":"hello123"}""", request.body?.utf8())
+        assertEquals("r1", store.value?.refreshToken); assertEquals("PROVIDER", store.value?.role)
+        assertEquals(SessionSnapshot(AccountRole.PROVIDER, 1), session.snapshot.value)
+    }
+    @Test fun serverUserIsCreatorOnlyInsideTheApp() = runTest {
+        respond(200, tokenJson(role = "USER"))
+        session.login("x@example.com", "hello123")
+        assertEquals(AccountRole.CREATOR, session.role.value); assertEquals("USER", store.value?.role)
+    }
+    @Test fun adminGetsNoSessionAndItsTokenIsRevoked() = runTest {
+        respond(200, tokenJson(role = "ADMIN")); respond(200, """{"success":true}""")
+        assertEquals(AuthResult.Failed(AuthFailure.UNSUPPORTED_ACCOUNT), session.login("x@example.com", "hello123"))
+        next(); val revoke = next()
+        assertEquals("/api/v1/auth/logout", revoke.url.encodedPath); assertEquals("""{"refreshToken":"r1"}""", revoke.body?.utf8())
+        assertNull(store.value); assertNull(session.role.value)
+    }
+    @Test fun loginFailuresMapToKindsAndStoreNothing() = runTest {
+        val cases = listOf(
+            Triple(401, error("INVALID_CREDENTIALS"), AuthFailure.INVALID_CREDENTIALS),
+            Triple(403, error("ACCOUNT_SUSPENDED"), AuthFailure.SUSPENDED),
+            Triple(500, error("INTERNAL_SERVER_ERROR"), AuthFailure.UNKNOWN),
+            Triple(429, "not json", AuthFailure.UNKNOWN),
+            Triple(200, """{"success":true}""", AuthFailure.UNKNOWN), // no data
+            Triple(200, """{"success":true,"data":{"tokenType":"Bearer"}}""", AuthFailure.UNKNOWN), // missing fields
+            Triple(200, "not json", AuthFailure.UNKNOWN),
+        )
+        for ((code, body, expected) in cases) {
+            respond(code, body)
+            assertEquals("$code $body", expected, (session.login("x@example.com", "p") as AuthResult.Failed).failure)
+            assertNull(store.value); assertNull(session.role.value)
+        }
+    }
+    @Test fun unreachableServerIsANetworkFailure() = runTest {
+        server.close()
+        assertEquals(AuthResult.Failed(AuthFailure.NETWORK), session.login("x@example.com", "p"))
+    }
+    @Test fun storageFailureIsNotASignInAndRevokes() = runTest {
+        respond(200, tokenJson()); respond(200, """{"success":true}""")
+        store.failWrites = true
+        assertEquals(AuthResult.Failed(AuthFailure.UNKNOWN), session.login("x@example.com", "p"))
+        next(); assertEquals("/api/v1/auth/logout", next().url.encodedPath)
+        assertNull(session.role.value)
+    }
+    @Test fun aNewerLoginWinsAndTheOlderTokenIsRevoked() = runTest {
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>(); val revoked = mutableListOf<String>()
+        val delegate = retrofit.create<RemoteAuthApi>()
+        val api = object : RemoteAuthApi by delegate {
+            override suspend fun login(request: LoginRequest): Response<Envelope<TokenResponse>> {
+                if (request.email != "first@example.com") return Response.success(Envelope(true, token("second")))
+                entered.complete(Unit); release.await(); return Response.success(Envelope(true, token("first")))
+            }
+            override suspend fun logout(request: RefreshTokenRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>> {
+                revoked.add(request.refreshToken); return Response.success(Envelope(true))
+            }
+        }
+        val raced = ServerSession(store, api, retrofit.create())
+        val first = async { raced.login("first@example.com", "p") }
+        entered.await()
+        assertEquals(AuthResult.Success, raced.login("second@example.com", "p"))
+        release.complete(Unit)
+        assertEquals(AuthResult.Failed(AuthFailure.UNKNOWN), first.await())
+        assertEquals("second", store.value?.refreshToken); assertEquals(listOf("first"), revoked)
+    }
+    @Test fun cancellationIsNotSwallowedAndStoresNothing() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val delegate = retrofit.create<RemoteAuthApi>()
+        val api = object : RemoteAuthApi by delegate {
+            override suspend fun login(request: LoginRequest): Response<Envelope<TokenResponse>> { entered.complete(Unit); awaitCancellation() }
+        }
+        val login = async { ServerSession(store, api, retrofit.create()).login("x@example.com", "p") }
+        entered.await(); login.cancel()
+        try { login.await(); fail() } catch (_: CancellationException) { }
+        assertNull(store.value)
+        val thrown = async {
+            runCatching { ServerSession(store, object : RemoteAuthApi by delegate {
+                override suspend fun login(request: LoginRequest): Response<Envelope<TokenResponse>> = throw CancellationException()
+            }, retrofit.create()).login("x@example.com", "p") }
+        }
+        assertTrue(thrown.await().exceptionOrNull() is CancellationException)
+    }
+    private fun token(refresh: String) = TokenResponse("Bearer", "a", 1, refresh, 1, MemberSummary(1, "x@example.com", "n", "USER"))
+
+    // ---- signup ----
+
+    @Test fun signupSendsTheBoundaryRoleAndDoesNotSignIn() = runTest {
+        respond(201, """{"success":true,"data":{"id":1,"email":"x@example.com","name":"n","role":"USER"}}""")
+        assertEquals(AuthResult.Success, session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678"))
+        val request = next()
+        assertEquals("/api/v1/auth/signup", request.url.encodedPath)
+        assertEquals("""{"email":"x@example.com","password":"hello123","name":"n","phone":"01012345678","role":"USER"}""", request.body?.utf8())
+        assertNull(store.value); assertNull(session.role.value)
+    }
+    @Test fun signupFailuresKeepTheFieldReason() = runTest {
+        respond(409, error("DUPLICATE_EMAIL"))
+        assertEquals(AuthResult.Failed(AuthFailure.DUPLICATE_EMAIL), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "01012345678"))
+        respond(400, error("INVALID_INPUT", """[{"field":"phone","reason":"형식 오류"}]"""))
+        assertEquals(AuthResult.Failed(AuthFailure.INVALID_INPUT, "형식 오류"), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "x"))
+        respond(201, """{"success":true}""")
+        assertEquals(AuthResult.Failed(AuthFailure.UNKNOWN), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "01012345678"))
+    }
+
+    // ---- restore and expiry ----
+
+    private suspend fun restoreAndVerify() { session.restore(); session.verification?.join() }
+
+    @Test fun nothingStoredRestoresSignedOutWithoutACall() = runTest {
+        restoreAndVerify()
+        assertEquals(SessionSnapshot(null, 0), session.snapshot.value); assertEquals(0, server.requestCount)
+    }
+    @Test fun restartRestoresTheRoleAndTheServerConfirmsIt() = runTest {
+        store.value = stored("PROVIDER"); respond(200, profileJson("PROVIDER"))
+        restoreAndVerify()
+        val request = next()
+        assertEquals("/api/v1/members/me", request.url.encodedPath); assertEquals("Bearer old-access", request.headers["Authorization"])
+        assertEquals(AccountRole.PROVIDER, session.role.value); assertEquals("old-refresh", store.value?.refreshToken)
+    }
+    @Test fun restoreIsIdempotent() = runTest {
+        store.value = stored(); respond(200, profileJson())
+        restoreAndVerify(); val scope = session.snapshot.value.scope
+        restoreAndVerify()
+        assertEquals(1, server.requestCount); assertEquals(scope, session.snapshot.value.scope)
+    }
+    @Test fun expiredAccessRefreshesOnceAndKeepsTheSameIdentity() = runTest {
+        store.value = stored()
+        respond(401, error("EXPIRED_TOKEN")); respond(200, tokenJson(access = "a2", refresh = "r2")); respond(200, profileJson())
+        session.restore(); val before = session.snapshot.value; session.verification?.join()
+        next(); assertEquals("""{"refreshToken":"old-refresh"}""", next().body?.utf8()); assertEquals("Bearer a2", next().headers["Authorization"])
+        assertEquals("r2", store.value?.refreshToken); assertEquals(before, session.snapshot.value) // a refresh is not a new identity
+    }
+    @Test fun deadRefreshTokenExpiresTheSession() = runTest {
+        store.value = stored()
+        respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
+        restoreAndVerify()
+        assertNull(store.value); assertNull(session.role.value); assertTrue(session.snapshot.value.expired)
+    }
+    @Test fun offlineRestoreKeepsTheSession() = runTest {
+        store.value = stored("PROVIDER"); server.close()
+        restoreAndVerify()
+        assertEquals(AccountRole.PROVIDER, session.role.value); assertEquals("old-refresh", store.value?.refreshToken); assertFalse(session.snapshot.value.expired)
+    }
+    @Test fun serverOutageDoesNotEndTheSession() = runTest {
+        store.value = stored(); respond(503, "down")
+        restoreAndVerify()
+        assertEquals(AccountRole.CREATOR, session.role.value); assertEquals("old-refresh", store.value?.refreshToken)
+    }
+    @Test fun suspendedOrChangedAccountEndsTheRestoredSession() = runTest {
+        for (profile in listOf(profileJson(status = "SUSPENDED"), profileJson(role = "PROVIDER"), profileJson(id = 8))) {
+            val memory = MemoryStore(stored())
+            val restored = ServerSession(memory, retrofit.create(), retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+            respond(200, profile); respond(200, """{"success":true}""")
+            restored.restore(); restored.verification?.join()
+            assertNull(profile, memory.value); assertNull(profile, restored.role.value); assertTrue(profile, restored.snapshot.value.expired)
+            next(); assertEquals("/api/v1/auth/logout", next().url.encodedPath)
+        }
+    }
+    @Test fun lateVerificationCannotEndANewerIdentity() = runTest {
+        store.value = stored()
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+        val delegate = retrofit.create<RemoteMemberApi>()
+        val members = object : RemoteMemberApi by delegate {
+            override suspend fun me(authorization: String): Response<Envelope<MyProfile>> {
+                entered.complete(Unit); release.await()
+                return Response.success(Envelope(true, MyProfile(7, "x@example.com", "n", "p", "USER", "SUSPENDED", "t")))
+            }
+        }
+        val raced = ServerSession(store, retrofit.create(), members, CoroutineScope(Dispatchers.Default))
+        raced.restore(); entered.await()
+        respond(200, """{"success":true}"""); assertEquals(SignOutOutcome.Done, raced.signOut())
+        respond(200, tokenJson(id = 9, refresh = "newer")); assertEquals(AuthResult.Success, raced.login("y@example.com", "p"))
+        release.complete(Unit); raced.verification?.join()
+        assertEquals("newer", store.value?.refreshToken); assertEquals(AccountRole.CREATOR, raced.role.value)
+    }
+
+    // ---- sign-out ----
+
+    private suspend fun signedIn() { respond(200, tokenJson()); session.login("x@example.com", "p"); next() }
+
+    @Test fun signOutClearsRevokesAndIsNotAnExpiry() = runTest {
+        signedIn(); val before = session.snapshot.value
+        respond(200, """{"success":true}""")
+        assertEquals(SignOutOutcome.Done, session.signOut())
+        assertEquals("""{"refreshToken":"r1"}""", next().body?.utf8())
+        assertNull(store.value); assertEquals(SessionSnapshot(null, before.scope + 1), session.snapshot.value)
+    }
+    @Test fun signOutClearsLocallyEvenIfTheServerFails() = runTest {
+        signedIn(); respond(500, "down")
+        assertEquals(SignOutOutcome.Done, session.signOut()); assertNull(store.value)
+    }
+    @Test fun staleSignOutLeavesTheNewerIdentityAlone() = runTest {
+        signedIn(); val stale = SessionSnapshot(AccountRole.CREATOR, 99)
+        assertEquals(SignOutOutcome.Stale, session.signOut(stale))
+        assertEquals("r1", store.value?.refreshToken); assertEquals(AccountRole.CREATOR, session.role.value); assertEquals(1, server.requestCount)
+    }
+    @Test fun signOutWithNobodySignedInIsStale() = runTest { assertEquals(SignOutOutcome.Stale, session.signOut()) }
+    @Test fun storageFailureIsReportedAndDoesNotClaimSignOut() = runTest {
+        signedIn(); store.failWrites = true
+        assertTrue(session.signOut() is SignOutOutcome.Unavailable); assertEquals(AccountRole.CREATOR, session.role.value)
+    }
+    @Test fun cancelledSignOutStillRevokes() = runTest {
+        signedIn()
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>(); val revoked = mutableListOf<String>()
+        val delegate = retrofit.create<RemoteAuthApi>()
+        val api = object : RemoteAuthApi by delegate {
+            override suspend fun logout(request: RefreshTokenRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>> {
+                entered.complete(Unit); release.await(); revoked.add(request.refreshToken); return Response.success(Envelope(true))
+            }
+        }
+        val other = ServerSession(MemoryStore(stored()), api, retrofit.create())
+        other.restore(); other.verification?.cancel()
+        val job = launch { other.signOut() }
+        entered.await(); job.cancel(); release.complete(Unit); job.join()
+        assertEquals(listOf("old-refresh"), revoked); assertNull(other.role.value)
+    }
+
+    // ---- secrets ----
+
+    @Test fun requestsAndTokensDoNotPrintSecrets() {
+        assertFalse(LoginRequest("x@example.com", "hunter2").toString().contains("hunter2"))
+        assertFalse(SignupRequest("x@example.com", "hunter2", "n", "p", SignupRole.USER).toString().contains("hunter2"))
+        assertFalse(RefreshTokenRequest("secret").toString().contains("secret"))
+        assertEquals("SessionTokens(redacted)", stored().toString())
+    }
+}

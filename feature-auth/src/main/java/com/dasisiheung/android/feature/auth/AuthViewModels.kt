@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.auth
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dasisiheung.android.core.data.AuthFailure
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.AuthValidation
@@ -85,6 +86,17 @@ const val OTP_SECONDS = 180
 
 const val UNAVAILABLE_MESSAGE = "인증 서버가 아직 연결되지 않았어요. 개발용 화면이라 실제 로그인은 되지 않아요."
 const val GENERIC_ERROR = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요"
+const val SESSION_EXPIRED_MESSAGE = "로그인이 만료되었어요. 다시 로그인해 주세요"
+
+internal fun AuthResult.Failed.userMessage(): String = when (failure) {
+    AuthFailure.INVALID_CREDENTIALS -> "이메일 또는 비밀번호를 확인해 주세요"
+    AuthFailure.DUPLICATE_EMAIL -> "이미 가입된 이메일이에요"
+    AuthFailure.SUSPENDED -> "이용이 정지된 계정이에요"
+    AuthFailure.INVALID_INPUT -> detail ?: "입력한 내용을 확인해 주세요"
+    AuthFailure.UNSUPPORTED_ACCOUNT -> "이 앱에서 사용할 수 없는 계정이에요"
+    AuthFailure.NETWORK -> "네트워크 연결을 확인하고 다시 시도해 주세요"
+    AuthFailure.UNKNOWN -> GENERIC_ERROR
+}
 
 // Deferred: OTP is post-MVP (decision 2026-10-28)
 private suspend fun deferredOtpResult(): AuthResult { delay(600); return AuthResult.Unavailable }
@@ -239,6 +251,8 @@ data class EmailLoginState(
     val passwordError: String? = null,
     val submitting: Boolean = false,
     val message: String? = null,
+    /** The bound repository is the labelled debug fake. */
+    val demo: Boolean = false,
 ) {
     override fun toString() = "EmailLoginState(submitting=$submitting)" // never print the password (audit F2)
 }
@@ -252,7 +266,7 @@ private const val KEY_EMAIL = "email"
 @HiltViewModel
 class EmailLoginViewModel @Inject constructor(private val auth: AuthRepository, private val saved: SavedStateHandle) : ViewModel() {
     // Only email survives process death; passwords remain in memory only.
-    private val _state = MutableStateFlow(EmailLoginState(email = saved.get<String>(KEY_EMAIL).orEmpty()))
+    private val _state = MutableStateFlow(EmailLoginState(email = saved.get<String>(KEY_EMAIL).orEmpty(), demo = auth.isDemo))
     val state: StateFlow<EmailLoginState> = _state.asStateFlow()
 
     fun onEmail(v: String) {
@@ -279,12 +293,19 @@ class EmailLoginViewModel @Inject constructor(private val auth: AuthRepository, 
         }
         _state.update { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
-            val message = try {
-                if (auth.login(s.email, s.password) is AuthResult.Unavailable) UNAVAILABLE_MESSAGE else GENERIC_ERROR
+            val result = try {
+                auth.login(s.email, s.password)
             } catch (e: CancellationException) {
                 _state.update { it.copy(submitting = false) }
                 throw e
-            } catch (e: Exception) { GENERIC_ERROR }
+            } catch (e: Exception) { null }
+            // The host leaves this screen by watching the session; only the password has to go now.
+            if (result is AuthResult.Success) return@launch _state.update { it.copy(submitting = false, password = "") }
+            val message = when (result) {
+                is AuthResult.Failed -> result.userMessage()
+                AuthResult.Unavailable -> UNAVAILABLE_MESSAGE
+                else -> GENERIC_ERROR
+            }
             _state.update { it.copy(submitting = false, message = message) }
         }
     }
