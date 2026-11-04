@@ -54,6 +54,22 @@ class EncryptedFileSessionStoreTest {
         val other = aesKey()
         assertNull(EncryptedFileSessionStore(file()) { other }.read()); assertFalse(file().exists())
     }
+    @Test fun transientKeystoreFailureKeepsTheFile() = runTest {
+        store().replace(tokens)
+        val before = file().readBytes()
+        for (failure in listOf<Exception>(java.security.ProviderException("keystore busy"), java.security.UnrecoverableKeyException("locked"))) {
+            val flaky = EncryptedFileSessionStore(file()) { throw failure }
+            assertThrows(failure.javaClass) { kotlinx.coroutines.runBlocking { flaky.read() } }
+            assertArrayEquals(before, file().readBytes())
+        }
+        assertEquals("secret-refresh", store().read()?.refreshToken) // the key came back
+    }
+    @Test fun failedDeleteWhileDiscardingStillReadsAsNoSession() = runTest {
+        store().replace(tokens)
+        file().writeBytes(ByteArray(5))
+        assertTrue(folder.root.setWritable(false)) // makes the delete fail, the file stays readable
+        try { assertNull(store().read()); assertTrue(file().exists()) } finally { folder.root.setWritable(true) }
+    }
     @Test fun failedWriteKeepsThePreviousSession() = runTest {
         store().replace(tokens)
         val failing = EncryptedFileSessionStore(file()) { throw java.security.GeneralSecurityException("keystore") }

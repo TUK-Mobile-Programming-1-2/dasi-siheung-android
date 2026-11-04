@@ -8,8 +8,9 @@ plugins {
 }
 
 // Validate supplied configuration without echoing a potentially credential-bearing value.
-// The placeholder preserves local builds until a production origin is confirmed.
-val releaseApiBaseUrl = providers.gradleProperty("dasiApiBaseUrl").getOrElse("https://api.invalid/")
+// Defaults to the Cloudtype backend; -PdasiApiBaseUrl overrides it.
+val releaseApiBaseUrl = providers.gradleProperty("dasiApiBaseUrl")
+    .getOrElse("https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app/")
 val releaseApiUri = runCatching { URI(releaseApiBaseUrl) }.getOrNull()
 require(releaseApiUri != null && releaseApiUri.scheme == "https" &&
     !releaseApiUri.host.isNullOrBlank() && releaseApiUri.rawUserInfo == null &&
@@ -26,7 +27,6 @@ android {
     buildTypes {
         // Emulator reaches the host machine's local backend at 10.0.2.2.
         debug { buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/\"") }
-        // ponytail: production URL is not confirmed (Cloudtype returned 404); pass -PdasiApiBaseUrl=... once it is.
         release { buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"") }
     }
 }

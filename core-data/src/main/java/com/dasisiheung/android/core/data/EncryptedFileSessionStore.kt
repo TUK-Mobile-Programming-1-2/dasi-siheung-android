@@ -1,6 +1,7 @@
 package com.dasisiheung.android.core.data
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,9 +12,8 @@ import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.security.GeneralSecurityException
 import java.security.KeyStore
-import java.security.ProviderException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -22,22 +22,25 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * AES-256-GCM file: `[12-byte IV][ciphertext + tag]`. [file] belongs in noBackupFilesDir, because the Keystore key
  * never leaves the device and a restored copy could not be decrypted anyway. One instance per file (see [SessionRepository]).
- * A file that no longer decrypts (tampered, truncated, key lost) is deleted and reads as "no session": the user logs in again.
+ * A file that can never decrypt (bad tag, invalidated key, too short or undecodable content) is deleted and reads as
+ * "no session": the user logs in again. Any other Keystore failure may be transient, so it propagates and the file stays.
  */
 class EncryptedFileSessionStore(private val file: File, private val key: () -> SecretKey) : SessionStore {
     override suspend fun read(): SessionTokens? = withContext(Dispatchers.IO) {
         val bytes = try { file.readBytes() } catch (_: FileNotFoundException) { return@withContext null }
-        try {
+        if (bytes.size <= IV_BYTES) return@withContext discard()
+        val plain = try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
-            Json.decodeFromString<SessionTokens>(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString())
-        } catch (_: GeneralSecurityException) {
-            discard()
-        } catch (_: ProviderException) { // Android Keystore reports some failures unchecked
-            discard()
+            cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
+        } catch (_: AEADBadTagException) { // tampered, truncated, or encrypted under a key that is gone
+            return@withContext discard()
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            return@withContext discard()
+        } // any other Keystore/provider failure may be transient: it propagates and the file is kept
+        try {
+            Json.decodeFromString<SessionTokens>(plain.decodeToString())
         } catch (_: SerializationException) {
-            discard()
-        } catch (_: IllegalArgumentException) { // shorter than an IV
             discard()
         }
     }
@@ -52,7 +55,8 @@ class EncryptedFileSessionStore(private val file: File, private val key: () -> S
         Files.move(temp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
     }
 
-    private fun discard(): SessionTokens? { Files.deleteIfExists(file.toPath()); return null }
+    /** A failed delete must not turn "no session" into a crash; the next read discards it again. */
+    private fun discard(): SessionTokens? { runCatching { Files.deleteIfExists(file.toPath()) }; return null }
 
     private companion object {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
