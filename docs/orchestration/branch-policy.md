@@ -31,7 +31,9 @@ Effective: 2026-11-04. The user's latest QA-only test instruction supersedes old
 ## Boundaries
 
 - Actual current team branches are common and provider. Older dldnwls07/common and dldnwls07/provider references are historical; do not rename or switch branches as part of this policy update.
-- One active writer per file; record assignments before writes. Each worker writes only its assigned existing Android worktree. This user-requested rule synchronization is a narrow documentation-only exception across the five existing Android worktrees.
+- Keep secrets, caches and runtime receipts out of Git using the project .gitignore.
+- integration has no standing worker; work there requires an assignment naming the exact files and writer.
+- One active writer per file; record assignments before writes. Each worker writes only its assigned existing Android worktree. Writing policy documents outside the assigned worktree requires an explicit user request naming that update, and covers only that update.
 - Test policy maintenance explicitly requested by the user is an administrative exception, not permission for application implementation. Preserve pre-existing changes; do not reset, move or discard them under this rule.
 - Backend/web/infra/docs repositories, backend snapshots, Google Docs, Figma and Notion remain read-only for Android workers. No organization-parent/global changes or external writes via symlinks. Propagate boundaries and this QA-only rule to every delegate.
 - No direct main/test/integration push, automatic merge, force push, arbitrary branch deletion or develop creation. Existing separate web assignments do not expand Android worker authority.

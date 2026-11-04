@@ -10,7 +10,7 @@
 
 | 브랜치명 | 로컬 워크트리 경로 | 담당 영역 | 주 작업 모델 |
 | :--- | :--- | :--- | :--- |
-| **`common`** | `~/orca/workspaces/dasi-siheung-android/common` | 공통 모듈, 인증/온보딩, 기반 UI | Claude (구현), Codex (리뷰) |
+| **`common`** | `~/orca/workspaces/dasi-siheung-android/common` | 인증/온보딩과 배정된 최소 공통 기반 | Claude (구현), Codex (리뷰) |
 | **`provider`** | `~/orca/workspaces/dasi-siheung-android/provider` | 공간 제공자(호스트) 등록 및 관리 | Claude (구현), Codex (리뷰) |
 | **`test`** | `~/orca/projects/Dasi Siheung Org/dasi-siheung-android` | 이우진 QA: 기능 테스트·리포트 (앱 코드 수정 없음) | Codex (총괄), Gemini Flash (Git/PR) |
 | **`integration`** | `~/orca/workspaces/dasi-siheung-android/integration` | 전체 팀원(김예지 user + 이우진 test) 공동 통합 | Gemini Argon (보안검수), Codex (통합 검증) |
@@ -37,13 +37,13 @@ sequenceDiagram
     Note over Test: 2. PR 머지 후 QA
     Feature->>CI: test 대상 PR 생성 (common/provider -> test)
     CI-->>Feature: CI 통과 확인 (Unit Test + Lint + APK Build)
-    Feature->>Test: 독립 리뷰 후 PR 머지
+    Feature->>Test: 독립 리뷰와 별도 명시 승인 후 PR 머지
     Test->>Test: 머지된 버전 재테스트 & 리포트 작성
 
     Note over Integ: 3. 팀 공동 통합 (필요 시)
-    Dev->>Integ: PR #5 생성 (test -> integration)
+    Dev->>Integ: PR 생성 (test -> integration)
     Integ->>Integ: [Gemini Argon] 보안 & 데이터 무결성 감사
-    Integ->>Integ: 공동 검증 후 병합
+    Integ->>Integ: 공동 검증과 별도 명시 승인 후 병합
 
     Note over Integ: 4. 최종 배포 (main)
     Integ->>Dev: main 승인 및 릴리즈 PR
@@ -68,11 +68,11 @@ sequenceDiagram
 ### test 반영 시 (Tier 3)
 1. `common` 또는 `provider`에서 검증·푸시 후 `test` 대상 PR 생성 (`test` 직접 푸시·병합 금지)
 2. 작성자가 아닌 리뷰어의 독립 리뷰와 CI 통과 확인
-3. 명시적으로 승인된 경우에만 PR 머지
+3. 별도 명시 승인이 있을 때만 PR 머지
 4. `test` 워크트리에서 머지된 버전을 재테스트하고 리포트 작성. 버그는 `test`에서 고치지 않고 담당 팀에 배정
 5. 리포트·정책 문서는 문서 전용 PR로 `test`에 반영
 
 ### integration 브랜치 통합 시 (Tier 4)
 1. 사용자의 명시적 지시 확인 (개인 작업 시 "test까지만" 원칙 준수)
 2. `Gemini 4 Argon`을 통한 보안 점검 (토큰/키/스토리지) 통과 여부 확인
-3. PR 생성 및 CI 녹색 체크 확인 후 병합
+3. PR 생성 및 CI 녹색 체크 확인 후, 별도 명시 승인이 있을 때만 병합
