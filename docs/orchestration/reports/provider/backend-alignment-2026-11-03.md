@@ -67,3 +67,29 @@ diff sha256 `8889c4e7c37af520c65eb4ecd9e34e9b2d00254758eb45327a1c380ea962c91c` �
 | 3 P3 원문 길이가 같은 편집으로 공백 제외 길이가 500을 넘음 | 원문 길이와 공백 제외 길이의 증가를 각각 판단 | `replacingPaddingWithTextCannotGrowPastTheTrimmedLimit` |
 
 검사: `:feature-provider:testDebugUnitTest :feature-provider:lintDebug :app:assembleDebug` → 테스트 99개, 실패 0, 린트 오류 0, 빌드 성공. 이어서 `--rerun-tasks`로 테스트·린트를 새로 실행. 변형 검사: 11/11 실패 확인(새 수정 4개와, 구조가 바뀐 코드에 대해 2차 변형 7개 재실행). 원본은 바이트 단위로 복구. 미실행: 기기·에뮬레이터, 서버 호출.
+
+## 4차(2026-11-04): common Codex 전체 재검토 FR-4·FR-5 수정
+
+인계: common writer → provider Claude 구현 담당. 관측 모델 Opus 5.5(`claude-opus-5-5`), effort high(사용자가 `/model`로 설정·확인). 근거 문서(읽기 전용): `common/docs/orchestration/development-2026-11-03/codex-full-recheck.md`의 FR-4, FR-5, provider 판정, Part C. 백엔드 기준은 재검토와 같은 고정 소스 `57ebad8a`의 `dto/space/SpaceRequest.java`, `service/UploadPolicy.java`(common 캐시, 읽기만).
+
+단독 작성 lease: `ProviderData.kt`, `ProviderAttachments.kt`, `ProviderScreens.kt`(등록 입력칸 3곳과 `Field`), `ProviderViewModelTest.kt`, 이 보고서. 기준 HEAD `a192c3f`, 수정 diff sha256 `9371092d0e63736b7a9a477f77b24e481dbc61b325bc611b1d3971527ef717b0`(4파일 +46/−13, 보고서 제외). 커밋하지 않았다.
+
+| 지적 | 수정 |
+| --- | --- |
+| FR-4 공간명 50자 ≠ title 60자 | `MAX_SPACE_TITLE = 60`. 검사, 입력칸 라벨과 글자 수 표시, 입력 자르기 모두 같은 상수 사용 |
+| FR-4 면적이 양의 정수만 받아 33.06을 거절 | `areaSqm` 규칙(`@DecimalMin("1.00") @Digits(6,2)`)대로 정수 6자리·소수 2자리, 1 이상. 입력칸은 숫자와 점을 받고 소수 키패드(`KeyboardType.Decimal`)를 띄움. 빈 값과 규칙 위반은 문구를 나눔 |
+| FR-4 요금이 0을 거절하고 1,000만 원 초과를 허용 | `dailyPrice` 규칙(`@PositiveOrZero @Max(10_000_000)`)대로 0~10,000,000 |
+| FR-4 폼에 없는 필수 필드 | 화면 추가는 제품 결정이 필요해 코드로 만들지 않았다. `SpaceDraft` KDoc에 원격 매핑 불가 이유를 적었다. description·위도/경도·activityTypes는 폼에 없고, buildingUse는 서버 필수인데 여기선 선택이며, 자유 문자열 기간은 availableDates가 아니다. capacity·비품·협의 여부는 보내지 않고, region은 서버가 좌표로 판정한다 |
+| FR-5 "no upload or submit contract exists" | "백엔드에는 등록·사진/증빙 업로드 엔드포인트가 있지만 Android 원격 제출/업로드는 미구현"으로 정정 |
+| FR-5 "deployed Swagger" | "pinned backend source UploadPolicy(57ebad8a), 배포 미검증"으로 정정. 사진 10장 주석도 고정 소스 근거로 바꿈. 상수 값(10MB/20MB, MIME)은 그대로 |
+
+TDD: `nameAreaAndPriceFollowTheServerSpaceRequestBounds`를 먼저 추가해 실패를 확인한 뒤 구현했다. 기존 테스트는 고치지 않았다.
+
+검사: `./gradlew --no-daemon :feature-provider:testDebugUnitTest :feature-provider:lintDebug :app:assembleDebug` → 테스트 100개, 실패 0, 린트 오류 0(경고 7, 기존과 같음), 빌드 성공. 변형 검사 5/5 실패 확인(제목 50자 복귀, 면적 정수 검사 복귀, 면적 최소값 제거, 요금 0 거절 복귀, 요금 상한 제거). 원본은 sha256로 바이트 동일 복구를 확인하고 테스트를 다시 통과시켰다.
+
+미실행·한계:
+- 기기·에뮬레이터·화면 확인은 하지 않았다. 소수 키패드와 "33.06㎡" 표시는 기기에서 보지 않았다.
+- `bounded()`의 복원 자르기는 아직 정수 기준이라, 10자를 넘는 소수 면적이 복원되면 지워진다. 정상 입력 최대가 9자라 입력 경로로는 생기지 않는다.
+- `SpaceRequest` DTO, POST 클라이언트, 원격 Repository, multipart 업로드, 쓰기 API, host 연결은 만들지 않았다. 총괄의 별도 작업과 lease가 필요하다. 소개·좌표·활동·날짜 입력의 화면 위치와 문구, 용도 필수 전환은 제품 결정이 필요하다.
+- 이 checkout에는 common의 auth/app/core-ui 수정(StartupRoleState, 입력 상한, OnboardingRepository 처리)과 `RemoteProviderSpaces` 읽기 계약이 없다. 이번 검사 통과를 그 수정이 포함됐다는 증거로 쓰면 안 된다.
+- 이 diff의 독립 리뷰는 아직 받지 않았다.

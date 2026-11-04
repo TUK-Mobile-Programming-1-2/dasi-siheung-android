@@ -141,6 +141,21 @@ class ProviderViewModelTest {
         assertEquals(ProviderScreen.Review("r1"), s.screen)
     }
 
+    /** Bounds of backend SpaceRequest (pinned source 57ebad8a): title ≤60, areaSqm ≥1.00 with 6+2 digits, dailyPrice 0..10,000,000. */
+    @Test fun nameAreaAndPriceFollowTheServerSpaceRequestBounds() {
+        val ok = validDraft()
+        assertNull(ok.copy(name = "가".repeat(60)).stepError(0))
+        assertEquals("공간명은 60자까지 쓸 수 있어요", ok.copy(name = "가".repeat(61)).stepError(0))
+        listOf("33.06", "1", "1.00", "40.5", "999999.99").forEach { assertNull(it, ok.copy(area = it).stepError(0)) }
+        assertEquals("전용 면적을 숫자로 입력해 주세요", ok.copy(area = "").stepError(0))
+        listOf("0.99", "0", "1000000", "33.061", "1.2.3", ".").forEach {
+            assertEquals(it, "전용 면적은 1~999,999.99㎡, 소수 둘째 자리까지 입력할 수 있어요", ok.copy(area = it).stepError(0))
+        }
+        listOf("0", "10000000").forEach { assertNull(it, ok.copy(pricePerDay = it).stepError(2)) }
+        assertEquals("기본 요금을 숫자로 입력해 주세요", ok.copy(pricePerDay = "").stepError(2))
+        assertEquals("기본 요금은 1일 10,000,000원까지 입력할 수 있어요", ok.copy(pricePerDay = "10000001").stepError(2))
+    }
+
     @Test fun registrationValidatesEachStepAndSubmitsSnapshotOnce() = runTest(dispatcher) {
         val spy = Spy().apply { gate = CompletableDeferred() }
         val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()

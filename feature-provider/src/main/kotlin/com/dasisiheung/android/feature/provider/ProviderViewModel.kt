@@ -80,6 +80,11 @@ class ProviderViewModel(
     /** Ticket of every request-list read (load or refresh) and of the newest one applied, so reads land in start order. */
     private var requestReads = 0
     private var appliedRead = 0
+    /**
+     * Request link waiting for a load to settle, so it is judged against a real list. Dropped by any later user
+     * navigation; not saved, since a link is a one-shot host event that a recreated host delivers again.
+     */
+    private var deferredLink: String? = null
 
     init {
         load()
@@ -114,10 +119,11 @@ class ProviderViewModel(
             } catch (_: Exception) {
                 // A request failure only counts if no newer read or mutation has already replaced this list since.
                 val superseded = requestsAt != requestsRevision || ticket < appliedRead
-                return@launch _state.update {
+                _state.update {
                     it.copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces,
                         error = if (superseded) it.error else "내 공간을 불러오지 못했어요")
                 }
+                return@launch settleDeferredLink()
             }
             // A dataset a mutation (or, for requests, a newer read) already replaced is stale; the other one is still applied.
             val applyRequests = claimRead(ticket, requestsAt)
@@ -125,7 +131,17 @@ class ProviderViewModel(
                 (if (applyRequests) it.withRequests(requests).copy(requestsStale = false) else it)
                     .copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces)
             }
+            settleDeferredLink()
         }
+    }
+
+    /** After a load settled: a failed one keeps the link for the retry, since its list says nothing about the request. */
+    private fun settleDeferredLink() {
+        val s = _state.value
+        if (s.loading || s.error != null) return
+        val id = deferredLink ?: return
+        deferredLink = null
+        open(ProviderScreen.Review(id))
     }
 
     /**
@@ -186,6 +202,7 @@ class ProviderViewModel(
         // A stale row tap can name a request a refresh already removed or decided.
         if (screen is ProviderScreen.Review && !isPending(screen.requestId)) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
         if (screen !is ProviderScreen.Register) cancelAttachmentWork()
+        deferredLink = null
         _state.update {
             val review = screen is ProviderScreen.Review
             it.copy(stack = it.stack + screen, draftError = null,
@@ -216,6 +233,7 @@ class ProviderViewModel(
         val s = _state.value
         if (s.submitting || s.screen !is ProviderScreen.Requests || tab !in RequestStatus.tabs) return
         requestsFilter = tab
+        deferredLink = null
         replaceTop(ProviderScreen.Requests(tab))
     }
 
@@ -240,6 +258,7 @@ class ProviderViewModel(
         val s = _state.value
         if (s.submitting || !s.showsTabBar || tab == ProviderTab.Chat || tab == ProviderTab.My || tab == s.rootTab) return
         val root = if (tab == ProviderTab.Requests) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home
+        deferredLink = null
         _state.update { it.copy(stack = listOf(root), draftError = null) }
     }
 
@@ -253,7 +272,38 @@ class ProviderViewModel(
     fun onBottomTab(tab: ProviderTab, host: ((ProviderTab) -> Unit)?) {
         val s = _state.value
         if (s.submitting || !s.showsTabBar) return
-        if (tab == ProviderTab.Chat || tab == ProviderTab.My) host?.invoke(tab) ?: hostUnavailable(tab) else selectTab(tab)
+        if (tab != ProviderTab.Chat && tab != ProviderTab.My) return selectTab(tab)
+        if (host == null) return hostUnavailable(tab)
+        deferredLink = null
+        host(tab)
+    }
+
+    /**
+     * Host → provider: show [tab] when the host comes back from its own screen (e.g. 내 공간 tapped on the common 마이).
+     * The current root keeps its stack; another provider root opens only from a root, so a registration, review or
+     * submit is never dropped. Returns whether [tab] is now the provider's root; Chat/My are host-owned and return false.
+     */
+    fun showRoot(tab: ProviderTab): Boolean {
+        deferredLink = null
+        // selectTab refuses Chat/My, and rootTab is never one of them.
+        if (tab != _state.value.rootTab) selectTab(tab)
+        return _state.value.rootTab == tab
+    }
+
+    /**
+     * Host → provider: open the review of [requestId] (a common screen's application link). Only from a root, like
+     * the bar; a request that is gone or already decided says so via [open]. Returns whether that review is shown now.
+     * While a load is running or has failed the list cannot answer, so the link waits on the Requests root (spinner or
+     * retry) for the load to succeed; the newest link wins and any later navigation drops it.
+     */
+    fun openRequest(requestId: String): Boolean {
+        if (!showRoot(ProviderTab.Requests) || !_state.value.showsTabBar) return false
+        if (_state.value.loading || _state.value.error != null) {
+            deferredLink = requestId
+            return false
+        }
+        open(ProviderScreen.Review(requestId))
+        return (_state.value.screen as? ProviderScreen.Review)?.requestId == requestId
     }
 
     /** HST-04 "채팅": the host owns the conversation screen; without one the action says so. */

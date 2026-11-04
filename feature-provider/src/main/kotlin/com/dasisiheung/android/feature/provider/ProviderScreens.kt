@@ -46,11 +46,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import android.os.Bundle
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
@@ -84,15 +79,16 @@ typealias ProviderBottomBar = @Composable (active: ProviderTab, onSelect: (Provi
  * [bottomBar] only on them (hidden over registration, review and dialogs); the default is [ProviderTabBar], a host with
  * the shared core-ui bar passes it here, and null hides the bar. [onTabSelected] receives Chat/My, which
  * the host owns; null [onTabSelected]/[onOpenChat] means the host has no such screen and the action says so.
- * A custom [viewModel] must pass `AndroidProviderAttachments(context.applicationContext.contentResolver)` as its
- * attachmentReader; otherwise every file selection is rejected.
+ * A host that shows common screens beside this route passes [providerViewModel] for a shared owner (see ProviderHost.kt).
+ * Any other custom [viewModel] must pass `AndroidProviderAttachments(context.applicationContext.contentResolver)` as
+ * its attachmentReader; otherwise every file selection is rejected.
  */
 @Composable
 fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: ((ProviderTab) -> Unit)? = null,
     onOpenChat: ((requestId: String) -> Unit)? = null,
-    viewModel: ProviderViewModel = defaultProviderViewModel(),
+    viewModel: ProviderViewModel = providerViewModel(),
     facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
     buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
     bottomBar: ProviderBottomBar? = DefaultProviderBottomBar,
@@ -119,16 +115,6 @@ fun ProviderRoute(
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
         }
         if (bar != null) bar(state.rootTab) { viewModel.onBottomTab(it, onTabSelected) }
-    }
-}
-
-@Composable
-private fun defaultProviderViewModel(): ProviderViewModel {
-    val attachments = rememberProviderAttachments()
-    // Empty DEFAULT_ARGS: host intent extras must not seed provider state; registry state still restores.
-    return viewModel {
-        ProviderViewModel(saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle(),
-            attachmentReader = attachments)
     }
 }
 
@@ -512,12 +498,12 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                 0 -> {
                     Text("공간의 기본 정보를\n알려 주세요", style = DsType.display, color = c.text)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Field("공간명 (최대 50자)", d.name, c) { v -> vm.editDraft { it.copy(name = v.take(50)) } }
-                        Text("${d.name.length} / 50", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                        Field("공간명 (최대 ${MAX_SPACE_TITLE}자)", d.name, c) { v -> vm.editDraft { it.copy(name = v.take(MAX_SPACE_TITLE)) } }
+                        Text("${d.name.length} / $MAX_SPACE_TITLE", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                     }
                     Field("도로명 주소", d.address, c) { v -> vm.editDraft { it.copy(address = v) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter(Char::isDigit)) } }
+                        Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, decimal = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter { ch -> ch.isDigit() || ch == '.' }) } }
                         Field("최대 수용 인원", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명")) { v -> vm.editDraft { it.copy(capacity = v.filter(Char::isDigit)) } }
                     }
                     ProviderChoiceField("건축물 용도", setOfNotNull(d.buildingUseCode), false, buildingUses, c, !state.submitting,
@@ -635,14 +621,14 @@ private fun Summary(label: String, value: String, c: DsColors) = Column(vertical
     Text(value, style = DsType.bodyMedium, color = c.text)
 }
 
-/** v3/TextField (52dp) via core-ui DsTextField; [unit] renders e.g. "80㎡" while state stays digits-only. */
+/** v3/TextField (52dp) via core-ui DsTextField; [unit] renders e.g. "80㎡" while state stays digits (area: digits and a dot). */
 @Composable
 private fun Field(
-    label: String, value: String, c: DsColors, modifier: Modifier = Modifier, number: Boolean = false,
+    label: String, value: String, c: DsColors, modifier: Modifier = Modifier, number: Boolean = false, decimal: Boolean = false,
     unit: VisualTransformation = VisualTransformation.None, @DrawableRes trailing: Int? = null, onChange: (String) -> Unit,
 ) = DsTextField(
     label, value, onChange, modifier,
-    keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text),
+    keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Text),
     visualTransformation = unit,
     trailing = trailing?.let { { Box(Modifier.padding(end = 8.dp)) { Icon(it, 20) } } },
 )

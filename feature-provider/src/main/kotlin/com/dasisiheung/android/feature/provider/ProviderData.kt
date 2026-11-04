@@ -113,7 +113,20 @@ fun rejectReasonError(reason: String): String? = reason.trim().let {
 /** REG-02 four equipment categories (Figma 760:3790…). */
 enum class Equip(val label: String) { Included("포함"), Extra("추가 비용"), Bring("직접 준비"), Unknown("정보 없음") }
 
-/** Saved-state metadata only. Content remains with its document provider; nothing is uploaded. */
+/** Backend SpaceRequest bounds (pinned source 57ebad8a, dto/space/SpaceRequest.java). */
+const val MAX_SPACE_TITLE = 60
+const val MAX_DAILY_PRICE = 10_000_000
+/** areaSqm: @DecimalMin("1.00") @Digits(integer = 6, fraction = 2). */
+private val AREA_SQM = Regex("""\d{1,6}(\.\d{1,2})?""")
+
+/**
+ * Saved-state metadata only. Content remains with its document provider; nothing is uploaded.
+ *
+ * Not yet mappable to the backend SpaceRequest: it requires description, latitude/longitude and at least one
+ * activityType, which this form does not collect; buildingUse is required there but optional here; [period] is free
+ * text, not the availableDates set. [capacity], [equipment] and [negotiable] have no SpaceRequest field and must not
+ * be sent; region is judged by the server from the coordinates.
+ */
 data class SpaceDraft(
     val name: String = "",
     val address: String = "",
@@ -138,15 +151,17 @@ data class SpaceDraft(
 fun SpaceDraft.stepError(step: Int): String? = when (step) {
     0 -> when {
         name.isBlank() -> "공간명을 입력해 주세요"
-        name.length > 50 -> "공간명은 50자까지 쓸 수 있어요"
+        name.length > MAX_SPACE_TITLE -> "공간명은 ${MAX_SPACE_TITLE}자까지 쓸 수 있어요"
         address.isBlank() -> "도로명 주소를 입력해 주세요"
-        area.toIntOrNull()?.takeIf { it > 0 } == null -> "전용 면적을 숫자로 입력해 주세요"
+        area.isBlank() -> "전용 면적을 숫자로 입력해 주세요"
+        !AREA_SQM.matches(area) || area.toBigDecimal() < java.math.BigDecimal.ONE -> "전용 면적은 1~999,999.99㎡, 소수 둘째 자리까지 입력할 수 있어요"
         capacity.toIntOrNull()?.takeIf { it > 0 } == null -> "최대 수용 인원을 숫자로 입력해 주세요"
         else -> null
     }
     1 -> if (equipment.values.all { it.isBlank() }) "비품을 한 항목 이상 입력해 주세요" else null
     2 -> when {
-        pricePerDay.toIntOrNull()?.takeIf { it > 0 } == null -> "기본 요금을 숫자로 입력해 주세요"
+        pricePerDay.toIntOrNull()?.takeIf { it >= 0 } == null -> "기본 요금을 숫자로 입력해 주세요"
+        pricePerDay.toInt() > MAX_DAILY_PRICE -> "기본 요금은 1일 10,000,000원까지 입력할 수 있어요"
         period.isBlank() -> "이용 가능 기간을 입력해 주세요"
         else -> null
     }
@@ -172,7 +187,10 @@ interface ProviderRepository {
      * Throws [ApprovalBlockedException] when the request is no longer pending.
      */
     suspend fun reject(id: String, reason: String): SpaceRequest
-    /** Local simulation only: no upload or submit contract exists. Returns the updated space list. */
+    /**
+     * Local simulation only: the backend has register and photo/proof upload endpoints, but the Android remote
+     * submit/upload is not implemented. Returns the updated space list.
+     */
     suspend fun submit(draft: SpaceDraft): List<Space>
 }
 
