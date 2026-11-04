@@ -1,10 +1,11 @@
 package com.dasisiheung.android.feature.provider
 
 import java.time.LocalDate
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
-// LOCAL FAKE. Status names and decision rules follow the merged backend provider API (backend main e2d387c6,
-// read-only reference); this module has no network layer, so nothing here is a live server call.
+// Screen models and rules. Status names and decision rules follow the backend provider API; the live implementation
+// is RemoteProviderRepository, and the local fixtures live in the debug source set.
 
 /** Server SpaceStatus, one-to-one; an unknown code maps to null instead of being folded into a known state. */
 enum class SpaceStatus(val serverCode: String, val label: String) {
@@ -28,7 +29,8 @@ data class Space(
     val id: String,
     val name: String,
     val summary: String,
-    val status: SpaceStatus,
+    /** Null: a code this build does not know. The card says so instead of folding it into a known state. */
+    val status: SpaceStatus?,
     val fixReason: String? = null,
 )
 
@@ -61,10 +63,13 @@ data class SpaceRequest(
     val end: LocalDate,
     /** Amount for the whole period, as the server reports it; not a daily rate. */
     val agreedPrice: Int,
-    val plan: String,
+    /** Null in a list row: the server sends the plan only with one request ([ProviderRepository.request]). */
+    val plan: String?,
     val status: RequestStatus = RequestStatus.Pending,
     /** Server statusReason, e.g. the provider's rejection reason. */
     val statusReason: String? = null,
+    /** A price offer is waiting for an answer: [agreedPrice] is not final and the server refuses approval. */
+    val negotiating: Boolean = false,
 )
 
 enum class Overlap(val label: String) { Partial("부분 겹침"), Full("전체 겹침") }
@@ -82,6 +87,12 @@ fun confirmedOverlap(target: SpaceRequest, all: List<SpaceRequest>): SpaceReques
     all.firstOrNull { it.status == RequestStatus.Approved && target.overlaps(it) }
 
 class ApprovalBlockedException(message: String) : IllegalStateException(message)
+
+/** The server answered 401/403. [message] is shown as is. */
+class ProviderAccessException(message: String) : IllegalStateException(message)
+
+/** A decision got no usable answer and may have been applied: re-read, never send it again. [message] is shown as is. */
+class DecisionOutcomeUnknownException(message: String) : IllegalStateException(message)
 
 /** Approves [id] and closes only the overlapping pending rows, all-or-nothing (mirrors the backend rule). */
 fun approve(id: String, all: List<SpaceRequest>): List<SpaceRequest> {
@@ -175,8 +186,14 @@ fun SpaceDraft.stepError(step: Int): String? = when (step) {
 }
 
 interface ProviderRepository {
+    /** False: registration is not connected, so its screens stay closed rather than pretending to submit. */
+    val registrationAvailable: Boolean get() = false
+    /** Emits when the identity this repository belongs to is gone; its data must not outlive that. */
+    val sessionEnded: Flow<Unit> get() = emptyFlow()
     suspend fun spaces(): List<Space>
     suspend fun requests(): List<SpaceRequest>
+    /** One request with its plan. */
+    suspend fun request(id: String): SpaceRequest
     /**
      * Returns only the approved request, like the server; the overlapping requests it closed show up on the next
      * [requests]. Throws [ApprovalBlockedException] when approval is not allowed.
@@ -187,53 +204,6 @@ interface ProviderRepository {
      * Throws [ApprovalBlockedException] when the request is no longer pending.
      */
     suspend fun reject(id: String, reason: String): SpaceRequest
-    /**
-     * Local simulation only: the backend has register and photo/proof upload endpoints, but the Android remote
-     * submit/upload is not implemented. Returns the updated space list.
-     */
+    /** Local fixtures only, behind [registrationAvailable]. Returns the updated space list. */
     suspend fun submit(draft: SpaceDraft): List<Space>
-}
-
-class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderRepository {
-    private val d = LocalDate.of(2026, 11, 1)
-    private var spaces = listOf(
-        Space("s1", "배곧 아브뉴프랑 팝업A", "80㎡ · 30,000원 / 일", SpaceStatus.Published),
-        Space("s2", "정왕동 상가 2층 전시공간", "검수 심사 중 · 증빙 재첨부 필요", SpaceStatus.RevisionRequested,
-            "임대차계약서를 알아볼 수 없어요. 다시 첨부해 주세요."),
-    )
-    var requests = listOf(
-        SpaceRequest("r1", "s1", "홍길동", "팝업 판매 · 공예품", d, d.plusDays(2), 85_000,
-            "시흥 로컬 청년 창작자들과 함께 자체 제작 수공예품을 전시 및 판매합니다."),
-        SpaceRequest("r2", "s1", "김OO", "전시", d.plusDays(1), d.plusDays(2), 60_000, "소규모 사진 전시"),
-        SpaceRequest("r3", "s1", "박OO", "워크숍", d, d.plusDays(2), 90_000, "가죽 공예 원데이 클래스"),
-    )
-    var failNext = false
-
-    private suspend fun step() { delay(latencyMs); if (failNext) { failNext = false; error("fake failure") } }
-
-    override suspend fun spaces(): List<Space> { step(); return spaces }
-    override suspend fun requests(): List<SpaceRequest> = requests
-
-    // Single assignment after computing the whole new list = atomic within this simulation.
-    override suspend fun approve(id: String): SpaceRequest {
-        step()
-        requests = approve(id, requests)
-        return requests.first { it.id == id }
-    }
-
-    override suspend fun reject(id: String, reason: String): SpaceRequest {
-        step()
-        rejectReasonError(reason)?.let { throw IllegalArgumentException(it) }
-        val target = requests.firstOrNull { it.id == id && it.status == RequestStatus.Pending }
-            ?: throw ApprovalBlockedException("이미 처리된 신청이에요")
-        val rejected = target.copy(status = RequestStatus.Rejected, statusReason = reason.trim())
-        requests = requests.map { if (it.id == id) rejected else it }
-        return rejected
-    }
-
-    override suspend fun submit(draft: SpaceDraft): List<Space> {
-        step()
-        spaces = spaces + Space("s${spaces.size + 1}", draft.name, "${draft.area}㎡ · ${draft.pricePerDay}원 / 일", SpaceStatus.PendingReview)
-        return spaces
-    }
 }

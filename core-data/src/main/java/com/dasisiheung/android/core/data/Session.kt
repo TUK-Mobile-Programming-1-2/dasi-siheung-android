@@ -48,6 +48,12 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
         previous?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
     }
 
+    /** One attempt with the current token, only if [precondition] holds when it is read. Never refreshes and never replays. */
+    suspend fun <T> mutateOnce(precondition: () -> Boolean, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
+        val tokens = mutex.withLock { if (precondition()) store.read() else null } ?: return ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+        return call(tokens.authorization())
+    }
+
     suspend fun <T> readWithRefresh(call: suspend (String) -> ApiResult<T>): ApiResult<T> {
         val snapshot = mutex.withLock { store.read()?.let { generation to it } }
             ?: return ApiResult.Failure(ApiResult.Kind.HTTP, 401)

@@ -18,11 +18,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * the same owner here and to ProviderRoute's `viewModel`, so returning to the provider keeps its stack and draft.
  */
 @Composable
-fun providerViewModel(owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)): ProviderViewModel {
+fun providerViewModel(
+    owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current),
+    repository: () -> ProviderRepository,
+): ProviderViewModel {
     val attachments = rememberProviderAttachments()
     // Empty DEFAULT_ARGS: host intent extras must not seed provider state; registry state still restores.
     return viewModel(owner) {
-        ProviderViewModel(saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle(),
+        ProviderViewModel(repository(), saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle(),
             attachmentReader = attachments)
     }
 }

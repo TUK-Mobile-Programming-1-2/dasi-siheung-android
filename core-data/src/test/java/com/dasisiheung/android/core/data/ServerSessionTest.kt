@@ -264,6 +264,57 @@ class ServerSessionTest {
         assertEquals(listOf("old-refresh"), revoked); assertNull(other.role.value)
     }
 
+    // ---- authenticated calls ----
+
+    private suspend fun signedInProvider(): SessionSnapshot {
+        respond(200, tokenJson(role = "PROVIDER")); session.login("x@example.com", "p"); next()
+        return session.snapshot.value
+    }
+    @Test fun mutateOnceNeverReplaysA401AndOnlyRenewsTheToken() = runTest {
+        val origin = signedInProvider()
+        respond(401, error("EXPIRED_TOKEN")); respond(200, tokenJson(role = "PROVIDER", access = "a2", refresh = "r2")); respond(200, profileJson(role = "PROVIDER"))
+        val sent = mutableListOf<String>()
+        val result = session.mutateOnce<Unit>(origin) { sent += it; ApiResult.Failure(ApiResult.Kind.SERVER, 401) }
+        assertEquals(listOf("Bearer a1"), sent)
+        assertEquals(401, (result as ApiResult.Failure).status) // the caller decides; nothing was sent twice
+        assertEquals("a2", store.value?.accessToken); assertEquals(origin, session.snapshot.value)
+        val again = session.mutateOnce(origin) { sent += it; ApiResult.Success(Unit, 200) }
+        assertEquals(listOf("Bearer a1", "Bearer a2"), sent); assertTrue(again is ApiResult.Success)
+    }
+    @Test fun mutateOnceWithADeadRefreshTokenEndsTheSessionWithoutReplay() = runTest {
+        val origin = signedInProvider()
+        respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
+        var sent = 0
+        session.mutateOnce<Unit>(origin) { sent++; ApiResult.Failure(ApiResult.Kind.SERVER, 401) }
+        assertEquals(1, sent); assertNull(store.value)
+        assertNull(session.role.value); assertTrue(session.snapshot.value.expired)
+    }
+    @Test fun aStaleIdentityNeverSends() = runTest {
+        val origin = signedInProvider()
+        val stale = origin.copy(scope = origin.scope - 1)
+        var sent = 0
+        assertEquals(401, (session.mutateOnce<Unit>(stale) { sent++; ApiResult.Success(Unit, 200) } as ApiResult.Failure).status)
+        assertEquals(401, (session.read<Unit>(stale) { sent++; ApiResult.Success(Unit, 200) } as ApiResult.Failure).status)
+        assertEquals(0, sent); assertEquals(1L, server.requestCount.toLong())
+    }
+    @Test fun aReadIsDiscardedWhenTheIdentityChangesInFlight() = runTest {
+        val origin = signedInProvider()
+        respond(200, """{"success":true}""") // logout
+        val result = session.read(origin) { session.signOut(); ApiResult.Success("old account", 200) }
+        assertEquals(401, (result as ApiResult.Failure).status)
+    }
+    @Test fun aMutationReplyIsDiscardedWhenTheIdentityChangesInFlightAndNothingIsRefreshed() = runTest {
+        val origin = signedInProvider()
+        respond(200, """{"success":true}""") // logout
+        var sent = 0
+        val result = session.mutateOnce(origin) { sent++; session.signOut(); ApiResult.Failure(ApiResult.Kind.SERVER, 401) }
+        assertEquals(401, (result as ApiResult.Failure).status)
+        assertEquals(1, sent); assertEquals(2, server.requestCount) // login + logout only: no token refresh, no replay
+        val second = signedInProvider(); respond(200, """{"success":true}""")
+        val ok = session.mutateOnce(second) { session.signOut(); ApiResult.Success("old account", 200) }
+        assertEquals(401, (ok as ApiResult.Failure).status) // a success for a gone identity is dropped too
+    }
+
     // ---- secrets ----
 
     @Test fun requestsAndTokensDoNotPrintSecrets() {

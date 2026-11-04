@@ -88,7 +88,7 @@ fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: ((ProviderTab) -> Unit)? = null,
     onOpenChat: ((requestId: String) -> Unit)? = null,
-    viewModel: ProviderViewModel = providerViewModel(),
+    viewModel: ProviderViewModel,
     facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
     buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
     bottomBar: ProviderBottomBar? = DefaultProviderBottomBar,
@@ -224,7 +224,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                     Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c)
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     // Paused/hidden spaces are neither public nor in review, so they are in neither count.
-                    Stat(state.spaces.count { it.status.inReview }, "검수 중", c.text, c)
+                    Stat(state.spaces.count { it.status?.inReview == true }, "검수 중", c.text, c)
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     Stat(state.pendingCount, "대기 신청", c.pointText, c)
                 }
@@ -243,12 +243,12 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                 Column(
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
                         .dashedBorder(c.inactive, 18.dp)
-                        .clickable(role = Role.Button) { vm.open(ProviderScreen.Register()) }.padding(vertical = 22.dp),
+                        .clickable(enabled = state.registrationAvailable, role = Role.Button) { vm.open(ProviderScreen.Register()) }.padding(vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(Modifier.size(44.dp).clip(PillShape).background(c.pointTint), Alignment.Center) { Icon(R.drawable.provider_ic_plus, 22) }
                     Text("새 공간 등록하기", style = LabelBold, color = c.text)
-                    Text("빈 상가 정보를 올리면 검수 후 지도에 공개돼요", style = DsType.caption, color = c.textSub)
+                    Text(if (state.registrationAvailable) "빈 상가 정보를 올리면 검수 후 지도에 공개돼요" else "공간 등록은 아직 앱에서 준비 중이에요", style = DsType.caption, color = c.textSub)
                 }
             }
             item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
@@ -273,9 +273,9 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
             // Figma Noto Emoji glyph (monochrome), white at 75% (color/on-media-sub); exported as vectors from 703:13862 / 703:13882.
             Image(painterResource(glyph), null, Modifier.align(Alignment.Center), alpha = .75f)
             Box(Modifier.padding(12.dp)) {
-                when (space.status) {
-                    SpaceStatus.Published -> Pill(space.status.label, c.surface, c.success)
-                    else -> Pill(space.status.label, c.pointTint, c.warning)
+                when (val status = space.status) {
+                    SpaceStatus.Published -> Pill(status.label, c.surface, c.success)
+                    else -> Pill(status?.label ?: "상태 확인 필요", c.pointTint, c.warning)
                 }
             }
         }
@@ -384,7 +384,7 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                 KV("희망 기간", "${r.start.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} ~ ${md.format(r.end)} (${r.end.toEpochDay() - r.start.toEpochDay() + 1}일)", c)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text("최종 합의 금액", style = CaptionBold, color = c.text)
+                    Text(if (r.negotiating) "현재 협의 금액" else "최종 합의 금액", style = CaptionBold, color = c.text)
                     Text("${won.format(r.agreedPrice)}원", style = t(17, 24, FontWeight.Bold), color = c.text)
                 }
             }
@@ -401,11 +401,21 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(r.plan, style = t(13, 18), color = c.text, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                val plan = r.plan ?: state.reviewPlan
+                when {
+                    plan != null -> Text(plan, style = t(13, 18), color = c.text, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                    state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("활동 계획서를 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+                        Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
+                    }
+                    else -> Text("활동 계획서를 불러오고 있어요", style = DsType.caption, color = c.textSub)
+                }
             }
             Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
             Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("승인 전 확인", style = DsType.heading, color = c.text)
+                // The offer screens are not connected yet, so this is the end of the road in the app for now.
+                if (r.negotiating) Text("가격 협의가 끝나야 승인할 수 있어요. 앱의 가격 협의 화면은 아직 준비 중이에요", style = LabelBold, color = c.warning)
                 if (blockedBy != null) Text("${blockedBy.applicant} 님의 확정 예약(${blockedBy.period()})과 겹쳐 승인할 수 없어요", style = LabelBold, color = c.danger)
                 else if (conflicts.isEmpty()) Text("겹치는 신청이 없어요", style = DsType.caption, color = c.success)
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.pointTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -435,7 +445,7 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("거절", c.surfaceRaised, c.text, Modifier.width(104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
             Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                BodyBold, enabled = !state.submitting && blockedBy == null) { vm.askApprove() }
+                BodyBold, enabled = !state.submitting && blockedBy == null && !r.negotiating) { vm.askApprove() }
         }
     }
     // Figma "HOST 신청 승인 확인"; M3 dialog supplies the scrim + tap-outside dismiss. Confirm buttons call the guarded VM actions directly.

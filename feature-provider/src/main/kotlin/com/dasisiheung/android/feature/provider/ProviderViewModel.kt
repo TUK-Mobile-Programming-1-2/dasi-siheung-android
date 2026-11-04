@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -38,6 +40,10 @@ data class ProviderUiState(
     val rejectError: String? = null,
     /** The latest request-list refresh failed, so statuses and counts may be outdated; the UI offers a retry. */
     val requestsStale: Boolean = false,
+    /** Plan of the open review, when its list row came without one; [reviewPlanFailed] offers a retry. */
+    val reviewPlan: String? = null,
+    val reviewPlanFailed: Boolean = false,
+    val registrationAvailable: Boolean = true,
 ) {
     val screen get() = stack.last()
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
@@ -47,7 +53,7 @@ data class ProviderUiState(
 }
 
 class ProviderViewModel(
-    private val repo: ProviderRepository = FakeProviderRepository(),
+    private val repo: ProviderRepository,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val attachmentReader: ProviderAttachmentReader = UnavailableAttachmentReader,
 ) : ViewModel() {
@@ -63,8 +69,9 @@ class ProviderViewModel(
                 draft = draft ?: SpaceDraft(),
                 stack = listOfNotNull(
                     if (saved.get<Any?>(KEY_ROOT) == ProviderTab.Requests.name) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home,
-                    (saved.get<Any?>(KEY_STEP) as? Int)?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) },
+                    (saved.get<Any?>(KEY_STEP) as? Int)?.takeIf { repo.registrationAvailable }?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) },
                 ),
+                registrationAvailable = repo.registrationAvailable,
                 toast = if (draft != restored) "일부 입력이 너무 길어 줄였어요" else null,
             )
         )
@@ -73,6 +80,7 @@ class ProviderViewModel(
 
     private var loadJob: Job? = null
     private var attachmentJob: Job? = null
+    private var planJob: Job? = null
     private var attachmentRevision = 0
     /** Bumped per dataset by every completed mutation, so an earlier load cannot overwrite that dataset only. */
     private var spacesRevision = 0
@@ -96,6 +104,25 @@ class ProviderViewModel(
                 saved[KEY_FILTER] = requestsFilter.name
             }
         }
+        viewModelScope.launch { repo.sessionEnded.take(1).collect { endSession() } }
+    }
+
+    /** The identity is gone: this VM never works again, and nothing of that account stays in memory or saved state. */
+    private fun endSession() {
+        viewModelScope.cancel()
+        _state.value = ProviderUiState(loading = false, registrationAvailable = repo.registrationAvailable)
+        saved.keys().forEach { saved.remove<Any?>(it) }
+    }
+
+    /** 401/403 on a read: what this account saw must not stay on screen. The root shows why and can retry. */
+    private fun denied(message: String?) {
+        spacesRevision++
+        requestsRevision++
+        deferredLink = null
+        _state.update {
+            it.copy(loading = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
+                reviewPlan = null, stack = listOf(it.stack.first()))
+        }
     }
 
     fun load() {
@@ -109,6 +136,8 @@ class ProviderViewModel(
                 repo.spaces()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ProviderAccessException) {
+                return@launch denied(e.message)
             } catch (_: Exception) {
                 return@launch _state.update { it.copy(loading = false, error = "내 공간을 불러오지 못했어요") }
             }
@@ -116,6 +145,8 @@ class ProviderViewModel(
                 repo.requests()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ProviderAccessException) {
+                return@launch denied(e.message)
             } catch (_: Exception) {
                 // A request failure only counts if no newer read or mutation has already replaced this list since.
                 val superseded = requestsAt != requestsRevision || ticket < appliedRead
@@ -168,6 +199,8 @@ class ProviderViewModel(
         } catch (e: CancellationException) {
             if (current()) _state.update { it.copy(requestsStale = true) }
             throw e
+        } catch (e: ProviderAccessException) {
+            return denied(e.message)
         } catch (_: Exception) {
             if (current()) _state.update { it.copy(requestsStale = true, toast = "목록을 새로 불러오지 못했어요") }
             return
@@ -201,6 +234,7 @@ class ProviderViewModel(
         if (s.submitting || s.screen::class == screen::class) return
         // A stale row tap can name a request a refresh already removed or decided.
         if (screen is ProviderScreen.Review && !isPending(screen.requestId)) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
+        if (screen is ProviderScreen.Register && !s.registrationAvailable) return _state.update { it.copy(toast = "공간 등록은 아직 앱에서 준비 중이에요") }
         if (screen !is ProviderScreen.Register) cancelAttachmentWork()
         deferredLink = null
         _state.update {
@@ -208,6 +242,31 @@ class ProviderViewModel(
             it.copy(stack = it.stack + screen, draftError = null,
                 rejectReason = if (review) "" else it.rejectReason, rejectError = if (review) null else it.rejectError)
         }
+        if (screen is ProviderScreen.Review) loadReviewPlan(screen.requestId)
+    }
+
+    /** The list row has no plan on the live server; it is fetched for the open review only and never blocks a decision. */
+    private fun loadReviewPlan(id: String) {
+        planJob?.cancel()
+        _state.update { it.copy(reviewPlan = null, reviewPlanFailed = false) }
+        if (_state.value.requests.firstOrNull { it.id == id }?.plan != null) return
+        fun stillOpen() = (_state.value.screen as? ProviderScreen.Review)?.requestId == id
+        planJob = viewModelScope.launch {
+            try {
+                val plan = repo.request(id).plan
+                if (stillOpen()) _state.update { it.copy(reviewPlan = plan.orEmpty()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ProviderAccessException) {
+                denied(e.message)
+            } catch (_: Exception) {
+                if (stillOpen()) _state.update { it.copy(reviewPlanFailed = true) }
+            }
+        }
+    }
+
+    fun retryReviewPlan() {
+        (_state.value.screen as? ProviderScreen.Review)?.let { loadReviewPlan(it.requestId) }
     }
 
     /** Returns false when already at the root so the caller can exit the provider flow. */
@@ -375,10 +434,11 @@ class ProviderViewModel(
                 _state.update { it.copy(submitting = false) }
                 throw e
             } catch (e: Exception) {
-                val msg = (e as? ApprovalBlockedException)?.message ?: "처리하지 못했어요. 다시 시도해 주세요"
+                val answered = e is ApprovalBlockedException || e is ProviderAccessException || e is DecisionOutcomeUnknownException
+                val msg = if (answered) e.message else "처리하지 못했어요. 다시 시도해 주세요"
                 _state.update { it.copy(submitting = false, toast = msg) }
-                // A refusal means this list disagrees with the server (decided or closed elsewhere): read it again.
-                if (e is ApprovalBlockedException) refreshRequests()
+                // This list may disagree with the server (refused, or possibly applied): read it again. The decision is never resent.
+                if (answered) refreshRequests()
                 return@launch
             }
             requestsRevision++
