@@ -71,15 +71,21 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
                 val normalized = if (response is ApiResult.Success && response.data == null)
                     ApiResult.Failure(ApiResult.Kind.PROTOCOL, response.status) else response
                 var revoke: SessionTokens? = null
-                val committed: ApiResult<SessionTokens> = mutex.withLock {
+                val committed: Result<ApiResult<SessionTokens>> = runCatching { mutex.withLock {
                     if (generation != snapshot.first) {
                         if (normalized is ApiResult.Success) revoke = normalized.data?.tokens()
                         ApiResult.Failure(ApiResult.Kind.HTTP, 401)
                     } else when (normalized) {
                         is ApiResult.Success -> {
                             val tokens = requireNotNull(normalized.data).tokens()
-                            store.replace(tokens)
-                            ApiResult.Success(tokens, normalized.status)
+                            if (tokens.answersFor(current)) {
+                                store.replace(tokens)
+                                ApiResult.Success(tokens, normalized.status)
+                            } else {
+                                revoke = tokens
+                                generation++; store.replace(null)
+                                ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+                            }
                         }
                         is ApiResult.Failure -> {
                             if (normalized.status == 401 || normalized.status == 403 || normalized.kind == ApiResult.Kind.PROTOCOL) {
@@ -88,9 +94,9 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
                             normalized
                         }
                     }
-                }
-                revoke?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
-                committed
+                } }
+                revoke?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } } // also when the store refused: nobody holds this token
+                committed.getOrThrow()
             }
             currentCoroutineContext().ensureActive()
             result
@@ -103,3 +109,5 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
 }
 private fun TokenResponse.tokens() = SessionTokens(tokenType, accessToken, refreshToken, member.id, member.role)
 private fun SessionTokens.authorization() = "$tokenType $accessToken"
+/** A refresh never changes who is signed in, and stored tokens without an identity cannot gain one this way. */
+private fun SessionTokens.answersFor(stored: SessionTokens) = memberId == stored.memberId && role == stored.role && role?.toAccountRole() != null
