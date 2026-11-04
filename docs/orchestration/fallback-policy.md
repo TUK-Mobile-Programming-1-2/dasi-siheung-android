@@ -18,7 +18,7 @@ This is an operating policy for supervised sessions, not an installed automatic 
 | Unavailable role | Eligible existing replacement | Limit |
 | --- | --- | --- |
 | Codex coordinator / contracts / integration | Same-team Claude, after a recorded handoff | May coordinate and perform assigned checks in its own worktree. Only test Claude acting as test coordinator may maintain canonical test orchestration records. No cross-worktree writes. |
-| Claude implementation / integration fixes | Same-team Codex, after a recorded file assignment | Only the assigned implementation files; arrange an independent review. |
+| Claude implementation / integration fixes | Same-team Codex, after a recorded file assignment | Only the assigned implementation files; arrange an independent review. Latest model routing and explicit authority in session-policy.md take precedence. |
 | Antigravity UI / accessibility / acceptance review | Same-team Codex, then Claude, who did not author the change | Requires actual screenshot, emulator/browser and relevant connector capabilities. Self-checks do not count as independent acceptance. |
 | Figma / Notion / document confirmation | Another existing member of that confirmation team | Original source access and required skills are prerequisites. Without them, record the check as blocked. |
 | Both Codex and Claude unavailable | Antigravity may record evidence and read-only triage | No implementation, integration or coordinator write authority. Pause affected development and report to the user. |
@@ -31,7 +31,7 @@ Availability alone does not confer capability. Check the actual model, worktree,
 | Trigger | Required response |
 | --- | --- |
 | Context window nearly full | Checkpoint before exhaustion; use supported compaction in the same session. If recovery requires a replacement session, obtain separate authorization. This is distinct from account quota exhaustion. |
-| Token, usage, daily quota, credits or budget exhausted | Stop calls to the exhausted capacity, record the actual error and any provider-reported reset, then select an eligible different available provider. No account rotation, purchased capacity or credential changes. |
+| Token, usage, daily quota, credits or budget exhausted | Stop calls to the exhausted capacity, record the actual error and any provider-reported reset, then select an eligible different available provider only where session-policy.md routing and explicit authority allow it; otherwise the work stays pending. No account rotation, purchased capacity or credential changes. |
 | Transient rate limit (429) | Classify the response first. For an idempotent read only, allow at most two retries, waiting at least 2 then 10 seconds and honoring a longer Retry-After. If reset is long, checkpoint and defer instead of blocking the coordinator. Quota/funds errors must not be retried as transient throttling. |
 | Provider 5xx / timeout / network outage | At most two retries for idempotent reads with the same delay policy. For a write, dispatch or other ambiguous side effect, inspect the receipt and resulting state before retrying. Then hand off or mark blocked. |
 | Authentication / permission / revoked access | Stop the affected operation and report the missing access. Never copy credentials, switch accounts or broaden permission. Other independent authorized work may continue. |

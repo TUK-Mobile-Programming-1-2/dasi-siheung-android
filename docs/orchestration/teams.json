@@ -59,7 +59,7 @@
   "historicalTeams": [
     {
       "id": "test",
-      "name": "test 개인 개발·총괄팀",
+      "name": "test QA·총괄팀",
       "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
       "branch": "test",
       "members": [
@@ -81,7 +81,7 @@
         },
         {
           "agent": "claude",
-          "role": "통합 오류 수정",
+          "role": "과거 통합 오류 수정 (현재 test 권한 아님)",
           "terminal": "term_7a34379f-c44f-4595-88a0-f73ff844de24",
           "status": "historical-unassigned",
           "observedTerminalStatus": "running",
@@ -122,13 +122,13 @@
         "pentagiDeployment": "single instance in test; do not replicate credentials"
       },
       "orcaWorktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
-      "scope": "Lee Woojin personal test consolidation; shared acceptance occurs in integration."
+      "scope": "Lee Woojin QA: functional tests and reports only; fixes arrive by reviewed common/provider PRs; shared acceptance occurs in integration."
     },
     {
       "id": "common",
       "name": "common팀",
       "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
-      "branch": "dldnwls07/common",
+      "branch": "common",
       "members": [
         {
           "agent": "codex",
@@ -183,7 +183,7 @@
         }
       ],
       "humanOwner": "이우진",
-      "scope": "로그인·회원가입, 공통 컴포넌트와 02 공통 화면(마이·설정·채팅 목록·신고·권한 안내·공통 시스템)",
+      "scope": "로그인·회원가입과 배정된 최소 공통 기반. 02 공통 화면은 김예지 소유이며 명시적 배정이 있을 때만 작업",
       "skills": {
         "count": 13,
         "installed": true,
@@ -199,7 +199,7 @@
       "id": "provider",
       "name": "provider팀",
       "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
-      "branch": "dldnwls07/provider",
+      "branch": "provider",
       "members": [
         {
           "agent": "codex",
