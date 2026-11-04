@@ -303,6 +303,17 @@ class ServerSessionTest {
         val result = session.read(origin) { session.signOut(); ApiResult.Success("old account", 200) }
         assertEquals(401, (result as ApiResult.Failure).status)
     }
+    @Test fun aMutationReplyIsDiscardedWhenTheIdentityChangesInFlightAndNothingIsRefreshed() = runTest {
+        val origin = signedInProvider()
+        respond(200, """{"success":true}""") // logout
+        var sent = 0
+        val result = session.mutateOnce(origin) { sent++; session.signOut(); ApiResult.Failure(ApiResult.Kind.SERVER, 401) }
+        assertEquals(401, (result as ApiResult.Failure).status)
+        assertEquals(1, sent); assertEquals(2, server.requestCount) // login + logout only: no token refresh, no replay
+        val second = signedInProvider(); respond(200, """{"success":true}""")
+        val ok = session.mutateOnce(second) { session.signOut(); ApiResult.Success("old account", 200) }
+        assertEquals(401, (ok as ApiResult.Failure).status) // a success for a gone identity is dropped too
+    }
 
     // ---- secrets ----
 

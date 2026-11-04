@@ -150,7 +150,8 @@ class ServerSession(
 
     override suspend fun <T> mutateOnce(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
         val result = sessions.mutateOnce({ state.value == origin }, call)
-        if (result is ApiResult.Failure && result.status == 401 && state.value == origin) {
+        if (state.value != origin) return staleIdentity // like read(): a reply for an old identity is not handed to the new one
+        if (result is ApiResult.Failure && result.status == 401) {
             try {
                 sessions.readWithRefresh { apiCall { memberApi.me(it) } }
             } catch (e: CancellationException) {
