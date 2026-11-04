@@ -1,0 +1,108 @@
+package com.dasisiheung.android
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.SessionSnapshot
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsBottomNavigation
+import com.dasisiheung.android.core.ui.ProviderTabItem
+import com.dasisiheung.android.feature.common.CommonNavigator
+import com.dasisiheung.android.feature.common.CommonRoutes
+import com.dasisiheung.android.feature.common.commonGraph
+import com.dasisiheung.android.feature.provider.ProviderBottomBar
+import com.dasisiheung.android.feature.provider.ProviderRepository
+import com.dasisiheung.android.feature.provider.ProviderRoute
+import com.dasisiheung.android.feature.provider.ProviderTab
+import com.dasisiheung.android.feature.provider.commonExits
+import com.dasisiheung.android.feature.provider.providerViewModel
+
+/** The repository for one signed-in identity: the live server in release, fixtures in debug (bound per source set). */
+fun interface ProviderRepositories {
+    fun forIdentity(identity: SessionSnapshot): ProviderRepository
+}
+
+private const val PROVIDER_ROOT = "provider"
+
+/** The common tab a route belongs to; provider roots draw the same bar inside ProviderRoute. */
+internal fun commonTabOf(route: String?): ProviderTabItem? = when (route) {
+    CommonRoutes.MY -> ProviderTabItem.My
+    CommonRoutes.CHAT_LIST -> ProviderTabItem.Chat
+    else -> null
+}
+
+/**
+ * Signed-in host of a server-confirmed PROVIDER: provider roots at the bottom of the stack, 마이/채팅 pushed above them.
+ * [MainActivity] keys this by the identity scope, and [providerViewModel]'s VM ends itself when that identity does.
+ * Conversations stay null: a request id is not a conversation id, so the screens say "not connected".
+ */
+@Composable
+internal fun ProviderSignedInHost(
+    identity: SessionSnapshot,
+    repositories: ProviderRepositories,
+    toLogin: (AccountRole?) -> Unit,
+    onExit: () -> Unit,
+) {
+    val nav = rememberNavController()
+    val current by nav.currentBackStackEntryAsState()
+    val root = remember(current) { runCatching { nav.getBackStackEntry(PROVIDER_ROOT) }.getOrNull() }
+    val viewModel = root?.let { providerViewModel(it) { repositories.forIdentity(identity) } }
+    val toRoot = remember(nav) { { nav.popBackStack(PROVIDER_ROOT, inclusive = false); Unit } }
+    val showCommon = remember(nav) {
+        { route: String -> nav.navigate(route) { popUpTo(PROVIDER_ROOT) { inclusive = false }; launchSingleTop = true } }
+    }
+    val exits by rememberUpdatedState(viewModel?.commonExits(toRoot))
+    val latestToLogin by rememberUpdatedState(toLogin)
+    val navigator = remember(nav) {
+        CommonNavigator(
+            openApplications = { exits?.openApplications?.invoke() },
+            openChatTab = { showCommon(CommonRoutes.CHAT_LIST) },
+            browseSpaces = { exits?.browseSpaces?.invoke() },
+            toLogin = { latestToLogin(it) },
+            appVersion = BuildConfig.VERSION_NAME,
+            openApplicationDetail = { id -> exits?.openApplicationDetail?.invoke(id) },
+        )
+    }
+    val providerBar: ProviderBottomBar = remember {
+        { active, onSelect -> DsBottomNavigation(ProviderTabItem.entries, ProviderTabItem.valueOf(active.name), { onSelect(ProviderTab.valueOf(it.name)) }) }
+    }
+    val commonTab = commonTabOf(current?.destination?.route)
+
+    Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
+        // The bar owns the navigation-bar inset while shown, as in ProviderRoute.
+        Box(Modifier.weight(1f).then(if (commonTab != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
+            NavHost(nav, startDestination = PROVIDER_ROOT) {
+                composable(PROVIDER_ROOT) { entry ->
+                    ProviderRoute(
+                        onExit = onExit,
+                        onTabSelected = { tab -> showCommon(if (tab == ProviderTab.Chat) CommonRoutes.CHAT_LIST else CommonRoutes.MY) },
+                        viewModel = providerViewModel(entry) { repositories.forIdentity(identity) },
+                        bottomBar = providerBar,
+                    )
+                }
+                commonGraph(nav, navigator)
+            }
+        }
+        if (commonTab != null) DsBottomNavigation(ProviderTabItem.entries, commonTab, { item ->
+            when (item) {
+                ProviderTabItem.My -> showCommon(CommonRoutes.MY)
+                ProviderTabItem.Chat -> showCommon(CommonRoutes.CHAT_LIST)
+                else -> { toRoot(); viewModel?.showRoot(ProviderTab.valueOf(item.name)) }
+            }
+        })
+    }
+}

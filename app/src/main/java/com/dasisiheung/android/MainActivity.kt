@@ -38,6 +38,7 @@ import com.dasisiheung.android.core.data.ThemeModeRepository
 import com.dasisiheung.android.core.data.UserRole
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
+import com.dasisiheung.android.core.data.common.SessionSnapshot
 import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.rememberReduceMotion
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var themeModeRepository: ThemeModeRepository
     @Inject lateinit var session: AuthenticatedSession
     @Inject lateinit var auth: AuthRepository
+    @Inject lateinit var providerRepositories: ProviderRepositories
 
     /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
     private fun rememberRole(role: AccountRole?) {
@@ -109,7 +111,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
-                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(::rememberRole) }
+                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish) }
                         else -> when (val s = startup) {
                             StartupRole.Loading -> Unit
                             StartupRole.Unavailable -> StartupErrorScreen(onRetry = { attempt++ })
@@ -131,11 +133,12 @@ internal object Routes {
 
 /**
  * Post-login graph: the 02 common screens, reached only with a server-confirmed identity. Sign-out and expiry leave it
- * by changing the session, so [toLogin] only has to keep the account-switch choice.
- * ponytail: no tab bar or USR-01 / HST-00 yet (owned by other modules); they replace the toast when they join this graph.
+ * by changing the session, so [toLogin] only has to keep the account-switch choice. A PROVIDER gets the provider host.
+ * ponytail: no tab bar or USR-01 yet (owned by other modules); they replace the toast when they join this graph.
  */
 @Composable
-private fun SignedInHost(toLogin: (AccountRole?) -> Unit) {
+private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit) {
+    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit)
     val nav = rememberNavController()
     val context = LocalContext.current
     val pending = { Toast.makeText(context, "아직 준비 중인 화면이에요", Toast.LENGTH_SHORT).show() }

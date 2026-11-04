@@ -23,6 +23,21 @@ import retrofit2.create
 import java.io.File
 
 /**
+ * Authenticated calls for one identity. A call for an [origin] that is no longer current is not sent and answers 401,
+ * so old work can never run as, or land on, the next account.
+ */
+interface AuthorizedCalls {
+    val snapshot: StateFlow<SessionSnapshot>
+    /** [call] must be read-only: a 401 refreshes the token and replays it once. */
+    suspend fun <T> read(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T>
+    /**
+     * [call] is sent at most once. On a 401 only the token is renewed (or the dead session cleared) and the 401 is
+     * returned: repeating the mutation stays a decision of the user.
+     */
+    suspend fun <T> mutateOnce(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T>
+}
+
+/**
  * The real auth binding: login/signup against the server, and the identity the guards read. Every store write passes
  * through [observed], inside [SessionRepository]'s lock, so login, refresh, logout and server-side expiry all publish
  * the same way. The role only ever comes from the server; the COM-00 choice is a UI preference and is not consulted.
@@ -32,7 +47,7 @@ class ServerSession(
     private val authApi: RemoteAuthApi,
     private val memberApi: RemoteMemberApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-) : AuthRepository, AuthenticatedSession {
+) : AuthRepository, AuthenticatedSession, AuthorizedCalls {
     private val state = MutableStateFlow(SessionSnapshot(null, 0L))
     override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
 
@@ -123,6 +138,28 @@ class ServerSession(
         } catch (_: Exception) {
             // The store failed; the next protected request meets the same failure and reports it.
         }
+    }
+
+    private val staleIdentity = ApiResult.Failure(ApiResult.Kind.HTTP, 401)
+
+    override suspend fun <T> read(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
+        if (state.value != origin) return staleIdentity
+        val result = sessions.readWithRefresh(call)
+        return if (state.value == origin) result else staleIdentity
+    }
+
+    override suspend fun <T> mutateOnce(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
+        val result = sessions.mutateOnce({ state.value == origin }, call)
+        if (result is ApiResult.Failure && result.status == 401 && state.value == origin) {
+            try {
+                sessions.readWithRefresh { apiCall { memberApi.me(it) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The store failed; the next protected request meets the same failure and reports it.
+            }
+        }
+        return result
     }
 
     override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {

@@ -105,7 +105,7 @@ interface RemoteProviderSpacesApi {
     suspend fun proofs(@Header("Authorization") authorization: String, @Path("spaceId") spaceId: Long): Response<Envelope<List<SpaceProofResponse>>>
 }
 
-/** Explicit construction only (see [backendRetrofit]); no DI, UI or Fake wiring. */
+/** Explicit construction only (see [providerRemote]). */
 class RemoteProviderSpaces(private val api: RemoteProviderSpacesApi) {
     suspend fun list(authorization: String, status: String? = null, query: PageQuery = PageQuery()) =
         apiCall { api.spaces(authorization, status, query.page, query.size) }
