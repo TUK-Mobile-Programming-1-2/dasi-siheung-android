@@ -89,7 +89,7 @@ private fun Headline(title: String, sub: String) {
     }
 }
 
-/** Always visible on login screens while auth is a local fake (no server, no session). */
+/** Visible on login screens while auth is the local debug fake (no server, no session). */
 const val DEMO_AUTH_NOTICE = "개발용 화면이에요 · 실제 인증 서버와 연결되어 있지 않아요"
 
 // ---- COM-00 첫 실행 · 이용 유형 선택 (802:12876 / provider selected 812:2488) ----
@@ -229,9 +229,9 @@ fun PhoneLoginScreen(
 }
 
 @Composable
-fun EmailLoginRoute(onSignup: () -> Unit, vm: EmailLoginViewModel = hiltViewModel()) {
+fun EmailLoginRoute(onSignup: () -> Unit, sessionExpired: Boolean = false, vm: EmailLoginViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup)
+    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup, sessionExpired)
 }
 
 @Composable
@@ -241,6 +241,7 @@ fun EmailLoginScreen(
     onPassword: (String) -> Unit,
     onSubmit: () -> Unit,
     onSignup: () -> Unit,
+    sessionExpired: Boolean = false,
 ) {
     AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit) }) {
         Headline("이메일로 로그인", "이메일과 비밀번호를 입력해 주세요")
@@ -248,9 +249,9 @@ fun EmailLoginScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         DsTextField("비밀번호", s.password, onPassword, error = s.passwordError, enabled = !s.submitting,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
-        s.message?.let { DsFakeDataBanner(it) }
+        (s.message ?: SESSION_EXPIRED_MESSAGE.takeIf { sessionExpired })?.let { DsFakeDataBanner(it) }
         Spacer(Modifier.weight(1f))
-        DsFakeDataBanner(DEMO_AUTH_NOTICE)
+        if (s.demo) DsFakeDataBanner(DEMO_AUTH_NOTICE)
         SignupLink(onSignup)
     }
 }

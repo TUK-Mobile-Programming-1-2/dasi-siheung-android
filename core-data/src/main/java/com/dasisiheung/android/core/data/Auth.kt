@@ -54,12 +54,20 @@ class OnboardingRepository(private val store: DataStore<Preferences>) : RoleStor
 }
 
 sealed interface AuthResult {
+    /** Login: the session is stored and published. Signup: the account exists, but no session (the server issues no tokens). */
+    data object Success : AuthResult
+    /** [detail] is the server's user-facing reason for an invalid field, if it sent one. */
+    data class Failed(val failure: AuthFailure, val detail: String? = null) : AuthResult
     data object CodeSent : AuthResult // Deferred OTP code only; never a real server response.
     data object Unavailable : AuthResult
 }
 
-/** Email/password source contract; real server binding is pending secure session storage. */
+enum class AuthFailure { INVALID_CREDENTIALS, DUPLICATE_EMAIL, SUSPENDED, INVALID_INPUT, UNSUPPORTED_ACCOUNT, NETWORK, UNKNOWN }
+
+/** Email/password contract: [ServerSession] in release, a labelled fake in the debug source set. */
 interface AuthRepository {
+    /** True only for the debug fake: the auth screens label themselves and never open a signed-in host. */
+    val isDemo: Boolean get() = false
     suspend fun login(email: String, password: String): AuthResult
     suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult
 }
@@ -70,17 +78,9 @@ fun UserRole.toSignupRole(): SignupRole = when (this) {
     UserRole.PROVIDER -> SignupRole.PROVIDER
 }
 
-/** FAKE: no network, account creation, tokens or successful authentication. */
-@Singleton
-class FakeAuthRepository @Inject constructor() : AuthRepository {
-    override suspend fun login(email: String, password: String): AuthResult { delay(800); return AuthResult.Unavailable }
-    override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult { delay(800); return AuthResult.Unavailable }
-}
-
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AuthModule {
-    @Binds abstract fun authRepository(impl: FakeAuthRepository): AuthRepository
     @Binds abstract fun roleStore(impl: OnboardingRepository): RoleStore
 }
 

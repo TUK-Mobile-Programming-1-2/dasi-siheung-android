@@ -2,6 +2,7 @@ package com.dasisiheung.android
 
 import android.app.Application
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -17,20 +18,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.OnboardingRepository
 import com.dasisiheung.android.core.data.ThemeMode
 import com.dasisiheung.android.core.data.ThemeModeRepository
 import com.dasisiheung.android.core.data.UserRole
+import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.rememberReduceMotion
@@ -41,9 +48,14 @@ import com.dasisiheung.android.feature.auth.StartupErrorScreen
 import com.dasisiheung.android.feature.auth.StartupRole
 import com.dasisiheung.android.feature.auth.StartupRoleState
 import com.dasisiheung.android.feature.auth.signupRole
+import com.dasisiheung.android.feature.common.CommonNavigator
+import com.dasisiheung.android.feature.common.CommonRoutes
+import com.dasisiheung.android.feature.common.commonGraph
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -58,6 +70,14 @@ class DasiApp : Application() {
 class MainActivity : ComponentActivity() {
     @Inject lateinit var onboarding: OnboardingRepository
     @Inject lateinit var themeModeRepository: ThemeModeRepository
+    @Inject lateinit var session: AuthenticatedSession
+    @Inject lateinit var auth: AuthRepository
+
+    /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
+    private fun rememberRole(role: AccountRole?) {
+        val next = authRole(role) ?: return
+        lifecycleScope.launch { try { onboarding.setRole(next) } catch (_: IOException) { } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -71,6 +91,10 @@ class MainActivity : ComponentActivity() {
             // Screen mode comes from the imported setting (설정 > 화면 모드); system bar icons follow the chosen mode.
             val mode by themeModeRepository.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
             val dark = mode.isDark(systemDark = isSystemInDarkTheme())
+            // The stored identity is loaded before anything is shown, so a signed-in user never sees the login screen flash.
+            var restored by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { session.restore(); restored = true }
+            val identity by session.snapshot.collectAsStateWithLifecycle()
             DisposableEffect(dark) {
                 val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
@@ -82,11 +106,16 @@ class MainActivity : ComponentActivity() {
                 // without this layer the light window background (Theme.Material.Light) bleeds through as a
                 // screen-wide grey veil in dark mode. Also covers the DataStore-loading frame.
                 Box(Modifier.fillMaxSize().background(Ds.colors.bg)) {
-                    when (val s = startup) {
-                        StartupRole.Loading -> Unit
-                        StartupRole.Unavailable -> StartupErrorScreen(onRetry = { attempt++ })
-                        // Only a successful read builds the auth graph; signup still needs a known/confirmed role.
-                        is StartupRole.Known -> AuthNavHost(s.role)
+                    when {
+                        !restored -> Unit
+                        // The guard is the server's role. A debug fixture identity never opens the product host.
+                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(::rememberRole) }
+                        else -> when (val s = startup) {
+                            StartupRole.Loading -> Unit
+                            StartupRole.Unavailable -> StartupErrorScreen(onRetry = { attempt++ })
+                            // Only a successful read builds the auth graph; signup still needs a known/confirmed role.
+                            is StartupRole.Known -> AuthNavHost(s.role, identity.expired)
+                        }
                     }
                 }
             }
@@ -100,12 +129,32 @@ internal object Routes {
     const val SIGNUP = "signup"
 }
 
-/** Pre-login graph (no tab bar). Post-login destinations (USR-01 / HST-00) are owned by other modules. */
+/**
+ * Post-login graph: the 02 common screens, reached only with a server-confirmed identity. Sign-out and expiry leave it
+ * by changing the session, so [toLogin] only has to keep the account-switch choice.
+ * ponytail: no tab bar or USR-01 / HST-00 yet (owned by other modules); they replace the toast when they join this graph.
+ */
 @Composable
-private fun AuthNavHost(savedRole: UserRole?) {
+private fun SignedInHost(toLogin: (AccountRole?) -> Unit) {
+    val nav = rememberNavController()
+    val context = LocalContext.current
+    val pending = { Toast.makeText(context, "아직 준비 중인 화면이에요", Toast.LENGTH_SHORT).show() }
+    val navigator = CommonNavigator(
+        openApplications = pending,
+        openChatTab = { nav.navigate(CommonRoutes.CHAT_LIST) { launchSingleTop = true } },
+        browseSpaces = pending,
+        toLogin = toLogin,
+        appVersion = BuildConfig.VERSION_NAME,
+    )
+    NavHost(nav, startDestination = CommonRoutes.MY) { commonGraph(nav, navigator) }
+}
+
+/** Pre-login graph (no tab bar). */
+@Composable
+private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean) {
     val nav = rememberNavController()
     // savedRole updates from DataStore after COM-00; start destination is fixed at first composition.
-    val start = remember { if (savedRole == null) Routes.ROLE else Routes.EMAIL }
+    val start = remember { authEntryRoute(savedRole) }
     // The role confirmed on COM-00 in this session; signup never falls back to a default role (audit R1).
     var confirmed by rememberSaveable { mutableStateOf<UserRole?>(null) }
     val role = signupRole(confirmed, savedRole)
@@ -124,7 +173,7 @@ private fun AuthNavHost(savedRole: UserRole?) {
             })
         }
         composable(Routes.EMAIL) {
-            EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } })
+            EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } }, sessionExpired = sessionExpired)
         }
         composable(Routes.SIGNUP) {
             if (role == null) {
@@ -135,8 +184,7 @@ private fun AuthNavHost(savedRole: UserRole?) {
                 role = role,
                 onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
                 onExit = { nav.popBackStack(Routes.SIGNUP, inclusive = true) },
-                // ponytail: USR-01 / HST-00 are not in this graph yet (shared tab bar pending), so finishing returns to login.
-                // Return to the single email login root after the signup preview.
+                // Signup issues no tokens, so finishing always returns to the single email login root.
                 onFinished = { nav.navigate(Routes.EMAIL) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
             )
         }

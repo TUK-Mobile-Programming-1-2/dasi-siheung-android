@@ -6,14 +6,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 
-/** Implementations must atomically replace the pair using private encrypted storage backed by Android Keystore.
- * No production implementation is supplied until device storage behavior is verified. Never persist passwords or OTPs. */
+/** Implementations must atomically replace the pair using private encrypted storage backed by Android Keystore
+ * ([EncryptedFileSessionStore] in production). Never persist passwords or OTPs. */
 interface SessionStore {
     suspend fun read(): SessionTokens?
     suspend fun replace(tokens: SessionTokens?)
 }
-class SessionTokens(val tokenType: String, val accessToken: String, val refreshToken: String) {
+/** [memberId] and [role] are the server's answer at login/refresh, kept so a restart restores the identity offline. */
+@Serializable
+class SessionTokens(val tokenType: String, val accessToken: String, val refreshToken: String, val memberId: Long? = null, val role: String? = null) {
     override fun toString(): String = "SessionTokens(redacted)"
 }
 
@@ -33,11 +36,16 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
         }
     }
 
-    suspend fun logout(): ApiResult<kotlinx.serialization.json.JsonElement>? {
-        val previous = withContext(NonCancellable) {
-            mutex.withLock { generation++; store.read().also { store.replace(null) } }
+    suspend fun current(): SessionTokens? = mutex.withLock { store.read() }
+
+    /** Clears only if [precondition] holds, checked atomically with the clear. Returns null when nothing was revoked.
+     * The revocation also survives the caller's cancellation: the screen that asked is torn down as soon as the
+     * session clears, and an unrevoked refresh token would stay valid on the server. */
+    suspend fun logout(precondition: () -> Boolean = { true }): ApiResult<kotlinx.serialization.json.JsonElement>? = withContext(NonCancellable) {
+        val previous = mutex.withLock {
+            if (precondition()) { generation++; store.read().also { store.replace(null) } } else null
         }
-        return previous?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
+        previous?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
     }
 
     suspend fun <T> readWithRefresh(call: suspend (String) -> ApiResult<T>): ApiResult<T> {
@@ -87,5 +95,5 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
         return if (valid) call(tokens.authorization()) else ApiResult.Failure(ApiResult.Kind.HTTP, 401)
     }
 }
-private fun TokenResponse.tokens() = SessionTokens(tokenType, accessToken, refreshToken)
+private fun TokenResponse.tokens() = SessionTokens(tokenType, accessToken, refreshToken, member.id, member.role)
 private fun SessionTokens.authorization() = "$tokenType $accessToken"

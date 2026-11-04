@@ -39,7 +39,7 @@ interface RemoteMemberApi {
     @POST("api/v1/members/me/withdraw") suspend fun withdraw(@Header("Authorization") authorization: String, @Body request: WithdrawRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>>
 }
 
-/** Explicit construction only; no production/UI binding until product and deployment decisions. */
+/** Explicit construction only: the release binding goes through [serverSession]. */
 fun backendRetrofit(baseUrl: String, client: OkHttpClient): Retrofit = Retrofit.Builder()
     .baseUrl(baseUrl).client(client)
     .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))

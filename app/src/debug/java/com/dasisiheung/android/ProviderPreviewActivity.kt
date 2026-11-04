@@ -18,7 +18,7 @@ import kotlinx.coroutines.runBlocking
 /**
  * DEBUG PREVIEW ONLY (debug source set; also the target of the phone ProviderTestLauncher alias). Starts a labelled
  * fixture provider session and hosts provider + common screens ([ProviderCombinedHost]). This is not a login and not a
- * production auth bypass: the release build binds PendingAuthenticatedSession and has no provider host at all.
+ * production auth bypass: the release build binds the server session and has no provider host at all.
  *
  * The fixture is a process-wide singleton shared by every preview instance, so this activity owns exactly the snapshot
  * it started ([PreviewOwnership]): the token survives rotation, is replaced when this activity starts a new fixture, and

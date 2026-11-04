@@ -60,7 +60,7 @@ class SystemRepository @Inject constructor(private val api: SystemApi) {
 private val json = Json { ignoreUnknownKeys = true }
 
 // Finite timeouts so a hung server cannot leave a request pending forever.
-private val http = OkHttpClient.Builder()
+internal val http = OkHttpClient.Builder()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(10, TimeUnit.SECONDS)
     .callTimeout(15, TimeUnit.SECONDS)
