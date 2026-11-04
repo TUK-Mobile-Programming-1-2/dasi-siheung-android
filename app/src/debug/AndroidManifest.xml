@@ -4,6 +4,7 @@
     <application android:networkSecurityConfig="@xml/network_security_config">
         <!-- Debug source set only: explicit developer launch, never shipped in release. -->
         <activity android:name=".ProviderPreviewActivity" android:exported="true" android:label="제공자 화면 미리보기" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CommonPreviewActivity" android:exported="true" android:label="공통 화면 미리보기 (모의 데이터)" />
         <!-- Phone-accessible local fixture entry; absent from release manifests. -->
         <activity-alias
             android:name=".ProviderTestLauncher"
