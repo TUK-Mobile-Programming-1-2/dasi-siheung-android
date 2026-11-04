@@ -130,6 +130,7 @@ htmlcov/
 # Local backups, database dumps and performance captures
 /backups/
 /dumps/
+/docs/orchestration/archive/
 *.dump
 *.sql.gz
 *.perfetto-trace

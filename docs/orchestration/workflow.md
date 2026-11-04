@@ -1,0 +1,85 @@
+# Android 단일화 워크플로 가이드 (Branch & Worktree Workflow)
+
+본 문서는 일치화된 브랜치 구조와 워크트리 운영 표준 절차를 정의합니다.
+
+---
+
+## 1. 정돈된 브랜치 및 워크트리 구조
+
+모든 브랜치명은 불필요한 접두사를 제거하고 원격 저장소와 **1:1로 일치**합니다.
+
+| 브랜치명 | 로컬 워크트리 경로 | 담당 영역 | 주 작업 모델 |
+| :--- | :--- | :--- | :--- |
+| **`common`** | `~/orca/workspaces/dasi-siheung-android/common` | 공통 모듈, 인증/온보딩, 기반 UI | Claude (구현), Codex (리뷰) |
+| **`provider`** | `~/orca/workspaces/dasi-siheung-android/provider` | 공간 제공자(호스트) 등록 및 관리 | Claude (구현), Codex (리뷰) |
+| **`test`** | `~/orca/projects/Dasi Siheung Org/dasi-siheung-android` | 이우진 개인 통합, 전체 빌드/테스트 | Codex (총괄), Gemini Flash (Git/PR) |
+| **`integration`** | `~/orca/workspaces/dasi-siheung-android/integration` | 전체 팀원(김예지 user + 이우진 test) 공동 통합 | Gemini Argon (보안검수), Codex (통합 검증) |
+| **`main`** | `~/orca/workspaces/dasi-siheung-android/main` | 프로덕션 릴리즈 기준선 (읽기 전용) | 최종 배포용 |
+
+---
+
+## 2. 기능 개발부터 배포까지의 4단계 라이프사이클
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as 개발자 / 에이전트
+    participant Feature as common / provider
+    participant Test as test (개인 통합)
+    participant CI as GitHub Actions CI
+    participant Integ as integration (공동 통합)
+
+    Note over Feature: 1. 기능 구현 & 분석
+    Dev->>Feature: [Claude] 코드 및 단위 테스트 작성
+    Feature->>Feature: [Codex] 코드 분석 & 아키텍처 리뷰
+    Feature->>Feature: [Gemini Flash] 커밋 & 푸시 (origin/common or provider)
+
+    Note over Test: 2. 개인 통합 검증
+    Dev->>Test: origin 기능 브랜치 병합 (merge)
+    Test->>Test: ./gradlew testDebugUnitTest & assembleDebug 실행
+    Test->>CI: test 브랜치 푸시 (origin/test)
+    CI-->>Test: CI 통과 확인 (Unit Test + Lint + APK Build)
+
+    Note over Integ: 3. 팀 공동 통합 (필요 시)
+    Dev->>Integ: PR #5 생성 (test -> integration)
+    Integ->>Integ: [Gemini Argon] 보안 & 데이터 무결성 감사
+    Integ->>Integ: 공동 검증 후 병합
+
+    Note over Integ: 4. 최종 배포 (main)
+    Integ->>Dev: main 승인 및 릴리즈 PR
+```
+
+---
+
+## 3. 작업 시 체크리스트
+
+### 커밋 및 푸시 전 (Tier 1 ~ 2)
+1. 해당 워크트리 디렉터리 확인 (`pwd` 확인)
+2. 로컬 단위 테스트 통과 확인:
+   ```bash
+   ./gradlew testDebugUnitTest
+   ```
+3. `Gemini 3.8 Flash`로 명확한 커밋 메시지 작성:
+   ```bash
+   git commit -m "feat(<scope>): <description>"
+   git push origin <branch>  # 추가 refspec 없이 브랜치명 직접 푸시
+   ```
+
+### test 브랜치 병합 시 (Tier 3)
+1. `test` 워크트리로 이동
+2. 원격 최신 변경사항 병합:
+   ```bash
+   git fetch origin
+   git merge origin/common  # 또는 origin/provider
+   ```
+3. 전체 빌드 검증:
+   ```bash
+   ./gradlew testDebugUnitTest
+   ./gradlew :app:assembleDebug
+   ```
+4. `test` 푸시 후 GitHub Actions CI 상태 확인
+
+### integration 브랜치 통합 시 (Tier 4)
+1. 사용자의 명시적 지시 확인 (개인 작업 시 "test까지만" 원칙 준수)
+2. `Gemini 4 Argon`을 통한 보안 점검 (토큰/키/스토리지) 통과 여부 확인
+3. PR 생성 및 CI 녹색 체크 확인 후 병합

@@ -1,0 +1,174 @@
+[
+  {
+    "terminal": "term_6a3dfa29-204c-45c0-abd6-07736995de95",
+    "rename": {
+      "id": "ec0862fb-a0e0-4f31-898e-a032b06acb25",
+      "ok": true,
+      "result": {
+        "rename": {
+          "handle": "term_6a3dfa29-204c-45c0-abd6-07736995de95",
+          "tabId": "6c3a7da8-8007-446c-8b09-791914964231",
+          "title": "common | Claude | Implementation"
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "terminal": "term_dadeb849-f841-4dcb-ab97-1952b39238e8",
+    "rename": {
+      "id": "7c301648-1f0e-4663-b1a1-18f67aa40fdb",
+      "ok": true,
+      "result": {
+        "rename": {
+          "handle": "term_dadeb849-f841-4dcb-ab97-1952b39238e8",
+          "tabId": "6f719cfb-9d21-4187-ab37-e639d37abae0",
+          "title": "common | Codex | Review \u00b7 capacity check"
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "terminal": "term_92369da8-80b7-4d85-92b0-06d4b0e15f80",
+    "rename": {
+      "id": "46f81a3c-514e-4e60-a63f-cb3375227523",
+      "ok": true,
+      "result": {
+        "rename": {
+          "handle": "term_92369da8-80b7-4d85-92b0-06d4b0e15f80",
+          "tabId": "1f128286-3424-432e-81ea-7aa7067067d7",
+          "title": "provider | Claude | Implementation"
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "terminal": "term_ef4a9f89-33a0-4105-9644-ccff54e94455",
+    "rename": {
+      "id": "d3fdcde1-1189-4e9f-946c-61feff8bb594",
+      "ok": true,
+      "result": {
+        "rename": {
+          "handle": "term_ef4a9f89-33a0-4105-9644-ccff54e94455",
+          "tabId": "16140bdf-fb2b-49af-9719-a734270d1c74",
+          "title": "provider | Codex | Review \u00b7 capacity check"
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "terminal": "term_85abcb32-8cd6-4e31-a51f-82956a6b9a38",
+    "rename": {
+      "id": "bcfe5c7a-e5e6-4996-9f8e-786c21d01542",
+      "ok": true,
+      "result": {
+        "rename": {
+          "handle": "term_85abcb32-8cd6-4e31-a51f-82956a6b9a38",
+          "tabId": "857d7005-937e-4b81-8e6f-cfdeef4657cd",
+          "title": "test | Terra xhigh | Device QA"
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "terminal": "term_89224511-7108-491d-b10b-9c6be3920c3b",
+    "rename": {
+      "id": "dcbe7f50-2c42-4b51-813a-fa0fead7f88f",
+      "ok": true,
+      "result": {
+        "rename": {
+          "handle": "term_89224511-7108-491d-b10b-9c6be3920c3b",
+          "tabId": "feb7d8ec-5176-40fb-b863-ea42d6b2182b",
+          "title": "test | Flash | BLOCKED credits"
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "team": "common",
+    "policyDelivery": {
+      "id": "9adb9f8e-122b-46b7-b04f-6d482b17d812",
+      "ok": true,
+      "result": {
+        "send": {
+          "handle": "term_6a3dfa29-204c-45c0-abd6-07736995de95",
+          "accepted": true,
+          "bytesWritten": 1256,
+          "prompt": {
+            "requestId": "f130c056-90c0-488e-9438-260976e5d5f4",
+            "stages": [
+              "input_accepted",
+              "turn_started"
+            ],
+            "provider": "claude",
+            "observation": "supported",
+            "processIncarnation": "f94412df-a758-41f4-be86-4385b708c12a",
+            "generation": 7,
+            "baselineWorkingSequence": 0,
+            "baselineExplicitWorkingStartedAt": null,
+            "baselinePermissionSequence": 0
+          }
+        },
+        "mutation": {
+          "requestId": "f130c056-90c0-488e-9438-260976e5d5f4",
+          "replayed": false
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  },
+  {
+    "team": "provider",
+    "policyDelivery": {
+      "id": "69423c40-8128-45a9-a94d-7f5e8b98b239",
+      "ok": true,
+      "result": {
+        "send": {
+          "handle": "term_92369da8-80b7-4d85-92b0-06d4b0e15f80",
+          "accepted": true,
+          "bytesWritten": 1256,
+          "prompt": {
+            "requestId": "fcb8db3c-96f1-4db1-8c89-70e4146ea9bf",
+            "stages": [
+              "input_accepted",
+              "turn_started"
+            ],
+            "provider": "claude",
+            "observation": "supported",
+            "processIncarnation": "023bc8fe-a755-4f76-9742-a2a22f4eba68",
+            "generation": 4,
+            "baselineWorkingSequence": 0,
+            "baselineExplicitWorkingStartedAt": null,
+            "baselinePermissionSequence": 0
+          }
+        },
+        "mutation": {
+          "requestId": "fcb8db3c-96f1-4db1-8c89-70e4146ea9bf",
+          "replayed": false
+        }
+      },
+      "_meta": {
+        "runtimeId": "ae371021-70f7-4144-a1ab-06f7a2f31ff8"
+      }
+    }
+  }
+]

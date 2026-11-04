@@ -26,7 +26,9 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object CommonDataModule {
     @Provides @Singleton fun fixtureSession() = FixtureAuthenticatedSession(null)
-    @Provides @Singleton fun session(fixture: FixtureAuthenticatedSession): AuthenticatedSession = fixture
+    @Provides @Singleton fun receipts() = SignOutReceipts()
+    @Provides @Singleton fun session(fixture: FixtureAuthenticatedSession, receipts: SignOutReceipts): AuthenticatedSession =
+        ReceiptingSession(fixture, receipts) // records a receipt per completed sign-out for the provider host's toLogin
     @Provides @Singleton fun account(session: AuthenticatedSession): AccountRepository = FakeAccountRepository(session)
     @Provides @Singleton fun notifications(): NotificationSettingsRepository = FakeNotificationSettingsRepository()
     @Provides @Singleton fun chat(): ChatRepository = FakeChatRepository()
