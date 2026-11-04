@@ -1,0 +1,13 @@
+{
+  "core-data/src/main/java/com/dasisiheung/android/core/data/ApiContract.kt": "e23400bbc796e62214ac9019ed2331ad0bd6ae36fd03529546a796d33ba3066c",
+  "core-data/src/main/java/com/dasisiheung/android/core/data/Auth.kt": "0e882589e173aab4206d85a1e99398c14144af3a4c5d307792e632ff24a6699a",
+  "core-data/src/main/java/com/dasisiheung/android/core/data/Options.kt": "7d9200b1444f0b7a48e07a669d314790dae0bdf2369c04561c5eec47d4222743",
+  "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt": "56273c58a11437d9d47f262c9d62ff0a947374f4a5fab7f214d880b3b373587e",
+  "core-data/src/main/java/com/dasisiheung/android/core/data/Session.kt": "a54a3985a31d4478d1cd326a788850342fe5c8be4d5f0655cb804f3344c67555",
+  "core-data/src/main/java/com/dasisiheung/android/core/data/System.kt": "fe5f4f7bedad4f5dc8fea4acce26b5c26180af82dc979edccc66a8fa8959509f",
+  "core-data/src/test/java/com/dasisiheung/android/core/data/ApiContractTest.kt": "d4d43bf3278cb9bb845f57b0b41f34f45e6eda7ee608b25dbc12c552d8cca492",
+  "core-data/src/test/java/com/dasisiheung/android/core/data/AuthValidationTest.kt": "fe8a88c069971dd34acfe6721ba5ec8ea088cb3b43561691c8e5c42a42b1bde1",
+  "core-data/src/test/java/com/dasisiheung/android/core/data/OptionsTest.kt": "61e77c1518679cf48f57af329ab732df689ec10e09fc122c84f3b8c1df6e23f1",
+  "core-data/src/test/java/com/dasisiheung/android/core/data/SessionTest.kt": "a949540777594e97d333e6c760ff3686cff53e7577948aa566468c8fef5d1153",
+  "core-data/src/test/java/com/dasisiheung/android/core/data/SystemRepositoryTest.kt": "2a4e2a6d2452af125b4ea89214313689cf70957db54461d5cfc95f1d180aa552"
+}

@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -28,9 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -39,11 +44,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.os.Bundle
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
@@ -66,39 +68,53 @@ import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Provider tabs (내 공간 | 받은 신청 | 채팅 | 마이). The shared bottom bar lives in Kim Yeji's common module; it calls back here. */
+/** Provider tabs (내 공간 | 받은 신청 | 채팅 | 마이), Figma HST-00 bottom-nav 839:9984 order. */
 enum class ProviderTab(val label: String) { MySpace("내 공간"), Requests("받은 신청"), Chat("채팅"), My("마이") }
 
+/** Renders the shared bottom bar (common core-ui) for the [active] tab; must apply navigation-bar insets itself. */
+typealias ProviderBottomBar = @Composable (active: ProviderTab, onSelect: (ProviderTab) -> Unit) -> Unit
+
 /**
- * Standalone provider entry, expected inside core-ui DasiTheme. [onTabSelected] lets the host's shared bottom bar
- * react to in-flow tab jumps (e.g. "받은 신청 검토" → Requests); this module does not draw a bottom bar.
+ * Standalone provider entry, expected inside core-ui DasiTheme. Provider owns the 내 공간/받은 신청 roots and shows
+ * [bottomBar] only on them (hidden over registration, review and dialogs); the default is [ProviderTabBar], a host with
+ * the shared core-ui bar passes it here, and null hides the bar. [onTabSelected] receives Chat/My, which
+ * the host owns; null [onTabSelected]/[onOpenChat] means the host has no such screen and the action says so.
+ * A host that shows common screens beside this route passes [providerViewModel] for a shared owner (see ProviderHost.kt).
+ * Any other custom [viewModel] must pass `AndroidProviderAttachments(context.applicationContext.contentResolver)` as
+ * its attachmentReader; otherwise every file selection is rejected.
  */
 @Composable
 fun ProviderRoute(
     onExit: () -> Unit = {},
-    onTabSelected: (ProviderTab) -> Unit = {},
-    onOpenChat: (requestId: String) -> Unit = {},
-    // Empty DEFAULT_ARGS: host intent extras must never seed provider state; registry-saved state still restores.
-    viewModel: ProviderViewModel = viewModel {
-        ProviderViewModel(saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle())
-    },
+    onTabSelected: ((ProviderTab) -> Unit)? = null,
+    onOpenChat: ((requestId: String) -> Unit)? = null,
+    viewModel: ProviderViewModel = providerViewModel(),
+    facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
+    buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
+    bottomBar: ProviderBottomBar? = DefaultProviderBottomBar,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val attachments = rememberProviderAttachments()
+    val pickers = rememberAttachmentPickers(viewModel)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.recheckAttachments(onlyIfNeeded = true) }
     val c = Ds.colors
     BackHandler { if (!viewModel.back()) onExit() }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.toast) { state.toast?.let { snackbar.showSnackbar(it); viewModel.toastShown() } }
 
-    Box(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
-        when (val s = state.screen) {
-            ProviderScreen.Home -> HomeScreen(state, c, viewModel) {
-                onTabSelected(ProviderTab.Requests); viewModel.open(ProviderScreen.Requests())
+    val bar = bottomBar?.takeIf { state.showsTabBar }
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+        // The bar owns the navigation-bar inset while shown; content above it must not pad for it again.
+        Box(Modifier.weight(1f).then(if (bar != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
+            when (val s = state.screen) {
+                ProviderScreen.Home -> HomeScreen(state, c, viewModel) { viewModel.showPendingRequests() }
+                is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
+                is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
+                is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilities, buildingUses)
             }
-            is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel)
-            is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel, onOpenChat)
-            is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel)
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+        if (bar != null) bar(state.rootTab) { viewModel.onBottomTab(it, onTabSelected) }
     }
 }
 
@@ -113,16 +129,16 @@ private fun t(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
 private val Subhead = t(15, 22, FontWeight.Bold)
 private val LabelBold = t(13, 18, FontWeight.Bold)
 private val CaptionBold = t(12, 16, FontWeight.Bold)
-private val BodyBold = t(14, 22, FontWeight.Bold)
+internal val BodyBold = t(14, 22, FontWeight.Bold)
 
 private val won = NumberFormat.getInstance(Locale.KOREA)
 private val md = DateTimeFormatter.ofPattern("MM.dd")
 private fun SpaceRequest.period() = "${md.format(start)} ~ ${md.format(end)}"
-private val PillShape = RoundedCornerShape(999.dp)
+internal val PillShape = RoundedCornerShape(999.dp)
 
 /** Drawables are single-colour light-mode strokes; tint from tokens so dark mode stays legible. */
 @Composable
-private fun Icon(@DrawableRes id: Int, size: Int, contentDescription: String? = null) {
+internal fun Icon(@DrawableRes id: Int, size: Int, contentDescription: String? = null) {
     val c = Ds.colors
     val tint = when (id) {
         R.drawable.provider_ic_alert -> c.warning
@@ -156,9 +172,9 @@ private fun Btn(
 }
 
 @Composable
-private fun TopBar(title: String, c: DsColors, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) =
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), Alignment.Center) {
+private fun TopBar(title: String, c: DsColors, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), Alignment.Center) {
             Icon(R.drawable.provider_ic_back, 24, contentDescription = "뒤로 가기")
         }
         Text(title, style = DsType.heading, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
@@ -173,14 +189,24 @@ private fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel,
         Spacer(Modifier.height(12.dp))
         Btn("다시 시도", c.point, c.onPoint, Modifier.width(160.dp)) { vm.load() }
     }
-    else -> content()
+    else -> Column(Modifier.fillMaxSize()) {
+        // A failed refresh after a decision leaves statuses/counts possibly outdated; retrying only reads the list again.
+        if (state.requestsStale) Row(
+            Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.pointTint).padding(12.dp, 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("신청 목록이 최신이 아닐 수 있어요", Modifier.weight(1f), style = DsType.captionMedium, color = c.text)
+            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryRequests() }
+        }
+        Box(Modifier.weight(1f)) { content() }
+    }
 }
 
 // region HST-00 내 공간 (Figma 802:13076)
 @Composable
 private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onReviewRequests: () -> Unit) =
     StateBox(state, c, vm) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.navigationBars.add(WindowInsets(bottom = 24.dp)).asPaddingValues()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("내 공간", style = DsType.display, color = c.text)
@@ -195,9 +221,10 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                         .padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Stat(state.spaces.count { it.status == SpaceStatus.Public }, "공개 중", c.text, c)
+                    Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c)
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
-                    Stat(state.spaces.count { it.status != SpaceStatus.Public }, "검수 중", c.text, c)
+                    // Paused/hidden spaces are neither public nor in review, so they are in neither count.
+                    Stat(state.spaces.count { it.status.inReview }, "검수 중", c.text, c)
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     Stat(state.pendingCount, "대기 신청", c.pointText, c)
                 }
@@ -224,6 +251,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                     Text("빈 상가 정보를 올리면 검수 후 지도에 공개돼요", style = DsType.caption, color = c.textSub)
                 }
             }
+            item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
         }
     }
 
@@ -239,14 +267,14 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)) {
         // Photo placeholder gradient from Figma; real photos come from the (unconfirmed) space API.
-        val (from, to, glyph) = if (space.status == SpaceStatus.NeedsFix) Triple(0xFFE6DAF3, 0xFFAE93D6, R.drawable.provider_ph_picture)
+        val (from, to, glyph) = if (space.status == SpaceStatus.RevisionRequested) Triple(0xFFE6DAF3, 0xFFAE93D6, R.drawable.provider_ph_picture)
             else Triple(0xFFF7D9C2, 0xFFE7A47C, R.drawable.provider_ph_store)
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.linearGradient(listOf(Color(from), Color(to))))) {
             // Figma Noto Emoji glyph (monochrome), white at 75% (color/on-media-sub); exported as vectors from 703:13862 / 703:13882.
             Image(painterResource(glyph), null, Modifier.align(Alignment.Center), alpha = .75f)
             Box(Modifier.padding(12.dp)) {
                 when (space.status) {
-                    SpaceStatus.Public -> Pill(space.status.label, c.surface, c.success)
+                    SpaceStatus.Published -> Pill(space.status.label, c.surface, c.success)
                     else -> Pill(space.status.label, c.pointTint, c.warning)
                 }
             }
@@ -287,12 +315,13 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
 
 // region HST-03 받은 신청 — UNVERIFIED provisional layout: no Figma node observed yet (backlog), not design-accepted.
 @Composable
-private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, vm: ProviderViewModel) = Column {
-    TopBar("받은 신청", c, { vm.back() })
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RequestStatus.entries.forEach { tab ->
+private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, vm: ProviderViewModel, isRoot: Boolean) = Column {
+    // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
+    TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
+    Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RequestStatus.tabs.forEach { tab ->
             val sel = tab == s.tab
-            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
                 Text(
                     "${tab.tabLabel} ${state.requests.count { it.status == tab }}", style = if (sel) CaptionBold else DsType.captionMedium,
                     color = if (sel) c.bg else c.textSub,
@@ -304,10 +333,10 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
     val list = state.requests.filter { it.status == s.tab }
     StateBox(state, c, vm) {
         if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
-        else LazyColumn(contentPadding = WindowInsets.navigationBars.add(WindowInsets(16.dp, 16.dp, 16.dp, 16.dp)).asPaddingValues(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
             items(list, key = { it.id }) { r ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
+                    Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
                         .clickable(enabled = r.status == RequestStatus.Pending) { vm.open(ProviderScreen.Review(r.id)) }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -318,6 +347,7 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
                     Text("${won.format(r.agreedPrice)}원", style = LabelBold, color = c.text)
                 }
             }
+            item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
         }
     }
 }
@@ -326,12 +356,15 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
 // region HST-04 받은 신청 검토 (Figma 802:13078)
 @Composable
 private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: DsColors, vm: ProviderViewModel, onOpenChat: (String) -> Unit) {
-    val r = state.requests.firstOrNull { it.id == s.requestId } ?: return
+    val r = state.requests.firstOrNull { it.id == s.requestId } ?: return Column(Modifier.fillMaxSize()) {
+        TopBar("받은 신청 검토", c, { vm.back() })
+        Text("신청을 찾을 수 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
+    }
     val conflicts = conflictsOf(r, state.requests)
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {
         TopBar("받은 신청 검토", c, { vm.back() }) {
-            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenChat(r.id) }, verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !state.submitting, role = Role.Button) { onOpenChat(r.id) }, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(R.drawable.provider_ic_chat, 18); Text("채팅", style = CaptionBold, color = c.pointText)
             }
@@ -378,7 +411,7 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.pointTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(R.drawable.provider_ic_alert, 18)
-                        Text("승인하면 겹치는 신청 ${conflicts.size}건이 자동 취소돼요", style = LabelBold, color = c.warning)
+                        Text("승인하면 겹치는 신청 ${conflicts.size}건이 자동 마감돼요", style = LabelBold, color = c.warning)
                     }
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg.copy(alpha = .7f))) {
                         conflicts.forEachIndexed { i, (o, overlap) ->
@@ -392,7 +425,8 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                             }
                         }
                     }
-                    Text("일부만 겹쳐도 취소돼요. 취소된 이용자에게는 사유가 전달되고, 남은 날짜를 확인해 다시 신청할 수 있어요.", style = DsType.caption, color = c.warning)
+                    // CLOSED, not CANCELLED: the server closes these; whether and how applicants are told is not in this slice.
+                    Text("일부만 겹쳐도 마감돼요. 신청자는 남은 날짜를 확인해 다시 신청할 수 있어요.", style = DsType.caption, color = c.warning)
                 }
             }
         }
@@ -409,15 +443,22 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
         ReviewConfirm.Approve -> AlertDialog(
             onDismissRequest = vm::cancelConfirm,
             title = { Text("이 신청을 승인할까요?") },
-            text = { Text(if (conflicts.isEmpty()) "승인하면 예약이 확정돼요." else "겹치는 신청 ${conflicts.size}건은 자동 취소돼요.") },
+            text = { Text(if (conflicts.isEmpty()) "승인하면 예약이 확정돼요." else "겹치는 신청 ${conflicts.size}건은 자동 마감돼요.") },
             confirmButton = { TextButton(vm::confirmApprove) { Text("승인하기", color = c.pointText) } },
             dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
         )
         ReviewConfirm.Reject -> AlertDialog(
             onDismissRequest = vm::cancelConfirm,
             title = { Text("이 신청을 거절할까요?") },
-            text = { Text("거절하면 되돌릴 수 없어요.") },
-            confirmButton = { TextButton(vm::confirmReject) { Text("거절하기", color = c.danger) } },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("거절하면 되돌릴 수 없어요. 사유는 신청자도 볼 수 있어요.")
+                    // Server requires a reason (1..500 chars); the VM refuses growth past the limit and validates on confirm.
+                    DsTextField("거절 사유", state.rejectReason, vm::editRejectReason, enabled = !state.submitting,
+                        error = state.rejectError, helper = "${state.rejectReason.trim().length} / $MAX_REJECT_REASON")
+                }
+            },
+            confirmButton = { TextButton(vm::confirmReject, enabled = !state.submitting) { Text("거절하기", color = c.danger) } },
             dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
         )
         null -> Unit
@@ -435,9 +476,14 @@ private fun KV(k: String, v: String, c: DsColors) = Row(Modifier.fillMaxWidth(),
 private val STEPS = listOf("기본 정보", "비품", "일정·요금", "증빙", "제출")
 
 @Composable
-private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: ProviderViewModel) =
+private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: ProviderViewModel,
+    pickers: AttachmentPickerActions, attachments: AndroidProviderAttachments,
+    facilities: ProviderChoicePresentation, buildingUses: ProviderChoicePresentation) =
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
         val d = state.draft
+        // Keyed by step so advancing starts at the top without a LaunchedEffect that resets restored scroll on rotation.
+        val scroll = key(step) { rememberScrollState() }
+        val compact = LocalConfiguration.current.screenHeightDp < 480
         TopBar("공간 등록", c, { vm.back() }) { Icon(R.drawable.provider_ic_help, 22) }
         Column(Modifier.padding(16.dp, 4.dp, 16.dp, 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -447,26 +493,32 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                 STEPS.forEachIndexed { i, l -> Text(l, style = if (i == step) DsType.captionMedium else DsType.caption, color = if (i == step) c.pointText else c.textSub) }
             }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 20.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp, 20.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (step) {
                 0 -> {
                     Text("공간의 기본 정보를\n알려 주세요", style = DsType.display, color = c.text)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Field("공간명 (최대 50자)", d.name, c) { v -> vm.editDraft { it.copy(name = v.take(50)) } }
-                        Text("${d.name.length} / 50", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                        Field("공간명 (최대 ${MAX_SPACE_TITLE}자)", d.name, c) { v -> vm.editDraft { it.copy(name = v.take(MAX_SPACE_TITLE)) } }
+                        Text("${d.name.length} / $MAX_SPACE_TITLE", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                     }
                     Field("도로명 주소", d.address, c) { v -> vm.editDraft { it.copy(address = v) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter(Char::isDigit)) } }
+                        Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, decimal = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter { ch -> ch.isDigit() || ch == '.' }) } }
                         Field("최대 수용 인원", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명")) { v -> vm.editDraft { it.copy(capacity = v.filter(Char::isDigit)) } }
                     }
-                    Note(R.drawable.provider_ic_info, "증빙 서류는 4단계에서 올려요", "등기사항증명서나 임대차계약서 중 하나가 필요해요.", c)
+                    ProviderChoiceField("건축물 용도", setOfNotNull(d.buildingUseCode), false, buildingUses, c, !state.submitting,
+                        onChecked = { code, selected -> vm.selectBuildingUse(code.takeIf { selected }, buildingUses.state) },
+                        onClear = { vm.selectBuildingUse(null, buildingUses.state) })
+                    Note(R.drawable.provider_ic_info, "증빙 서류는 4단계에서 선택해요", "등기사항증명서나 임대차계약서 중 하나가 필요해요.", c)
                 }
                 1 -> {
                     Headline("비품과 시설을\n구분해 주세요", "항목마다 포함·추가 비용·직접 준비·정보 없음 중 하나를 골라요.", c)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Equip.entries.forEach { e -> EquipRow(e, d.equipment[e].orEmpty(), c) { v -> vm.editDraft { it.copy(equipment = it.equipment + (e to v)) } } }
                     }
+                    ProviderChoiceField("보유 시설", d.facilityCodes, true, facilities, c, !state.submitting,
+                        onChecked = { code, selected -> vm.setFacilitySelected(code, selected, facilities.state) },
+                        onClear = vm::clearFacilities)
                 }
                 2 -> {
                     Headline("일정과 요금을\n정해 주세요", "공개할 기본 이용 조건이에요.", c)
@@ -486,40 +538,46 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     }
                 }
                 3 -> {
-                    Headline("제공 권한 증빙을\n올려 주세요", "증빙은 관리자 검수에만 쓰고 외부에 공개하지 않아요.", c)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (d.proofAttached) FileRow(R.drawable.provider_ic_file, "임대차계약서.pdf", "✓ 모의 첨부 · 제공 권한 증빙", c) { vm.editDraft { it.copy(proofAttached = false) } }
-                    if (d.photoCount > 0) FileRow(R.drawable.provider_ic_camera, "현장 사진 ${d.photoCount}장", "✓ 모의 첨부 · 입구·내부", c) { vm.editDraft { it.copy(photoCount = 0) } }
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).dashedBorder(c.lineStrong, 14.dp)
-                            .clickable(role = Role.Button) { vm.editDraft { if (!it.proofAttached) it.copy(proofAttached = true) else it.copy(photoCount = it.photoCount + 1) } },
-                        Arrangement.Center, Alignment.CenterVertically,
-                    ) { Icon(R.drawable.provider_ic_upload, 20); Spacer(Modifier.width(8.dp)); Text("파일 추가 (모의)", style = DsType.label, color = c.textSub) }
-                    }
+                    Headline("제공 권한 증빙을\n선택해 주세요", "증빙은 관리자 검수에만 쓰고 외부에 공개하지 않아요.", c)
+                    LocalAttachmentSection(state, c, vm, pickers, attachments)
                     Note(R.drawable.provider_ic_info, "검수 방식", "관리자가 주소·호실·면적·용도와 제공 권한을 확인해요.", c)
                 }
                 else -> {
                     Headline("제출 내용을\n확인해 주세요", "검수를 통과하면 탐색 목록과 지도에 공개돼요.", c)
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Summary("공간 기본 정보", "${d.name} · ${d.area}㎡ · 최대 ${d.capacity}명", c)
+                        Summary("건축물 용도 (선택)", describeProviderChoice(d.buildingUseCode, buildingUses.state), c)
+                        Summary("보유 시설 (선택)", d.facilityCodes.takeIf { it.isNotEmpty() }
+                            ?.joinToString(" · ") { describeProviderChoice(it, facilities.state) } ?: "선택 안 함", c)
                         Summary("기본 요금 · 비품", "${d.pricePerDay.toIntOrNull()?.let(won::format) ?: "-"}원/일 · 비품 ${d.equipment.values.count { it.isNotBlank() }}분류 입력 완료", c)
-                        Summary("첨부 자료", "제공 권한 증빙 ${if (d.proofAttached) 1 else 0}건 · 현장 사진 ${d.photoCount}장 (모의)", c)
+                        Summary("첨부 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 전", c)
                     }
                     Text("서버 연동 전이라 검수 요청은 이 기기 안에서만 모의로 처리돼요.", style = DsType.caption, color = c.textSub)
+                    if (state.attachmentBusy) Text("선택한 파일을 확인하고 있어요", style = DsType.caption, color = c.textSub)
                 }
             }
-            state.draftError?.let { Text(it, style = DsType.captionMedium, color = c.danger) }
+            if (compact) RegisterActions(state, step, c, vm, Modifier.padding(top = 4.dp))
         }
-        Column(Modifier.background(c.bg).padding(16.dp, 12.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val last = step == ProviderViewModel.LAST_STEP
-            DsPrimaryButton(if (last) "검수 요청" else "다음", vm::nextStep, loading = state.submitting)
-            val (ghost, action) = when {
-                step == 0 -> "임시저장하고 나가기" to { vm.saveDraftAndExit() }
-                last -> "첨부 자료 수정" to { vm.goToStep(3) }
-                else -> "이전" to { vm.back(); Unit }
-            }
-            Btn(ghost, Color.Transparent, c.text, Modifier.fillMaxWidth(), 52, 14, DsType.heading, enabled = !state.submitting, onClick = action)
+        if (!compact) RegisterActions(state, step, c, vm, Modifier.background(c.bg).padding(16.dp, 12.dp, 16.dp, 24.dp))
+    }
+
+/**
+ * Error + primary/secondary buttons. Pinned below the scrolling body so a validation error is never off-screen,
+ * except on short windows (landscape), where pinning would leave the body a sliver and so it scrolls with the content.
+ */
+@Composable
+private fun RegisterActions(state: ProviderUiState, step: Int, c: DsColors, vm: ProviderViewModel, modifier: Modifier) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.draftError?.let { Text(it, style = DsType.captionMedium, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        val last = step == ProviderViewModel.LAST_STEP
+        DsPrimaryButton(if (last) "검수 요청 (로컬 모의)" else "다음", vm::nextStep,
+            enabled = !(state.attachmentBusy && step >= ProviderViewModel.ATTACHMENT_STEP), loading = state.submitting)
+        val (ghost, action) = when {
+            step == 0 -> "임시저장하고 나가기" to { vm.saveDraftAndExit() }
+            last -> "첨부 자료 수정" to { vm.goToStep(3) }
+            else -> "이전" to { vm.back(); Unit }
         }
+        Btn(ghost, Color.Transparent, c.text, Modifier.fillMaxWidth(), 52, 14, DsType.heading, enabled = !state.submitting, onClick = action)
     }
 
 @Composable
@@ -558,37 +616,25 @@ private fun EquipRow(e: Equip, value: String, c: DsColors, onChange: (String) ->
 }
 
 @Composable
-private fun FileRow(@DrawableRes icon: Int, title: String, sub: String, c: DsColors, onRemove: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceRaised).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(14.dp, 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(40.dp).clip(PillShape).background(c.surface), Alignment.Center) { Icon(icon, 20) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = BodyBold, color = c.text)
-            Text(sub, style = DsType.caption, color = c.textSub)
-        }
-        TextButton(onRemove, Modifier.heightIn(min = 48.dp)) { Text("삭제", style = DsType.captionMedium, color = c.textSub) }
-    }
-
-@Composable
 private fun Summary(label: String, value: String, c: DsColors) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Text(label, style = DsType.caption, color = c.textSub)
     Text(value, style = DsType.bodyMedium, color = c.text)
 }
 
-/** v3/TextField (52dp) via core-ui DsTextField; [unit] renders e.g. "80㎡" while state stays digits-only. */
+/** v3/TextField (52dp) via core-ui DsTextField; [unit] renders e.g. "80㎡" while state stays digits (area: digits and a dot). */
 @Composable
 private fun Field(
-    label: String, value: String, c: DsColors, modifier: Modifier = Modifier, number: Boolean = false,
+    label: String, value: String, c: DsColors, modifier: Modifier = Modifier, number: Boolean = false, decimal: Boolean = false,
     unit: VisualTransformation = VisualTransformation.None, @DrawableRes trailing: Int? = null, onChange: (String) -> Unit,
 ) = DsTextField(
     label, value, onChange, modifier,
-    keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text),
+    keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Text),
     visualTransformation = unit,
     trailing = trailing?.let { { Box(Modifier.padding(end = 8.dp)) { Icon(it, 20) } } },
 )
 
 /** Figma dashed 1.5dp outline (v3 dashed card / upload button). */
-private fun Modifier.dashedBorder(color: Color, radius: Dp) = drawBehind {
+internal fun Modifier.dashedBorder(color: Color, radius: Dp) = drawBehind {
     val stroke = 1.5.dp.toPx()
     drawRoundRect(
         color, topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),

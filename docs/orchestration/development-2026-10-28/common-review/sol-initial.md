@@ -1,0 +1,58 @@
+# Independent Sol review — initial
+
+Written 2026-10-28 KST before reading any peer initial or rebuttal. Owner: this independent Sol reviewer. Writable files are only this reviewer's `sol-*.md` reports in this directory; implementation, snapshot, manifests, other worktrees and references remain read-only. No code changes, builds, tests, services, Git mutations or additional sessions were performed.
+
+## Runtime and evidence
+
+Actual session model confirmed through `orca terminal show` and `orca terminal read --screen` on `term_10e59df5-e258-449c-be9d-e177bf7b6ff5`: **GPT-6.1-Sol high**, Codex v0.164.0. The handle matches `sol-launch.json`; this is current session evidence, not the historical model-verification file. Requested Sol identity matches; no substitution.
+
+Read AGENTS.md (the Codex project/model role guide), orchestration README, shared skills inventory, code-review-excellence and both references, project/read-only product context, frontend guide, backend-reference context, current backend-contracts-and-assignments.md and common-codex-report.md. The 2026-10-28 source contract plan supersedes historical ping-only statements. Reviewed all eleven source/test files in the supplied manifest plus the snapshot module build file. All eleven snapshot SHA-256 values match `manifest.json`; all 26 cached backend contract source hashes match their cache manifest.
+
+Locations below map to the **original** `/Users/woojin/orca/workspaces/dasi-siheung-android/common/` root. Review uses only the immutable `snapshot/` copy. Main locations abbreviate `core-data/src/main/java/com/dasisiheung/android/core/data/`; test locations abbreviate the matching `core-data/src/test/java/` package. Severity: P1 = must fix before connecting this session foundation; P2 = correctness/availability fix needed before acceptance. Reproduction schedules below are static proofs, **not executed tests**. Common reports 16 passing fixture tests and one skipped live test; I did not rerun or independently certify that result.
+
+## Findings
+
+### SOL-1 — P1: accepting a login does not invalidate reads captured during that login
+
+- **Location:** `Session.kt:25-27`, `Session.kt:43-45`, `Session.kt:69-70`.
+- **Trigger/schedule:** store initially contains account A's tokens, generation 0. (1) `ticket = beginLogin()` for account B sets generation to 1 while A remains stored. (2) a concurrent read snapshots `(1, A)` at line 38 and suspends in its first call. (3) `replaceAfterLogin(ticket, B)` succeeds, stores B, but leaves generation at 1. (4) A's first call returns 401. (5) line 43 passes and line 45 treats B's different refresh token as a refresh of the same session. (6) line 69 also passes, so the original A-scoped read closure executes with **B's Authorization**.
+- **Impact:** an operation started under one account is silently replayed under another. A closure carrying A's resource identifiers can read B-authorized data or populate the wrong account's consumer/cache. No UI integration is required to reproduce the repository behavior; no existing UI exposure is claimed.
+- **Smallest fix:** advance the session epoch on successful login installation as well as login initiation, while checking the login ticket under the lock. Distinguish account/session changes from ordinary refresh rotations. A token mismatch is reusable only within the same authenticated session epoch. Add a gated test covering a read beginning after `beginLogin` and before `replaceAfterLogin`.
+- **Evidence:** token replacement at line 27 never changes generation; both guards compare only the value captured before installation. Existing `lateLoginCannotRestoreAfterLogout` tests an obsolete ticket after logout, not this window. Backend `AuthService.java:60-65` issues login tokens for the requested member, whereas `:72-81` refreshes tokens for the existing member; they are not interchangeable transitions.
+
+### SOL-2 — P2: cancellation while persisting a successful refresh leaves the consumed token pair installed
+
+- **Location:** `Session.kt:46-57` (especially `store.replace(tokens)` at line 57); `SessionStore` contract at lines 9-13.
+- **Trigger/schedule:** use a conforming atomic store whose `replace(nonNull)` first signals `entered` then awaits a gate before atomically assigning its pair; `replace(null)` can finish immediately. Start an expired-token read, let `auth.refresh` complete successfully with a rotated pair, wait for `entered`, then cancel the read job. Cancellation throws from the suspending store operation at line 57, outside the cancellation handler at lines 46-52. The old pair remains. A subsequent 401 read resubmits the already-consumed refresh token.
+- **Impact:** the repository reuses a token it explicitly intends never to reuse, losing the valid rotated pair and causing an avoidable forced sign-in/invalid-token failure. A storage implementation can obey atomic replacement while still being cancellable; the seam does not promise noncancellable writes. This is a repository transaction defect, not a demand to implement encrypted storage now.
+- **Smallest fix:** cover the entire refresh outcome/commit transaction with cancellation cleanup. After a possibly consumed refresh, cancellation must either complete installing the new pair under a bounded noncancellable commit or noncancellably clear the old pair and invalidate its epoch. Preserve cancellation propagation. Define behavior for persistence errors as well. Add a suspending-store fixture; the current MemoryStore has no suspension and cannot expose this gap.
+- **Evidence:** catch scope ends before `when(result)` and line 57. Backend `AuthService.java:68-81` deletes the old refresh token before issuing its replacement. `cancelledRefreshClearsPossiblyRotatedCredentials` only cancels inside `auth.refresh`, which is already protected.
+
+### SOL-3 — P2: remote work holds the state mutex and prevents prompt local logout
+
+- **Location:** `Session.kt:30-34`, `Session.kt:42-64`, `Session.kt:68-70`.
+- **Trigger/schedule:** (1) read A gets 401, acquires the mutex and suspends in `auth.refresh` at line 47; (2) invoke `logout()` from an independent coroutine; (3) keep refresh pending. Logout cannot reach generation increment or `store.replace(null)`. The old session remains stored. The same occurs while a replay closure is pending at line 70. A caller can supply a finite slow network response, or a fake `CompletableDeferred` gate for a deterministic reproduction; no infinite network assumption is necessary.
+- **Impact:** local logout and later session operations wait on unrelated network completion; cancelling a logout waiter leaves the session installed. Even the normal default read timeout is an unnecessary interval retaining local credentials. This is **not** a claim that tokens resurrect after a successfully completed logout: the mutex does prevent that ordering. The problem is that invalidation cannot start while refresh/replay owns the mutex.
+- **Smallest fix:** keep the state mutex limited to snapshot, epoch validation and local store transitions. Coordinate refresh single-flight separately and perform HTTP/replay outside the state lock. Logout should invalidate the epoch and clear local state in a cancellation-safe local transaction, then attempt remote revocation outside that lock; late refresh results must not install after invalidation. Gate refresh and replay separately in regression schedules and assert logout's local clear precedes releasing either gate.
+- **Evidence:** line 30's acquisition precedes line 31; remote suspend calls are inside the same mutex. Current logout race test only gates the *first* read, which intentionally executes outside it. Common's own report acknowledges incomplete in-flight logout coverage.
+
+### SOL-4 — P2: successful first responses escape after the session was invalidated
+
+- **Location:** `Session.kt:38-41`.
+- **Trigger/schedule:** read A snapshots A and suspends in its first call; `logout()` completes, clearing A, or a new B login completes; resume A's call with `ApiResult.Success(A_private_profile, 200)`. Line 41 returns that success without checking the generation. In the logout case this is reproducible even with the existing MemoryStore and a fast successful logout fixture.
+- **Impact:** callers can receive and publish an old account's private result after successful logout/account replacement. The repository's generation guards protect only 401 recovery; consumers would need an undocumented additional epoch guard. No active UI consumer is claimed.
+- **Smallest fix:** revalidate the captured session epoch before delivering the first result, including success, and suppress obsolete results with a defined invalidated-session result. Use a session epoch (not raw token equality, since another read can validly rotate tokens). Also apply this rule when restructuring the replay path for SOL-3. Test late success after logout and account change rather than only a late 401.
+- **Evidence:** the first call is outside the lock and all non-401 results return immediately. `logoutDuringFirstRequestPreventsRefreshAndReplay` deliberately returns 401; it cannot prove successful responses are suppressed.
+
+## Contract and scope conclusions
+
+- RemoteAuthApi/RemoteMemberApi paths, methods and envelope types match the cached source controllers; signup 201 returns a member without tokens; logout and password/withdraw operations return success-only **200**, not 204. Nullable generic data is intentional for these operations. OptionsRepository rejects null data before caching it. PageResponse uses Long totalElements and PageQuery enforces source bounds.
+- Unknown response fields, error codes, member role/status strings and option codes can survive parsing. Errors with malformed JSON fall back to an HTTP failure retaining the status when the response body is readable. No credential/body logging appears in these four new files. Potentially huge error bodies deserve a future transport limit, but no size contract or executed memory evidence is offered as a blocker here.
+- Options has all seven source groups; successful results cache for an hour; failures remain retryable. Forced refresh and wall-clock/HTTP cache age semantics lack broader tests, but I found no separate source-contract violation strong enough to report as a defect.
+- SessionTokens discards relative lifetimes. The supplied seam uses reactive 401 refresh and the report explicitly defers expiry/device restoration policy. Missing proactive refresh/expiry storage is a documented follow-up, not proof of a current replay or authorization defect. Refresh never recursively retries its own POST, and each read replays at most once. A second replay 401 is returned.
+- `readWithRefresh` accepts any closure, so the caller must honor its explicit read-only precondition. Passing a mutation is misuse of this seam, not an independently established current mutation retry. The accepted source plan requires future wiring to preserve that boundary.
+- Auth.kt's Fake/OTP/ID UI, RoleStore and System.kt ping wiring remain separate and unchanged. The plan expressly forbids silently replacing UI policies. Missing production SessionStore, UI/DI wiring, live availability and full member endpoint fixtures are scoped gaps, not findings of a current implemented integration failure.
+
+## Initial verdict
+
+**Request changes before accepting/connecting the session foundation.** One P1 and three P2 findings above are static, reproducible repository defects. No app build, Gradle test, device/Keystore test, live API call or shared-worktree test was executed in this review. Peer exchange and adjudication remain pending.

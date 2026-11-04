@@ -1,0 +1,29 @@
+{
+  "id": "d33e2f2b-1624-4133-8692-30996b43c781",
+  "ok": true,
+  "result": {
+    "outcome": {
+      "kind": "terminal",
+      "handle": "term_10e59df5-e258-449c-be9d-e177bf7b6ff5",
+      "paneKey": "39ca6791-71a0-47ee-a9ac-2c456eba6270:59fd7970-fbb5-4f85-aaff-5175483fcf7e"
+    },
+    "worktreeId": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+    "receipt": {
+      "mode": "terminal",
+      "preferred": "terminal",
+      "reason": "user_default",
+      "detail": "Started a terminal agent, the default for new agent tabs in your settings."
+    },
+    "prompt": {
+      "delivery": "submit",
+      "outcome": "handed-to-terminal"
+    },
+    "placement": {
+      "groupId": "8cff0046-0066-4280-b420-cc832f2261ff"
+    },
+    "operationId": "1793148628276-642af7e3897e4b0ebd94f3e2a7f3c797"
+  },
+  "_meta": {
+    "runtimeId": "3986702d-bf10-4695-af12-00c90bda3b53"
+  }
+}
