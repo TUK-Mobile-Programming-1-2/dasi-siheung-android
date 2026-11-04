@@ -4,7 +4,13 @@ import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,9 +28,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.dasisiheung.android.core.data.OnboardingRepository
+import com.dasisiheung.android.core.data.ThemeMode
+import com.dasisiheung.android.core.data.ThemeModeRepository
 import com.dasisiheung.android.core.data.UserRole
 import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.auth.EmailLoginRoute
 import com.dasisiheung.android.feature.auth.RoleSelectionRoute
 import com.dasisiheung.android.feature.auth.SignupRoute
@@ -48,6 +57,7 @@ class DasiApp : Application() {
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var onboarding: OnboardingRepository
+    @Inject lateinit var themeModeRepository: ThemeModeRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -58,7 +68,15 @@ class MainActivity : ComponentActivity() {
             var attempt by remember { mutableIntStateOf(0) }
             val startup by remember(attempt) { StartupRoleState(onboarding.role) }.events
                 .collectAsStateWithLifecycle(initialValue = StartupRole.Loading)
-            DasiTheme {
+            // Screen mode comes from the imported setting (설정 > 화면 모드); system bar icons follow the chosen mode.
+            val mode by themeModeRepository.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
+            val dark = mode.isDark(systemDark = isSystemInDarkTheme())
+            DisposableEffect(dark) {
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            DasiTheme(darkTheme = dark) {
                 // Opaque themed host under every destination. NavHost's default transition fades the outgoing and
                 // incoming screens at the same time (fadeIn/fadeOut, 700ms), so mid-transition both are translucent;
                 // without this layer the light window background (Theme.Material.Light) bleeds through as a
@@ -76,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private object Routes {
+internal object Routes {
     const val ROLE = "role"
     const val EMAIL = "login/email"
     const val SIGNUP = "signup"
@@ -91,7 +109,13 @@ private fun AuthNavHost(savedRole: UserRole?) {
     // The role confirmed on COM-00 in this session; signup never falls back to a default role (audit R1).
     var confirmed by rememberSaveable { mutableStateOf<UserRole?>(null) }
     val role = signupRole(confirmed, savedRole)
-    NavHost(nav, startDestination = start) {
+    // 280 ms dissolve (0 ms when the user turned animations off). The opaque host in MainActivity stays under it.
+    val transition = if (rememberReduceMotion()) 0 else 280
+    NavHost(
+        nav, startDestination = start,
+        enterTransition = { fadeIn(tween(transition)) }, exitTransition = { fadeOut(tween(transition)) },
+        popEnterTransition = { fadeIn(tween(transition)) }, popExitTransition = { fadeOut(tween(transition)) },
+    ) {
         composable(Routes.ROLE) {
             RoleSelectionRoute(onConfirmed = {
                 confirmed = it

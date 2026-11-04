@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/mega (02 공통). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:pathData="M2.5 9.16667V10.8333C2.5 11.0543 2.5878 11.2663 2.74408 11.4226C2.90036 11.5789 3.11232 11.6667 3.33333 11.6667H5.83333L10 15V5L5.83333 8.33333H3.33333C3.11232 8.33333 2.90036 8.42113 2.74408 8.57741C2.5878 8.73369 2.5 8.94565 2.5 9.16667Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M13.3333 7.5C13.688 7.81281 13.9721 8.19751 14.1667 8.62854C14.3612 9.05958 14.4619 9.52708 14.4619 10C14.4619 10.4729 14.3612 10.9404 14.1667 11.3715C13.9721 11.8025 13.688 12.1872 13.3333 12.5"
+        android:strokeWidth="1.5"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

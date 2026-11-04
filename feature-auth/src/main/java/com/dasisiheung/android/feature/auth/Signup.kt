@@ -174,12 +174,17 @@ private const val KEY_NAME = "signup_name"
 private const val KEY_PHONE = "signup_phone"
 
 @Composable
-fun SignupRoute(role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
+fun SignupRoute(
+    role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit,
+    /** Host-provided viewer for a term's real document; null keeps the built-in "not available yet" dialog. */
+    onViewTerm: ((Term) -> Unit)? = null,
+    vm: SignupViewModel = hiltViewModel(),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val back = { if (!vm.back()) { if (s.step == SignupStep.Done) onFinished() else onExit() } }
     androidx.activity.compose.BackHandler(onBack = back)
     when (s.step) {
-        SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, vm::view, onChangeRole, vm::next)
+        SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, { t -> if (t != null && onViewTerm != null) onViewTerm(t) else vm.view(t) }, onChangeRole, vm::next)
         SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone) { vm.submit(role) }
         SignupStep.Done -> DoneStep(s, role, onFinished)
     }
