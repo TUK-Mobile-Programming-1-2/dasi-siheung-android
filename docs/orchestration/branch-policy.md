@@ -1,39 +1,41 @@
 # Android branch and worktree policy
 
-Owner: test GPT/Codex coordinator. Scope of this change: this policy, branch-policy.json, teams.json, orchestration README and the test agent entry points. No application implementation is assigned by this policy. The latest user clarification makes test personal and integration shared; it supersedes earlier descriptions of test as the shared integration branch.
+Effective: 2026-11-04. The user's latest QA-only test instruction supersedes older implementation permissions and historical branch names in other records.
 
 ## Branch responsibilities
 
-| Branch | Responsibility | Assigned writers | Integration destination |
-| --- | --- | --- | --- |
-| main | Reviewed release baseline; reference by default | No development writer assigned; release changes require an explicit user instruction | None |
-| test | Lee Woojin personal development and common/provider consolidation | Personal test Codex; assigned test Claude files; Antigravity reports only | Reviewed proposal to integration |
-| integration | Shared first-development integration for both developers | No standing worker; exact integration files require assignment | Jointly verified release proposal to main |
-| dldnwls07/common | Common screens and shared components owned by Lee Woojin | Common-team writers, within their own assigned worktree and files | Reviewed changes proposed to test |
-| dldnwls07/provider | Provider pages and state owned by Lee Woojin | Provider-team writers, within their own assigned worktree and files | Reviewed changes proposed to test |
-| user / origin/user | User pages owned by Kim Yeji, another developer | No orchestra writer assigned | Other developer's reviewed proposal to integration |
-| common / provider | Existing canonical branch references | No additional writer/worktree assigned; do not duplicate team work here | Updated only through a separately assigned integration task |
+| Branch | Allowed work | Delivery |
+| --- | --- | --- |
+| test | Execute functional tests and write evidence-based test reports; no application implementation or bug fixes | Receive reviewed common/provider PRs, then retest |
+| common | Implement assigned auth/shared foundations and fix corresponding test findings; respect Kim Yeji's ownership | Validate, commit, push common, open PR targeting test |
+| provider | Implement assigned provider pages and fix corresponding test findings | Validate, commit, push provider, open PR targeting test |
+| user | Kim Yeji's user features; no orchestra implementation without explicit assignment | Reviewed proposal to integration |
+| integration | Joint acceptance of both developers' reviewed work | Verified PR to main |
+| main | Release baseline; read-only reference unless explicitly assigned release work | No routine development |
 
-The actual team branches retain the existing dldnwls07 prefix. Do not rename them or create develop. Figma, document and Notion confirmation teams remain in test; their role does not grant application file ownership.
+## Test findings and repair workflow
 
-## Worktree rules
+1. In test, reproduce the issue and report severity, steps, expected/actual behavior, revision/APK, evidence, and checks not performed. Do not patch application source, resources, dependencies, build configuration or executable test infrastructure in test.
+2. Assign the issue and exact files to the existing common or provider team. Shared/auth foundations go to common; provider UI/state goes to provider. Cross-module issues require explicit file ownership; user-owned code requires coordination with Kim Yeji.
+3. The assigned writer fixes and validates the issue only in that team's worktree. New automated regression test code belongs in the implementation branch as well.
+4. Commit and push the implementation branch, then open a PR with base test, linking the test report and actual validation results. Independent review is required; do not directly push test or silently copy/cherry-pick fixes into it.
+5. Merge the reviewed PR into test through an explicitly authorized merge operation. This policy defines the workflow; it does not itself authorize an immediate commit, push or automatic merge.
+6. Retest the merged revision in test and update the report. Both developers subsequently propose their reviewed work to integration; jointly verified integration is proposed to main.
 
-- Use the live mapping in branch-policy.json and teams.json. Confirm cwd, current branch and file ownership before every write. Same file, one active writer. Cross-team worktrees are read-only.
-- The new main worktree was explicitly requested for the Orca sidebar. It is a release-reference workspace, not permission to develop, install dependencies, run setup hooks, launch agents, merge or push there. Its checkout is the actual main branch tracking origin/main.
-- Other Android branch checkouts are not automatically authorized workspaces. Do not switch test/common/provider sessions to another branch or create sessions without a concrete instruction.
-- Backend/web/infra/docs repositories and the backend snapshot remain read/search only. No mutations, Git changes/fetch, builds, tests, installations, generators or services there. No organization-parent/global setting changes or external writes through symlinks/scripts. Figma/Notion remain read-only, including comments/status. Include these boundaries in every delegated prompt.
-- Keep secrets, caches and runtime receipts out of Git using the project .gitignore. Keep shared instructions, skills, sanitized examples and confirmed API contracts versioned.
+## Test documents and debug host ownership
 
-## Review and integration
+- Test reports and policy documents written in test reach origin through a docs-only PR with base test, never a direct push. The PR contains no application source, resources, dependencies or build files.
+- The debug host files (`app/src/debug/.../ProviderCombinedHost.kt`, `ProviderHostLogic.kt`, `SignOutReceipts.kt`, `ProviderPreviewActivity.kt`, `CommonDataModule.kt` and `app/src/testDebug/.../ProviderHostLogicTest.kt`) are owned by common. Common syncs test before changing them.
+- Recorded exception: commit `459cb43` added the debug host directly to test without a PR on 2026-11-04. The user decided to keep it rather than revert it. It is not a precedent.
 
-1. Record task, exact files, owner and completion criteria in the assigned Android worktree before implementation. user-feature files are excluded without a new explicit assignment.
-2. Review the diff and scope. Codex reviews Claude implementation; a replacement follows fallback-policy.md and must preserve independent acceptance.
-3. Run only checks actually present in the Android project. Report changed files, results, unrun checks, mocks and unresolved product/API decisions. Missing Gradle/app code is not a successful build.
-4. Propose common/provider changes to test through a reviewed PR or an explicitly assigned integration operation. Never silently cherry-pick, merge, overwrite another worktree or resolve conflicts destructively.
-5. Both developers propose their changes to integration. Jointly verify the shared result, then propose integration to main. No direct main/test/integration push, automatic merge, force push, arbitrary branch deletion or release action under this policy. Initial publication of the new integration branch and its setup policy is the only setup exception. Remote branch protection has not been configured by this documentation.
+## Boundaries
 
-## Orca structure
+- Actual current team branches are common and provider. Older dldnwls07/common and dldnwls07/provider references are historical; do not rename or switch branches as part of this policy update.
+- One active writer per file; record assignments before writes. Each worker writes only its assigned existing Android worktree. This user-requested rule synchronization is a narrow documentation-only exception across the five existing Android worktrees.
+- Test policy maintenance explicitly requested by the user is an administrative exception, not permission for application implementation. Preserve pre-existing changes; do not reset, move or discard them under this rule.
+- Backend/web/infra/docs repositories, backend snapshots, Google Docs, Figma and Notion remain read-only for Android workers. No organization-parent/global changes or external writes via symlinks. Propagate boundaries and this QA-only rule to every delegate.
+- No direct main/test/integration push, automatic merge, force push, arbitrary branch deletion or develop creation. Existing separate web assignments do not expand Android worker authority.
+- Existing model routing remains in effect. Claude may be paused temporarily when its usage quota is exhausted; that does not change its role. No new sessions are authorized by this documentation update.
+- Local documentation is not GitHub branch protection. No user worktree is currently present; this policy defines its ownership without changing that developer's branch.
 
-main, integration, personal test, common and provider have separate Orca cards. integration was created from main, with no personal test merge and no agents. Its setup does not reassign current sessions or authorize application implementation. Read shared-integration-policy.md for the joint workflow. The main card checks out main; the common/provider cards retain their prefixed branches. There is no new user or confirmation-team worktree. Orca card lineage does not imply permission to merge or change Git branches.
-
-branch-policy.json is an observed structure snapshot and operating policy, not an OS permission boundary or automatic enforcement. Re-enumerate Orca after a restart; do not use saved terminal handles as liveness evidence. Follow fallback-policy.md for quota, outage, ownership and recovery exceptions.
+Read shared-integration-policy.md for joint acceptance and fallback-policy.md before exceptional handoffs. Re-enumerate sessions after restart rather than assuming saved handles are live.
