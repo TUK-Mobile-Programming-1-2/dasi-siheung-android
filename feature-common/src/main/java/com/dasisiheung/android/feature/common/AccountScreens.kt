@@ -73,7 +73,7 @@ fun AccountInfoScreen(
         onWithdrawn = onWithdrawn,
         onChangePassword = { current, new -> viewModel.changePassword(current, new) },
         onClearPasswordError = viewModel::clearPasswordError,
-        onWithdraw = { viewModel.withdraw() },
+        onWithdraw = viewModel::withdraw,
         onConsumeEvent = viewModel::consumeEvent,
     )
 }
@@ -90,11 +90,13 @@ internal fun AccountInfoContent(
     onWithdrawn: () -> Unit,
     onChangePassword: (current: String, new: String) -> Unit,
     onClearPasswordError: () -> Unit,
-    onWithdraw: () -> Unit,
+    onWithdraw: (password: String) -> Unit,
     onConsumeEvent: () -> Unit,
 ) {
-    var current by rememberSaveable { mutableStateOf("") }
-    var new by rememberSaveable { mutableStateOf("") }
+    // Passwords stay out of saved state: a saved instance Bundle can reach disk.
+    var current by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var withdrawPassword by remember { mutableStateOf("") }
     var confirmWithdraw by rememberSaveable { mutableStateOf(openWithdrawOnStart) }
 
     when (event) {
@@ -151,12 +153,12 @@ internal fun AccountInfoContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         Spacer(Modifier.height(16.dp))
-        // 비밀번호 규칙(8~20자 영문·숫자·특수문자)은 서버가 검사하고 결과(fieldErrors)를 그대로 보여 준다.
+        // 비밀번호 규칙(8~64자, 영문·숫자 포함)은 서버가 검사하고 결과(fieldErrors)를 그대로 보여 준다.
         DsInputField(
             value = new,
-            onValueChange = { new = it.take(20); onClearPasswordError() },
+            onValueChange = { new = it; onClearPasswordError() },
             label = "새 비밀번호",
-            placeholder = "8~20자 영문·숫자·특수문자",
+            placeholder = "8~64자, 영문·숫자 포함",
             helper = pwError ?: "아이디와 다른 비밀번호를 써 주세요",
             isError = pwError != null,
             visualTransformation = PasswordVisualTransformation(),
@@ -185,14 +187,34 @@ internal fun AccountInfoContent(
             message = WITHDRAW_CONFIRM_MESSAGE,
             confirmLabel = "탈퇴 신청",
             destructive = true,
-            onConfirm = { confirmWithdraw = false; onWithdraw() },
-            onDismiss = { confirmWithdraw = false },
+            confirmEnabled = withdrawPassword.isNotEmpty(),
+            onConfirm = { confirmWithdraw = false; onWithdraw(withdrawPassword); withdrawPassword = "" },
+            onDismiss = { confirmWithdraw = false; withdrawPassword = "" },
+        ) {
+            DsInputField(
+                value = withdrawPassword,
+                onValueChange = { withdrawPassword = it },
+                label = "현재 비밀번호",
+                placeholder = "현재 비밀번호",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+        }
+    }
+    if (event == AccountUiEvent.WithdrawWrongPassword) {
+        DsDialog(
+            title = "비밀번호가 맞지 않아요",
+            message = "탈퇴는 처리되지 않았어요. 비밀번호를 확인하고 다시 신청해 주세요.",
+            confirmLabel = "확인",
+            dismissLabel = null,
+            onConfirm = onConsumeEvent,
+            onDismiss = onConsumeEvent,
         )
     }
     if (event == AccountUiEvent.WithdrawUnavailable) {
         DsDialog(
-            title = "지금은 탈퇴를 처리할 수 없어요",
-            message = "아직 서버와 연결되지 않았어요. 탈퇴 신청은 접수되지 않았어요.",
+            title = "탈퇴를 처리하지 못했어요",
+            message = "서버에서 처리 결과를 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
             confirmLabel = "확인",
             dismissLabel = null,
             onConfirm = onConsumeEvent,

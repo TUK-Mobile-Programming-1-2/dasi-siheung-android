@@ -87,6 +87,7 @@ const val OTP_SECONDS = 180
 const val UNAVAILABLE_MESSAGE = "인증 서버가 아직 연결되지 않았어요. 개발용 화면이라 실제 로그인은 되지 않아요."
 const val GENERIC_ERROR = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요"
 const val SESSION_EXPIRED_MESSAGE = "로그인이 만료되었어요. 다시 로그인해 주세요"
+const val ACCOUNT_WITHDRAWN_MESSAGE = "탈퇴가 완료됐어요. 개인정보는 삭제되었고 이 계정으로는 다시 로그인할 수 없어요"
 
 internal fun AuthResult.Failed.userMessage(): String = when (failure) {
     AuthFailure.INVALID_CREDENTIALS -> "이메일 또는 비밀번호를 확인해 주세요"

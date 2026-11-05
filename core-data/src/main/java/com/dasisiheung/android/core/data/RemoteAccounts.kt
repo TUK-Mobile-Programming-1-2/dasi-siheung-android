@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.data
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Authenticator
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Response
@@ -22,8 +23,12 @@ import retrofit2.http.POST
 }
 @Serializable class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 @Serializable class WithdrawRequest(val password: String)
-@Serializable data class MemberSummary(val id: Long, val email: String, val name: String, val role: String)
-@Serializable data class MyProfile(val id: Long, val email: String, val name: String, val phone: String, val role: String, val status: String, val createdAt: String)
+@Serializable data class MemberSummary(val id: Long, val email: String, val name: String, val role: String) {
+    override fun toString() = "MemberSummary(id=$id, redacted)"
+}
+@Serializable data class MyProfile(val id: Long, val email: String, val name: String, val phone: String? = null, val role: String, val status: String, val createdAt: String) {
+    override fun toString() = "MyProfile(id=$id, redacted)"
+}
 @Serializable class TokenResponse(val tokenType: String, val accessToken: String, val accessTokenExpiresIn: Long, val refreshToken: String, val refreshTokenExpiresIn: Long, val member: MemberSummary)
 
 interface RemoteAuthApi {
@@ -40,7 +45,27 @@ interface RemoteMemberApi {
 }
 
 /** Explicit construction only: the release binding goes through [serverSession]. */
-fun backendRetrofit(baseUrl: String, client: OkHttpClient): Retrofit = Retrofit.Builder()
-    .baseUrl(baseUrl).client(client)
-    .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
+fun backendRetrofit(baseUrl: String, client: OkHttpClient): Retrofit {
+    val oneAttempt = client.singleAttempt()
+    return Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .callFactory { request -> (if (request.method == "GET") client else oneAttempt).newCall(request) }
+        .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
+        .build()
+}
+
+/**
+ * Sends a request exactly once: OkHttp would otherwise resend it itself after a connection failure, on a 408, after a
+ * 307/308 redirect or on a 503 with Retry-After: 0, and the server may already have processed the first copy. 3xx and
+ * 503 reach the caller as failures. The 503 follow-up has no client switch, so its trigger header is removed.
+ */
+private fun OkHttpClient.singleAttempt() = newBuilder()
+    .retryOnConnectionFailure(false)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .authenticator(Authenticator.NONE)
+    .addNetworkInterceptor { chain ->
+        val response = chain.proceed(chain.request())
+        if (response.code == 503) response.newBuilder().removeHeader("Retry-After").build() else response
+    }
     .build()

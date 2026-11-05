@@ -23,6 +23,7 @@ import com.dasisiheung.android.core.data.common.ReportTarget
 import com.dasisiheung.android.core.data.common.SupportRepository
 import com.dasisiheung.android.core.data.common.SignOutOutcome
 import com.dasisiheung.android.core.data.common.WithdrawResult
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +73,7 @@ internal fun <T> CoroutineScope.loadInto(target: MutableStateFlow<LoadState<T>>,
 @HiltViewModel
 class MyViewModel @Inject constructor(account: AccountRepository) : ViewModel() {
     val profile = account.profile
+    init { viewModelScope.launch { account.refresh() } }
 }
 
 // ── COM-06 채팅 목록 ────────────────────────────────────────
@@ -163,7 +165,8 @@ internal fun formatBytes(bytes: Long): String = when {
 sealed interface AccountUiEvent {
     data object PasswordChanged : AccountUiEvent
     data object WithdrawBlocked : AccountUiEvent
-    /** No server/session bridge yet: nothing was withdrawn. */
+    data object WithdrawWrongPassword : AccountUiEvent
+    /** The server did not confirm a withdrawal. */
     data object WithdrawUnavailable : AccountUiEvent
     data object Withdrawn : AccountUiEvent
 }
@@ -182,6 +185,7 @@ class AccountViewModel @Inject constructor(private val account: AccountRepositor
     fun consumeEvent() { _event.value = null }
 
     fun changePassword(current: String, new: String) = viewModelScope.launch {
+        if (_busy.value) return@launch
         _busy.value = true
         try {
             account.changePassword(current, new)
@@ -196,11 +200,15 @@ class AccountViewModel @Inject constructor(private val account: AccountRepositor
         }
     }
 
-    fun withdraw() = viewModelScope.launch {
+    fun withdraw(password: String) = viewModelScope.launch {
+        if (_busy.value) return@launch
         _busy.value = true
-        val result = try { account.withdraw() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-        _busy.value = false
-        _event.value = withdrawEvent(result)
+        try {
+            val result = try { account.withdraw(password) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            _event.value = withdrawEvent(result)
+        } finally {
+            _busy.value = false
+        }
     }
 }
 
@@ -302,6 +310,17 @@ class NoticesViewModel @Inject constructor(private val support: SupportRepositor
     init { viewModelScope.loadInto(_state) { support.notices() } }
 }
 
+/** Opens one notice; the list is not reloaded for it. Keeps the list's state shape, so the detail screen can show "gone". */
+@HiltViewModel
+class NoticeDetailViewModel @Inject constructor(private val support: SupportRepository, savedStateHandle: SavedStateHandle) : ViewModel() {
+    private val _state = MutableStateFlow<LoadState<List<Notice>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<Notice>>> = _state.asStateFlow()
+    init {
+        val id = savedStateHandle.get<String>(CommonRoutes.ARG_ID).orEmpty()
+        viewModelScope.loadInto(_state) { listOfNotNull(support.notice(id)) }
+    }
+}
+
 @HiltViewModel
 class FaqViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
     private val _state = MutableStateFlow<LoadState<List<Faq>>>(LoadState.Pending)
@@ -379,6 +398,7 @@ class ReportViewModel @Inject constructor(
 
     fun submit() = viewModelScope.launch {
         val s = _state.value
+        if (s.phase == ReportPhase.Sending) return@launch // a second tap before recomposition would end on a false 409 failure
         val reason = reasons.getOrNull(s.reasonIndex)
         if (reason == null) { // never fall back to the first reason (or index an empty list)
             _state.update { it.copy(phase = ReportPhase.Failed) }
@@ -386,7 +406,7 @@ class ReportViewModel @Inject constructor(
         }
         _state.update { it.copy(phase = ReportPhase.Sending) }
         val ok = try {
-            attempt { support.report(target, reason.title, s.detail.trim()) }.isSuccess
+            attempt { support.report(target, reason.code, s.detail.trim()) }.isSuccess
         } catch (e: kotlinx.coroutines.CancellationException) {
             _state.update { it.copy(phase = ReportPhase.Editing) } // cancelled: back to editing, not "sent" or "failed"
             throw e
@@ -425,19 +445,26 @@ class PhotoRecordViewModel @Inject constructor(
     fun selectTab(i: Int) = _state.update { it.copy(tab = i) }
 
     fun add(uris: List<String>) = _state.update {
-        if (it.tab == 0) it.copy(before = (it.before + uris).take(PHOTO_MAX))
-        else it.copy(after = (it.after + uris).take(PHOTO_MAX))
+        if (it.phase == PhotoPhase.Saving) it
+        else if (it.tab == 0) it.copy(before = (it.before + uris).distinct().take(PHOTO_MAX))
+        else it.copy(after = (it.after + uris).distinct().take(PHOTO_MAX))
     }
 
     fun remove(uri: String) = _state.update {
-        if (it.tab == 0) it.copy(before = it.before - uri) else it.copy(after = it.after - uri)
+        if (it.phase == PhotoPhase.Saving) it
+        else if (it.tab == 0) it.copy(before = it.before - uri) else it.copy(after = it.after - uri)
     }
 
+    /** A phase that arrived leaves the state at once, so "다시 올리기" only sends what is still missing. */
     fun save() = viewModelScope.launch {
+        val batch = _state.value
+        if (batch.phase == PhotoPhase.Saving || (batch.before.isEmpty() && batch.after.isEmpty())) return@launch
         _state.update { it.copy(phase = PhotoPhase.Saving) }
-        val s = _state.value
         val ok = try {
-            attempt { photos.save(applicationId, s.before.size, s.after.size) }.isSuccess
+            attempt {
+                batch.before.takeIf { it.isNotEmpty() }?.let { photos.upload(applicationId, ActivityPhotoPhase.BEFORE, it); _state.update { s -> s.copy(before = emptyList()) } }
+                batch.after.takeIf { it.isNotEmpty() }?.let { photos.upload(applicationId, ActivityPhotoPhase.AFTER, it); _state.update { s -> s.copy(after = emptyList()) } }
+            }.isSuccess
         } catch (e: kotlinx.coroutines.CancellationException) {
             _state.update { it.copy(phase = PhotoPhase.Editing) }
             throw e

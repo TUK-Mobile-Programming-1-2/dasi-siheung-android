@@ -139,6 +139,7 @@ internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, 
     SubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state) { list ->
+            if (list.isEmpty()) Text("등록된 공지가 없어요.", style = DsType.body, color = Ds.colors.textSub)
             list.forEach { n ->
                 Row(
                     Modifier.fillMaxWidth().dsClickable(onClick = { onOpen(n.id) }).padding(vertical = 16.dp),
@@ -159,7 +160,7 @@ internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, 
 
 /** SET-05-n 공지 상세. 본문은 서버에서 받는다(시안 문구는 예시). */
 @Composable
-fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticesViewModel = hiltViewModel()) {
+fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticeDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     NoticeDetailContent(noticeId = noticeId, state = state, onBack = onBack)
 }

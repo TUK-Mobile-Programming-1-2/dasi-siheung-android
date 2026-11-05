@@ -1,5 +1,6 @@
 package com.dasisiheung.android.core.data.common
 
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,7 @@ class PendingAccountRepository(private val session: AuthenticatedSession) : Acco
     override suspend fun requestPhoneCode(phone: String) = throw PendingBackendException()
     override suspend fun changePhone(phone: String, code: String) = throw PendingBackendException()
     override suspend fun changePassword(current: String, new: String) = throw PendingBackendException()
-    override suspend fun withdraw(): WithdrawResult = WithdrawResult.Unavailable
+    override suspend fun withdraw(password: String): WithdrawResult = WithdrawResult.Unavailable
     override suspend fun logout(): SignOutOutcome = session.signOut()
 }
 
@@ -70,5 +71,5 @@ class PendingSupportRepository : SupportRepository {
 }
 
 class PendingPhotoRecordRepository : PhotoRecordRepository {
-    override suspend fun save(applicationId: String, beforeCount: Int, afterCount: Int) = throw PendingBackendException()
+    override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) = throw PendingBackendException()
 }

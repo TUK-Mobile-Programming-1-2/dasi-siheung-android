@@ -368,7 +368,7 @@ class ProviderHostLogicTest {
         fixture.setRole(AccountRole.PROVIDER)
         val live = Live().apply { entryId = "eA" }; val log = mutableListOf<String>()
         val a = Bound(fixture, live, scope = 1, entryId = "eA", log = log, name = "A", receipts = receipts)
-        FakeAccountRepository(session).withdraw()                    // fixture withdraw ends the session via signOut(expected)
+        FakeAccountRepository(session).withdraw("fixture")                    // fixture withdraw ends the session via signOut(expected)
         a.navigator.toLogin(null)
         assertEquals(listOf("A:login:null"), log)
     }

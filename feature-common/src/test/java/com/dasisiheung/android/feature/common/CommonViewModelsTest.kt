@@ -1,6 +1,14 @@
 package com.dasisiheung.android.feature.common
 
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.common.AccountRepository
+import com.dasisiheung.android.core.data.common.Notice
+import com.dasisiheung.android.core.data.common.PendingAccountRepository
+import com.dasisiheung.android.core.data.common.PendingSupportRepository
+import com.dasisiheung.android.core.data.common.PhotoRecordRepository
+import com.dasisiheung.android.core.data.common.SupportRepository
+import com.dasisiheung.android.core.data.common.WithdrawResult
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.data.common.FakeAccountRepository
@@ -8,11 +16,13 @@ import com.dasisiheung.android.core.data.common.FixtureAuthenticatedSession
 import com.dasisiheung.android.core.data.common.FakePhotoRecordRepository
 import com.dasisiheung.android.core.data.common.FakeSupportRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -29,6 +39,46 @@ class CommonViewModelsTest {
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `사진 전송 중 중복 저장과 선택 변경을 막는다`() = runTest(dispatcher) {
+        val release = CompletableDeferred<Unit>()
+        val sent = mutableListOf<List<String>>()
+        val photos = object : PhotoRecordRepository {
+            override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+                sent += uris
+                release.await()
+            }
+        }
+        val vm = PhotoRecordViewModel(photos, SavedStateHandle())
+        vm.save(); runCurrent()
+        assertEquals(PhotoPhase.Editing, vm.state.value.phase)
+        vm.add(listOf("a", "a")); vm.save(); runCurrent()
+        vm.save(); vm.add(listOf("b")); vm.remove("a"); runCurrent()
+        assertEquals(listOf(listOf("a")), sent)
+        assertEquals(listOf("a"), vm.state.value.before)
+        release.complete(Unit); advanceUntilIdle()
+        assertEquals(PhotoPhase.Saved, vm.state.value.phase)
+        assertEquals(emptyList<String>(), vm.state.value.before)
+    }
+
+    @Test fun `계정 변경 요청을 동시에 두 번 보내지 않는다`() = runTest(dispatcher) {
+        val release = CompletableDeferred<Unit>()
+        var changes = 0
+        var withdrawals = 0
+        val account = object : AccountRepository by PendingAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)) {
+            override suspend fun changePassword(current: String, new: String) { changes++; release.await() }
+            override suspend fun withdraw(password: String): WithdrawResult { withdrawals++; return WithdrawResult.WrongPassword }
+        }
+        val vm = AccountViewModel(account)
+        vm.changePassword("old", "new"); runCurrent()
+        vm.changePassword("old", "new"); vm.withdraw("old"); runCurrent()
+        assertEquals(1, changes); assertEquals(0, withdrawals)
+        release.complete(Unit); advanceUntilIdle()
+        vm.consumeEvent()
+        vm.withdraw("old"); advanceUntilIdle()
+        assertEquals(1, withdrawals); assertFalse(vm.busy.value)
+        assertEquals(AccountUiEvent.WithdrawWrongPassword, vm.event.value)
+    }
 
     @Test fun `빠른 응답은 스켈레톤 없이 바로 그린다`() = runTest(dispatcher) {
         val target = MutableStateFlow<LoadState<Int>>(LoadState.Pending)
@@ -96,7 +146,7 @@ class CommonViewModelsTest {
 
     @Test fun `확정 예약이 없으면 탈퇴 접수`() = runTest(dispatcher) {
         val vm = AccountViewModel(FakeAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)))
-        vm.withdraw()
+        vm.withdraw("fixture")
         advanceUntilIdle()
         assertEquals(AccountUiEvent.Withdrawn, vm.event.value)
     }
@@ -121,6 +171,62 @@ class CommonViewModelsTest {
         assertEquals(PHOTO_MAX, vm.state.value.before.size)
         vm.selectTab(1)
         assertEquals(0, vm.state.value.current.size)
+    }
+
+    @Test fun `올라간 시점은 다시 보내지 않고 실패한 시점만 다시 올린다`() = runTest(dispatcher) {
+        val sent = mutableListOf<Pair<ActivityPhotoPhase, List<String>>>()
+        var failAfter = true
+        val photos = object : PhotoRecordRepository {
+            override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+                sent += phase to uris
+                if (phase == ActivityPhotoPhase.AFTER && failAfter) throw java.io.IOException("offline")
+            }
+        }
+        val vm = PhotoRecordViewModel(photos, SavedStateHandle())
+        vm.add(listOf("b1")); vm.selectTab(1); vm.add(listOf("a1"))
+        vm.save(); advanceUntilIdle()
+        assertEquals(PhotoPhase.Failed, vm.state.value.phase)
+        assertEquals(emptyList<String>(), vm.state.value.before); assertEquals(listOf("a1"), vm.state.value.after)
+        failAfter = false
+        vm.save(); advanceUntilIdle()
+        assertEquals(PhotoPhase.Saved, vm.state.value.phase)
+        assertEquals(listOf(ActivityPhotoPhase.BEFORE to listOf("b1"), ActivityPhotoPhase.AFTER to listOf("a1"), ActivityPhotoPhase.AFTER to listOf("a1")), sent)
+    }
+
+    @Test fun `틀린 비밀번호는 탈퇴 실패와 구분한다`() = runTest(dispatcher) {
+        val seen = mutableListOf<String>()
+        val account = object : AccountRepository by PendingAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)) {
+            override suspend fun withdraw(password: String): WithdrawResult { seen += password; return WithdrawResult.WrongPassword }
+        }
+        val vm = AccountViewModel(account)
+        vm.withdraw("pw"); advanceUntilIdle()
+        assertEquals(listOf("pw"), seen); assertEquals(AccountUiEvent.WithdrawWrongPassword, vm.event.value)
+    }
+
+    @Test fun `공지 상세는 그 공지 하나만 연다`() = runTest(dispatcher) {
+        val opened = mutableListOf<String>()
+        val support = object : SupportRepository by PendingSupportRepository() {
+            override suspend fun notice(id: String): Notice? { opened += id; return if (id == "2") Notice("2", "공지", "t", "d", listOf("본문")) else null }
+        }
+        val found = NoticeDetailViewModel(support, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "2"))); advanceUntilIdle()
+        assertEquals(listOf("본문"), (found.state.value as LoadState.Loaded).data.single().body)
+        val gone = NoticeDetailViewModel(support, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "9"))); advanceUntilIdle()
+        assertEquals(emptyList<Notice>(), (gone.state.value as LoadState.Loaded).data)
+        assertEquals(listOf("2", "9"), opened)
+    }
+
+    @Test fun `신고는 보내는 중에 다시 눌러도 한 번만 간다`() = runTest(dispatcher) {
+        var sent = 0
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val support = object : SupportRepository by PendingSupportRepository() {
+            override fun reportReasons(kind: String) = listOf(com.dasisiheung.android.core.data.common.ReportReason("a", ""))
+            override suspend fun report(target: com.dasisiheung.android.core.data.common.ReportTarget, reason: String, detail: String) { sent++; gate.await() }
+        }
+        val vm = ReportViewModel(support, SavedStateHandle())
+        vm.onDetail("내용")
+        vm.submit(); runCurrent(); vm.submit(); runCurrent()
+        gate.complete(Unit); advanceUntilIdle()
+        assertEquals(1, sent); assertEquals(ReportPhase.Done, vm.state.value.phase)
     }
 
     @Test fun `용량 표기`() {

@@ -163,8 +163,10 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.clip(CircleShape).background(c.surface).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    Text(conv.counterpartRole.label, style = DsType.captionStrong, color = c.toastSub)
+                conv.counterpartRole?.let { role ->
+                    Box(Modifier.clip(CircleShape).background(c.surface).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        Text(role.label, style = DsType.captionStrong, color = c.toastSub)
+                    }
                 }
                 Text(conv.context, style = DsType.caption, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

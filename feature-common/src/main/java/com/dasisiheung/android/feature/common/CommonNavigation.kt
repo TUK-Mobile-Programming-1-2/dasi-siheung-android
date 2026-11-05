@@ -51,6 +51,17 @@ object CommonRoutes {
         "common/photo/${Uri.encode(applicationId)}?space=${Uri.encode(space)}&period=${Uri.encode(period)}"
 }
 
+/** [CommonRoutes.report]의 대상 종류. 신고 화면이 사유 목록을 고르는 기준이다. */
+object ReportKinds {
+    const val SPACE = "space"
+    const val POST = "post"
+    const val CHAT = "chat"
+    const val USER = "user"
+}
+
+/** 다른 화면(공간 상세·대화방·글 상세)의 "신고하기"가 통합 신고 센터를 여는 단 하나의 입구. */
+fun NavController.openReport(kind: String, id: String, title: String) = navigate(CommonRoutes.report(kind, id, title))
+
 /**
  * 02 공통 밖으로 나가는 길. 다른 모듈(홈·내 활동·대화방·로그인)은 호스트가 연결한다.
  */
