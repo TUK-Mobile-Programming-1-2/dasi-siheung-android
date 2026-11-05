@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity() {
                             StartupRole.Loading -> Unit
                             StartupRole.Unavailable -> StartupErrorScreen(onRetry = { attempt++ })
                             // Only a successful read builds the auth graph; signup still needs a known/confirmed role.
-                            is StartupRole.Known -> AuthNavHost(s.role, identity.expired)
+                            is StartupRole.Known -> AuthNavHost(s.role, identity.expired, identity.withdrawn)
                         }
                     }
                 }
@@ -154,7 +154,7 @@ private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderReposi
 
 /** Pre-login graph (no tab bar). */
 @Composable
-private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean) {
+private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWithdrawn: Boolean) {
     val nav = rememberNavController()
     // savedRole updates from DataStore after COM-00; start destination is fixed at first composition.
     val start = remember { authEntryRoute(savedRole) }
@@ -176,7 +176,7 @@ private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean) {
             })
         }
         composable(Routes.EMAIL) {
-            EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } }, sessionExpired = sessionExpired)
+            EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } }, sessionExpired = sessionExpired, accountWithdrawn = accountWithdrawn)
         }
         composable(Routes.SIGNUP) {
             if (role == null) {

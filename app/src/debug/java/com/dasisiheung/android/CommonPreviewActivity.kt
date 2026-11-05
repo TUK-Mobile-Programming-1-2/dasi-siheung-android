@@ -36,7 +36,9 @@ import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.ProviderTabItem
 import com.dasisiheung.android.feature.common.CommonNavigator
 import com.dasisiheung.android.feature.common.CommonRoutes
+import com.dasisiheung.android.feature.common.ReportKinds
 import com.dasisiheung.android.feature.common.commonGraph
+import com.dasisiheung.android.feature.common.openReport
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -114,6 +116,8 @@ private fun PreviewHost(session: FixtureAuthenticatedSession) {
                     Text("서버·로그인과 연결되지 않았어요. 고른 유형으로 공통 화면(마이·채팅·설정 등)만 열어 봐요.", style = DsType.body, color = Ds.colors.textSub)
                     DsButton("창작자로 열기", { session.setRole(AccountRole.CREATOR); nav.navigate(CommonRoutes.MY) })
                     DsButton("제공자로 열기", { session.setRole(AccountRole.PROVIDER); nav.navigate(CommonRoutes.MY) })
+                    // 공간 상세·대화방의 신고하기가 호출하는 입구를 미리보기에서 직접 연다(예시 공간).
+                    DsButton("신고 화면 열기 (예시 공간)", { nav.openReport(ReportKinds.SPACE, "1024", "배곧 아브뉴프랑 팝업A") })
                 }
             }
             commonGraph(nav, navigator)

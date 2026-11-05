@@ -1,5 +1,6 @@
 package com.dasisiheung.android.core.data.common
 
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +73,7 @@ class FakeAccountRepository(private val session: AuthenticatedSession) : Account
         if (new == loginId) throw FieldErrorException("newPassword", "아이디와 다른 비밀번호를 써 주세요")
     }
 
-    override suspend fun withdraw(): WithdrawResult {
+    override suspend fun withdraw(password: String): WithdrawResult {
         val snap = session.snapshot.value
         if (snap.role == null) throw StaleSessionException()
         delay(FAKE_LATENCY)
@@ -180,7 +181,7 @@ class FakeSupportRepository : SupportRepository {
 }
 
 class FakePhotoRecordRepository : PhotoRecordRepository {
-    override suspend fun save(applicationId: String, beforeCount: Int, afterCount: Int) = delay(FAKE_LATENCY)
+    override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) = delay(FAKE_LATENCY)
 }
 
 /** FIXTURE (debug preview only): a session with a chosen role. It holds no credentials and talks to no server. */

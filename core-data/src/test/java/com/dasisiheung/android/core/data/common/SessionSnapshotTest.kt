@@ -72,7 +72,7 @@ class SessionSnapshotTest {
     @Test fun delayedWithdrawOfAnOldIdentityDoesNotTouchTheNewOne() = runTest {
         val session = FixtureAuthenticatedSession(AccountRole.PROVIDER)
         val repo = FakeAccountRepository(session)
-        val withdraw = async { runCatching { repo.withdraw() } }
+        val withdraw = async { runCatching { repo.withdraw("fixture") } }
         runCurrent()
         session.setRole(AccountRole.PROVIDER)
         advanceTimeBy(1_000); runCurrent()
@@ -83,7 +83,7 @@ class SessionSnapshotTest {
     @Test fun withdrawThenSignedOutProfileIsBlank() = runTest {
         val session = FixtureAuthenticatedSession(AccountRole.PROVIDER)
         val repo = FakeAccountRepository(session)
-        assertEquals(WithdrawResult.Accepted, repo.withdraw())
+        assertEquals(WithdrawResult.Accepted, repo.withdraw("fixture"))
         assertNull(session.snapshot.value.role); assertEquals(blankProfile(null), repo.profile.value)
     }
 

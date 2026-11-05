@@ -7,13 +7,15 @@ import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
-import com.dasisiheung.android.core.data.common.PendingAccountRepository
-import com.dasisiheung.android.core.data.common.PendingChatRepository
+import com.dasisiheung.android.core.data.common.RemoteAccountRepository
+import com.dasisiheung.android.core.data.common.RemoteChatRepository
 import com.dasisiheung.android.core.data.common.PendingNotificationSettingsRepository
-import com.dasisiheung.android.core.data.common.PendingPhotoRecordRepository
-import com.dasisiheung.android.core.data.common.PendingSupportRepository
+import com.dasisiheung.android.core.data.common.RemotePhotoRecordRepository
+import com.dasisiheung.android.core.data.common.RemoteSupportRepository
 import com.dasisiheung.android.core.data.common.PhotoRecordRepository
 import com.dasisiheung.android.core.data.common.SupportRepository
+import com.dasisiheung.android.core.data.remote.MobileRemote
+import com.dasisiheung.android.core.data.remote.mobileRemote
 import com.dasisiheung.android.core.data.serverSession
 import dagger.Module
 import dagger.Provides
@@ -23,8 +25,8 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Release bindings: real login and session against the server. The 02 common repositories stay PENDING until their
- * backend contracts are wired: no fake account, nothing claimed as saved.
+ * Release bindings: real login, session and common repositories against the server. What the server has no endpoint
+ * for stays PENDING inside them: no fake account, nothing claimed as saved.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -32,9 +34,11 @@ object CommonDataModule {
     @Provides @Singleton fun serverSessionInstance(@ApplicationContext context: Context): ServerSession = serverSession(context)
     @Provides fun auth(session: ServerSession): AuthRepository = session
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
-    @Provides @Singleton fun account(session: AuthenticatedSession): AccountRepository = PendingAccountRepository(session)
+    @Provides @Singleton fun remote(): MobileRemote = mobileRemote()
+    @Provides @Singleton fun account(session: ServerSession, remote: MobileRemote): AccountRepository = RemoteAccountRepository(session, session, remote.members)
     @Provides @Singleton fun notifications(): NotificationSettingsRepository = PendingNotificationSettingsRepository()
-    @Provides @Singleton fun chat(): ChatRepository = PendingChatRepository()
-    @Provides @Singleton fun support(): SupportRepository = PendingSupportRepository()
-    @Provides @Singleton fun photoRecord(): PhotoRecordRepository = PendingPhotoRecordRepository()
+    @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote): ChatRepository = RemoteChatRepository(session, remote.conversations)
+    @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community)
+    @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =
+        RemotePhotoRecordRepository(session, remote.applications, context.contentResolver)
 }

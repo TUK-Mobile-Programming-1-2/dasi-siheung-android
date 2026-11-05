@@ -41,9 +41,23 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
     /** Clears only if [precondition] holds, checked atomically with the clear. Returns null when nothing was revoked.
      * The revocation also survives the caller's cancellation: the screen that asked is torn down as soon as the
      * session clears, and an unrevoked refresh token would stay valid on the server. */
-    suspend fun logout(precondition: () -> Boolean = { true }): ApiResult<kotlinx.serialization.json.JsonElement>? = withContext(NonCancellable) {
+    suspend fun logout(precondition: () -> Boolean = { true }): ApiResult<kotlinx.serialization.json.JsonElement>? =
+        clearAndRevoke(precondition, {})
+
+    /** Server-confirmed removal differs from a retryable user sign-out when local storage fails. */
+    internal suspend fun logoutAfterWithdrawal(onClearFailure: () -> Unit, precondition: () -> Boolean): ApiResult<kotlinx.serialization.json.JsonElement>? =
+        clearAndRevoke(precondition, onClearFailure)
+
+    private suspend fun clearAndRevoke(precondition: () -> Boolean, onClearFailure: () -> Unit): ApiResult<kotlinx.serialization.json.JsonElement>? = withContext(NonCancellable) {
         val previous = mutex.withLock {
-            if (precondition()) { generation++; store.read().also { store.replace(null) } } else null
+            if (precondition()) {
+                generation++
+                try { store.read().also { store.replace(null) } } catch (e: Exception) {
+                    // Runs under this same lock: a failed old clear must never close a newer login.
+                    onClearFailure()
+                    throw e
+                }
+            } else null
         }
         previous?.let { apiCall { auth.logout(RefreshTokenRequest(it.refreshToken)) } }
     }

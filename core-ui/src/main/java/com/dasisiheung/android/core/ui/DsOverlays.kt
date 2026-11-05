@@ -60,6 +60,8 @@ fun DsDialog(
     onDismiss: () -> Unit,
     dismissLabel: String? = "취소",
     destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    content: (@Composable () -> Unit)? = null,
 ) {
     val scrimAlpha = Ds.colors.scrim.alpha
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -72,12 +74,16 @@ fun DsDialog(
             Text(title, style = DsType.titleL, color = Ds.colors.text)
             Spacer(Modifier.height(8.dp))
             Text(message, style = DsType.body, color = Ds.colors.textSub)
+            if (content != null) {
+                Spacer(Modifier.height(16.dp))
+                content()
+            }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (dismissLabel != null) {
                     DsButton(dismissLabel, onDismiss, Modifier.weight(1f), style = DsButtonStyle.Secondary)
                 }
-                DsButton(confirmLabel, onConfirm, Modifier.weight(1f), destructive = destructive)
+                DsButton(confirmLabel, onConfirm, Modifier.weight(1f), enabled = confirmEnabled, destructive = destructive)
             }
         }
     }
