@@ -11,18 +11,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -32,14 +30,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dasisiheung.android.core.data.ThemeMode
 import com.dasisiheung.android.core.data.ThemeModeRepository
+import com.dasisiheung.android.core.data.auth.AuthRepository
+import com.dasisiheung.android.core.data.auth.SessionState
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.ui.CreatorNavItem
 import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomNavigation
-import com.dasisiheung.android.core.ui.DsButton
-import com.dasisiheung.android.core.ui.DsSpace
-import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.core.data.explore.SpaceFilter
 import com.dasisiheung.android.feature.activity.ActivityNavigator
@@ -60,7 +57,7 @@ import com.dasisiheung.android.feature.explore.exploreGraph
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/** 아직 다른 모듈이 맡는 화면(01 로그인). */
+/** 로그인 화면 경로. 01 인증·온보딩 모듈이 들어오면 그쪽 경로로 바꾼다. */
 private object PendingRoutes {
     const val LOGIN = "login"
 }
@@ -76,6 +73,7 @@ private val creatorTabs = mapOf(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var themeModeRepository: ThemeModeRepository
+    @Inject lateinit var auth: AuthRepository
     @Inject lateinit var activityTabSelector: ActivityTabSelector
     @Inject lateinit var searchConditions: SearchConditions
 
@@ -95,14 +93,32 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            DasiTheme(darkTheme = dark) { CreatorApp(activityTabSelector, searchConditions) }
+            DasiTheme(darkTheme = dark) {
+                // 저장된 로그인 정보를 읽는 동안(수십 ms)은 빈 화면. 읽고 나면 홈 또는 로그인으로 시작한다.
+                val session by auth.session.collectAsStateWithLifecycle()
+                if (session is SessionState.Unknown) Box(Modifier.fillMaxSize().background(Ds.colors.bg))
+                else CreatorApp(auth, session, activityTabSelector, searchConditions)
+            }
         }
     }
 }
 
 @Composable
-private fun CreatorApp(activityTabSelector: ActivityTabSelector, searchConditions: SearchConditions) {
+private fun CreatorApp(
+    auth: AuthRepository,
+    session: SessionState,
+    activityTabSelector: ActivityTabSelector,
+    searchConditions: SearchConditions,
+) {
     val nav = rememberNavController()
+    // 시작 화면은 처음 한 번만 정한다. 이후 로그인·로그아웃은 아래 LaunchedEffect가 화면을 옮긴다.
+    val startDestination = remember { if (session is SessionState.LoggedIn) ExploreRoutes.HOME else "${PendingRoutes.LOGIN}?role=" }
+    LaunchedEffect(session) {
+        val onLogin = nav.currentDestination?.route?.startsWith(PendingRoutes.LOGIN) == true
+        // 로그아웃·탈퇴·토큰 만료로 로그인 정보가 사라지면 로그인 화면으로, 로그인하면 홈으로 간다.
+        if (session is SessionState.LoggedOut && !onLogin) nav.toLogin(null)
+        if (session is SessionState.LoggedIn && onLogin) nav.navigate(ExploreRoutes.HOME) { popUpTo(0) { inclusive = true } }
+    }
     // 내 활동 탭으로 가면서 그 안의 탭(신청 내역·찜한 공간·내 후기)을 고른다.
     val openActivityTab: (ActivityTab) -> Unit = { tab ->
         activityTabSelector.select(tab)
@@ -127,7 +143,7 @@ private fun CreatorApp(activityTabSelector: ActivityTabSelector, searchCondition
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = ExploreRoutes.HOME,
+            startDestination = startDestination,
             modifier = Modifier.padding(padding),
             enterTransition = { fadeIn(tween(transition)) },
             exitTransition = { fadeOut(tween(transition)) },
@@ -189,9 +205,7 @@ private fun CreatorApp(activityTabSelector: ActivityTabSelector, searchCondition
                 ),
             )
             composable("${PendingRoutes.LOGIN}?role={role}") { e ->
-                PendingLogin(e.arguments?.getString("role")) {
-                    nav.navigate(ExploreRoutes.HOME) { popUpTo(0) { inclusive = true } }
-                }
+                AuthScreen(auth, AccountRole.entries.firstOrNull { it.name == e.arguments?.getString("role") })
             }
         }
     }
@@ -206,20 +220,3 @@ private fun NavHostController.switchTab(route: String) = navigate(route) {
 
 private fun NavHostController.toLogin(role: AccountRole?) =
     navigate("${PendingRoutes.LOGIN}?role=${role?.name.orEmpty()}") { popUpTo(0) { inclusive = true } }
-
-/** 개발용 자리: 로그인은 01 인증·온보딩(이우진) 모듈이 맡는다. */
-@Composable
-private fun PendingLogin(role: String?, onEnter: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Ds.colors.bg)) {
-        Column(Modifier.padding(DsSpace.gutter).padding(top = 80.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("로그인", style = DsType.display, color = Ds.colors.text)
-            val target = AccountRole.entries.firstOrNull { it.name == role }
-            Text(
-                (if (target != null) "${target.label} 계정 로그인 화면으로 가요. " else "") +
-                    "로그인 화면은 01 인증·온보딩 모듈과 합칠 때 연결돼요.",
-                style = DsType.body, color = Ds.colors.textSub,
-            )
-            DsButton("다시 들어가기 (개발용)", onEnter)
-        }
-    }
-}

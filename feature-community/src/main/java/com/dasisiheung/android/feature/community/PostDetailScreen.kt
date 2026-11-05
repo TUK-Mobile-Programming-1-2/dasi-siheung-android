@@ -173,7 +173,7 @@ private fun DetailBody(detail: PostDetail) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PostTag(post.subLabel)
-            PostTag(post.region.label)
+            post.region?.let { PostTag(it.label) }
         }
         Text(post.title, style = DsType.title, color = c.text)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

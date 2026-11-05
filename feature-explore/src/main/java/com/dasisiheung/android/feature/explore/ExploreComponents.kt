@@ -175,7 +175,7 @@ internal fun SpaceCardLarge(space: Space, favorite: Boolean, onFavorite: () -> U
                 RatingRow(space.rating, space.reviewCount)
             }
             Text(space.name, style = DsType.subhead, color = Ds.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${space.areaM2}㎡ · 최대 ${space.capacity}명", style = DsType.caption, color = Ds.colors.textSub)
+            Text("${space.areaM2}㎡${space.capacitySuffix}", style = DsType.caption, color = Ds.colors.textSub)
             PriceText(space.pricePerUnit, space.priceUnit, Modifier.align(Alignment.End).padding(top = 2.dp), large = true)
         }
     }
@@ -195,7 +195,7 @@ internal fun SpaceListCard(space: Space, favorite: Boolean, onFavorite: () -> Un
             FavButton(favorite, onFavorite, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp), onPhoto = false)
         }
         Spacer(Modifier.height(4.dp))
-        Text("${space.region.label} · ${space.areaM2}㎡ · 최대 ${space.capacity}명", style = DsType.caption, color = c.textSub)
+        Text("${space.region.label} · ${space.areaM2}㎡${space.capacitySuffix}", style = DsType.caption, color = c.textSub)
         Text(space.name, style = DsType.headingL, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         RatingRow(space.rating, space.reviewCount)
         Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

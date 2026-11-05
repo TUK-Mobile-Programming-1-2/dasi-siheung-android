@@ -337,10 +337,10 @@ private fun MainPostRow(post: Post, onClick: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 PostTag(post.category.label)
                 post.tradeType?.let { TradeTag(it.label) }
-                Text(post.region.label, style = DsType.caption, color = c.textSub)
+                post.region?.let { Text(it.label, style = DsType.caption, color = c.textSub) }
             }
             Text(post.title, style = DsType.bodyBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(post.summary, style = DsType.caption, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (post.summary.isNotBlank()) Text(post.summary, style = DsType.caption, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(post.author, style = DsType.captionStrong, color = c.textSub)
                 Text("·", style = DsType.caption, color = c.textSub)
@@ -369,11 +369,11 @@ private fun CategoryPostRow(post: Post, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PostTag(post.region.label)
+            post.region?.let { PostTag(it.label) }
             PostTag(post.subLabel)
         }
         Text(post.title, style = DsType.heading, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(post.summary, style = DsType.body, color = c.textSub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (post.summary.isNotBlank()) Text(post.summary, style = DsType.body, color = c.textSub, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(post.author, style = DsType.caption, color = c.textSub)
             Text("댓글 ${post.commentCount}", style = DsType.caption, color = c.textSub)

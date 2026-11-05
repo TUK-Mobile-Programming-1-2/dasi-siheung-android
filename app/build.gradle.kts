@@ -15,6 +15,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        // 백엔드 서버(Swagger: <주소>/swagger-ui/index.html). 끝에 /를 붙이지 않는다.
+        buildConfigField("String", "API_BASE_URL", "\"https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app\"")
     }
 
     buildTypes {

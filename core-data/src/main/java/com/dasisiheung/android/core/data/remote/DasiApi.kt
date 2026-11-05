@@ -1,0 +1,122 @@
+package com.dasisiheung.android.core.data.remote
+
+import okhttp3.MultipartBody
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+/**
+ * 백엔드 REST API(`/api/v1`). 로그인이 필요한 요청에는 [AuthInterceptor]가 토큰을 붙인다.
+ * 사용 위치: `Remote*Repository`. 오류 처리는 [ApiCall.call]이 한다.
+ */
+interface DasiApi {
+    // ───── 인증 (토큰 없이) ─────
+    @POST("api/v1/auth/signup") suspend fun signup(@Body body: SignupRequest): ApiResult<MemberSummaryDto>
+    @POST("api/v1/auth/login") suspend fun login(@Body body: LoginRequest): ApiResult<TokenDto>
+    @POST("api/v1/auth/logout") suspend fun logout(@Body body: RefreshTokenRequest): VoidResult
+
+    // ───── 내 정보 ─────
+    @GET("api/v1/members/me") suspend fun me(): ApiResult<MyProfileDto>
+    @PATCH("api/v1/members/me") suspend fun updateMe(@Body body: UpdateProfileRequest): ApiResult<MyProfileDto>
+    @PATCH("api/v1/members/me/password") suspend fun changePassword(@Body body: ChangePasswordRequest): VoidResult
+    @POST("api/v1/members/me/withdraw") suspend fun withdraw(@Body body: WithdrawRequest): VoidResult
+
+    // ───── 공간 ─────
+    @GET("api/v1/spaces")
+    suspend fun spaces(
+        @Query("region") region: String? = null,
+        @Query("activityType") activityType: String? = null,
+        @Query("minPrice") minPrice: Int? = null,
+        @Query("maxPrice") maxPrice: Int? = null,
+        @Query("facilities") facilities: List<String>? = null,
+        @Query("keyword") keyword: String? = null,
+        @Query("sort") sort: String? = null,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 20,
+    ): ApiResult<PageDto<SpaceSummaryDto>>
+
+    @GET("api/v1/spaces/{id}") suspend fun space(@Path("id") id: Long): ApiResult<SpaceDetailDto>
+
+    @GET("api/v1/spaces/{id}/reviews")
+    suspend fun spaceReviews(@Path("id") id: Long, @Query("page") page: Int = 0, @Query("size") size: Int = 100): ApiResult<PageDto<ReviewDto>>
+
+    @PUT("api/v1/spaces/{id}/favorite") suspend fun favorite(@Path("id") id: Long): ApiResult<FavoriteDto>
+    @DELETE("api/v1/spaces/{id}/favorite") suspend fun unfavorite(@Path("id") id: Long): ApiResult<FavoriteDto>
+    @GET("api/v1/members/me/favorites")
+    suspend fun myFavorites(@Query("page") page: Int = 0, @Query("size") size: Int = 100): ApiResult<PageDto<SpaceSummaryDto>>
+
+    // ───── 이용 신청 ─────
+    @POST("api/v1/applications") suspend fun apply(@Body body: ApplicationRequest): ApiResult<ApplicationDto>
+
+    @GET("api/v1/applications")
+    suspend fun myApplications(
+        @Query("status") status: String? = null,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 100,
+    ): ApiResult<PageDto<ApplicationSummaryDto>>
+
+    @GET("api/v1/applications/{id}") suspend fun application(@Path("id") id: Long): ApiResult<ApplicationDto>
+    @POST("api/v1/applications/{id}/cancel") suspend fun cancelApplication(@Path("id") id: Long, @Body body: CancelApplicationRequest): ApiResult<ApplicationDto>
+    @POST("api/v1/applications/{id}/offers") suspend fun offer(@Path("id") id: Long, @Body body: PriceOfferRequest): ApiResult<ApplicationDto>
+    @POST("api/v1/applications/{id}/offers/accept") suspend fun acceptOffer(@Path("id") id: Long): ApiResult<ApplicationDto>
+    @GET("api/v1/applications/{id}/activity-photos") suspend fun activityPhotos(@Path("id") id: Long): ApiResult<List<ActivityPhotoDto>>
+
+    // ───── 후기 ─────
+    @POST("api/v1/applications/{id}/review") suspend fun writeReview(@Path("id") applicationId: Long, @Body body: ReviewRequest): ApiResult<ReviewDto>
+    @PUT("api/v1/reviews/{id}") suspend fun editReview(@Path("id") id: Long, @Body body: ReviewRequest): ApiResult<ReviewDto>
+    @DELETE("api/v1/reviews/{id}") suspend fun deleteReview(@Path("id") id: Long): VoidResult
+    @GET("api/v1/members/me/reviews")
+    suspend fun myReviews(@Query("page") page: Int = 0, @Query("size") size: Int = 100): ApiResult<PageDto<ReviewDto>>
+
+    // ───── 대화 ─────
+    @GET("api/v1/conversations")
+    suspend fun conversations(@Query("page") page: Int = 0, @Query("size") size: Int = 50): ApiResult<PageDto<ConversationDto>>
+
+    @POST("api/v1/spaces/{spaceId}/conversations") suspend fun openConversation(@Path("spaceId") spaceId: Long): ApiResult<ConversationDto>
+
+    @GET("api/v1/conversations/{id}/messages")
+    suspend fun messages(
+        @Path("id") id: Long,
+        @Query("after") after: Long? = null,
+        @Query("before") before: Long? = null,
+        @Query("size") size: Int = 100,
+    ): ApiResult<List<MessageDto>>
+
+    @POST("api/v1/conversations/{id}/messages") suspend fun sendMessage(@Path("id") id: Long, @Body body: MessageRequest): ApiResult<MessageDto>
+    @POST("api/v1/conversations/{id}/read") suspend fun markRead(@Path("id") id: Long, @Body body: ReadRequest): ApiResult<ConversationDto>
+    @GET("api/v1/conversations/unread-count") suspend fun unreadCount(): ApiResult<UnreadCountDto>
+
+    // ───── 커뮤니티 ─────
+    @GET("api/v1/community/posts")
+    suspend fun posts(
+        @Query("category") category: String? = null,
+        @Query("keyword") keyword: String? = null,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 20,
+    ): ApiResult<PageDto<PostSummaryDto>>
+
+    @GET("api/v1/community/posts/{id}") suspend fun post(@Path("id") id: Long): ApiResult<PostDetailDto>
+    @POST("api/v1/community/posts") suspend fun writePost(@Body body: PostRequest): ApiResult<PostDetailDto>
+    @PUT("api/v1/community/posts/{id}") suspend fun editPost(@Path("id") id: Long, @Body body: PostRequest): ApiResult<PostDetailDto>
+    @DELETE("api/v1/community/posts/{id}") suspend fun deletePost(@Path("id") id: Long): VoidResult
+
+    @GET("api/v1/community/posts/{id}/comments")
+    suspend fun comments(@Path("id") id: Long, @Query("page") page: Int = 0, @Query("size") size: Int = 100): ApiResult<PageDto<CommentDto>>
+
+    @POST("api/v1/community/posts/{id}/comments") suspend fun writeComment(@Path("id") id: Long, @Body body: CommentRequest): ApiResult<CommentDto>
+
+    // ───── 신고 ─────
+    @Multipart
+    @POST("api/v1/reports")
+    suspend fun report(@Part parts: List<MultipartBody.Part>): ApiResult<ReportDto>
+
+    // ───── 기타 ─────
+    @GET("api/v1/system/ping") suspend fun ping(): ApiResult<PingDto>
+}

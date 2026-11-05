@@ -161,7 +161,7 @@ internal fun SpaceDetailContent(
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         KeyFact("면적", "${space.areaM2}㎡", Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(28.dp).background(c.line))
-                        KeyFact("수용 인원", "최대 ${space.capacity}명", Modifier.weight(1f))
+                        KeyFact("수용 인원", space.capacityFact, Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                         KeyFact("대관 단위", "${space.rentUnitDays}일", Modifier.weight(1f))
                     }

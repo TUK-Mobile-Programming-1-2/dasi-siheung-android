@@ -98,7 +98,7 @@ class CommonViewModelsTest {
 
     @Test fun `확정 예약이 없으면 탈퇴 접수`() = runTest(dispatcher) {
         val vm = AccountViewModel(FakeAccountRepository())
-        vm.withdraw()
+        vm.withdraw("password1!")
         advanceUntilIdle()
         assertEquals(AccountUiEvent.Withdrawn, vm.event.value)
     }

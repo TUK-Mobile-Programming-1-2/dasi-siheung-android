@@ -10,6 +10,7 @@ import com.dasisiheung.android.core.data.explore.ApplicationDraft
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.BeforeAfter
 import com.dasisiheung.android.core.data.explore.CancelResult
+import com.dasisiheung.android.core.data.explore.ChatMessage
 import com.dasisiheung.android.core.data.explore.ChatRoom
 import com.dasisiheung.android.core.data.explore.ChatRoomRepository
 import com.dasisiheung.android.core.data.explore.InboxItem
@@ -25,7 +26,10 @@ import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.SpaceSort
 import com.dasisiheung.android.core.data.explore.ThemeArea
 import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.remote.ApiException
+import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,7 +98,7 @@ class HomeViewModel @Inject constructor(
     /** '우리 동네 공간' 지역 칩. */
     fun selectRegion(region: Region?) = viewModelScope.launch {
         _state.update { it.copy(region = region) }
-        _state.update { it.copy(nearby = spaces.nearby(region)) }
+        tryOrNull { spaces.nearby(region) }?.let { list -> _state.update { it.copy(nearby = list) } }
     }
 
     fun setDates(start: LocalDate, end: LocalDate) { conditions.dates.value = start to end }
@@ -206,7 +210,7 @@ class FilterViewModel @Inject constructor(
 
     private fun recount() {
         countJob?.cancel()
-        countJob = viewModelScope.launch { _count.value = spaces.search(_draft.value, SpaceSort.LATEST, 0).total }
+        countJob = viewModelScope.launch { tryOrNull { spaces.search(_draft.value, SpaceSort.LATEST, 0).total }?.let { _count.value = it } }
     }
 }
 
@@ -229,7 +233,7 @@ class MapViewModel @Inject constructor(
     /** 지역 칩. '시흥시 전체'는 null. */
     fun selectRegion(region: Region?) = viewModelScope.launch {
         val filter = conditions.filter.value.copy(regions = setOfNotNull(region))
-        val list = spaces.search(filter, SpaceSort.LATEST, 0, pageSize = 50).items
+        val list = tryOrNull { spaces.search(filter, SpaceSort.LATEST, 0, pageSize = 50).items } ?: return@launch
         _state.value = MapState(list, region, list.firstOrNull()?.id)
     }
 
@@ -256,7 +260,7 @@ class SpaceDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.loadInto(_space) { checkNotNull(spaces.space(id)) }
-        viewModelScope.launch { _booked.value = spaces.bookedDates(id) }
+        viewModelScope.launch { tryOrNull { spaces.bookedDates(id) }?.let { _booked.value = it } }
     }
 
     fun setDates(start: LocalDate, end: LocalDate) { conditions.dates.value = start to end }
@@ -311,8 +315,8 @@ class ReviewsViewModel @Inject constructor(
     val reviews: StateFlow<LoadState<List<Review>>> = _reviews.asStateFlow()
 
     init {
-        viewModelScope.launch { _space.value = spaces.space(id) }
-        viewModelScope.launch { _summary.value = spaces.reviewSummary(id) }
+        viewModelScope.launch { _space.value = tryOrNull { spaces.space(id) } }
+        viewModelScope.launch { _summary.value = tryOrNull { spaces.reviewSummary(id) } }
         setSort(ReviewSort.LATEST)
     }
 
@@ -361,8 +365,8 @@ class ApplyViewModel @Inject constructor(
 
     init {
         applications.startDraft(spaceId)
-        viewModelScope.launch { _space.value = spaces.space(spaceId) }
-        viewModelScope.launch { _booked.value = spaces.bookedDates(spaceId) }
+        viewModelScope.launch { _space.value = tryOrNull { spaces.space(spaceId) } }
+        viewModelScope.launch { tryOrNull { spaces.bookedDates(spaceId) }?.let { _booked.value = it } }
     }
 
     fun update(transform: (ApplicationDraft) -> ApplicationDraft) = applications.updateDraft(transform)
@@ -439,6 +443,9 @@ class ApplicationStatusViewModel @Inject constructor(
     }
 }
 
+/** 대화방이 열려 있는 동안 새 메시지를 묻는 간격(서버 안내: 5초). */
+const val CHAT_POLL_MS = 5_000L
+
 // ── USR-06 1:1 대화방 ───────────────────────────────────────
 
 @HiltViewModel
@@ -459,13 +466,32 @@ class ChatRoomViewModel @Inject constructor(
     private val _blocked = MutableStateFlow(false)
     val blocked: StateFlow<Boolean> = _blocked.asStateFlow()
 
+    /** 보내기·가격 제안이 실패했을 때 화면에 한 번 알릴 문구. */
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+    fun consumeError() { _error.value = null }
+
     init {
         viewModelScope.loadInto(_room) { rooms.room(id) }
         viewModelScope.launch {
             room.collect { s ->
                 val appId = (s as? LoadState.Loaded)?.data?.applicationId ?: return@collect
-                if (_application.value?.id != appId) _application.value = applications.application(appId)
+                if (_application.value?.id != appId) _application.value = tryOrNull { applications.application(appId) }
             }
+        }
+    }
+
+    /** 새 메시지를 한 번 물어본다. 화면이 보이는 동안 [CHAT_POLL_MS]마다 화면이 부른다(서버는 웹소켓 없이 5초 폴링을 안내한다). */
+    suspend fun pollNewMessages() {
+        val loaded = (_room.value as? LoadState.Loaded)?.data ?: return
+        val fresh = tryOrNull { rooms.newMessages(id, loaded.messages.lastOrNull()?.id) }.orEmpty()
+        if (fresh.isNotEmpty()) appendMessages(fresh)
+    }
+
+    private fun appendMessages(list: List<ChatMessage>) = _room.update { s ->
+        if (s !is LoadState.Loaded) s else {
+            val known = s.data.messages.map { it.id }.toSet()
+            LoadState.Loaded(s.data.copy(messages = s.data.messages + list.filter { it.id !in known }))
         }
     }
 
@@ -477,17 +503,33 @@ class ChatRoomViewModel @Inject constructor(
         if (text.isEmpty() || _blocked.value) return
         _input.value = ""
         viewModelScope.launch {
-            val msg = rooms.send(id, text)
-            _room.update { s -> if (s is LoadState.Loaded) LoadState.Loaded(s.data.copy(messages = s.data.messages + msg)) else s }
+            val msg = tryOrNull { rooms.send(id, text) }
+            if (msg != null) appendMessages(listOf(msg)) else {
+                // 보내지 못했다: 쓰던 글을 돌려 놓는다.
+                if (_input.value.isEmpty()) _input.value = text
+                _error.value = "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            }
         }
     }
 
     /** 가격 제안 보내기 → TOAST 가격 제안 전송. */
-    fun proposePrice(price: Int, note: String, onSent: () -> Unit) = viewModelScope.launch { rooms.proposePrice(id, price, note); onSent() }
+    fun proposePrice(price: Int, note: String, onSent: () -> Unit) = viewModelScope.launch {
+        try {
+            rooms.proposePrice(id, price, note)
+            onSent()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _error.value = (e as? ApiException)?.message ?: "가격 제안을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+        }
+    }
 
     /** 차단하기 → TOAST 차단 완료. */
     fun block(onBlocked: () -> Unit) = viewModelScope.launch {
-        rooms.block(id)
+        if (tryOrNull { rooms.block(id) } == null) {
+            _error.value = "차단하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            return@launch
+        }
         _blocked.value = true
         _input.value = ""
         onBlocked()
@@ -498,7 +540,10 @@ class ChatRoomViewModel @Inject constructor(
         val r = (_room.value as? LoadState.Loaded)?.data ?: return@launch
         val appId = r.applicationId ?: return@launch
         val agreement = r.agreement ?: return@launch
-        applications.applyAgreement(appId, agreement)
+        if (tryOrNull { applications.applyAgreement(appId, agreement) } == null) {
+            _error.value = "제안을 반영하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            return@launch
+        }
         onApplied(appId, agreement)
     }
 }

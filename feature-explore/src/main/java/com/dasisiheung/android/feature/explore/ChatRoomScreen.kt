@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -94,6 +95,17 @@ fun ChatRoomScreen(actions: ChatRoomActions, viewModel: ChatRoomViewModel = hilt
     val input by viewModel.input.collectAsStateWithLifecycle()
     val application by viewModel.application.collectAsStateWithLifecycle()
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    // 화면이 보이는 동안만 5초마다 새 메시지를 묻는다.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                kotlinx.coroutines.delay(CHAT_POLL_MS)
+                viewModel.pollNewMessages()
+            }
+        }
+    }
     ChatRoomContent(
         room = room,
         input = input,
@@ -105,6 +117,8 @@ fun ChatRoomScreen(actions: ChatRoomActions, viewModel: ChatRoomViewModel = hilt
         onAccept = { viewModel.acceptAgreement(actions.onAgreementApplied) },
         onPropose = { price, note, sent -> viewModel.proposePrice(price, note, sent) },
         onBlock = { done -> viewModel.block(done) },
+        error = error,
+        onErrorShown = viewModel::consumeError,
     )
 }
 
@@ -122,9 +136,17 @@ internal fun ChatRoomContent(
     onBlock: (onBlocked: () -> Unit) -> Unit,
     initialOverlay: ChatOverlay? = null,
     initialToast: String? = null,
+    error: String? = null,
+    onErrorShown: () -> Unit = {},
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
+    LaunchedEffect(error) {
+        if (error != null) {
+            toast.show(error)
+            onErrorShown()
+        }
+    }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val r = (room as? LoadState.Loaded)?.data
 

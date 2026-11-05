@@ -270,7 +270,7 @@ private fun MapPopupSheet(space: Space, onDismiss: () -> Unit, onDetail: () -> U
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FactBox("면적", "${space.areaM2}㎡", Modifier.weight(1f))
-            FactBox("수용 인원", "최대 ${space.capacity}명", Modifier.weight(1f))
+            FactBox("수용 인원", space.capacityFact, Modifier.weight(1f))
             FactBox("지역", space.region.label, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
@@ -303,7 +303,7 @@ private fun FilterSelectedPreview() = PreviewTheme {
         SpaceFilter(
             regions = setOf(Region.BAEGOT),
             activities = setOf(ActivityType.POPUP, ActivityType.EXHIBIT),
-            facilities = setOf(Facility.LIGHTING),
+            facilities = setOf(Facility.ELECTRICITY),
         ),
         count = 8, onBack = {}, onChange = {}, onReset = {}, onApply = {},
     )

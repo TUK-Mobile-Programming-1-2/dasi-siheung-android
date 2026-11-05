@@ -48,7 +48,7 @@ class FakeAccountRepository : AccountRepository {
         if (new == state.value.loginId) throw FieldErrorException("newPassword", "아이디와 다른 비밀번호를 써 주세요")
     }
 
-    override suspend fun withdraw(): WithdrawResult {
+    override suspend fun withdraw(password: String): WithdrawResult {
         delay(FAKE_LATENCY)
         return if (state.value.hasConfirmedReservation) WithdrawResult.BlockedByReservation else WithdrawResult.Accepted
     }

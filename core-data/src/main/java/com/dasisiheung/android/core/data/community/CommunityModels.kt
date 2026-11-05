@@ -29,7 +29,8 @@ enum class TradeType(val label: String) { GIVE("양도"), RENT("대여"), WANT("
 data class Post(
     val id: String,
     val category: PostCategory,
-    val region: Region,
+    /** 서버에는 글의 동네 정보가 없어 null일 수 있다. */
+    val region: Region?,
     val title: String,
     val summary: String,
     val body: String,

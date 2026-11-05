@@ -10,7 +10,8 @@ interface AccountRepository {
     suspend fun changePhone(phone: String, code: String)
     /** 서버 검증 실패는 [FieldErrorException]으로 던진다. */
     suspend fun changePassword(current: String, new: String)
-    suspend fun withdraw(): WithdrawResult
+    /** 서버가 비밀번호를 한 번 더 확인한다. 틀리면 [FieldErrorException]. */
+    suspend fun withdraw(password: String): WithdrawResult
     suspend fun logout()
 }
 

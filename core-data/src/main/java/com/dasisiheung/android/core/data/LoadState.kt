@@ -20,6 +20,18 @@ sealed interface LoadState<out T> {
 
 const val SKELETON_DELAY_MS = 300L
 
+/**
+ * 실패하면 null. 취소는 그대로 전달한다.
+ * 서버 연결이 끊겨도 앱이 멈추면 안 되는 보조 데이터(홈 목록·지도·후기 요약 등)를 불러올 때 쓴다.
+ */
+suspend inline fun <T> tryOrNull(block: () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
+}
+
 /** [block]을 불러오며 300ms가 지나도 끝나지 않으면 Skeleton으로 바꾼다. */
 fun <T> CoroutineScope.loadInto(target: MutableStateFlow<LoadState<T>>, block: suspend () -> T) {
     target.value = LoadState.Pending

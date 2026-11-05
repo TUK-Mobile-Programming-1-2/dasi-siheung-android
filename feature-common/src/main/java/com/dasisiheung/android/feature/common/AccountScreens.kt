@@ -78,7 +78,7 @@ fun AccountInfoScreen(
         onWithdrawn = onWithdrawn,
         onChangePassword = { current, new -> viewModel.changePassword(current, new) },
         onClearPasswordError = viewModel::clearPasswordError,
-        onWithdraw = { viewModel.withdraw() },
+        onWithdraw = { password -> viewModel.withdraw(password) },
         onConsumeEvent = viewModel::consumeEvent,
     )
 }
@@ -95,7 +95,7 @@ internal fun AccountInfoContent(
     onWithdrawn: () -> Unit,
     onChangePassword: (current: String, new: String) -> Unit,
     onClearPasswordError: () -> Unit,
-    onWithdraw: () -> Unit,
+    onWithdraw: (password: String) -> Unit,
     onConsumeEvent: () -> Unit,
 ) {
     var current by rememberSaveable { mutableStateOf("") }
@@ -121,8 +121,8 @@ internal fun AccountInfoContent(
                 topTitle = "회원 탈퇴",
                 icon = UiR.drawable.ic_check,
                 tone = DsStatusTone.Positive,
-                title = "탈퇴 신청을 받았어요",
-                message = "계정 정보는 개인정보 처리방침에 따라\n30일 보관 후 파기돼요.",
+                title = "탈퇴가 완료됐어요",
+                message = "이메일·이름·연락처는 바로 지워졌어요.\n그동안 이용해 주셔서 고마워요.",
                 primaryLabel = "시작 화면으로",
                 onPrimary = onWithdrawn,
                 onBack = onWithdrawn,
@@ -177,7 +177,7 @@ internal fun AccountInfoContent(
         Spacer(Modifier.height(32.dp))
         DsListRow(
             "회원 탈퇴",
-            subtitle = "계정 정보는 30일 보관 후 파기돼요",
+            subtitle = "개인정보는 바로 지워지고 되돌릴 수 없어요",
             titleColor = Ds.colors.danger,
             divider = false,
             onClick = { confirmWithdraw = true },
@@ -187,10 +187,10 @@ internal fun AccountInfoContent(
     if (confirmWithdraw) {
         DsDialog(
             title = "탈퇴를 신청할까요?",
-            message = "계정 정보는 30일 동안 보관한 뒤 파기돼요. 확정된 예약이 있으면 탈퇴할 수 없어요.",
+            message = "이메일·이름·연락처가 바로 지워지고 같은 계정으로 다시 로그인할 수 없어요. 탈퇴하려면 위 '현재 비밀번호'를 입력해 주세요. 확정된 예약이 있으면 탈퇴할 수 없어요.",
             confirmLabel = "탈퇴 신청",
             destructive = true,
-            onConfirm = { confirmWithdraw = false; onWithdraw() },
+            onConfirm = { confirmWithdraw = false; onWithdraw(current) },
             onDismiss = { confirmWithdraw = false },
         )
     }

@@ -158,9 +158,22 @@ class AccountViewModel @Inject constructor(private val account: AccountRepositor
         }
     }
 
-    fun withdraw() = viewModelScope.launch {
+    fun withdraw(password: String) = viewModelScope.launch {
+        if (password.isEmpty()) {
+            _passwordError.value = "탈퇴하려면 현재 비밀번호를 입력해 주세요"
+            return@launch
+        }
         _busy.value = true
-        val result = runCatching { account.withdraw() }.getOrNull()
+        val result = try {
+            account.withdraw(password)
+        } catch (e: FieldErrorException) {
+            _passwordError.value = e.message
+            null
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _passwordError.value = "탈퇴를 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            null
+        }
         _busy.value = false
         _event.value = when (result) {
             WithdrawResult.Accepted -> AccountUiEvent.Withdrawn

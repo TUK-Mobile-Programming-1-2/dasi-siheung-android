@@ -83,7 +83,9 @@ internal fun ApplyDateContent(
 ) {
     val c = Ds.colors
     var picking by rememberSaveable { mutableStateOf(initialPicker) }
-    val capacity = space?.capacity ?: 1
+    // 수용 인원 정보가 없으면(0) 인원 제한 없이 고를 수 있게 넉넉히 둔다.
+    val knownCapacity = space?.capacity?.takeIf { it > 0 }
+    val capacity = knownCapacity ?: 100
     DsSubScreen(
         title = "이용 신청",
         onBack = onBack,
@@ -118,7 +120,7 @@ internal fun ApplyDateContent(
         FieldLabel("동시 이용 인원")
         PeopleStepper(draft.people, capacity, { n -> onChange { it.copy(people = n) } })
         Spacer(Modifier.height(6.dp))
-        Text("공간 최대 수용 인원은 ${capacity}명이에요", style = DsType.caption, color = c.textSub)
+        if (knownCapacity != null) Text("공간 최대 수용 인원은 ${knownCapacity}명이에요", style = DsType.caption, color = c.textSub)
         Spacer(Modifier.height(24.dp))
     }
     if (picking) {

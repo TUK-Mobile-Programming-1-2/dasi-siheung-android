@@ -5,20 +5,24 @@ import java.time.temporal.ChronoUnit
 
 /*
  * 03 탐색·신청 데이터 모델. 정의서 「계정·정책 규칙」의 확정 값을 그대로 쓴다.
- * - 생활권 4곳: 정왕·거북섬·배곧·오이도
- * - 활동 분류 5개: 팝업 판매·전시·작업실·체험 클래스·모임(필터·추천·신청·후기 공통)
+ * - 생활권·활동 분류·시설은 백엔드(GET /api/v1/options)가 정한 값과 같다.
+ * - 생활권 3곳: 정왕·거북섬·배곧
+ * - 활동 분류 5개: 팝업 판매·전시·체험 행사·클래스·모임(필터·추천·신청·후기 공통)
  */
 
-/** 생활권 4곳. */
-enum class Region(val label: String) { JEONGWANG("정왕"), GEOBUKSEOM("거북섬"), BAEGOT("배곧"), OIDO("오이도") }
+/** 생활권 3곳(서버 JEONGWANG·GEOBUKSEOM·BAEGOT). */
+enum class Region(val label: String) { JEONGWANG("정왕"), GEOBUKSEOM("거북섬"), BAEGOT("배곧") }
 
 /** 활동 분류 5개. */
 enum class ActivityType(val label: String) {
-    POPUP("팝업 판매"), EXHIBIT("전시"), STUDIO("작업실"), CLASS("체험 클래스"), MEETUP("모임"),
+    POPUP("팝업 판매"), EXHIBIT("전시"), EXPERIENCE("체험 행사"), CLASS("클래스·워크숍"), MEETUP("모임"),
 }
 
 /** 필터 > 시설. */
-enum class Facility(val label: String) { PARKING("주차"), HVAC("냉난방"), LIGHTING("조명"), SOUND("음향"), WIFI("와이파이") }
+enum class Facility(val label: String) {
+    WIFI("와이파이"), ELECTRICITY("전기"), WATER("수도"), RESTROOM("화장실"), AIR_CONDITIONER("냉방"), HEATING("난방"),
+    PARKING("주차"), TABLE_CHAIR("테이블·의자"), DISPLAY_SHELF("진열대"), SINK("싱크대"), SIGNBOARD("간판 설치"),
+}
 
 /** 목록 위 빠른 조건 칩. */
 enum class QuickTag(val label: String) { NEAR_STATION("역 근처"), FREE_PARKING("무료 주차"), PHOTO_OK("촬영 가능"), NEGOTIABLE("금액 협의") }
@@ -27,7 +31,7 @@ enum class QuickTag(val label: String) { NEAR_STATION("역 근처"), FREE_PARKIN
 enum class BudgetPreset(val label: String, val max: Int?) { UNDER_30K("3만원 이하", 30_000), UNDER_50K("5만원 이하", 50_000), NEGOTIABLE("협의 가능", null) }
 
 /** 정렬(USR-01-SORT). */
-enum class SpaceSort(val label: String) { LATEST("최신순"), PRICE_LOW("가격 낮은순"), PRICE_HIGH("가격 높은순"), NEAREST("가까운순") }
+enum class SpaceSort(val label: String) { LATEST("최신순"), PRICE_LOW("가격 낮은순"), PRICE_HIGH("가격 높은순"), POPULAR("찜 많은순") }
 
 /** 공간 탐색 조건. 필터 화면·목록 칩·검색어가 함께 바꾼다. */
 data class SpaceFilter(
@@ -89,6 +93,9 @@ data class Space(
     val markerLabel: String,
     /** 대관 단위(일). 공간 상세 '대관 단위'에 보인다. */
     val rentUnitDays: Int = 1,
+    /** 서버가 내려 주는 대표 사진 주소. 없으면 [emoji]·[placeholder] 자리 그림을 쓴다. */
+    val thumbnailUrl: String? = null,
+    val photoUrls: List<String> = emptyList(),
     /** 제공자가 공개를 잠시 멈춘 공간. 탐색에는 안 보이고, 찜한 공간(ACT-03)에는 '지금은 비공개예요'로 남는다. */
     val paused: Boolean = false,
 )

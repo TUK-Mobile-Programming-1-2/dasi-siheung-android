@@ -29,42 +29,42 @@ val FakeSpaces: List<Space> = listOf(
     Space(
         "s1", "배곧 아브뉴프랑 팝업스토어 1층", Region.BAEGOT, listOf(ActivityType.POPUP, ActivityType.EXHIBIT), 80, 20,
         30_000, "일", true, 4.6, 14, listOf("금액 협의", "조명·냉난방 포함"), "경기도 시흥시 배곧4로 32-27", true,
-        "🏬", 0xFFF7D9C2 to 0xFFE7A47C, 5, setOf(Facility.HVAC, Facility.LIGHTING, Facility.WIFI),
+        "🏬", 0xFFF7D9C2 to 0xFFE7A47C, 5, setOf(Facility.AIR_CONDITIONER, Facility.ELECTRICITY, Facility.WIFI),
         setOf(QuickTag.NEGOTIABLE, QuickTag.FREE_PARKING), listOf(railLight, projector, displayStand, speaker),
         SpaceHost("아브뉴프랑 운영팀", "응답률 98% · 보통 1시간 이내 응답", "c1"), defaultRules, 0.42f, 0.45f, "배곧 팝업 3만",
     ),
     Space(
         "s2", "정왕역 인근 공방 갤러리", Region.JEONGWANG, listOf(ActivityType.EXHIBIT, ActivityType.CLASS), 45, 12,
         25_000, "일", false, 4.9, 8, listOf("빔 프로젝터"), "경기도 시흥시 정왕대로 233", true,
-        "🎨", 0xFFD7E8DA to 0xFF93BFA0, 4, setOf(Facility.LIGHTING, Facility.SOUND, Facility.WIFI),
+        "🎨", 0xFFD7E8DA to 0xFF93BFA0, 4, setOf(Facility.ELECTRICITY, Facility.TABLE_CHAIR, Facility.WIFI),
         setOf(QuickTag.NEAR_STATION, QuickTag.PHOTO_OK), listOf(railLight, projector),
         SpaceHost("정왕 공방 갤러리", "응답률 95% · 보통 2시간 이내 응답", "c3"), defaultRules, 0.25f, 0.13f, "정왕 공방 2.5만",
     ),
     Space(
-        "s3", "거북섬 마리나 선셋 스튜디오", Region.GEOBUKSEOM, listOf(ActivityType.STUDIO, ActivityType.EXHIBIT), 110, 30,
+        "s3", "거북섬 마리나 선셋 스튜디오", Region.GEOBUKSEOM, listOf(ActivityType.EXPERIENCE, ActivityType.EXHIBIT), 110, 30,
         null, "일", true, 5.0, 3, listOf("바다뷰"), "경기도 시흥시 거북섬중앙로 52", false,
-        "🌅", 0xFFC9DEF2 to 0xFF7AA6D3, 6, setOf(Facility.PARKING, Facility.HVAC, Facility.SOUND),
+        "🌅", 0xFFC9DEF2 to 0xFF7AA6D3, 6, setOf(Facility.PARKING, Facility.AIR_CONDITIONER, Facility.TABLE_CHAIR),
         setOf(QuickTag.PHOTO_OK, QuickTag.FREE_PARKING), listOf(railLight, speaker),
         SpaceHost("거북섬 마리나 스튜디오", "응답률 90% · 보통 하루 안에 응답", "c4"), defaultRules, 0.75f, 0.55f, "거북섬 요금 확인",
     ),
     Space(
         "s4", "정왕 먹자골목 루프탑", Region.JEONGWANG, listOf(ActivityType.MEETUP, ActivityType.POPUP), 60, 25,
         32_000, "일", false, 4.7, 21, emptyList(), "경기도 시흥시 마유로 410", true,
-        "🌃", 0xFFE6DAF3 to 0xFFAE93D6, 3, setOf(Facility.SOUND, Facility.WIFI),
+        "🌃", 0xFFE6DAF3 to 0xFFAE93D6, 3, setOf(Facility.TABLE_CHAIR, Facility.WIFI),
         setOf(QuickTag.NEAR_STATION), listOf(speaker, displayStand),
         SpaceHost("루프탑 운영자", "응답률 92% · 보통 3시간 이내 응답", "c6"), defaultRules, 0.66f, 0.19f, "정왕 먹자골목 3.2만",
     ),
     Space(
-        "s5", "오이도 바다뷰 2층", Region.OIDO, listOf(ActivityType.EXHIBIT, ActivityType.MEETUP), 70, 18,
+        "s5", "오이도 바다뷰 2층", Region.GEOBUKSEOM, listOf(ActivityType.EXHIBIT, ActivityType.MEETUP), 70, 18,
         50_000, "일", true, 4.5, 11, listOf("바다뷰", "금액 협의"), "경기도 시흥시 오이도로 175", true,
-        "🌊", 0xFFC9DEF2 to 0xFF7AA6D3, 5, setOf(Facility.PARKING, Facility.HVAC, Facility.WIFI),
+        "🌊", 0xFFC9DEF2 to 0xFF7AA6D3, 5, setOf(Facility.PARKING, Facility.AIR_CONDITIONER, Facility.WIFI),
         setOf(QuickTag.NEGOTIABLE, QuickTag.PHOTO_OK), listOf(railLight, projector, speaker),
         SpaceHost("오이도 빨강등대 스튜디오", "응답률 97% · 보통 1시간 이내 응답", "c2"), defaultRules, 0.12f, 0.85f, "오이도 5만",
     ),
     Space(
         "s6", "배곧 카페거리 모퉁이 상가", Region.BAEGOT, listOf(ActivityType.POPUP, ActivityType.CLASS), 38, 10,
         28_000, "일", false, 4.4, 9, listOf("조명 포함"), "경기도 시흥시 배곧3로 8", false,
-        "☕", 0xFFF3E3B5 to 0xFFD6B25C, 4, setOf(Facility.LIGHTING, Facility.HVAC),
+        "☕", 0xFFF3E3B5 to 0xFFD6B25C, 4, setOf(Facility.ELECTRICITY, Facility.AIR_CONDITIONER),
         setOf(QuickTag.FREE_PARKING), listOf(railLight, displayStand),
         SpaceHost("배곧 상가 관리단", "응답률 88% · 보통 하루 안에 응답", "c7"), defaultRules, 0.25f, 0.76f, "배곧 카페거리 2.8만",
     ),
@@ -129,7 +129,7 @@ class FakeSpaceRepository : SpaceRepository {
                 SpaceSort.LATEST -> list
                 SpaceSort.PRICE_LOW -> list.sortedBy { it.pricePerUnit ?: Int.MAX_VALUE }
                 SpaceSort.PRICE_HIGH -> list.sortedByDescending { it.pricePerUnit ?: -1 }
-                SpaceSort.NEAREST -> list.sortedBy { it.mapY } // 모의: 지도 위치로 가까움을 흉내 낸다
+                SpaceSort.POPULAR -> list.sortedByDescending { it.reviewCount }
             }
         }
         val from = page * pageSize
@@ -211,9 +211,9 @@ val FakeThemes: Map<ActivityType, List<ThemeArea>> = mapOf(
         ThemeArea("t4", "배곧 학원가", Region.BAEGOT, "배곧중앙공원 인근", 2, listOf("학원 밀집", "방과 후 유동"), "아이와 함께 오는 부모가 많아 체험 클래스에 알맞아요.", "25,000원대 / 일"),
     ),
     ActivityType.MEETUP to listOf(
-        ThemeArea("t5", "오이도 해안 산책로", Region.OIDO, "오이도 빨강등대 인근", 3, listOf("관광객 많음", "주말 저녁 붐빔"), "주말 저녁 모임과 소규모 파티 장소로 많이 찾아요.", "40,000~50,000원 / 일"),
+        ThemeArea("t5", "오이도 해안 산책로", Region.GEOBUKSEOM, "오이도 빨강등대 인근", 3, listOf("관광객 많음", "주말 저녁 붐빔"), "주말 저녁 모임과 소규모 파티 장소로 많이 찾아요.", "40,000~50,000원 / 일"),
     ),
-    ActivityType.STUDIO to listOf(
+    ActivityType.EXPERIENCE to listOf(
         ThemeArea("t6", "거북섬 마리나 상가", Region.GEOBUKSEOM, "거북섬 마리나 앞", 6, listOf("넓은 상가", "주차 편리"), "넓고 조용한 빈 상가가 많아 장기 작업실로 쓰기 좋아요.", "가격 문의"),
     ),
 )

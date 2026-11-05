@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.explore
 
+import com.dasisiheung.android.core.data.explore.Space
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -14,6 +15,12 @@ private val won = NumberFormat.getIntegerInstance(Locale.KOREA)
 
 /** 30000 → "30,000원". */
 internal fun formatWon(amount: Int): String = "${won.format(amount)}원"
+
+/** 서버에는 수용 인원 정보가 없어서 0이면 '정보 없음'이다. */
+internal val Space.capacityFact: String get() = if (capacity > 0) "최대 ${capacity}명" else "정보 없음"
+
+/** 목록·상세 캡션 뒤에 붙는 수용 인원(없으면 빈 문자열). */
+internal val Space.capacitySuffix: String get() = if (capacity > 0) " · 최대 ${capacity}명" else ""
 
 /** 30000 → "3만", 25000 → "2.5만"(지도 마커). */
 internal fun formatManWon(amount: Int): String {
