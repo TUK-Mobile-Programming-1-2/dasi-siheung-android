@@ -14,12 +14,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,38 +38,46 @@ import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomNavigation
 import com.dasisiheung.android.core.ui.DsButton
-import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsSpace
-import com.dasisiheung.android.core.ui.DsTabHeader
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.rememberReduceMotion
+import com.dasisiheung.android.core.data.explore.SpaceFilter
+import com.dasisiheung.android.feature.activity.ActivityNavigator
+import com.dasisiheung.android.feature.activity.ActivityRoutes
+import com.dasisiheung.android.feature.activity.ActivityTab
+import com.dasisiheung.android.feature.activity.ActivityTabSelector
+import com.dasisiheung.android.feature.activity.activityGraph
 import com.dasisiheung.android.feature.common.CommonNavigator
 import com.dasisiheung.android.feature.common.CommonRoutes
 import com.dasisiheung.android.feature.common.commonGraph
+import com.dasisiheung.android.feature.community.CommunityNavigator
+import com.dasisiheung.android.feature.community.CommunityRoutes
+import com.dasisiheung.android.feature.community.communityGraph
 import com.dasisiheung.android.feature.explore.ExploreNavigator
 import com.dasisiheung.android.feature.explore.ExploreRoutes
+import com.dasisiheung.android.feature.explore.SearchConditions
 import com.dasisiheung.android.feature.explore.exploreGraph
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/** 아직 다른 모듈이 맡는 탭 루트(04 커뮤니티, 05 내 활동). */
+/** 아직 다른 모듈이 맡는 화면(01 로그인). */
 private object PendingRoutes {
-    const val COMMUNITY = "community"
-    const val ACTIVITY = "activity"
     const val LOGIN = "login"
 }
 
 private val creatorTabs = mapOf(
     CreatorNavItem.Home to ExploreRoutes.HOME,
-    CreatorNavItem.Community to PendingRoutes.COMMUNITY,
+    CreatorNavItem.Community to CommunityRoutes.FEED,
     CreatorNavItem.Chat to CommonRoutes.CHAT_LIST,
-    CreatorNavItem.Activity to PendingRoutes.ACTIVITY,
+    CreatorNavItem.Activity to ActivityRoutes.HOME,
     CreatorNavItem.My to CommonRoutes.MY,
 )
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var themeModeRepository: ThemeModeRepository
+    @Inject lateinit var activityTabSelector: ActivityTabSelector
+    @Inject lateinit var searchConditions: SearchConditions
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,14 +95,19 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            DasiTheme(darkTheme = dark) { CreatorApp() }
+            DasiTheme(darkTheme = dark) { CreatorApp(activityTabSelector, searchConditions) }
         }
     }
 }
 
 @Composable
-private fun CreatorApp() {
+private fun CreatorApp(activityTabSelector: ActivityTabSelector, searchConditions: SearchConditions) {
     val nav = rememberNavController()
+    // 내 활동 탭으로 가면서 그 안의 탭(신청 내역·찜한 공간·내 후기)을 고른다.
+    val openActivityTab: (ActivityTab) -> Unit = { tab ->
+        activityTabSelector.select(tab)
+        nav.switchTab(ActivityRoutes.HOME)
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     // 홈 탭 안의 탐색 목록·지도도 탭바를 보이고 '홈'을 고른 상태로 둔다.
@@ -126,9 +135,9 @@ private fun CreatorApp() {
             commonGraph(
                 nav,
                 CommonNavigator(
-                    openApplications = { nav.switchTab(PendingRoutes.ACTIVITY) },
-                    openFavorites = { nav.switchTab(PendingRoutes.ACTIVITY) },
-                    openReviews = { nav.switchTab(PendingRoutes.ACTIVITY) },
+                    openApplications = { openActivityTab(ActivityTab.Applications) },
+                    openFavorites = { openActivityTab(ActivityTab.Favorites) },
+                    openReviews = { openActivityTab(ActivityTab.Reviews) },
                     openChatTab = { nav.switchTab(CommonRoutes.CHAT_LIST) },
                     openConversation = { nav.navigate(ExploreRoutes.chat(it)) },
                     openChatSearch = { /* TODO: 대화 검색 화면은 시안에 없음 */ },
@@ -141,9 +150,8 @@ private fun CreatorApp() {
             exploreGraph(
                 nav,
                 ExploreNavigator(
-                    openApplications = { nav.switchTab(PendingRoutes.ACTIVITY) },
-                    // TODO(05): 후기 쓰기 화면은 05 내 활동 모듈이 맡는다. 붙기 전에는 내 활동 탭으로 보낸다.
-                    openWriteReview = { nav.switchTab(PendingRoutes.ACTIVITY) },
+                    openApplications = { openActivityTab(ActivityTab.Applications) },
+                    openWriteReview = { a -> nav.navigate(ActivityRoutes.writeReview(a.id)) },
                     openPhotoRecord = { a ->
                         nav.navigate(CommonRoutes.photoRecord(a.id, a.spaceName, "%d.%02d.%02d ~ %02d.%02d".format(
                             a.start.year, a.start.monthValue, a.start.dayOfMonth, a.end.monthValue, a.end.dayOfMonth,
@@ -152,8 +160,34 @@ private fun CreatorApp() {
                     openReport = { kind, id, title -> nav.navigate(CommonRoutes.report(kind, id, title)) },
                 ),
             )
-            composable(PendingRoutes.COMMUNITY) { PendingTab("동네생활", "04 커뮤니티에서 만들어요.") }
-            composable(PendingRoutes.ACTIVITY) { PendingTab("내 활동", "05 내 활동에서 만들어요.") { DevMenu(nav) } }
+            communityGraph(
+                nav,
+                CommunityNavigator(
+                    // 피드 오른쪽 위 종 → 알림함(03 NOTI-01).
+                    openNotifications = { nav.navigate(ExploreRoutes.INBOX) },
+                    // 남의 글 ⋯ → 통합 신고 센터(02 COM-07, 대상 '게시글').
+                    openReport = { kind, id, title -> nav.navigate(CommonRoutes.report(kind, id, title)) },
+                    // 피드 검색은 시안에 목적지 화면이 없어 연결하지 않는다.
+                ),
+            )
+            activityGraph(
+                nav,
+                ActivityNavigator(
+                    openTab = openActivityTab,
+                    openNotifications = { nav.navigate(ExploreRoutes.INBOX) },
+                    openApplication = { nav.navigate(ExploreRoutes.application(it)) },
+                    openReapply = { nav.navigate(ExploreRoutes.applyDate(it)) },
+                    openSpace = { nav.navigate(ExploreRoutes.space(it)) },
+                    openSpaceReviews = { nav.navigate(ExploreRoutes.reviews(it)) },
+                    browseSpaces = { nav.switchTab(ExploreRoutes.HOME) },
+                    openSimilar = { s ->
+                        // '찜한 공간과 비슷한 곳': 같은 생활권·활동 분류 조건으로 홈 탭의 탐색 목록을 연다.
+                        searchConditions.filter.value = SpaceFilter(regions = s.regions.toSet(), activities = setOf(s.activity))
+                        nav.switchTab(ExploreRoutes.HOME)
+                        nav.navigate(ExploreRoutes.LIST) { launchSingleTop = true }
+                    },
+                ),
+            )
             composable("${PendingRoutes.LOGIN}?role={role}") { e ->
                 PendingLogin(e.arguments?.getString("role")) {
                     nav.navigate(ExploreRoutes.HOME) { popUpTo(0) { inclusive = true } }
@@ -172,42 +206,6 @@ private fun NavHostController.switchTab(route: String) = navigate(route) {
 
 private fun NavHostController.toLogin(role: AccountRole?) =
     navigate("${PendingRoutes.LOGIN}?role=${role?.name.orEmpty()}") { popUpTo(0) { inclusive = true } }
-
-@Composable
-private fun PendingTab(title: String, note: String, extra: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
-        DsTabHeader(title)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = DsSpace.gutter)) {
-            Text(note, style = DsType.body, color = Ds.colors.textSub)
-            Spacer(Modifier.height(24.dp))
-            extra()
-        }
-    }
-}
-
-/**
- * 개발용: 다른 모듈(05 내 활동 신청 목록 등)에서 들어오는 화면을 바로 열어 본다. 해당 모듈이 붙으면 지운다.
- */
-@Composable
-private fun DevMenu(nav: NavHostController) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("개발용 · 03 신청 상세·대화 바로가기", style = DsType.labelBold, color = Ds.colors.text)
-        DsButton("신청 상세 · 검토 중 (USR-05)", { nav.navigate(ExploreRoutes.application("a1")) }, style = DsButtonStyle.Secondary)
-        DsButton("신청 상세 · 예약 확정", { nav.navigate(ExploreRoutes.application("a2")) }, style = DsButtonStyle.Secondary)
-        DsButton("신청 상세 · 거절", { nav.navigate(ExploreRoutes.application("a3")) }, style = DsButtonStyle.Secondary)
-        DsButton("신청 상세 · 이용 완료", { nav.navigate(ExploreRoutes.application("a4")) }, style = DsButtonStyle.Secondary)
-        DsButton("신청 상세 · 자동 마감", { nav.navigate(ExploreRoutes.application("a5")) }, style = DsButtonStyle.Secondary)
-        DsButton("1:1 대화·가격 협의 (USR-06)", { nav.navigate(ExploreRoutes.chat("c1")) }, style = DsButtonStyle.Secondary)
-        DsButton("상권 테마 추천 (USR-07)", { nav.navigate(ExploreRoutes.THEMES) }, style = DsButtonStyle.Secondary)
-        Spacer(Modifier.height(16.dp))
-        Text("개발용 · 02 공통 화면 바로가기", style = DsType.labelBold, color = Ds.colors.text)
-        DsButton("통합 신고 센터 (COM-07)", { nav.navigate(CommonRoutes.report("space", "1024", "배곧 아브뉴프랑 팝업스토어 1층")) }, style = DsButtonStyle.Secondary)
-        DsButton("전후 사진 기록 (COM-04)", { nav.navigate(CommonRoutes.photoRecord("a1", "배곧 아브뉴프랑 팝업A", "2026.11.01 ~ 11.03")) }, style = DsButtonStyle.Secondary)
-        DsButton("접근 권한 안내 (COM-03)", { nav.navigate(CommonRoutes.PERMISSION) }, style = DsButtonStyle.Secondary)
-        DsButton("로그인 만료 (SYS)", { nav.navigate(CommonRoutes.SESSION_EXPIRED) }, style = DsButtonStyle.Secondary)
-        DsButton("다른 기기 로그인 (SYS)", { nav.navigate(CommonRoutes.OTHER_DEVICE) }, style = DsButtonStyle.Secondary)
-    }
-}
 
 /** 개발용 자리: 로그인은 01 인증·온보딩(이우진) 모듈이 맡는다. */
 @Composable

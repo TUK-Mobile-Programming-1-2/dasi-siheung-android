@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "dasi-siheung-android"
-include(":app", ":core-ui", ":core-data", ":feature-common", ":feature-explore")
+include(":app", ":core-ui", ":core-data", ":feature-common", ":feature-explore", ":feature-activity", ":feature-community")

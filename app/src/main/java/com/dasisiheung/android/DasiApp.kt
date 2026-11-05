@@ -3,6 +3,8 @@ package com.dasisiheung.android
 import android.app.Application
 import android.content.Context
 import com.dasisiheung.android.core.data.ThemeModeRepository
+import com.dasisiheung.android.core.data.activity.FakeReviewRepository
+import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.FakeAccountRepository
@@ -13,6 +15,8 @@ import com.dasisiheung.android.core.data.common.FakeSupportRepository
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.PhotoRecordRepository
 import com.dasisiheung.android.core.data.common.SupportRepository
+import com.dasisiheung.android.core.data.community.CommunityRepository
+import com.dasisiheung.android.core.data.community.FakeCommunityRepository
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ChatRoomRepository
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
@@ -51,4 +55,10 @@ object DataModule {
     @Provides @Singleton fun applicationRepository(): ApplicationRepository = FakeApplicationRepository()
     @Provides @Singleton fun inboxRepository(): InboxRepository = FakeInboxRepository()
     @Provides @Singleton fun chatRoomRepository(): ChatRoomRepository = FakeChatRoomRepository()
+
+    // FAKE: 05 내 활동 모의 저장소(후기). 신청 내역·찜한 공간은 03 저장소를 같이 쓴다.
+    @Provides @Singleton fun reviewRepository(): ReviewRepository = FakeReviewRepository()
+
+    // FAKE: 04 커뮤니티 모의 저장소. 서버 API가 연결되면 실제 구현으로 바꾼다.
+    @Provides @Singleton fun communityRepository(): CommunityRepository = FakeCommunityRepository()
 }
