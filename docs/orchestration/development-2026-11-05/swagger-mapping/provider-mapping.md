@@ -23,7 +23,7 @@ common이 app의 production 조립을 소유하며 이 작업은 app/을 편집�
 
 ## 구현·검증 상태
 
-제공자 18개 전부에 HTTP/Repository 어댑터가 있고, 그중 17개는 기존 화면에서 호출됩니다. 나머지 1개인 `POST /api/v1/reviews/{reviewId}/reply`는 제공자 화면에 후기 목록 진입점이 없어 repository까지만 연결했습니다. 단위·계약 검사는 로컬 MockWebServer이며 운영 연동 통과가 아닙니다.
+제공자 18개 전부에 HTTP/Repository 어댑터가 있습니다. 초기 매핑 시 후기 목록 진입점이 없어 repository까지만 연결했던 `POST /api/v1/reviews/{reviewId}/reply`는 후속 커밋(b0da8d4)에서 제공자 후기 목록 및 답글 UI(`ProviderReviewsUi.kt`, `ProviderScreen.Reviews/Reply`)로 연결되었습니다. 단위·계약 검사는 로컬 MockWebServer이며 운영 연동 통과가 아닙니다.
 
 ### 재인수 후 고친 결함 (Codex 인계본의 테스트는 통과하던 상태)
 
@@ -149,7 +149,7 @@ common이 app의 production 조립을 소유하며 이 작업은 app/을 편집�
 | GET /api/v1/provider/applications · getReceivedApplications | D/RemoteProviderApplications.kt · list → repository.requests | status/spaceId 선택, page/size / ApplicationSummaryResponse page | Requests→load/refresh. unknown status는 조작할 탭이 없어 제외, unknown negotiation은 승인금지. W 필터/nullable, R 페이지·토큰/오류 |
 | POST /api/v1/provider/applications/{applicationId}/approve · approve | D/RemoteProviderApplications.kt · approve → repository.approve | 본문없음 / ApplicationResponse | Review→askApprove/confirmApprove→approve. pending/협의가드, 반환ID·APPROVED 검증후 목록 재조회. W/R 401 한번·충돌/빈성공·잘못된상태, 기존 VM 회귀 |
 | POST /api/v1/provider/applications/{applicationId}/reject · reject | D/RemoteProviderApplications.kt · reject → repository.reject | reason 필수,trim1..500 / ApplicationResponse | Review→거절사유/확인→reject. 반환ID·REJECTED 검증. R HTTP/body/동시탭·이미처리됨, 기존 VM 회귀 |
-| POST /api/v1/reviews/{reviewId}/reply · reply | D/RemoteProviderReviews.kt · reply → repository.replyToReview | content trim1..500 / ReviewResponse | **UI 없음**: repository까지만. 제공자 화면에 후기 목록 진입점이 없고 목록 API는 common 소유. W JSON/PII-redaction, R 사전검증·확정reply |
+| POST /api/v1/reviews/{reviewId}/reply · reply | D/RemoteProviderReviews.kt · reply → repository.replyToReview | content trim1..500 / ReviewResponse | **UI 연결됨(b0da8d4)**: `ProviderReviewsUi.kt`, `ProviderScreen.Reply`. 500자 제한, 확인 대화상자, 비공개 본문 정리. W JSON/PII-redaction, R 사전검증·확정reply |
 
 신청 검토 계획서는 공통 소유 `GET /api/v1/applications/{applicationId}`를 provider의 좁은 DTO 어댑터로 읽는 기존 경로를 유지했습니다. provider의 18개 소유권 집계에는 중복 포함하지 않았습니다.
 
@@ -171,7 +171,7 @@ common이 app의 production 조립을 소유하며 이 작업은 app/을 편집�
 - 좌표는 코디네이터 msg_7e266799bbc8에서 승인한 수동 십진수 입력입니다. 좌표기반 지역 판정은 서버 책임이며 주소 지오코딩·주소/좌표 일치 검증 완료를 주장하지 않습니다. 기기 현재위치나 예시좌표를 자동 채우지 않습니다.
 - **UI/API 불일치, 제품 결정 필요:** 수용 인원, 비품 4분류(REG-02), 가격 협의 스위치는 SpaceRequest에 필드가 없어 폼에서 뺐습니다. 저장되지 않는 값을 필수로 받지 않기 위한 조치이며, Figma와 다릅니다. 살리려면 backend 필드가 필요합니다.
 - 공간 소개·이용 수칙은 2000자까지 받지만 입력란은 core-ui `DsTextField`(common 소유) 그대로라 여러 줄 편집 경험은 확인하지 않았습니다.
-- 이미지 로더 의존성이 없어 카드와 저장 사진 행은 사진을 그리지 못합니다(사진 행은 번호 표시, `thumbnailUrl` 미사용). 증빙 열람 화면도 없어 signed URL을 쓰지 않습니다. 후기 답글은 진입 화면이 없습니다.
+- 이미지 로더 의존성이 없어 카드와 저장 사진 행은 사진을 그리지 못합니다(사진 행은 번호 표시, `thumbnailUrl` 미사용). 증빙 열람 화면도 없어 signed URL을 쓰지 않습니다. 후기 답글은 후속 b0da8d4에서 진입 화면(`ProviderReviewsUi.kt`)이 추가되었습니다.
 - common의 20그룹 Options를 결합할 때 `ProviderRoute(proofTypes = ProviderChoicePresentation(...))`에 서버 라벨을 넣을 수 있습니다. 이 branch의 `Options` DTO는 7그룹만 읽습니다(다른 그룹은 무시되어 복호화는 정상). common 원본은 편집/복사하지 않았습니다.
 - 좌표 입력의 한계: 입력한 좌표와 주소가 일치하는지 앱도 서버도 확인하지 않습니다. 서비스 지역 밖이면 서버가 `SPACE_OUT_OF_SERVICE_AREA`로 거절하고 그 메시지를 보여 줍니다.
 - common 머지 시 확인할 점: common은 `backendRetrofit`의 non-GET 재시도 차단과 `uploadHttp`(호출 120초)를 추가 중입니다. 이 작업은 그것에 의존하지 않고 `providerWriteHttp`, `providerUploadHttp`(호출 5분)를 자체로 둡니다. 합치더라도 파일 하나를 120초 안에 올릴 수 있는지 판단 후 정리해야 합니다.

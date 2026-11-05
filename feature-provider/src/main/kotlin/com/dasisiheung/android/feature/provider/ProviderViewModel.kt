@@ -130,6 +130,7 @@ class ProviderViewModel(
     private var optionsJob: Job? = null
     private var reviewsJob: Job? = null
     private var replyJob: Job? = null
+    private var filesJob: Job? = null
     private var reviewsTicket = 0
     private var detailTicket = 0
     private var active = true
@@ -740,6 +741,9 @@ class ProviderViewModel(
 
     /** Ends an edit: the form that names a server space goes away, so it can never reach a new registration. */
     private fun closeEditing() {
+        detailTicket++
+        detailJob?.cancel()
+        filesJob?.cancel()
         val back = parkedDraft ?: SpaceDraft()
         parkedDraft = null
         initialDraft = null
@@ -749,14 +753,18 @@ class ProviderViewModel(
     }
 
     private suspend fun refreshDetail(id: String) {
+        val ticket = detailTicket
         val fresh = try {
             repo.space(id)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ProviderAccessException) {
+            denied(e.message)
+            return
         } catch (_: Exception) {
             return // The rows stay as they are; the server still judges every change.
         }
-        if (_state.value.editing && _state.value.draft.spaceId == id) _state.update { it.copy(detail = fresh) }
+        if (ticket == detailTicket && _state.value.editing && _state.value.draft.spaceId == id) _state.update { it.copy(detail = fresh) }
     }
 
     fun askDeleteFile(kind: ServerFileKind, fileId: String) {
@@ -779,6 +787,8 @@ class ProviderViewModel(
                     val fresh = try {
                         repo.proofs(id)
                     } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ProviderAccessException) {
                         throw e
                     } catch (_: Exception) {
                         detail.proofs.filterNot { it.id == deletion.fileId } // The delete itself was answered.
@@ -806,19 +816,25 @@ class ProviderViewModel(
         val detail = s.detail
         if (id == null || detail == null || !s.editing || s.submitting || s.draft.outcomeUnknown) return
         _state.update { it.copy(submitting = true, fileDeletion = null) }
-        viewModelScope.launch {
+        val ticket = detailTicket
+        filesJob?.cancel()
+        filesJob = viewModelScope.launch {
             try {
                 val next = block(id, detail)
+                if (ticket != detailTicket) return@launch
                 filesChanged = true
                 _state.update { it.copy(detail = next, toast = done ?: it.toast) }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ProviderAccessException) {
+                denied(e.message)
             } catch (e: Exception) {
+                if (ticket != detailTicket) return@launch
                 filesChanged = true
                 _state.update { it.copy(toast = spaceError(e)) }
-                if (e !is ProviderAccessException) refreshDetail(id)
+                refreshDetail(id)
             } finally {
-                _state.update { it.copy(submitting = false) }
+                if (ticket == detailTicket) _state.update { it.copy(submitting = false) }
             }
         }
     }
@@ -1053,6 +1069,7 @@ class ProviderViewModel(
                     toast = if (repo.serverBacked) "공간 정보를 저장했어요. 검수 상태는 내 공간에서 확인해 주세요" else "검수 요청을 기기 안에서만 모의로 처리했어요") }
                 load()
             } catch (e: CancellationException) { throw e }
+            catch (e: ProviderAccessException) { denied(e.message) }
             catch (e: Exception) {
                 _state.update { it.copy(draftError = spaceError(e), toast = spaceError(e)) }
                 if (e is DecisionOutcomeUnknownException) load() // The list is how the user finds out what landed.

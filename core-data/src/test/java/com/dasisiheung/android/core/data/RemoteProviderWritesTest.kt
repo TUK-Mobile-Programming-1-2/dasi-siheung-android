@@ -191,6 +191,43 @@ class RemoteProviderWritesTest {
         assertEquals(TimeUnit.MINUTES.toMillis(5).toInt(), providerUploadHttp.callTimeoutMillis)
         assertFalse(providerUploadHttp.retryOnConnectionFailure)
         assertFalse(providerWriteHttp.retryOnConnectionFailure)
+        assertFalse(providerWriteHttp.followRedirects)
+        assertFalse(providerWriteHttp.followSslRedirects)
+        assertFalse(providerUploadHttp.followRedirects)
+        assertFalse(providerUploadHttp.followSslRedirects)
+    }
+
+    @Test fun productionProviderRemoteDoesNotFollow307RedirectOnRegistration() = runBlocking {
+        val remote = providerRemote(server.url("/").toString())
+        server.enqueue(MockResponse.Builder().code(307).addHeader("Location", "/redirected").build())
+        server.enqueue(json(201, spaceJson))
+        val result = remote.writes.register(auth, writeBody)
+        assertTrue(result is ApiResult.Failure)
+        assertEquals(307, (result as ApiResult.Failure).status)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun productionProviderRemoteDoesNotFollow308RedirectOnApplicationDecision() = runBlocking {
+        val remote = providerRemote(server.url("/").toString())
+        server.enqueue(MockResponse.Builder().code(308).addHeader("Location", "/redirected").build())
+        server.enqueue(json(200, """{"success":true,"data":{"applicationId":42,"status":"APPROVED"}}"""))
+        val result = remote.applications.approve(auth, 42)
+        assertTrue(result is ApiResult.Failure)
+        assertEquals(308, (result as ApiResult.Failure).status)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun productionProviderRemoteDoesNotRetryOn503WithRetryAfterZero() = runBlocking {
+        val remote = providerRemote(server.url("/").toString())
+        server.enqueue(MockResponse.Builder().code(503).addHeader("Retry-After", "0")
+            .body("""{"success":false,"error":{"code":"SERVICE_UNAVAILABLE","message":"잠시 후 다시 시도해 주세요"}}""").build())
+        server.enqueue(json(201, spaceJson))
+        val result = remote.writes.register(auth, writeBody)
+        assertTrue(result is ApiResult.Failure)
+        val failure = result as ApiResult.Failure
+        assertEquals(503, failure.status)
+        assertEquals("SERVICE_UNAVAILABLE", failure.error?.code)
+        assertEquals(1, server.requestCount)
     }
 
     @Test fun serverRefusalsKeepCodeMessageAndFieldErrors() = runBlocking {

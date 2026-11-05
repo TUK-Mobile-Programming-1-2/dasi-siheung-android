@@ -293,10 +293,16 @@ class ProviderSpaceWritesStateTest {
     private class Files(val inner: FakeProviderRepository = FakeProviderRepository(0)) : ProviderRepository by inner {
         override val serverBacked = true
         var deletes = 0; var proofReads = 0; var refuse: Exception? = null; var proofReadFailure: Exception? = null
+        var spaceFailure: Exception? = null; var spaceGate: CompletableDeferred<Unit>? = null
         var orders = ArrayList<List<String>>(); var gate: CompletableDeferred<Unit>? = null
         override suspend fun deletePhoto(id: String, photoId: String) { deletes++; gate?.await(); refuse?.let { throw it }; inner.deletePhoto(id, photoId) }
         override suspend fun deleteProof(id: String, proofId: String) { deletes++; refuse?.let { throw it }; inner.deleteProof(id, proofId) }
         override suspend fun proofs(id: String): List<ServerProof> { proofReads++; proofReadFailure?.let { throw it }; return inner.proofs(id) }
+        override suspend fun space(id: String): SpaceDetail {
+            spaceGate?.await()
+            spaceFailure?.let { throw it }
+            return inner.space(id)
+        }
         override suspend fun reorderPhotos(id: String, photoIds: List<String>): List<ServerPhoto> {
             orders.add(photoIds)
             val result = inner.reorderPhotos(id, photoIds) // applied on the server even when the answer is lost
@@ -404,5 +410,150 @@ class ProviderSpaceWritesStateTest {
         spy.createFailure = SpaceRefusedException("주소를 확인해 주세요")
         vm.nextStep(); advanceUntilIdle()
         assertEquals(settled, reads)
+    }
+
+    @Test fun deletePhotoAccessDenialClearsProtectedEditAndShowsRootError() = runTest(dispatcher) {
+        val repo = Files().apply { refuse = ProviderAccessException("접근 권한이 없습니다") }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); advanceUntilIdle()
+        assertTrue(vm.state.value.editing); assertNotNull(vm.state.value.detail)
+        val photo = vm.state.value.detail!!.photos.first().id
+        vm.askDeleteFile(ServerFileKind.Photo, photo)
+        vm.confirmDeleteFile(); advanceUntilIdle()
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+        assertEquals("접근 권한이 없습니다", vm.state.value.error)
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertNull(vm.state.value.draft.spaceId)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+        assertFalse(vm.state.value.submitting)
+        assertNull(vm.state.value.fileDeletion)
+    }
+
+    @Test fun deleteProofAccessDenialClearsProtectedEditAndShowsRootError() = runTest(dispatcher) {
+        val repo = Files().apply { refuse = ProviderAccessException("접근 권한이 없습니다") }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); advanceUntilIdle()
+        val proof = vm.state.value.detail!!.proofs.single().id
+        vm.askDeleteFile(ServerFileKind.Proof, proof)
+        vm.confirmDeleteFile(); advanceUntilIdle()
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+        assertEquals("접근 권한이 없습니다", vm.state.value.error)
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertNull(vm.state.value.draft.spaceId)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+        assertFalse(vm.state.value.submitting)
+        assertNull(vm.state.value.fileDeletion)
+    }
+
+    @Test fun reorderPhotosAccessDenialClearsProtectedEditAndShowsRootError() = runTest(dispatcher) {
+        val repo = Files().apply { refuse = ProviderAccessException("접근 권한이 없습니다") }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); advanceUntilIdle()
+        val (_, second) = vm.state.value.detail!!.photos.map { it.id }
+        vm.movePhoto(second, -1); advanceUntilIdle()
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+        assertEquals("접근 권한이 없습니다", vm.state.value.error)
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertNull(vm.state.value.draft.spaceId)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    @Test fun deleteProofSuccessFollowedByForbiddenProofsReadClearsProtectedEdit() = runTest(dispatcher) {
+        val repo = Files().apply { proofReadFailure = ProviderAccessException("증빙 목록 조회 권한이 없습니다") }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); advanceUntilIdle()
+        val proof = vm.state.value.detail!!.proofs.single().id
+        vm.askDeleteFile(ServerFileKind.Proof, proof)
+        vm.confirmDeleteFile(); advanceUntilIdle()
+        assertEquals(1, repo.deletes)
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+        assertEquals("증빙 목록 조회 권한이 없습니다", vm.state.value.error)
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertNull(vm.state.value.draft.spaceId)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    @Test fun lostReorderOutcomeFollowedByForbiddenDetailReadBackClearsProtectedEdit() = runTest(dispatcher) {
+        val repo = Files().apply {
+            refuse = DecisionOutcomeUnknownException("확인 필요")
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); advanceUntilIdle()
+        repo.spaceFailure = ProviderAccessException("공간 접근 권한이 없습니다")
+        val (_, second) = vm.state.value.detail!!.photos.map { it.id }
+        vm.movePhoto(second, -1); advanceUntilIdle()
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+        assertEquals("공간 접근 권한이 없습니다", vm.state.value.error)
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertNull(vm.state.value.draft.spaceId)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    @Test fun delayedDetailReadCannotResurrectEditAfterAccessDenialOrClose() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val repo = Files().apply { spaceGate = gate }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); runCurrent()
+        assertTrue(vm.state.value.detailLoading)
+        vm.back(); runCurrent()
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        gate.complete(Unit); advanceUntilIdle()
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+    }
+
+    @Test fun delayedFileActionCannotResurrectEditAfterConcurrentAccessDenial() = runTest(dispatcher) {
+        val loadGate = CompletableDeferred<Unit>()
+        val fileGate = CompletableDeferred<Unit>()
+        val inner = FakeProviderRepository(0)
+        var shouldFailSpaces = false
+        val repo = object : ProviderRepository by inner {
+            override val serverBacked = true
+            override suspend fun spaces(): List<Space> {
+                if (shouldFailSpaces) { loadGate.await(); throw ProviderAccessException("denied") }
+                return inner.spaces()
+            }
+            override suspend fun deletePhoto(id: String, photoId: String) {
+                fileGate.await()
+                inner.deletePhoto(id, photoId)
+            }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.editDraft { draft().copy(name = "parked user draft") }
+        vm.editSpace("s1"); advanceUntilIdle()
+        val photo = vm.state.value.detail!!.photos.first().id
+        vm.askDeleteFile(ServerFileKind.Photo, photo)
+        vm.confirmDeleteFile(); runCurrent()
+        assertTrue(vm.state.value.submitting)
+        // A concurrent load triggers access denial while delete is waiting on fileGate
+        shouldFailSpaces = true
+        vm.load(); runCurrent()
+        loadGate.complete(Unit); runCurrent()
+        assertEquals(listOf(ProviderScreen.Home), vm.state.value.stack)
+        assertEquals("denied", vm.state.value.error)
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        // Now fileGate completes late
+        fileGate.complete(Unit); advanceUntilIdle()
+        assertFalse(vm.state.value.editing)
+        assertNull(vm.state.value.detail)
+        assertEquals("parked user draft", vm.state.value.draft.name)
+        assertFalse(vm.state.value.submitting)
     }
 }

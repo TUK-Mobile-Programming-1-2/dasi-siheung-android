@@ -5,6 +5,7 @@ import java.io.InputStream
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import okhttp3.Authenticator
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -163,8 +164,18 @@ internal class StreamingFileBody(private val file: ProviderUpload) : RequestBody
 
 /**
  * The shared client gives a whole call 15 s, far too short for a 20 MB proof on a phone network, and replays a request on
- * a lost connection, which could register a space twice. These two own timeouts stay here until a shared upload factory exists.
+ * a lost connection, redirect, or 503 Retry-After, which could register a space twice. These two own timeouts and single-attempt
+ * protections stay here until a shared upload factory exists.
  */
-internal val providerWriteHttp: OkHttpClient = http.newBuilder().retryOnConnectionFailure(false).build()
+internal val providerWriteHttp: OkHttpClient = http.newBuilder()
+    .retryOnConnectionFailure(false)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .authenticator(Authenticator.NONE)
+    .addNetworkInterceptor { chain ->
+        val response = chain.proceed(chain.request())
+        if (response.code == 503) response.newBuilder().removeHeader("Retry-After").build() else response
+    }
+    .build()
 internal val providerUploadHttp: OkHttpClient = providerWriteHttp.newBuilder()
     .writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).callTimeout(5, TimeUnit.MINUTES).build()
