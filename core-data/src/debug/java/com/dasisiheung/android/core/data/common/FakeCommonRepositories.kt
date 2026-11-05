@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /*
- * FIXTURE (debug preview only; never bound in a release path): 02 공통 화면용 모의 저장소. 문구와 데이터는 Figma 시안 예시다.
+ * FIXTURE (debug source set: absent from release builds): 02 공통 화면용 모의 저장소. 문구와 데이터는 Figma 시안 예시다.
  * 서버 계약이 확정되면 같은 인터페이스의 실제 구현으로 바꾼다(DI 바인딩만 교체).
  */
 
@@ -181,4 +181,21 @@ class FakeSupportRepository : SupportRepository {
 
 class FakePhotoRecordRepository : PhotoRecordRepository {
     override suspend fun save(applicationId: String, beforeCount: Int, afterCount: Int) = delay(FAKE_LATENCY)
+}
+
+/** FIXTURE (debug preview only): a session with a chosen role. It holds no credentials and talks to no server. */
+class FixtureAuthenticatedSession(initial: AccountRole?) : AuthenticatedSession {
+    private val state = MutableStateFlow(SessionSnapshot(initial, 0L))
+    override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
+
+    /** Choosing an account in the preview is always a new identity, even for the same role. One atomic update. */
+    fun setRole(role: AccountRole?) { state.update { SessionSnapshot(role, it.scope + 1) } }
+
+    override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {
+        while (true) {
+            val current = state.value
+            if (current != expected || current.role == null) return SignOutOutcome.Stale
+            if (state.compareAndSet(current, SessionSnapshot(null, current.scope + 1))) return SignOutOutcome.Done
+        }
+    }
 }
