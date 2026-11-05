@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/sparkle (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <path
+        android:pathData="M13 3.25L14.95 8.34167L20.0417 10.2917L14.95 12.2417L13 17.3333L11.05 12.2417L5.95833 10.2917L11.05 8.34167L13 3.25Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M20.5833 16.25L21.45 18.6333L23.8333 19.5L21.45 20.3667L20.5833 22.75L19.7167 20.3667L17.3333 19.5L19.7167 18.6333L20.5833 16.25Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

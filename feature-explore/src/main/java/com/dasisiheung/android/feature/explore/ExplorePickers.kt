@@ -1,0 +1,172 @@
+package com.dasisiheung.android.feature.explore
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsBottomSheet
+import com.dasisiheung.android.core.ui.DsButton
+import com.dasisiheung.android.core.ui.DsIcon
+import com.dasisiheung.android.core.ui.DsIconButton
+import com.dasisiheung.android.core.ui.DsRadius
+import com.dasisiheung.android.core.ui.DsType
+import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.R as UiR
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/*
+ * 날짜·인원 고르기. 홈 검색 블록, 공간 상세 '변경', APP-01 이용 날짜·인원 선택이 함께 쓴다.
+ * Figma 구현 메모: 날짜는 Material DateRangePicker, 예약 확정일은 선택 불가 + 회색 처리.
+ * 정의서: 예약 달력은 이번 달과 다음 달 두 달만 보여 준다.
+ */
+
+private fun LocalDate.toMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
+
+/** 고를 수 있는 날짜: 오늘부터 다음 달 말일까지, [booked](예약 확정일)는 뺀다. */
+internal fun selectableRange(today: LocalDate): ClosedRange<LocalDate> =
+    today..today.plusMonths(1).withDayOfMonth(today.plusMonths(1).lengthOfMonth())
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DateRangeDialog(
+    start: LocalDate?,
+    end: LocalDate?,
+    booked: Set<LocalDate>,
+    onDismiss: () -> Unit,
+    onConfirm: (LocalDate, LocalDate) -> Unit,
+    today: LocalDate = LocalDate.now(),
+) {
+    val range = remember(today) { selectableRange(today) }
+    val selectable = remember(booked, range) {
+        object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                val d = utcTimeMillis.toLocalDate()
+                return d in range && d !in booked
+            }
+            override fun isSelectableYear(year: Int) = year in range.start.year..range.endInclusive.year
+        }
+    }
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = start?.toMillis(),
+        initialSelectedEndDateMillis = end?.toMillis(),
+        initialDisplayedMonthMillis = (start ?: today).toMillis(),
+        yearRange = range.start.year..range.endInclusive.year,
+        selectableDates = selectable,
+    )
+    val c = Ds.colors
+    val colors = DatePickerDefaults.colors(
+        containerColor = c.surfaceRaised,
+        titleContentColor = c.textSub,
+        headlineContentColor = c.text,
+        weekdayContentColor = c.textSub,
+        dayContentColor = c.text,
+        disabledDayContentColor = c.inactive,
+        selectedDayContainerColor = c.point,
+        selectedDayContentColor = c.onPoint,
+        dayInSelectionRangeContainerColor = c.pointTint,
+        dayInSelectionRangeContentColor = c.text,
+        todayContentColor = c.pointText,
+        todayDateBorderColor = c.point,
+    )
+    val startMillis = state.selectedStartDateMillis
+    val endMillis = state.selectedEndDateMillis
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        colors = colors,
+        confirmButton = {
+            TextButton(
+                enabled = startMillis != null && endMillis != null,
+                onClick = { onConfirm(startMillis!!.toLocalDate(), endMillis!!.toLocalDate()) },
+            ) { Text("확인", style = DsType.labelBold, color = c.pointText) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소", style = DsType.labelBold, color = c.text) } },
+    ) {
+        DateRangePicker(
+            state = state,
+            colors = colors,
+            showModeToggle = false,
+            title = { Text("이용 날짜", style = DsType.labelBold, color = c.textSub, modifier = Modifier.padding(start = 24.dp, top = 16.dp)) },
+            modifier = Modifier.height(480.dp),
+        )
+    }
+}
+
+/**
+ * 인원 스테퍼(Figma 구현 메모: 1명부터 공간 최대 수용 인원까지). − / 숫자 / + 한 줄.
+ */
+@Composable
+internal fun PeopleStepper(value: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = Ds.colors
+    val shape = RoundedCornerShape(DsRadius.sm)
+    Row(
+        modifier.fillMaxWidth().height(52.dp).clip(shape).border(1.dp, c.lineStrong, shape).padding(horizontal = 2.dp)
+            .semantics(mergeDescendants = false) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DsIconButton(UiR.drawable.ic_minus, contentDescription = "인원 줄이기", onClick = { if (value > 1) onChange(value - 1) }, tint = if (value > 1) c.text else c.inactive)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Text("${value}명", style = DsType.heading, color = c.text, modifier = Modifier.semantics { contentDescription = "인원 ${value}명" })
+        }
+        DsIconButton(UiR.drawable.ic_plus, contentDescription = "인원 늘리기", onClick = { if (value < max) onChange(value + 1) }, tint = if (value < max) c.text else c.inactive)
+    }
+}
+
+/** 홈 검색 블록의 인원 시트. */
+@Composable
+internal fun PeopleSheet(initial: Int, max: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    var value by rememberSaveable { mutableIntStateOf(initial.coerceIn(1, max)) }
+    DsBottomSheet(onDismiss = onDismiss, title = "이용 인원") {
+        PeopleStepper(value, max, { value = it })
+        Spacer(Modifier.height(8.dp))
+        Text("최대 ${max}명까지 고를 수 있어요", style = DsType.caption, color = Ds.colors.textSub)
+        Spacer(Modifier.height(16.dp))
+        DsButton("확인", onClick = { onConfirm(value) })
+    }
+}
+
+/** 하단 시트 안 아이콘 + 글 한 줄(CHAT 대화 메뉴의 신고하기·차단하기). */
+@Composable
+internal fun SheetActionRow(icon: Int, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    val c = Ds.colors
+    val tint = if (danger) c.danger else c.text
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(DsRadius.sm))
+            .dsClickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DsIcon(icon, tint = tint, size = 22.dp)
+        Text(label, style = DsType.bodyStrong, color = tint)
+    }
+}

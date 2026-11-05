@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":core-ui"))
     implementation(project(":core-data"))
     implementation(project(":feature-common"))
+    implementation(project(":feature-explore"))
 
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)

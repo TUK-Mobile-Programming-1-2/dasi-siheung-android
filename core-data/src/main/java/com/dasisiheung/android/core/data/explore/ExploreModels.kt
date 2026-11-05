@@ -1,0 +1,210 @@
+package com.dasisiheung.android.core.data.explore
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/*
+ * 03 탐색·신청 데이터 모델. 정의서 「계정·정책 규칙」의 확정 값을 그대로 쓴다.
+ * - 생활권 4곳: 정왕·거북섬·배곧·오이도
+ * - 활동 분류 5개: 팝업 판매·전시·작업실·체험 클래스·모임(필터·추천·신청·후기 공통)
+ */
+
+/** 생활권 4곳. */
+enum class Region(val label: String) { JEONGWANG("정왕"), GEOBUKSEOM("거북섬"), BAEGOT("배곧"), OIDO("오이도") }
+
+/** 활동 분류 5개. */
+enum class ActivityType(val label: String) {
+    POPUP("팝업 판매"), EXHIBIT("전시"), STUDIO("작업실"), CLASS("체험 클래스"), MEETUP("모임"),
+}
+
+/** 필터 > 시설. */
+enum class Facility(val label: String) { PARKING("주차"), HVAC("냉난방"), LIGHTING("조명"), SOUND("음향"), WIFI("와이파이") }
+
+/** 목록 위 빠른 조건 칩. */
+enum class QuickTag(val label: String) { NEAR_STATION("역 근처"), FREE_PARKING("무료 주차"), PHOTO_OK("촬영 가능"), NEGOTIABLE("금액 협의") }
+
+/** 필터 > 예산(1일 기준) 빠른 선택. [max]가 null이면 '협의 가능' 공간만 본다. */
+enum class BudgetPreset(val label: String, val max: Int?) { UNDER_30K("3만원 이하", 30_000), UNDER_50K("5만원 이하", 50_000), NEGOTIABLE("협의 가능", null) }
+
+/** 정렬(USR-01-SORT). */
+enum class SpaceSort(val label: String) { LATEST("최신순"), PRICE_LOW("가격 낮은순"), PRICE_HIGH("가격 높은순"), NEAREST("가까운순") }
+
+/** 공간 탐색 조건. 필터 화면·목록 칩·검색어가 함께 바꾼다. */
+data class SpaceFilter(
+    val keyword: String = "",
+    val regions: Set<Region> = emptySet(),
+    val activities: Set<ActivityType> = emptySet(),
+    val budget: BudgetPreset? = null,
+    val minPrice: Int = 0,
+    val maxPrice: Int = DEFAULT_MAX_PRICE,
+    val facilities: Set<Facility> = emptySet(),
+    val quickTags: Set<QuickTag> = emptySet(),
+) {
+    /** '필터 n'에 보이는 숫자: 필터 화면에서 고른 조건 수. */
+    val count: Int get() = regions.size + activities.size + (if (budget != null) 1 else 0) + facilities.size
+
+    companion object {
+        const val DEFAULT_MAX_PRICE = 50_000
+    }
+}
+
+/** 시설 및 비품 한 줄의 제공 상태. */
+enum class EquipmentStatus(val label: String) { INCLUDED("포함"), EXTRA("추가 비용"), BRING_OWN("직접 준비"), UNKNOWN("정보 없음") }
+
+data class Equipment(val name: String, val note: String, val status: EquipmentStatus)
+
+/** 공간 제공자 카드. */
+data class SpaceHost(val name: String, val responseNote: String, val conversationId: String)
+
+/**
+ * 공간 하나. [pricePerUnit]이 null이면 '가격 문의'다.
+ * [placeholder]·[emoji]는 사진이 없을 때 쓰는 자리 색·그림(실제 앱은 대표 사진을 Coil로 불러온다).
+ * [mapX]·[mapY]는 지도 자리 그림 위 마커 위치(0~1)다. 카카오맵을 붙이면 위도·경도로 바꾼다.
+ */
+data class Space(
+    val id: String,
+    val name: String,
+    val region: Region,
+    val activities: List<ActivityType>,
+    val areaM2: Int,
+    val capacity: Int,
+    val pricePerUnit: Int?,
+    val priceUnit: String,
+    val negotiable: Boolean,
+    val rating: Double,
+    val reviewCount: Int,
+    val highlights: List<String>,
+    val address: String,
+    val availableToday: Boolean,
+    val emoji: String,
+    val placeholder: Pair<Long, Long>,
+    val photoCount: Int,
+    val facilities: Set<Facility>,
+    val quickTags: Set<QuickTag>,
+    val equipment: List<Equipment>,
+    val host: SpaceHost,
+    val rules: List<String>,
+    val mapX: Float,
+    val mapY: Float,
+    val markerLabel: String,
+    /** 대관 단위(일). 공간 상세 '대관 단위'에 보인다. */
+    val rentUnitDays: Int = 1,
+)
+
+/** 목록 한 페이지. 정의서 로딩 정책: 20개씩, 끝에서 3개 남으면 다음 페이지. */
+data class SpacePage(val items: List<Space>, val total: Int, val hasMore: Boolean)
+
+/** 홈 '이번 주 다시 불 켜진 공간' 카드(제공자가 등록한 전후 사진 중 최근 승인 건). */
+data class BeforeAfter(
+    val spaceId: String,
+    val spaceName: String,
+    val beforeLabel: String,
+    val afterLabel: String,
+    val description: String,
+    val beforeEmoji: String,
+    val afterEmoji: String,
+    val afterPlaceholder: Pair<Long, Long>,
+)
+
+/** 이용 후기 한 건(USR-08). */
+data class Review(
+    val id: String,
+    val author: String,
+    val date: String,
+    val activity: ActivityType,
+    val usedDays: Int,
+    val rating: Double,
+    val text: String,
+    val hasPhotoRecord: Boolean,
+)
+
+enum class ReviewSort(val label: String) { LATEST("최신순"), RATING("평점 높은순"), PHOTO_ONLY("사진 후기만") }
+
+/** 후기 요약: 평균, 개수, 점수별 개수(5점→1점). */
+data class ReviewSummary(val average: Double, val count: Int, val distribution: Map<Int, Int>)
+
+/** 상권 테마 추천(USR-07) 한 곳. */
+data class ThemeArea(
+    val id: String,
+    val name: String,
+    val region: Region,
+    val nearby: String,
+    val vacantCount: Int,
+    val tags: List<String>,
+    val description: String,
+    val priceRange: String,
+)
+
+/** 알림함(NOTI-01) 종류. 아이콘이 종류마다 다르다. */
+enum class InboxKind { CONFIRMED, MESSAGE, REJECTED, AUTO_CANCELED, REVIEW_REQUEST, PRICE_CHANGED }
+
+data class InboxItem(val id: String, val kind: InboxKind, val title: String, val body: String, val time: String, val unread: Boolean, val targetId: String)
+
+/** 신청 상태. 정의서: 신청은 제공자가 승인하는 순간에만 확정된다. */
+enum class ApplicationStatus { REVIEWING, CONFIRMED, REJECTED, COMPLETED, AUTO_CLOSED, CANCELED }
+
+/** 이용 신청 한 건(USR-05 신청 상세). */
+data class Application(
+    val id: String,
+    val number: String,
+    val spaceId: String,
+    val spaceName: String,
+    val spaceEmoji: String,
+    val placeholder: Pair<Long, Long>,
+    val activitySummary: String,
+    val start: LocalDate,
+    val end: LocalDate,
+    val people: Int,
+    val proposedPrice: Int,
+    val appliedAt: String,
+    val status: ApplicationStatus,
+    val conversationId: String,
+    /** 예약 확정 뒤 최종 합의 금액. */
+    val finalPrice: Int? = null,
+    /** 신청 거절(APP 신청 거절) 때 제공자가 남긴 사유. */
+    val rejectReason: String? = null,
+    /** 자동 마감(USR-05 자동 마감) 때: 겹친 다른 신청이 확정된 날, 남아 있는 예약 가능 날짜. */
+    val conflictAt: String? = null,
+    val remainingDates: List<LocalDate> = emptyList(),
+) {
+    val days: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+}
+
+/**
+ * 신청서 작성 중 내용(APP-01~03). 저장소가 들고 있어 단계를 오가도 남고, 임시저장도 이것을 쓴다.
+ * [price]는 숫자만 담는다(화면에서 천 단위 콤마를 붙인다).
+ */
+data class ApplicationDraft(
+    val spaceId: String,
+    val start: LocalDate? = null,
+    val end: LocalDate? = null,
+    val people: Int = 1,
+    val noticeChecked: Boolean = false,
+    val purpose: String = "",
+    val visitors: String = "",
+    val plan: String = "",
+    val price: String = "",
+    val equipment: String = "",
+) {
+    val days: Int get() = if (start != null && end != null) (ChronoUnit.DAYS.between(start, end) + 1).toInt() else 0
+}
+
+/** 예약 취소 결과. 정의서: 이용 3일 전까지 무료 취소, 이후 제공자와 협의. */
+enum class CancelResult { CANCELED, NEEDS_NEGOTIATION }
+
+/** 대화방 메시지(USR-06). */
+data class ChatMessage(val id: String, val mine: Boolean, val text: String, val time: String)
+
+/**
+ * 대화방 위 '최종 합의안' 띠. [condition]은 결과 화면 문구('85,000원 · 빔 프로젝터 포함 조건으로')에 쓰는 짧은 조건이다.
+ */
+data class PriceAgreement(val price: Int, val note: String, val condition: String = "")
+
+data class ChatRoom(
+    val id: String,
+    val title: String,
+    val date: String,
+    val applicationId: String?,
+    val agreement: PriceAgreement?,
+    val messages: List<ChatMessage>,
+)

@@ -13,6 +13,14 @@ import com.dasisiheung.android.core.data.common.FakeSupportRepository
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.PhotoRecordRepository
 import com.dasisiheung.android.core.data.common.SupportRepository
+import com.dasisiheung.android.core.data.explore.ApplicationRepository
+import com.dasisiheung.android.core.data.explore.ChatRoomRepository
+import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
+import com.dasisiheung.android.core.data.explore.FakeChatRoomRepository
+import com.dasisiheung.android.core.data.explore.FakeInboxRepository
+import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
+import com.dasisiheung.android.core.data.explore.InboxRepository
+import com.dasisiheung.android.core.data.explore.SpaceRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -37,4 +45,10 @@ object DataModule {
     @Provides @Singleton fun chatRepository(): ChatRepository = FakeChatRepository()
     @Provides @Singleton fun supportRepository(): SupportRepository = FakeSupportRepository()
     @Provides @Singleton fun photoRecordRepository(): PhotoRecordRepository = FakePhotoRecordRepository()
+
+    // FAKE: 03 탐색·신청 모의 저장소. 서버 API가 연결되면 실제 구현으로 바꾼다.
+    @Provides @Singleton fun spaceRepository(): SpaceRepository = FakeSpaceRepository()
+    @Provides @Singleton fun applicationRepository(): ApplicationRepository = FakeApplicationRepository()
+    @Provides @Singleton fun inboxRepository(): InboxRepository = FakeInboxRepository()
+    @Provides @Singleton fun chatRoomRepository(): ChatRoomRepository = FakeChatRoomRepository()
 }

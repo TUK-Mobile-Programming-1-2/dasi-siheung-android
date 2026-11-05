@@ -50,19 +50,21 @@ import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.common.CommonNavigator
 import com.dasisiheung.android.feature.common.CommonRoutes
 import com.dasisiheung.android.feature.common.commonGraph
+import com.dasisiheung.android.feature.explore.ExploreNavigator
+import com.dasisiheung.android.feature.explore.ExploreRoutes
+import com.dasisiheung.android.feature.explore.exploreGraph
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/** 아직 다른 모듈이 맡는 탭 루트(03 탐색·신청, 04 커뮤니티, 05 내 활동). */
+/** 아직 다른 모듈이 맡는 탭 루트(04 커뮤니티, 05 내 활동). */
 private object PendingRoutes {
-    const val HOME = "home"
     const val COMMUNITY = "community"
     const val ACTIVITY = "activity"
     const val LOGIN = "login"
 }
 
 private val creatorTabs = mapOf(
-    CreatorNavItem.Home to PendingRoutes.HOME,
+    CreatorNavItem.Home to ExploreRoutes.HOME,
     CreatorNavItem.Community to PendingRoutes.COMMUNITY,
     CreatorNavItem.Chat to CommonRoutes.CHAT_LIST,
     CreatorNavItem.Activity to PendingRoutes.ACTIVITY,
@@ -99,7 +101,8 @@ private fun CreatorApp() {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val selectedTab = creatorTabs.entries.firstOrNull { it.value == route }?.key
+    // 홈 탭 안의 탐색 목록·지도도 탭바를 보이고 '홈'을 고른 상태로 둔다.
+    val selectedTab = if (route in ExploreRoutes.tabRoutes) CreatorNavItem.Home else creatorTabs.entries.firstOrNull { it.value == route }?.key
     // 화면 전환 280ms(디졸브), 애니메이션 줄이기가 켜져 있으면 0ms.
     val transition = if (rememberReduceMotion()) 0 else 280
 
@@ -115,7 +118,7 @@ private fun CreatorApp() {
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = PendingRoutes.HOME,
+            startDestination = ExploreRoutes.HOME,
             modifier = Modifier.padding(padding),
             enterTransition = { fadeIn(tween(transition)) },
             exitTransition = { fadeOut(tween(transition)) },
@@ -127,20 +130,33 @@ private fun CreatorApp() {
                     openFavorites = { nav.switchTab(PendingRoutes.ACTIVITY) },
                     openReviews = { nav.switchTab(PendingRoutes.ACTIVITY) },
                     openChatTab = { nav.switchTab(CommonRoutes.CHAT_LIST) },
-                    openConversation = { /* TODO(03): 대화방 USR-06 */ },
+                    openConversation = { nav.navigate(ExploreRoutes.chat(it)) },
                     openChatSearch = { /* TODO: 대화 검색 화면은 시안에 없음 */ },
-                    browseSpaces = { nav.switchTab(PendingRoutes.HOME) },
-                    openApplicationDetail = { nav.switchTab(PendingRoutes.ACTIVITY) },
+                    browseSpaces = { nav.switchTab(ExploreRoutes.HOME) },
+                    openApplicationDetail = { nav.navigate(ExploreRoutes.application(it)) },
                     toLogin = { role -> nav.toLogin(role) },
                     appVersion = BuildConfig.VERSION_NAME,
                 ),
             )
-            composable(PendingRoutes.HOME) { PendingTab("홈", "03 탐색·신청에서 만들어요.") { DevMenu(nav) } }
+            exploreGraph(
+                nav,
+                ExploreNavigator(
+                    openApplications = { nav.switchTab(PendingRoutes.ACTIVITY) },
+                    // TODO(05): 후기 쓰기 화면은 05 내 활동 모듈이 맡는다. 붙기 전에는 내 활동 탭으로 보낸다.
+                    openWriteReview = { nav.switchTab(PendingRoutes.ACTIVITY) },
+                    openPhotoRecord = { a ->
+                        nav.navigate(CommonRoutes.photoRecord(a.id, a.spaceName, "%d.%02d.%02d ~ %02d.%02d".format(
+                            a.start.year, a.start.monthValue, a.start.dayOfMonth, a.end.monthValue, a.end.dayOfMonth,
+                        )))
+                    },
+                    openReport = { kind, id, title -> nav.navigate(CommonRoutes.report(kind, id, title)) },
+                ),
+            )
             composable(PendingRoutes.COMMUNITY) { PendingTab("동네생활", "04 커뮤니티에서 만들어요.") }
-            composable(PendingRoutes.ACTIVITY) { PendingTab("내 활동", "05 내 활동에서 만들어요.") }
+            composable(PendingRoutes.ACTIVITY) { PendingTab("내 활동", "05 내 활동에서 만들어요.") { DevMenu(nav) } }
             composable("${PendingRoutes.LOGIN}?role={role}") { e ->
                 PendingLogin(e.arguments?.getString("role")) {
-                    nav.navigate(PendingRoutes.HOME) { popUpTo(0) { inclusive = true } }
+                    nav.navigate(ExploreRoutes.HOME) { popUpTo(0) { inclusive = true } }
                 }
             }
         }
@@ -169,10 +185,21 @@ private fun PendingTab(title: String, note: String, extra: @Composable () -> Uni
     }
 }
 
-/** 개발용: 다른 모듈에서 들어오는 02 공통 화면을 바로 열어 본다. 해당 모듈이 붙으면 지운다. */
+/**
+ * 개발용: 다른 모듈(05 내 활동 신청 목록 등)에서 들어오는 화면을 바로 열어 본다. 해당 모듈이 붙으면 지운다.
+ */
 @Composable
 private fun DevMenu(nav: NavHostController) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("개발용 · 03 신청 상세·대화 바로가기", style = DsType.labelBold, color = Ds.colors.text)
+        DsButton("신청 상세 · 검토 중 (USR-05)", { nav.navigate(ExploreRoutes.application("a1")) }, style = DsButtonStyle.Secondary)
+        DsButton("신청 상세 · 예약 확정", { nav.navigate(ExploreRoutes.application("a2")) }, style = DsButtonStyle.Secondary)
+        DsButton("신청 상세 · 거절", { nav.navigate(ExploreRoutes.application("a3")) }, style = DsButtonStyle.Secondary)
+        DsButton("신청 상세 · 이용 완료", { nav.navigate(ExploreRoutes.application("a4")) }, style = DsButtonStyle.Secondary)
+        DsButton("신청 상세 · 자동 마감", { nav.navigate(ExploreRoutes.application("a5")) }, style = DsButtonStyle.Secondary)
+        DsButton("1:1 대화·가격 협의 (USR-06)", { nav.navigate(ExploreRoutes.chat("c1")) }, style = DsButtonStyle.Secondary)
+        DsButton("상권 테마 추천 (USR-07)", { nav.navigate(ExploreRoutes.THEMES) }, style = DsButtonStyle.Secondary)
+        Spacer(Modifier.height(16.dp))
         Text("개발용 · 02 공통 화면 바로가기", style = DsType.labelBold, color = Ds.colors.text)
         DsButton("통합 신고 센터 (COM-07)", { nav.navigate(CommonRoutes.report("space", "1024", "배곧 아브뉴프랑 팝업스토어 1층")) }, style = DsButtonStyle.Secondary)
         DsButton("전후 사진 기록 (COM-04)", { nav.navigate(CommonRoutes.photoRecord("a1", "배곧 아브뉴프랑 팝업A", "2026.11.01 ~ 11.03")) }, style = DsButtonStyle.Secondary)
