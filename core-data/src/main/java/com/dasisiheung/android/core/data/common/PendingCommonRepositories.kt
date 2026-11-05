@@ -57,6 +57,12 @@ class PendingNotificationSettingsRepository : NotificationSettingsRepository {
 
 class PendingChatRepository : ChatRepository {
     override suspend fun conversations(): List<Conversation> = emptyList()
+    override suspend fun conversation(id: String): Conversation? = null
+    override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<ChatMessage> = emptyList()
+    override suspend fun sendMessage(conversationId: String, content: String): ChatMessage = throw PendingBackendException()
+    override suspend fun markRead(conversationId: String, lastMessageId: Long) = Unit
+    override suspend fun openForApplication(applicationId: String): Conversation = throw PendingBackendException()
+    override suspend fun openForSpace(spaceId: Long): Conversation = throw PendingBackendException()
 }
 
 class PendingSupportRepository : SupportRepository {

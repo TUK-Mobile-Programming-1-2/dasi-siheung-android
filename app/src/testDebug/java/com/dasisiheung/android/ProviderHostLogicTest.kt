@@ -36,6 +36,16 @@ class ProviderHostLogicTest {
             .forEach { assertNull("bar must be hidden on $it", hostBarTab(it)) }
     }
 
+    @Test fun hostActiveTabMapsProviderRootsAndCommonTabsCorrectly() {
+        assertEquals(ProviderTabItem.MySpace, hostActiveTab(HostRoutes.PROVIDER, ProviderTab.MySpace, showsProviderBar = true))
+        assertEquals(ProviderTabItem.Requests, hostActiveTab(HostRoutes.PROVIDER, ProviderTab.Requests, showsProviderBar = true))
+        assertEquals(ProviderTabItem.MySpace, hostActiveTab(HostRoutes.PROVIDER, null, showsProviderBar = true))
+        assertNull(hostActiveTab(HostRoutes.PROVIDER, ProviderTab.MySpace, showsProviderBar = false))
+        assertEquals(ProviderTabItem.Chat, hostActiveTab(CommonRoutes.CHAT_LIST, ProviderTab.MySpace, showsProviderBar = false))
+        assertEquals(ProviderTabItem.My, hostActiveTab(CommonRoutes.MY, ProviderTab.Requests, showsProviderBar = false))
+        assertNull(hostActiveTab(CommonRoutes.SETTINGS, ProviderTab.MySpace, showsProviderBar = true))
+    }
+
     @Test fun tabNamesMapBothWaysAndCommonTabsAreOnlyChatAndMy() {
         ProviderTab.entries.forEach { assertEquals(it, it.toItem().toProviderTab()) }
         assertEquals(CommonRoutes.CHAT_LIST, commonRouteFor(ProviderTab.Chat))

@@ -1,5 +1,8 @@
 package com.dasisiheung.android
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -38,10 +42,10 @@ import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.ProviderTabItem
+import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.common.CommonNavigator
 import com.dasisiheung.android.feature.common.CommonRoutes
 import com.dasisiheung.android.feature.common.commonGraph
-import com.dasisiheung.android.feature.provider.ProviderBottomBar
 import com.dasisiheung.android.feature.provider.ProviderRoute
 import com.dasisiheung.android.feature.provider.ProviderViewModel
 import com.dasisiheung.android.feature.provider.commonExits
@@ -107,10 +111,9 @@ internal fun ProviderCombinedHost(
         }
     } else null
     val navigator = bound?.navigator ?: remember { providerNavigator(OriginGuard.never(), NO_EXITS, {}, receipts, {}, BuildConfig.VERSION_NAME) }
-    val hostBar: ProviderBottomBar = remember {
-        { active, onSelect -> DsBottomNavigation(ProviderTabItem.entries, active.toItem(), { onSelect(it.toProviderTab()) }) }
-    }
-    val barTab = hostBarTab(route)
+    val providerState by (providerVm?.state?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
+    val barTab = hostActiveTab(route, providerState?.rootTab, providerState?.showsTabBar ?: true)
+    val transitionDuration = if (rememberReduceMotion()) 0 else 200
 
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
         Text(
@@ -126,7 +129,15 @@ internal fun ProviderCombinedHost(
                 if (barTab != null && bound != null) DsBottomNavigation(ProviderTabItem.entries, barTab, onSelected = bound.tabs::onBarTap)
             },
         ) { padding ->
-            NavHost(nav, startDestination = HostRoutes.ENTRY, modifier = Modifier.padding(padding)) {
+            NavHost(
+                nav,
+                startDestination = HostRoutes.ENTRY,
+                modifier = Modifier.padding(padding),
+                enterTransition = { fadeIn(tween(transitionDuration)) },
+                exitTransition = { fadeOut(tween(transitionDuration)) },
+                popEnterTransition = { fadeIn(tween(transitionDuration)) },
+                popExitTransition = { fadeOut(tween(transitionDuration)) },
+            ) {
                 composable(HostRoutes.ENTRY) { Box(Modifier.fillMaxSize().background(Ds.colors.bg)) }
                 composable(HostRoutes.PROVIDER, arguments = listOf(navArgument(HostRoutes.ARG_SCOPE) { type = NavType.LongType })) { entry ->
                     val b = bound?.takeIf { it.guard.origin.entryId == entry.id }
@@ -135,7 +146,7 @@ internal fun ProviderCombinedHost(
                         onTabSelected = b.tabs::onProviderTab,
                         onOpenChat = null, // a request id is not a conversation id; provider shows "not connected"
                         viewModel = providerViewModel(entry),
-                        bottomBar = hostBar,
+                        bottomBar = null,
                     )
                 }
                 composable(HostRoutes.SIGNED_OUT) { entry ->

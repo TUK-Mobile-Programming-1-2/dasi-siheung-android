@@ -35,6 +35,8 @@ data class MessageResponse(val id: Long, val conversationId: Long? = null, val s
 interface RemoteConversationsApi {
     @POST("api/v1/spaces/{spaceId}/conversations")
     suspend fun open(@Header("Authorization") authorization: String, @Path("spaceId") spaceId: Long): Response<Envelope<ConversationResponse>>
+    @POST("api/v1/applications/{applicationId}/conversation")
+    suspend fun openForApplication(@Header("Authorization") authorization: String, @Path("applicationId") applicationId: String): Response<Envelope<ConversationResponse>>
     @GET("api/v1/conversations")
     suspend fun mine(@Header("Authorization") authorization: String, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ConversationResponse>>>
     @GET("api/v1/conversations/unread-count")
@@ -50,6 +52,8 @@ interface RemoteConversationsApi {
 class RemoteConversations(private val api: RemoteConversationsApi) {
     /** The server returns the existing conversation if there is one, so repeating this is harmless. */
     suspend fun open(authorization: String, spaceId: Long) = apiCall { api.open(authorization, spaceId) }
+    /** Opens or returns an existing conversation tied to an application. */
+    suspend fun openForApplication(authorization: String, applicationId: String) = apiCall { api.openForApplication(authorization, applicationId) }
     suspend fun mine(authorization: String, query: PageQuery = PageQuery()) = apiCall { api.mine(authorization, query.page, query.size) }
     /** For the tab badge; the spec asks for every 30 seconds. */
     suspend fun unreadCount(authorization: String) = apiCall { api.unreadCount(authorization) }

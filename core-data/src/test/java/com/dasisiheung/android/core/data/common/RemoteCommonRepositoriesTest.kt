@@ -219,6 +219,33 @@ class RemoteCommonRepositoriesTest {
         }
     }
 
+    @Test fun messagesReadsFromApiAndMapsToChatMessage() {
+        val s = restored()
+        respond(200, """{"success":true,"data":[{"id":42,"conversationId":7,"senderId":10,"senderName":"상대방","mine":false,"content":"안녕하세요","createdAt":"2026-11-05T12:00:00+09:00"}]}""")
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val list = runBlocking { chat.messages("7") }
+        assertEquals(1, list.size)
+        assertEquals("42", list.first().id)
+        assertEquals("안녕하세요", list.first().content)
+        assertEquals("상대방", list.first().senderName)
+        assertFalse(list.first().mine)
+        assertEquals("/api/v1/conversations/7/messages", next().target)
+    }
+
+    @Test fun sendMessagePostsContent() {
+        val s = restored()
+        respond(200, """{"success":true,"data":{"id":43,"conversationId":7,"mine":true,"content":"반갑습니다","createdAt":"2026-11-05T12:01:00+09:00"}}""")
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val msg = runBlocking { chat.sendMessage("7", "반갑습니다") }
+        assertEquals("43", msg.id)
+        assertTrue(msg.mine)
+        assertEquals("반갑습니다", msg.content)
+        val req = next()
+        assertEquals("/api/v1/conversations/7/messages", req.target)
+        assertEquals("POST", req.method)
+        assertTrue(req.body?.utf8()?.contains("반갑습니다") == true)
+    }
+
     @Test fun incompleteOrRepeatedPagesNeverBecomeACompleteList() {
         assertThrows(RemoteCallException::class.java) {
             runBlocking { completeList(maxPages = 2) { q -> ApiResult.Success(PageResponse(listOf(q.page), q.page, 100, 300, 3, true), 200) } }

@@ -14,6 +14,7 @@ import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_MAX_BYTES
 import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import com.dasisiheung.android.core.data.remote.ConversationResponse
+import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
@@ -154,7 +155,51 @@ class RemoteChatRepository(
         return completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
             .distinctBy { it.id }.map { it.toConversation(today()) }
     }
+
+    override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
+
+    override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<ChatMessage> {
+        val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
+        val origin = calls.identity()
+        val list = calls.read(origin) { auth -> conversations.messages(auth, id, after, before, size) }.dataOrThrow()
+        return list.map { it.toChatMessage(today()) }
+    }
+
+    override suspend fun sendMessage(conversationId: String, content: String): ChatMessage {
+        val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
+        val origin = calls.identity()
+        val msg = calls.mutateOnce(origin) { auth -> conversations.send(auth, id, content) }.dataOrThrow()
+        return msg.toChatMessage(today())
+    }
+
+    override suspend fun markRead(conversationId: String, lastMessageId: Long) {
+        val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
+        val origin = calls.identity()
+        calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
+    }
+
+    override suspend fun openForApplication(applicationId: String): Conversation {
+        val origin = calls.identity()
+        val res = calls.mutateOnce(origin) { auth -> conversations.openForApplication(auth, applicationId) }.dataOrThrow()
+        return res.toConversation(today())
+    }
+
+    override suspend fun openForSpace(spaceId: Long): Conversation {
+        val origin = calls.identity()
+        val res = calls.mutateOnce(origin) { auth -> conversations.open(auth, spaceId) }.dataOrThrow()
+        return res.toConversation(today())
+    }
 }
+
+internal fun MessageResponse.toChatMessage(today: LocalDate) = ChatMessage(
+    id = id.toString(),
+    conversationId = (conversationId ?: 0L).toString(),
+    senderId = senderId,
+    senderName = senderName,
+    mine = mine ?: false,
+    content = content.orEmpty(),
+    time = createdAt?.let { shortTime(it, today) }.orEmpty(),
+)
 
 private val SEOUL = ZoneId.of("Asia/Seoul")
 
