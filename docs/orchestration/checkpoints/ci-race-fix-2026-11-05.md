@@ -1,0 +1,21 @@
+# Common CI Race Fix Checkpoint — 2026-11-05
+
+- **Task**: Fix CI failure on PR #26 caused by `RemoteProviderRepositoryTest` asynchronous coroutine teardown race condition.
+- **Revision**: `1140efd` on branch `common` (pushed to `origin/common`).
+- **File Owner**: common team worktree (`/Users/woojin/orca/workspaces/dasi-siheung-android/common`).
+- **Done**:
+  - `RemoteProviderRepositoryTest.kt`: Tracked created `ProviderViewModel` instances in `viewModels` and ensured in `@After fun tearDown()` that `runBlocking(main)` cancels and joins all active `viewModelScope` jobs before `Dispatchers.resetMain()` and `main.close()`.
+  - Ran local validations:
+    - `./gradlew :feature-provider:testDebugUnitTest --tests com.dasisiheung.android.feature.provider.RemoteProviderRepositoryTest --rerun-tasks` (passed multiple times).
+    - Full CI command: `./gradlew testDebugUnitTest lintDebug :app:assembleDebug --continue` (315 tasks, all succeeded with 0 errors).
+  - Committed test fix: `7b3e9b1` (`test(provider): RemoteProviderRepositoryTest 비동기 수명주기 정리로 CI 레이스 해결`).
+  - Committed Codex review report: `1140efd` (`docs(orchestration): PR27 exact-head 독립 Codex 리뷰 보고서 추가`).
+  - Pushed to `origin/common`.
+- **Pending**:
+  - PR #26 GitHub Actions CI execution in progress.
+- **Risks**:
+  - None identified in common codebase; all tests pass cleanly.
+- **Next Action**:
+  - Confirm PR #26 CI turns green on GitHub Actions.
+- **Device leases**: None.
+- **Pending remote effects**: Pushed `1140efd` to `origin/common`.
