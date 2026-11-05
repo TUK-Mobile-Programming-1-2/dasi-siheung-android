@@ -1,0 +1,194 @@
+{
+ "checkedAt": "2026-11-05T05:16:06.556294+00:00",
+ "by": "Claude Opus 5.5 terminal term_7f136fff, user-directed lease return",
+ "revision": "acee6c09c7493da5905f82bb2722fa2220e9c366",
+ "command": "zsh .cache/tmp/g.sh testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease",
+ "exit": 0,
+ "buildResult": "BUILD SUCCESSFUL in 45s",
+ "testTotals": {
+  "tests": 453,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 1
+ },
+ "byModule": {
+  "app": 34,
+  "core-data": 183,
+  "core-ui": 2,
+  "feature-auth": 36,
+  "feature-common": 58,
+  "feature-provider": 140
+ },
+ "lint": {
+  "Error": 0,
+  "Warning": 14
+ },
+ "freshRerunBeforeMyEdits": {
+  "flag": "--rerun-tasks",
+  "tests": 439,
+  "failures": 0,
+  "skipped": 1
+ },
+ "protectionOffMutationRun": {
+  "change": "backendRetrofit oneAttempt = client (restored, hash identical)",
+  "failed": [
+   "droppedConnectionDoesNotResendAMutationButMayRepeatARead",
+   "retryAfterZeroDoesNotResendAMutationButIsVisibleOnARead",
+   "redirectsAndTimeoutsDoNotResendAMutation"
+  ],
+  "of": 19
+ },
+ "liveRecheck": {
+  "apiDocs": 200,
+  "sha256": "bb877fbf25f1fe1b5168f02e2fa271926c6c8668fa9bb93d3ef6b2f4bcb02715",
+  "frozenSha256": "6cfbae5a8256d3f6ef193c470eb055676d81cf40a579d1d1cc0990248fd7a93b",
+  "ping": 200,
+  "drift": "POST /api/v1/reports only among operations"
+ },
+ "unrun": [
+  "all production mutations",
+  "device/UI",
+  "real content URI and Keystore",
+  "report multipart against a live server"
+ ],
+ "priorCodexRun": {
+  "checkedAt": "2026-11-05T02:39:48.391127+00:00",
+  "revision": "df59f231c43a62dadf6162a6c1ceb03cd3ec5087",
+  "dispatch": "ctx_022d59200ba3",
+  "commands": [
+   {
+    "command": "zsh .cache/tmp/g.sh :core-data:testDebugUnitTest :feature-common:testDebugUnitTest :feature-auth:testDebugUnitTest :app:compileDebugKotlin",
+    "exit": 1,
+    "log": ".cache/tmp/common-takeover-initial.log",
+    "buildResult": "BUILD FAILED in 14s"
+   },
+   {
+    "command": "zsh .cache/tmp/g.sh :core-data:testDebugUnitTest --tests '*MobileContractsTest'",
+    "exit": 0,
+    "log": ".cache/tmp/common-takeover-contracts.log",
+    "buildResult": "BUILD SUCCESSFUL in 12s"
+   },
+   {
+    "command": "zsh .cache/tmp/g.sh testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease",
+    "exit": 0,
+    "log": ".cache/tmp/common-takeover-validation.log",
+    "buildResult": "BUILD SUCCESSFUL in 49s"
+   },
+   {
+    "command": "zsh .cache/tmp/g.sh testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease",
+    "exit": 0,
+    "log": ".cache/tmp/common-takeover-final.log",
+    "buildResult": "BUILD SUCCESSFUL in 35s"
+   },
+   {
+    "command": "zsh .cache/tmp/g.sh :core-data:testDebugUnitTest",
+    "exit": 0,
+    "log": ".cache/tmp/common-takeover-options-recheck.log",
+    "buildResult": "BUILD SUCCESSFUL in 10s"
+   }
+  ],
+  "testTotals": {
+   "tests": 439,
+   "failures": 0,
+   "errors": 0,
+   "skipped": 1
+  },
+  "byModule": {
+   "app": {
+    "tests": 34,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+   },
+   "core-data": {
+    "tests": 170,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+   },
+   "core-ui": {
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+   },
+   "feature-auth": {
+    "tests": 36,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+   },
+   "feature-common": {
+    "tests": 57,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+   },
+   "feature-provider": {
+    "tests": 140,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+   }
+  },
+  "incrementalResultsIncluded": true,
+  "lint": {
+   "Fatal": 0,
+   "Error": 0,
+   "Warning": 14,
+   "Information": 0
+  },
+  "artifacts": [
+   {
+    "path": ".cache/build/app/outputs/apk/release/app-release-unsigned.apk",
+    "sha256": "9edbc8a42ec5007b3a0980a6da509bee5a644f23aa706247235d40bc660fd0ab",
+    "bytes": 48755995
+   },
+   {
+    "path": ".cache/build/app/outputs/apk/debug/app-debug.apk",
+    "sha256": "907c13333d90ab2308df496b75b414e2c25b2eddffa1b5cf34d352380f37057c",
+    "bytes": 53539038
+   }
+  ],
+  "releaseDexMarkers": {
+   "FakeAuthRepository": false,
+   "FakeAccountRepository": false,
+   "FakeChatRepository": false,
+   "FakeSupportRepository": false,
+   "FakePhotoRecordRepository": false,
+   "FixtureAuthenticatedSession": false,
+   "ServerSession": true,
+   "RemoteAccountRepository": true,
+   "RemoteChatRepository": true,
+   "RemoteSupportRepository": true,
+   "RemotePhotoRecordRepository": true,
+   "ProviderPreviewActivity": false
+  },
+  "protectedPathsUnchanged": true,
+  "originalReportEntryWipPreserved": {
+   "app/src/debug/java/com/dasisiheung/android/CommonPreviewActivity.kt": true,
+   "core-data/build.gradle.kts": true,
+   "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonNavigation.kt": true,
+   "feature-common/src/test/java/com/dasisiheung/android/feature/common/ReportEntryTest.kt": true
+  },
+  "diffCheckExit": 0,
+  "independentReviews": "NON-AUTHOR Codex and Argon pending",
+  "device": "unrun",
+  "productionMutations": "unrun",
+  "liveChecks": "live-checks.json"
+ },
+ "releaseDex": {
+  "FakeAccountRepository": 0,
+  "FixtureAuthenticatedSession": 0,
+  "FakeAuthRepository": 0,
+  "CommonPreviewActivity": 0,
+  "ProviderPreviewActivity": 0,
+  "ServerCheckActivity": 0,
+  "HttpLoggingInterceptor": 0
+ },
+ "reviews": {
+  "security": "author-side only: Claude subagent + checklist; Argon unavailable (user-reported session limit)",
+  "code": "author-side only: Claude subagent",
+  "independentCodexOrArgon": "NOT DONE"
+ }
+}

@@ -1,0 +1,174 @@
+{
+ "revision": "acee6c09c7493da5905f82bb2722fa2220e9c366",
+ "base": "df59f231c43a62dadf6162a6c1ceb03cd3ec5087",
+ "files": {
+  "app/src/debug/java/com/dasisiheung/android/CommonPreviewActivity.kt": {
+   "sha256": "317af11913a8d943c33063e2356852a1a5d54a358e5ca757c9a2d062d781e71a",
+   "changedSinceCodexFreeze": false
+  },
+  "app/src/main/java/com/dasisiheung/android/MainActivity.kt": {
+   "sha256": "5990dc2778429134c89129c57b541f1931514197521c681cbaf426b92d3ab1c9",
+   "changedSinceCodexFreeze": true
+  },
+  "app/src/release/java/com/dasisiheung/android/CommonDataModule.kt": {
+   "sha256": "190f126cd2e121f4216a70d579abe0d6644e8df0c0e527da627883ae84d7eb79",
+   "changedSinceCodexFreeze": false
+  },
+  "app/src/testDebug/java/com/dasisiheung/android/ProviderHostLogicTest.kt": {
+   "sha256": "813138fddbdc18799c60c5f0dc1966dd3ef491408290574f2d8c97147b9386c2",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/build.gradle.kts": {
+   "sha256": "73e79a493be1324a68e0a114801db68e4626e8d7d3553dc8fb41fb9b26238d6c",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/debug/java/com/dasisiheung/android/core/data/common/FakeCommonRepositories.kt": {
+   "sha256": "8861d632d20944617dcfd30b618c0bbe45067e77f1c6d28e3d7d5ea34badcf40",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/Options.kt": {
+   "sha256": "03ef774c3901b4614327aaac8d460006b19768df5892eaf64270aec1cfd859b5",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt": {
+   "sha256": "46685825fb41b19e1a88bacb0fb07e8fa4fee2c212665516e84820d0c4f46073",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/ServerSession.kt": {
+   "sha256": "4a57e55e36cad47dc06f7066f4cf8f5d38dccba69c8a80f157505e502a1d5af6",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/Session.kt": {
+   "sha256": "073b0e89b71be3c525257b9dab7a3d51cb9ecb8b512f881207b60ba77dde39a8",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/System.kt": {
+   "sha256": "96b586fd75f06e72a2b7e800adb44ac3973c5df824c26d57cbc50dae32cbd762",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/common/CommonModels.kt": {
+   "sha256": "0aa281d933a50f55aa3f533dfdf3532ff34386c3c0ade037c7325786e856d984",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/common/CommonRepositories.kt": {
+   "sha256": "17a756a35d28dedc1c18936fbd4b580917992b6f2994a6df399bb10291c69d5f",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/common/CommonSession.kt": {
+   "sha256": "2138023121c9e651bde7b0e3b381b2067bfea195ea05aff026cc728f1a845c3a",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/common/PendingCommonRepositories.kt": {
+   "sha256": "7293dbf9701b60e164e6786ef1fe66b64c6e3dad1ede13ba5309cdfa39882a5f",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/common/RemoteCommonRepositories.kt": {
+   "sha256": "26a02b8d70cff27569405d51f3e0621519692a4254154f8a3cbb8fc85736a3cf",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt": {
+   "sha256": "4e39bb2ff6990e50c90d2512e6ee7b7ed1bf1e96d40e094e019af273cb8ef25e",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt": {
+   "sha256": "03e434ce12457c142ecc46015ebb5ff7bfe305eea8a9d9b298f4d765a87228f5",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt": {
+   "sha256": "c93e5d6afe9f9a53c4d17216e25698c606c2a3cda336d7203a2199e19fc5170c",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReports.kt": {
+   "sha256": "66c910ee1cc99a78fe12c29c98d56a74c334df475ff41e8d85c01d70107b1344",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt": {
+   "sha256": "7490d522dfc13f92d9ce3828ced4fb0a95f2e0d7dbcc350fd0d5041a4b6f8b85",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt": {
+   "sha256": "fd1253640bdb33fd20d4435a65c10cc62929997db7a912aae9ba81794252e1d2",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/OptionsTest.kt": {
+   "sha256": "7aeff1ab33a63ca653883bd33236a157ccfca665ddd5a7e34555cbad59865f0f",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/ServerSessionTest.kt": {
+   "sha256": "52f1bdb4817226f27c4aee34f791d93d2ba2a1c9d1093c8528e3860cbf2d81e5",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/common/CommonSessionTest.kt": {
+   "sha256": "872835c1f2873cca281c3a9bae62660bf531670467c1c3cea0502f2829e308e5",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/common/FixtureScopeTest.kt": {
+   "sha256": "416f86ba9ff56f48dcd87d99d1fa28b22f1abf1dcd25ffdfc98f01a111d6f2dd",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/common/RemoteCommonRepositoriesTest.kt": {
+   "sha256": "0d47668db686b99d7ddd8bcd03e2a2a02dde8f0d133d5b354bc412eb46a82643",
+   "changedSinceCodexFreeze": true
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/common/SessionSnapshotTest.kt": {
+   "sha256": "81ff1df0e8776bf0bd609f7f3d3f20d5b70fe1469c813570b3aadf3722239efa",
+   "changedSinceCodexFreeze": false
+  },
+  "core-data/src/test/java/com/dasisiheung/android/core/data/remote/MobileContractsTest.kt": {
+   "sha256": "a58deef6c5590cb5b158181aa3e0a1b64ad09d060457b520e9f8abebc137c40a",
+   "changedSinceCodexFreeze": true
+  },
+  "core-ui/src/main/java/com/dasisiheung/android/core/ui/DsOverlays.kt": {
+   "sha256": "4739ff935d3b44aca303d4ca8bea4876026d91d6567809f14af09e582f77a45a",
+   "changedSinceCodexFreeze": false
+  },
+  "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/AuthScreens.kt": {
+   "sha256": "ff46cb5852b7aa510dac458444c92e270ff9e065c34a1968819bb26aa12db1b1",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-auth/src/main/java/com/dasisiheung/android/feature/auth/AuthViewModels.kt": {
+   "sha256": "1ca45c36be386738c286d7da7b844b34edc953dea86e4f939bd7203a4fdc07a9",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/AccountScreens.kt": {
+   "sha256": "dc83beb5387c357378b9fce2db62064cdda1c010b3be52be43bcd75d5d072b3b",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/ChatListScreen.kt": {
+   "sha256": "59f40f2b3dd51ff91f5acd3b463e9198969c5d5fbc3ecbb4fc4c9bc18d2639c5",
+   "changedSinceCodexFreeze": false
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonNavigation.kt": {
+   "sha256": "5c380cdf00604fe279d2de694008f978dd439c47514d0fe91aeac088c3c8a0c7",
+   "changedSinceCodexFreeze": false
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonScaffold.kt": {
+   "sha256": "560ab2d16c7c52bd8e3cfb1a399774b1659627f295feb3bcce3eb8d332578db2",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonSessionLogic.kt": {
+   "sha256": "408c4c536f6af5831303ff11bcac2601ad1e9cbc8f5610919513c40adaedbd2d",
+   "changedSinceCodexFreeze": false
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonViewModels.kt": {
+   "sha256": "c03beaddc363718aed9ed78a85524d7f79fef16f7746834c7d3ec8a8a4823ced",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/ReportAndSystemScreens.kt": {
+   "sha256": "e7c1aef81c0e486261f3edf78c30f2e2098d37ecb5e76e07edd01a0d801ff9f0",
+   "changedSinceCodexFreeze": false
+  },
+  "feature-common/src/main/java/com/dasisiheung/android/feature/common/SupportScreens.kt": {
+   "sha256": "6d208bc598cadad50eeeebc82c61bfbbc3f4f877540e89e09399d430249bb55e",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-common/src/test/java/com/dasisiheung/android/feature/common/CommonViewModelsTest.kt": {
+   "sha256": "8b73e5e6e5a328de3264e039bd2d7632ebde6d9f0a1aea0092f1078d40b19a97",
+   "changedSinceCodexFreeze": true
+  },
+  "feature-common/src/test/java/com/dasisiheung/android/feature/common/ReportEntryTest.kt": {
+   "sha256": "5d0db805ba8d1b0465d9e5ac28495f8c6a86a042ea9d5a30c3dfa388c6d5f0cc",
+   "changedSinceCodexFreeze": false
+  }
+ }
+}
