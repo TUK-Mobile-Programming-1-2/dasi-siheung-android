@@ -5,14 +5,15 @@ import java.io.Serializable
 import java.net.URI
 import java.util.Locale
 
-/** Matches the pinned backend source UploadPolicy (57ebad8a: photos 10MB, proofs 20MB, same MIME sets); deployment is unverified and nothing is uploaded yet. */
+/** POST .../photos and .../proofs in the frozen /v3/api-docs (sha256 6cfbae5a…): photos 10MB, proofs 20MB, same MIME sets. */
 enum class AttachmentKind(val maxBytes: Long, val mimeTypes: Set<String>) {
     Photo(10L * 1024 * 1024, setOf("image/jpeg", "image/png", "image/webp")),
     Proof(20L * 1024 * 1024, setOf("application/pdf", "image/jpeg", "image/png")),
 }
 
-/** Pinned backend source POST /api/v1/provider/spaces/{spaceId}/photos: 공간당 최대 10장. */
+/** Same operations: 공간당 사진 최대 10장, 증빙 최대 5개. */
 internal const val MAX_PHOTOS = 10
+internal const val MAX_PROOFS = 5
 
 enum class AttachmentAccess { NeedsCheck, LocalSelected, Unavailable }
 
@@ -34,6 +35,9 @@ class LocalAttachmentException(message: String) : Exception(message)
 /** Main-safe seam. The host UI supplies the ContentResolver implementation; tests supply fixtures. */
 fun interface ProviderAttachmentReader {
     suspend fun inspect(uri: String, kind: AttachmentKind): LocalAttachment
+
+    /** The file's bytes for an upload; the caller closes it. Called off the main thread. */
+    fun openForUpload(uri: String): InputStream = throw LocalAttachmentException("파일을 다시 선택해 주세요")
 }
 
 internal val UnavailableAttachmentReader = ProviderAttachmentReader { _, _ ->

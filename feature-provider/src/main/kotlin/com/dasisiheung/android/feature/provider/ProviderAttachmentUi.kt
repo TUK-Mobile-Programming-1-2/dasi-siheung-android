@@ -74,7 +74,7 @@ internal fun rememberAttachmentPickers(vm: ProviderViewModel): AttachmentPickerA
     )
 }
 
-/** REG-05 (Figma 802:13085): file rows + dashed add buttons. Files stay on the device; nothing is uploaded. */
+/** REG-05 (Figma 802:13085): file rows + dashed add buttons. Selected files stay local until final confirmation. */
 @Composable
 internal fun LocalAttachmentSection(
     state: ProviderUiState,

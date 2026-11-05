@@ -107,12 +107,12 @@ class ProviderHostTest {
         assertEquals(listOf(ProviderScreen.Requests()), vm.state.value.stack)
     }
 
-    /** CommonNavigator exits in provider terms: back to the provider first, then the provider root; creator-only exits stay null. */
+    /** CommonNavigator exits in provider terms; received reviews are provider-owned, favorites stay creator-only. */
     @Test fun commonExitsMapToProviderScreensAndLeaveCreatorExitsUnavailable() = runTest(dispatcher) {
         val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
         var toProvider = 0
         val exits = vm.commonExits { toProvider++ }
-        assertNull(exits.openFavorites); assertNull(exits.openReviews); assertNull(exits.openConversation)
+        assertNull(exits.openFavorites); assertTrue(exits.openReviews != null); assertNull(exits.openConversation)
 
         exits.openApplications()
         assertEquals(1, toProvider); assertEquals(listOf(ProviderScreen.Requests()), vm.state.value.stack)
@@ -123,13 +123,13 @@ class ProviderHostTest {
         assertEquals(listOf(ProviderScreen.Requests(), ProviderScreen.Review("r1")), vm.state.value.stack)
     }
 
-    /** The review's 채팅 hands the host the request id, not a conversation id; without a host it says so and stays. */
-    @Test fun reviewChatEmitsTheRequestIdOnly() = runTest(dispatcher) {
+    /** Chat hands the host only the backend conversation link, distinct from the request id. */
+    @Test fun reviewChatEmitsTheConversationIdOnly() = runTest(dispatcher) {
         val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
         val sent = mutableListOf<String>()
         vm.openRequest("r1")
         vm.openChat("r1") { sent += it }
-        assertEquals(listOf("r1"), sent)
+        assertEquals(listOf("101"), sent)
         vm.openChat("r1", null)
         assertEquals("채팅 화면은 아직 연결되지 않았어요", vm.state.value.toast)
         assertEquals(ProviderScreen.Review("r1"), vm.state.value.screen)

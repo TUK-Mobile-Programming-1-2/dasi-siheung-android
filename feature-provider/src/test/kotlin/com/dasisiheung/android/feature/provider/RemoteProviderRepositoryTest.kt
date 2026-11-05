@@ -34,6 +34,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -77,7 +78,7 @@ class RemoteProviderRepositoryTest {
     }
     private fun ok(data: String) = """{"success":true,"data":$data}"""
     private fun refused(code: String, message: String) = """{"success":false,"error":{"code":"$code","message":"$message"}}"""
-    private fun page(items: String, hasNext: Boolean = false) = ok("""{"content":[$items],"page":0,"size":100,"totalElements":1,"totalPages":1,"hasNext":$hasNext}""")
+    private fun page(items: String, hasNext: Boolean = false, pageIndex: Int = 0) = ok("""{"content":[$items],"page":$pageIndex,"size":100,"totalElements":1,"totalPages":1,"hasNext":$hasNext}""")
     private fun tokens(access: String, refresh: String) =
         ok("""{"tokenType":"Bearer","accessToken":"$access","accessTokenExpiresIn":1800,"refreshToken":"$refresh","refreshTokenExpiresIn":1209600,"member":{"id":7,"email":"x@example.com","name":"n","role":"PROVIDER"}}""")
     private val profile = ok("""{"id":7,"email":"x@example.com","name":"n","phone":"01012345678","role":"PROVIDER","status":"ACTIVE","createdAt":"2026-10-20T21:00:00"}""")
@@ -131,7 +132,7 @@ class RemoteProviderRepositoryTest {
 
     @Test fun spacesMapEveryPageWithTheBearerToken() = runBlocking {
         script(spacesKey, 200, page(spaceJson(1, "REVISION_REQUESTED", "사유") + "," + spaceJson(2, "PUBLISHED", "지난 사유"), hasNext = true))
-        script(spacesKey, 200, page(spaceJson(3, "FUTURE_STATUS")))
+        script(spacesKey, 200, page(spaceJson(3, "FUTURE_STATUS"), pageIndex = 1))
         val spaces = repo.spaces()
         assertEquals(listOf("1", "2", "3"), spaces.map { it.id })
         assertEquals(listOf(SpaceStatus.RevisionRequested, SpaceStatus.Published, null), spaces.map { it.status })
@@ -315,15 +316,228 @@ class RemoteProviderRepositoryTest {
         assertTrue(seen.isEmpty())
     }
 
-    @Test fun registrationStaysClosedInsteadOfFaking() {
+    private val editableSpace = """{"id":1,"status":"PUBLISHED","title":"기존 공간","description":"소개","address":"시흥시","latitude":0,"longitude":-180,
+        "areaSqm":33.060,"buildingUse":"SALES","commercialTheme":null,"dailyPrice":0,"rules":"수칙","buildingName":"건물","unitNumber":"101",
+        "facilities":["WIFI"],"activityTypes":["POPUP_STORE"],"availableDates":["2026-11-06","2026-11-08"],"photos":[{"id":10,"sortOrder":0}],
+        "proofs":[{"id":20,"fileSize":3,"originalName":"계약서.pdf","proofType":"LEASE_CONTRACT","url":"https://private.invalid/?token=SECRET"}]}"""
+
+    private fun contractDraft() = SpaceDraft(name = "새 공간", description = "공간 소개", address = "시흥시", latitude = "0", longitude = "-180",
+        area = "33.06", pricePerDay = "0", buildingUseCode = "SALES", facilityCodes = setOf("WIFI"), activityCodes = setOf("POPUP_STORE"),
+        capacity = "10", equipment = mapOf(Equip.Extra to "ignored"), availableDates = listOf("2026-11-06", "2026-11-08"))
+
+    @Test fun detailRetainsEditableFieldsAndIrregularDatesWithoutProofLinks() = runBlocking {
+        script("GET /api/v1/provider/spaces/1", 200, ok(editableSpace))
+        val detail = repo.space("1")
+        assertEquals("33.06", detail.draft.area); assertEquals("0", detail.draft.latitude); assertEquals("-180", detail.draft.longitude)
+        assertEquals(listOf("2026-11-06", "2026-11-08"), detail.draft.availableDates)
+        assertEquals("101", detail.draft.unitNumber); assertEquals("계약서.pdf", detail.proofs.single().name)
+        assertFalse("signed links never enter state", "$detail ${detail.draft} ${detail.proofs}".contains("SECRET"))
+    }
+
+    @Test fun createMapsRequiredCodesAndDatesWithoutInventingEquipmentOrCapacityFields() = runBlocking {
+        script("POST /api/v1/provider/spaces", 201, ok(editableSpace))
+        assertEquals("1", repo.submit(contractDraft()))
+        val body = seen.last().body!!
+        for (field in listOf("title", "description", "latitude", "longitude", "areaSqm", "buildingUse", "activityTypes", "availableDates")) assertTrue(field, body.contains("\"$field\""))
+        for (absent in listOf("capacity", "equipment", "negotiable", "region", "period")) assertFalse(absent, body.contains("\"$absent\""))
+        assertTrue(body, body.contains("\"areaSqm\":33.06"))
+        assertEquals("Bearer a1", seen.last().auth)
+    }
+
+    @Test fun createValidationRefusalNamesTheFieldButAnEmptySuccessIsUnknown() {
+        val key = "POST /api/v1/provider/spaces"
+        script(key, 400, """{"success":false,"error":{"code":"INVALID_INPUT","fieldErrors":[{"field":"address","reason":"확인해 주세요"}]}}""")
+        assertEquals("도로명 주소: 확인해 주세요", assertThrows(SpaceRefusedException::class.java) { runBlocking { repo.submit(contractDraft()) } }.message)
+        script(key, 201, """{"success":true}""")
+        assertThrows(DecisionOutcomeUnknownException::class.java) { runBlocking { repo.submit(contractDraft()) } }
+        script("PUT /api/v1/provider/spaces/1", 200, """{"success":true}""")
+        assertThrows(DecisionOutcomeUnknownException::class.java) { runBlocking { repo.update("1", contractDraft(), false) } }
+    }
+
+    @Test fun createOn401RefreshesWithoutReplayingTheMutation() {
+        val key = "POST /api/v1/provider/spaces"
+        script(key, 401, refused("EXPIRED_TOKEN", "m"))
+        script(meKey, 401, refused("EXPIRED_TOKEN", "m")); script(refreshKey, 200, tokens("a2", "r2")); script(meKey, 200, profile)
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.submit(contractDraft()) } }
+        assertEquals(1, count(key)); assertEquals("a2", store.value?.accessToken)
+        script(key, 201, ok(editableSpace))
+        assertEquals("1", runBlocking { repo.submit(contractDraft()) })
+        assertEquals(2, count(key)); assertEquals("Bearer a2", seen.last { it.key == key }.auth)
+    }
+
+    @Test fun missingUploadDataIsUnknownWhileDeleteMayLegitimatelyHaveNoData() = runBlocking {
+        script("POST /api/v1/provider/spaces/1/photos", 201, """{"success":true}""")
+        assertThrows(DecisionOutcomeUnknownException::class.java) {
+            runBlocking { repo.addPhotos("1", listOf(attachmentFixture(AttachmentKind.Photo))) { java.io.ByteArrayInputStream(ByteArray(1024)) } }
+        }
+        script("DELETE /api/v1/provider/spaces/1/photos/10", 200, """{"success":true}""")
+        repo.deletePhoto("1", "10")
+    }
+
+    @Test fun anUnexpectedDecisionStatusIsNotDisplayedAsAnApprovalSuccess() {
+        script(approve5, 200, ok(detailJson(5, "PENDING")))
+        assertThrows(DecisionOutcomeUnknownException::class.java) { runBlocking { repo.approve("5") } }
+    }
+
+    @Test fun reviewReplyValidatesBeforeSendingThenMapsTheConfirmedReply() = runBlocking {
+        assertThrows(SpaceRefusedException::class.java) { runBlocking { repo.replyToReview("8", " ") } }
+        val key = "POST /api/v1/reviews/8/reply"
+        assertEquals(0, count(key))
+        script(key, 200, ok("""{"id":8,"reply":"감사해요"}"""))
+        assertEquals("감사해요", repo.replyToReview("8", "  감사해요  ").reply)
+        assertEquals("""{"content":"감사해요"}""", seen.last().body)
+    }
+
+    @Test fun conversationLinksMapFromBothListAndDetailWithoutInventingAnId() = runBlocking {
+        for (link in listOf("null", "0", "-1", "9007199254740993")) {
+            val expected = link.takeIf { it == "9007199254740993" }
+            script(requestsKey, 200, page(summaryJson(5).dropLast(1) + ",\"conversationId\":$link}"))
+            assertEquals(expected, repo.requests().single().conversationId)
+            script("GET /api/v1/applications/5", 200, ok(detailJson(5).dropLast(1) + ",\"conversationId\":$link}"))
+            assertEquals(expected, repo.request("5").conversationId)
+        }
+        script(requestsKey, 200, page(summaryJson(5)))
+        assertNull(repo.requests().single().conversationId)
+    }
+
+    @Test fun receivedReviewsReadAllPagesAndKeepUnavailabilityAndAuthorizationFailures() = runBlocking {
+        val key = "GET /api/v1/provider/reviews"
+        val review = """{"id":8,"spaceTitle":"fixture","reviewerName":"fixture author","rating":5,"content":"fixture content","reply":null}"""
+        script(key, 200, ok("""{"content":[$review],"page":0,"size":100,"totalElements":2,"totalPages":2,"hasNext":true}"""))
+        script(key, 200, ok("""{"content":[{"id":9,"reply":"existing"}],"page":1,"size":100,"totalElements":2,"totalPages":2,"hasNext":false}"""))
+        val rows = repo.reviews()
+        assertEquals(listOf("8", "9"), rows.map { it.id }); assertEquals("existing", rows[1].reply)
+        assertFalse(rows.toString().contains("fixture")); assertEquals(2, count(key))
+        script(key, 404, refused("NOT_FOUND", "unavailable"))
+        assertThrows(ProviderFeatureUnavailableException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 403, refused("FORBIDDEN", "no access"))
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 200, page(review, pageIndex = 2))
+        assertThrows(IOException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 200, page("$review,$review"))
+        assertThrows(IOException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 200, page(""))
+        assertTrue(repo.reviews().isEmpty())
+    }
+
+    @Test fun invalidPageAndDuplicateIdsFailWithoutShowingAPartialList() {
+        script(spacesKey, 200, page(spaceJson(1), pageIndex = 2))
+        assertThrows(IOException::class.java) { runBlocking { repo.spaces() } }
+        script(spacesKey, 200, page(spaceJson(1) + "," + spaceJson(1)))
+        assertThrows(IOException::class.java) { runBlocking { repo.spaces() } }
+        script(spacesKey, 200, page("", hasNext = true))
+        assertThrows(IOException::class.java) { runBlocking { repo.spaces() } }
+    }
+
+    @Test fun registrationIsAvailableOnlyThroughTheRemoteContract() {
         load()
-        val vm = vm()
-        vm.loaded()
-        assertFalse(vm.state.value.registrationAvailable)
+        val vm = vm(); vm.loaded()
+        assertTrue(vm.state.value.registrationAvailable)
+        assertTrue(vm.state.value.serverBacked)
         vm.open(ProviderScreen.Register())
-        val s = vm.state.value
-        assertEquals(listOf<ProviderScreen>(ProviderScreen.Home), s.stack)
-        assertEquals("공간 등록은 아직 앱에서 준비 중이에요", s.toast)
-        assertThrows(UnsupportedOperationException::class.java) { runBlocking { repo.submit(SpaceDraft()) } }
+        assertTrue(vm.state.value.screen is ProviderScreen.Register)
+        // No mutation is sent by opening the form; invalid required fields still block submission.
+        vm.nextStep()
+        assertEquals("공간명을 입력해 주세요", vm.state.value.draftError)
+        assertEquals(0, count("POST /api/v1/provider/spaces"))
+    }
+
+    // ---- space writes over the real session ----
+
+    /** PUT replaces every field: one the form does not hold back would be wiped on the server. */
+    @Test fun anUntouchedDetailGoesBackThroughPutWithEveryFieldIntact() = runBlocking {
+        script("GET /api/v1/provider/spaces/1", 200, ok(editableSpace.replace("\"commercialTheme\":null", "\"commercialTheme\":\"CAFE_STREET\"")))
+        val detail = repo.space("1")
+        script("PUT /api/v1/provider/spaces/1", 200, ok(editableSpace))
+        repo.update("1", detail.draft, sendDates = false)
+        val body = seen.last().body!!
+        for (kept in listOf("\"rules\":\"수칙\"", "\"buildingName\":\"건물\"", "\"unitNumber\":\"101\"", "\"commercialTheme\":\"CAFE_STREET\"", "\"facilities\":[\"WIFI\"]",
+            "\"activityTypes\":[\"POPUP_STORE\"]", "\"latitude\":0.0", "\"longitude\":-180.0", "\"areaSqm\":33.06", "\"dailyPrice\":0", "\"buildingUse\":\"SALES\"")) {
+            assertTrue(kept, body.contains(kept))
+        }
+        assertFalse("calendar kept by leaving it out", body.contains("availableDates"))
+    }
+
+    @Test fun invalidCoordinatesCanNeverReachTheWire() {
+        for ((lat, lng) in listOf("" to "126.7", "37.3" to "", "NaN" to "126.7", "37.3" to "Infinity", "37,3" to "126.7", "90.0001" to "126.7", "37.3" to "-180.5", "1e1" to "126.7")) {
+            val draft = contractDraft().copy(latitude = lat, longitude = lng, proof = attachmentFixture(AttachmentKind.Proof))
+            assertNotNull("$lat/$lng", draft.stepError(0))
+            assertThrows(IllegalStateException::class.java) { draft.toWrite(sendDates = true) }
+        }
+        for ((lat, lng) in listOf("0" to "0", "-90" to "-180", "90" to "180", "0.0" to "-0.0", "37.3517" to "126.7428")) {
+            val write = contractDraft().copy(latitude = lat, longitude = lng).toWrite(sendDates = true)
+            assertEquals(lat.toDouble(), write.latitude, 0.0); assertEquals(lng.toDouble(), write.longitude, 0.0)
+        }
+        assertFalse(contractDraft().toWrite(sendDates = true).toString().contains("시흥"))
+    }
+
+    private val reader = object : ProviderAttachmentReader {
+        override suspend fun inspect(uri: String, kind: AttachmentKind) = attachmentFixture(kind, uri)
+        override fun openForUpload(uri: String) = java.io.ByteArrayInputStream("BYTES-$uri".padEnd(1024).toByteArray()) // the size inspect reported
+    }
+
+    @Test fun aWholeRegistrationReachesTheServerInOrderAndOnlyThenSaysSo() {
+        load()
+        val vm = ProviderViewModel(repo, SavedStateHandle(), reader).also { viewModels += it }; vm.loaded()
+        script("POST /api/v1/provider/spaces", 201, ok(editableSpace))
+        script("POST /api/v1/provider/spaces/1/proofs", 201, ok("""{"id":20,"fileSize":3}"""))
+        script("POST /api/v1/provider/spaces/1/photos", 201, ok("""[{"id":10,"sortOrder":0}]"""))
+        load(page(spaceJson(1) + "," + spaceJson(2)))
+        seen.clear()
+        vm.open(ProviderScreen.Register(4))
+        vm.editDraft { contractDraft().copy(proof = attachmentFixture(AttachmentKind.Proof), proofTypeCode = "LEASE_CONTRACT", photos = listOf(attachmentFixture(AttachmentKind.Photo))) }
+        vm.nextStep()
+        vm.await { it.screen == ProviderScreen.Home && it.spaces.size == 2 && !it.submitting } // the home list is what the server now says
+        assertEquals(listOf("POST /api/v1/provider/spaces", "POST /api/v1/provider/spaces/1/proofs", "POST /api/v1/provider/spaces/1/photos"), seen.map { it.key }.filter { it.startsWith("POST") })
+        val proof = seen.first { it.key.endsWith("/proofs") }
+        assertTrue(proof.body!!.contains("name=\"file\"")); assertTrue(proof.body.contains("BYTES-content://fixture/Proof"))
+        assertTrue(seen.first { it.key.endsWith("/photos") }.body!!.contains("name=\"files\""))
+        assertEquals(SpaceDraft(), vm.state.value.draft)
+    }
+
+    @Test fun aLostRegistrationAnswerLeavesTheFormAskingAndSendsNothingElse() {
+        load()
+        val vm = ProviderViewModel(repo, SavedStateHandle(), reader).also { viewModels += it }; vm.loaded()
+        val key = "POST /api/v1/provider/spaces"
+        script(key, 502, "<html>bad gateway</html>")
+        load()
+        vm.open(ProviderScreen.Register(4))
+        vm.editDraft { contractDraft().copy(proof = attachmentFixture(AttachmentKind.Proof), proofTypeCode = "LEASE_CONTRACT") }
+        vm.nextStep()
+        vm.await { it.draft.outcomeUnknown && !it.submitting }
+        vm.nextStep()
+        assertEquals(1, count(key)); assertEquals(0, count("POST /api/v1/provider/spaces/1/proofs"))
+        assertTrue(vm.state.value.draftError!!.isNotEmpty())
+    }
+
+    @Test fun anUploadOn401IsNotReplayedAndTheFileIsOpenedOnce() {
+        val key = "POST /api/v1/provider/spaces/1/proofs"
+        var opens = 0
+        script(key, 401, refused("EXPIRED_TOKEN", "m"))
+        script(meKey, 401, refused("EXPIRED_TOKEN", "m")); script(refreshKey, 200, tokens("a2", "r2")); script(meKey, 200, profile)
+        assertThrows(ProviderAccessException::class.java) {
+            runBlocking { repo.addProof("1", "LEASE_CONTRACT", attachmentFixture(AttachmentKind.Proof)) { opens++; java.io.ByteArrayInputStream(ByteArray(1024)) } }
+        }
+        assertEquals(1, count(key)); assertEquals(1, opens)
+    }
+
+    @Test fun spaceCommandFailuresAreTyped() {
+        val key = "POST /api/v1/provider/spaces/1/pause"
+        script(key, 409, refused("INVALID_SPACE_STATUS", "공개 중인 공간만 일시 중단할 수 있습니다."))
+        assertEquals("공개 중인 공간만 일시 중단할 수 있습니다.", assertThrows(SpaceRefusedException::class.java) { runBlocking { repo.pause("1") } }.message)
+        script(key, 403, refused("NOT_SPACE_OWNER", "본인이 등록한 공간만 관리할 수 있습니다."))
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.pause("1") } }
+        script(key, 500, refused("INTERNAL_SERVER_ERROR", "m"))
+        assertThrows(DecisionOutcomeUnknownException::class.java) { runBlocking { repo.pause("1") } }
+        assertEquals(3, count(key))
+    }
+
+    @Test fun savedFileRowsFollowTheServersOrderAndGetProofsReadsTheList() = runBlocking {
+        script("PUT /api/v1/provider/spaces/1/photos/order", 200, ok("""[{"id":11,"sortOrder":1},{"id":10,"sortOrder":0}]"""))
+        assertEquals(listOf("10", "11"), repo.reorderPhotos("1", listOf("10", "11")).map { it.id })
+        assertEquals("""{"photoIds":[10,11]}""", seen.last().body)
+        script("GET /api/v1/provider/spaces/1/proofs", 200, ok("""[{"id":20,"fileSize":3,"proofType":"FUTURE","url":"https://private.invalid/?token=SECRET"}]"""))
+        val proof = repo.proofs("1").single()
+        assertEquals("FUTURE", proof.typeCode); assertFalse(proof.toString().contains("SECRET"))
     }
 }

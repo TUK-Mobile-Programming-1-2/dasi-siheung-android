@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import java.io.InputStream
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -73,6 +74,8 @@ data class SpaceRequest(
     val statusReason: String? = null,
     /** A price offer is waiting for an answer: [agreedPrice] is not final and the server refuses approval. */
     val negotiating: Boolean = false,
+    /** Server conversation link only; null means the host cannot open a conversation for this request. */
+    val conversationId: String? = null,
 ) {
     // Applicant, plan and reasons are personal text; keep them out of logs and crash reports.
     override fun toString() = "SpaceRequest(id=$id, spaceId=$spaceId, status=$status)"
@@ -97,7 +100,12 @@ class ApprovalBlockedException(message: String) : IllegalStateException(message)
 /** The server answered 401/403. [message] is shown as is. */
 class ProviderAccessException(message: String) : IllegalStateException(message)
 
-/** A decision got no usable answer and may have been applied: re-read, never send it again. [message] is shown as is. */
+class ProviderFeatureUnavailableException(message: String) : IllegalStateException(message)
+
+/** The server refused a space change, so nothing changed. [message] is shown as is. */
+class SpaceRefusedException(message: String) : IllegalStateException(message)
+
+/** A mutation got no usable answer and may have been applied: re-read, never send it again. [message] is shown as is. */
 class DecisionOutcomeUnknownException(message: String) : IllegalStateException(message)
 
 /** Approves [id] and closes only the overlapping pending rows, all-or-nothing (mirrors the backend rule). */
@@ -130,19 +138,52 @@ fun rejectReasonError(reason: String): String? = reason.trim().let {
 /** REG-02 four equipment categories (Figma 760:3790…). */
 enum class Equip(val label: String) { Included("포함"), Extra("추가 비용"), Bring("직접 준비"), Unknown("정보 없음") }
 
-/** Backend SpaceRequest bounds (pinned source 57ebad8a, dto/space/SpaceRequest.java). */
+/** Bounds of schema SpaceRequest in the frozen /v3/api-docs (sha256 6cfbae5a…). */
 const val MAX_SPACE_TITLE = 60
+const val MAX_SPACE_DESCRIPTION = 2000
+const val MAX_SPACE_RULES = 2000
+const val MAX_SPACE_ADDRESS = 200
+const val MAX_BUILDING_NAME = 60
+const val MAX_UNIT_NUMBER = 30
 const val MAX_DAILY_PRICE = 10_000_000
-/** areaSqm: @DecimalMin("1.00") @Digits(integer = 6, fraction = 2). */
+const val MAX_AVAILABLE_DATES = 366
+/** areaSqm: @DecimalMin("1.00") @Digits(integer = 6, fraction = 2) in the backend source; the spec states only the minimum. */
 private val AREA_SQM = Regex("""\d{1,6}(\.\d{1,2})?""")
+private val COORDINATE = Regex("""-?\d{1,3}(\.\d{1,20})?""")
 
 /**
- * Saved-state metadata only. Content remains with its document provider; nothing is uploaded.
- *
- * Not yet mappable to the backend SpaceRequest: it requires description, latitude/longitude and at least one
- * activityType, which this form does not collect; buildingUse is required there but optional here; [period] is free
- * text, not the availableDates set. [capacity], [equipment] and [negotiable] have no SpaceRequest field and must not
- * be sent; region is judged by the server from the coordinates.
+ * A coordinate typed by the provider, or null. Only plain "." decimals pass, so a comma from a locale, an exponent, NaN or
+ * Infinity is refused rather than misread or rounded into something else. Zero is a real coordinate.
+ */
+internal fun coordinateOf(text: String, limit: Double): Double? =
+    text.takeIf { COORDINATE.matches(it) }?.toDouble()?.takeIf { it in -limit..limit }
+
+/** Text that reads back as the same value in [coordinateOf]; Double.toString would give an exponent for small values. */
+internal fun coordinateText(value: Double): String = java.math.BigDecimal(value.toString()).stripTrailingZeros().toPlainString()
+
+const val MAX_LATITUDE = 90.0
+const val MAX_LONGITUDE = 180.0
+
+/** Server ProofType, one-to-one. The spec's options have a proofTypes group, but this branch's shared Options DTO does not decode it yet. */
+enum class ProofType(val serverCode: String, val label: String) {
+    RegistryCertificate("REGISTRY_CERTIFICATE", "등기사항증명서"),
+    LeaseContract("LEASE_CONTRACT", "임대차계약서"),
+    SubleaseConsent("SUBLEASE_CONSENT", "전대 동의서"),
+    PowerOfAttorney("POWER_OF_ATTORNEY", "위임장"),
+    BusinessRegistration("BUSINESS_REGISTRATION", "사업자등록증"),
+    Other("OTHER", "기타"),
+    ;
+
+    companion object {
+        val choices = entries.map { ProviderChoice(it.serverCode, it.label) }
+    }
+}
+
+/**
+ * Saved-state metadata only: no photo or proof link, and file content stays with its document provider.
+ * [capacity], [equipment] and [negotiable] have no SpaceRequest field, so they are never sent; region is judged by the
+ * server from the coordinates. [latitude]/[longitude] are what the provider states: the server has no geocoding API.
+ * [spaceId] is known once the server holds this space: a retry then only sends what is still missing.
  */
 data class SpaceDraft(
     val name: String = "",
@@ -151,12 +192,25 @@ data class SpaceDraft(
     val capacity: String = "",
     val equipment: Map<Equip, String> = emptyMap(),
     val pricePerDay: String = "",
-    val period: String = "",
     val negotiable: Boolean = true,
     val proof: LocalAttachment? = null,
     val photos: List<LocalAttachment> = emptyList(),
     val facilityCodes: Set<String> = emptySet(),
     val buildingUseCode: String? = null,
+    val description: String = "",
+    val rules: String = "",
+    val buildingName: String = "",
+    val unitNumber: String = "",
+    val latitude: String = "",
+    val longitude: String = "",
+    val activityCodes: Set<String> = emptySet(),
+    val commercialThemeCode: String? = null,
+    val proofTypeCode: String? = null,
+    val spaceId: String? = null,
+    /** Sorted yyyy-MM-dd; an edit preserves non-contiguous server dates. */
+    val availableDates: List<String> = emptyList(),
+    /** Persisted before a non-idempotent write; an interrupted result must never be replayed on restore. */
+    val outcomeUnknown: Boolean = false,
 ) : java.io.Serializable {
     // Address and name are personal text; print only whether a step's data exists.
     override fun toString() = "SpaceDraft(proof=${proof != null}, photos=${photos.size})"
@@ -165,6 +219,9 @@ data class SpaceDraft(
         proof = proof?.copy(access = AttachmentAccess.NeedsCheck),
         photos = photos.map { it.copy(access = AttachmentAccess.NeedsCheck) },
     )
+
+    /** The fields PUT carries: an edit compares these to know what actually changed. */
+    internal fun serverFields() = copy(capacity = "", equipment = emptyMap(), negotiable = true, proof = null, photos = emptyList(), proofTypeCode = null, outcomeUnknown = false)
 }
 
 /** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
@@ -172,31 +229,101 @@ fun SpaceDraft.stepError(step: Int): String? = when (step) {
     0 -> when {
         name.isBlank() -> "공간명을 입력해 주세요"
         name.length > MAX_SPACE_TITLE -> "공간명은 ${MAX_SPACE_TITLE}자까지 쓸 수 있어요"
+        description.isBlank() -> "공간 소개를 입력해 주세요"
+        description.length > MAX_SPACE_DESCRIPTION -> "공간 소개는 ${MAX_SPACE_DESCRIPTION}자까지 쓸 수 있어요"
         address.isBlank() -> "도로명 주소를 입력해 주세요"
+        address.length > MAX_SPACE_ADDRESS -> "도로명 주소는 ${MAX_SPACE_ADDRESS}자까지 쓸 수 있어요"
+        buildingName.length > MAX_BUILDING_NAME -> "건물 이름은 ${MAX_BUILDING_NAME}자까지 쓸 수 있어요"
+        unitNumber.length > MAX_UNIT_NUMBER -> "호실은 ${MAX_UNIT_NUMBER}자까지 쓸 수 있어요"
+        coordinateOf(latitude, MAX_LATITUDE) == null -> "위도를 -90~90 사이의 숫자로 입력해 주세요"
+        coordinateOf(longitude, MAX_LONGITUDE) == null -> "경도를 -180~180 사이의 숫자로 입력해 주세요"
         area.isBlank() -> "전용 면적을 숫자로 입력해 주세요"
         !AREA_SQM.matches(area) || area.toBigDecimal() < java.math.BigDecimal.ONE -> "전용 면적은 1~999,999.99㎡, 소수 둘째 자리까지 입력할 수 있어요"
-        capacity.toIntOrNull()?.takeIf { it > 0 } == null -> "최대 수용 인원을 숫자로 입력해 주세요"
+        buildingUseCode == null -> "건축물 용도를 선택해 주세요"
         else -> null
     }
-    1 -> if (equipment.values.all { it.isBlank() }) "비품을 한 항목 이상 입력해 주세요" else null
+    1 -> if (activityCodes.isEmpty()) "허용 활동을 한 개 이상 선택해 주세요" else null
     2 -> when {
         pricePerDay.toIntOrNull()?.takeIf { it >= 0 } == null -> "기본 요금을 숫자로 입력해 주세요"
         pricePerDay.toInt() > MAX_DAILY_PRICE -> "기본 요금은 1일 10,000,000원까지 입력할 수 있어요"
-        period.isBlank() -> "이용 가능 기간을 입력해 주세요"
+        availableDates.isEmpty() && spaceId == null -> "이용 가능 기간을 선택해 주세요"
+        availableDates.size > MAX_AVAILABLE_DATES -> "이용 가능 날짜는 ${MAX_AVAILABLE_DATES}일까지 고를 수 있어요"
+        availableDates.any { runCatching { LocalDate.parse(it).toString() != it }.getOrDefault(true) } -> "이용 가능 날짜를 다시 선택해 주세요"
+        rules.length > MAX_SPACE_RULES -> "이용 수칙은 ${MAX_SPACE_RULES}자까지 쓸 수 있어요"
         else -> null
     }
     3 -> when {
-        proof == null -> "제공 권한 증빙을 선택해 주세요"
-        proof.access != AttachmentAccess.LocalSelected -> "증빙 파일을 다시 확인하거나 선택해 주세요"
+        proof == null && spaceId == null -> "제공 권한 증빙을 선택해 주세요"
+        proof != null && proof.access != AttachmentAccess.LocalSelected -> "증빙 파일을 다시 확인하거나 선택해 주세요"
+        proof != null && ProofType.entries.none { it.serverCode == proofTypeCode } -> "증빙 종류를 선택해 주세요"
         photos.any { it.access != AttachmentAccess.LocalSelected } -> "현장 사진을 다시 확인하거나 삭제해 주세요"
         else -> null
     }
     else -> null
 }
 
+/** Available days of the inclusive range, in the server's date format. */
+internal fun datesBetween(start: LocalDate, end: LocalDate): List<String> =
+    generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.take(MAX_AVAILABLE_DATES + 1).map(LocalDate::toString).toList()
+
+/** Choice groups of GET /api/v1/options the provider forms use; submitted as codes, shown as labels. */
+data class ProviderOptions(
+    val activityTypes: List<ProviderChoice>,
+    val facilities: List<ProviderChoice>,
+    val buildingUses: List<ProviderChoice>,
+    val commercialThemes: List<ProviderChoice>,
+)
+
+/** A photo the server holds. There is no image loader in this module yet, so its public url is not kept. */
+data class ServerPhoto(val id: String, val sortOrder: Int)
+
+/** A proof the server holds. Its signed link is a bearer secret and has no viewer here, so it is never mapped. */
+data class ServerProof(val id: String, val typeCode: String?, val name: String?, val sizeBytes: Long) {
+    override fun toString() = "ServerProof(id=$id, typeCode=$typeCode)"
+}
+
+data class SpaceDetail(
+    val status: SpaceStatus?,
+    /** [SpaceDraft.spaceId] is set; every field PUT would send comes from the server, so saving loses nothing. */
+    val draft: SpaceDraft,
+    val photos: List<ServerPhoto>,
+    val proofs: List<ServerProof>,
+) {
+    override fun toString() = "SpaceDetail(id=${draft.spaceId}, status=$status)"
+}
+
+/** In-memory inbox item, never saved to SavedStateHandle or printed with personal text. */
+data class ReceivedReview(
+    val id: String,
+    val spaceTitle: String,
+    val reviewerName: String,
+    val rating: Int?,
+    val content: String,
+    val reply: String?,
+) {
+    override fun toString() = "ReceivedReview(id=$id)"
+}
+
+/** The server-confirmed reply. */
+data class ReviewReply(val reviewId: String, val reply: String?) {
+    override fun toString() = "ReviewReply(reviewId=$reviewId)"
+}
+
+const val MAX_REVIEW_REPLY = 500
+
+fun reviewReplyError(content: String): String? = content.trim().let {
+    when {
+        it.isEmpty() -> "답글을 입력해 주세요"
+        it.length > MAX_REVIEW_REPLY -> "답글은 ${MAX_REVIEW_REPLY}자까지 쓸 수 있어요"
+        else -> null
+    }
+}
+
 interface ProviderRepository {
     /** False: registration is not connected, so its screens stay closed rather than pretending to submit. */
     val registrationAvailable: Boolean get() = false
+    /** True: writes reach the real server, so the screens must not call them a local simulation. */
+    val serverBacked: Boolean get() = false
     /** Emits when the identity this repository belongs to is gone; its data must not outlive that. */
     val sessionEnded: Flow<Unit> get() = emptyFlow()
     suspend fun spaces(): List<Space>
@@ -213,6 +340,26 @@ interface ProviderRepository {
      * Throws [ApprovalBlockedException] when the request is no longer pending.
      */
     suspend fun reject(id: String, reason: String): SpaceRequest
-    /** Local fixtures only, behind [registrationAvailable]. Returns the updated space list. */
-    suspend fun submit(draft: SpaceDraft): List<Space>
+    /** Registers the space without its files and returns the new id; they go up afterwards, as the server requires. */
+    suspend fun submit(draft: SpaceDraft): String
+    suspend fun options(): ProviderOptions
+    suspend fun space(id: String): SpaceDetail
+    /** [sendDates] false leaves the server's calendar as it is. */
+    suspend fun update(id: String, draft: SpaceDraft, sendDates: Boolean)
+    /** Replaces the whole calendar; unlike [update] it can never send the space back to review. */
+    suspend fun changeAvailableDates(id: String, dates: List<String>)
+    suspend fun pause(id: String)
+    suspend fun resume(id: String)
+    suspend fun resubmit(id: String)
+    suspend fun addPhotos(id: String, files: List<LocalAttachment>, open: (LocalAttachment) -> InputStream): List<ServerPhoto>
+    suspend fun deletePhoto(id: String, photoId: String)
+    /** [photoIds] must hold every photo of the space; the first becomes the main one. */
+    suspend fun reorderPhotos(id: String, photoIds: List<String>): List<ServerPhoto>
+    suspend fun proofs(id: String): List<ServerProof>
+    suspend fun addProof(id: String, typeCode: String, file: LocalAttachment, open: (LocalAttachment) -> InputStream): ServerProof
+    suspend fun deleteProof(id: String, proofId: String)
+    /** Until deployed, the inbox reports unavailable rather than an empty successful list. */
+    suspend fun reviews(): List<ReceivedReview> = throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
+    /** Sending again replaces the reply. */
+    suspend fun replyToReview(reviewId: String, content: String): ReviewReply
 }

@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.data.ApiError
 import com.dasisiheung.android.core.data.ApiResult
 import com.dasisiheung.android.core.data.ApplicationResponse
 import com.dasisiheung.android.core.data.ApplicationSummaryResponse
@@ -7,10 +8,17 @@ import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.PageResponse
 import com.dasisiheung.android.core.data.ProviderRemote
+import com.dasisiheung.android.core.data.ProviderSpaceResponse
 import com.dasisiheung.android.core.data.ProviderSpaceSummaryResponse
+import com.dasisiheung.android.core.data.ProviderUpload
 import com.dasisiheung.android.core.data.RejectApplicationRequest
+import com.dasisiheung.android.core.data.SpacePhotoResponse
+import com.dasisiheung.android.core.data.SpaceProofResponse
+import com.dasisiheung.android.core.data.SpaceWriteRequest
 import com.dasisiheung.android.core.data.common.SessionSnapshot
 import java.io.IOException
+import java.io.InputStream
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -24,33 +32,97 @@ private const val MAX_PAGES = 50
 
 /**
  * The provider screens over the live contract, for ONE server identity ([origin]). Reads may be replayed after a
- * refreshed 401 ([AuthorizedCalls.read]); a decision is sent at most once ([AuthorizedCalls.mutateOnce]).
- * Registration stays off: [SpaceDraft] does not collect the required description, coordinates or activity types.
+ * refreshed 401 ([AuthorizedCalls.read]); every mutation is sent at most once ([AuthorizedCalls.mutateOnce]).
  */
 class RemoteProviderRepository(
     private val origin: SessionSnapshot,
     private val calls: AuthorizedCalls,
     private val remote: ProviderRemote,
 ) : ProviderRepository {
+    override val registrationAvailable get() = true
+    override val serverBacked get() = true
     override val sessionEnded: Flow<Unit> = calls.snapshot.filter { it != origin }.map { }
 
     override suspend fun spaces(): List<Space> =
-        allPages { auth, page -> remote.spaces.list(auth, query = page) }.map { it.toSpace() }
+        allPages { auth, page -> remote.spaces.list(auth, query = page) }.map { it.toSpace() }.uniqueIds { it.id }
 
     /** A status this build does not know has no tab and no action, so that row is not shown. */
     override suspend fun requests(): List<SpaceRequest> =
-        allPages { auth, page -> remote.applications.list(auth, page) }.mapNotNull { it.toRequest() }
+        allPages { auth, page -> remote.applications.list(auth, page) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
 
     override suspend fun request(id: String): SpaceRequest =
         read { remote.applications.detail(it, id.toLong()) }.toRequest() ?: throw IOException("unknown request status")
 
-    override suspend fun approve(id: String): SpaceRequest = decide { remote.applications.approve(it, id.toLong()) }
+    override suspend fun reviews(): List<ReceivedReview> = allPages { auth, page ->
+        remote.reviews.list(auth, page).also {
+            if (it is ApiResult.Failure && it.status in listOf(404, 405)) {
+                throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
+            }
+        }
+    }.map {
+        if (it.id <= 0) throw IOException("invalid review id")
+        ReceivedReview(it.id.toString(), it.spaceTitle ?: "이름 없는 공간", it.reviewerName ?: "이름 없음", it.rating, it.content.orEmpty(), it.reply)
+    }.uniqueIds { it.id }
+
+    override suspend fun approve(id: String): SpaceRequest =
+        decide { remote.applications.approve(it, id.toLong()) }.checkedDecision(id, RequestStatus.Approved)
 
     override suspend fun reject(id: String, reason: String): SpaceRequest =
-        decide { remote.applications.reject(it, id.toLong(), RejectApplicationRequest(reason)) }
+        decide { remote.applications.reject(it, id.toLong(), RejectApplicationRequest(reason.trim())) }.checkedDecision(id, RequestStatus.Rejected)
 
-    override suspend fun submit(draft: SpaceDraft): List<Space> =
-        throw UnsupportedOperationException("space registration is not connected")
+    /** Public and cached by the reader; no identity is involved. */
+    override suspend fun options(): ProviderOptions = when (val result = remote.options.get()) {
+        is ApiResult.Success -> result.data?.let { o ->
+            ProviderOptions(o.activityTypes.choices(), o.facilities.choices(), o.buildingUses.choices(), o.commercialThemes.choices())
+        } ?: throw IOException("empty options")
+        is ApiResult.Failure -> throw IOException("options read failed")
+    }
+
+    override suspend fun space(id: String): SpaceDetail = read { remote.spaces.detail(it, id.toLong()) }.toDetail()
+
+    override suspend fun proofs(id: String): List<ServerProof> = read { remote.spaces.proofs(it, id.toLong()) }.map { it.toServerProof() }
+
+    /** A success without the new id leaves the space's existence unknown: treated like no answer, never as a failure to retry. */
+    override suspend fun submit(draft: SpaceDraft): String =
+        change { remote.writes.register(it, draft.toWrite(sendDates = true)) }?.id?.toString() ?: throw outcomeUnknown()
+
+    override suspend fun update(id: String, draft: SpaceDraft, sendDates: Boolean) {
+        change { remote.writes.update(it, id.toLong(), draft.toWrite(sendDates)) } ?: throw outcomeUnknown()
+    }
+
+    override suspend fun changeAvailableDates(id: String, dates: List<String>) {
+        change { remote.writes.changeAvailableDates(it, id.toLong(), dates) } ?: throw outcomeUnknown()
+    }
+
+    override suspend fun pause(id: String) { change { remote.writes.pause(it, id.toLong()) } ?: throw outcomeUnknown() }
+    override suspend fun resume(id: String) { change { remote.writes.resume(it, id.toLong()) } ?: throw outcomeUnknown() }
+    override suspend fun resubmit(id: String) { change { remote.writes.resubmit(it, id.toLong()) } ?: throw outcomeUnknown() }
+
+    override suspend fun addPhotos(id: String, files: List<LocalAttachment>, open: (LocalAttachment) -> InputStream): List<ServerPhoto> {
+        if (files.isEmpty() || files.size > MAX_PHOTOS) throw SpaceRefusedException("사진 수를 확인해 주세요")
+        return change { remote.writes.addPhotos(it, id.toLong(), files.map { f -> f.toUpload(open) }) }
+            ?.takeIf { it.size >= files.size && it.map { p -> p.id }.distinct().size == it.size }
+            ?.sortedBy { it.sortOrder }?.map { it.toServerPhoto() } ?: throw outcomeUnknown()
+    }
+
+    override suspend fun deletePhoto(id: String, photoId: String) { change { remote.writes.deletePhoto(it, id.toLong(), photoId.toLong()) } }
+
+    override suspend fun reorderPhotos(id: String, photoIds: List<String>): List<ServerPhoto> =
+        change { remote.writes.reorderPhotos(it, id.toLong(), photoIds.map(String::toLong)) }?.sortedBy { it.sortOrder }?.map { it.toServerPhoto() } ?: throw outcomeUnknown()
+
+    override suspend fun addProof(id: String, typeCode: String, file: LocalAttachment, open: (LocalAttachment) -> InputStream): ServerProof =
+        change { remote.writes.addProof(it, id.toLong(), typeCode, file.toUpload(open)) }?.toServerProof() ?: throw outcomeUnknown()
+
+    override suspend fun deleteProof(id: String, proofId: String) { change { remote.writes.deleteProof(it, id.toLong(), proofId.toLong()) } }
+
+    override suspend fun replyToReview(reviewId: String, content: String): ReviewReply {
+        reviewReplyError(content)?.let { throw SpaceRefusedException(it) }
+        return change { remote.reviews.reply(it, reviewId.toLong(), content.trim()) }
+            ?.takeIf { it.id.toString() == reviewId && it.reply != null }?.let { ReviewReply(it.id.toString(), it.reply) } ?: throw outcomeUnknown()
+    }
+
+    private fun SpaceRequest.checkedDecision(target: String, expected: RequestStatus): SpaceRequest =
+        takeIf { it.id == target && it.status == expected && it.spaceId.isNotBlank() } ?: throw outcomeUnknown()
 
     /**
      * The screens count and overlap over the whole list, so every page is read; past the cap it fails instead of
@@ -60,11 +132,21 @@ class RemoteProviderRepository(
         val items = ArrayList<T>()
         var page = 0
         do {
-            val current = read { fetch(it, PageQuery(page++, PAGE_SIZE)) }
+            val requested = page++
+            val current = read { fetch(it, PageQuery(requested, PAGE_SIZE)) }
+            if (current.page != requested || current.size !in 1..PAGE_SIZE || current.content.size > current.size ||
+                current.totalElements < 0 || current.totalPages < 0 || (current.hasNext && current.content.isEmpty())) {
+                throw IOException("invalid provider page")
+            }
             items += current.content
             if (current.hasNext && page == MAX_PAGES) throw IOException("more pages than the client reads")
         } while (current.hasNext)
         return items
+    }
+
+    private fun <T> List<T>.uniqueIds(id: (T) -> String): List<T> {
+        if (map(id).distinct().size != size) throw IOException("duplicate provider rows")
+        return this
     }
 
     private suspend fun <T> read(call: suspend (String) -> ApiResult<T>): T = when (val result = calls.read(origin, call)) {
@@ -76,29 +158,40 @@ class RemoteProviderRepository(
         }
     }
 
+    private fun outcomeUnknown() = DecisionOutcomeUnknownException("처리 결과를 확인하지 못했어요. 목록을 확인해 주세요")
+
     /**
      * A 4xx answer means the server refused, so nothing changed and its message says why. Without an answer (network,
      * 5xx, unreadable body) the decision may have been applied: the caller re-reads the list and never sends it again.
      */
-    private suspend fun decide(call: suspend (String) -> ApiResult<ApplicationResponse>): SpaceRequest {
-        val unknown = DecisionOutcomeUnknownException("처리 결과를 확인하지 못했어요. 목록을 확인해 주세요")
-        return when (val result = calls.mutateOnce(origin, call)) {
+    private suspend fun decide(call: suspend (String) -> ApiResult<ApplicationResponse>): SpaceRequest =
+        when (val result = calls.mutateOnce(origin, call)) {
             is ApiResult.Success -> try {
                 result.data?.toRequest()
             } catch (_: DateTimeException) {
                 null
-            } ?: throw unknown
+            } ?: throw outcomeUnknown()
             is ApiResult.Failure -> throw when (result.status) {
                 401 -> ProviderAccessException("로그인을 다시 확인했어요. 한 번 더 시도해 주세요")
                 403 -> ProviderAccessException(result.error?.message ?: "이 신청을 처리할 권한이 없어요")
                 in 400..499 -> ApprovalBlockedException(result.error?.message ?: "처리할 수 없는 신청이에요")
-                else -> unknown
+                else -> outcomeUnknown()
             }
+        }
+
+    /** Same rule as [decide] for space changes; the data may legitimately be absent, as on a delete. */
+    private suspend fun <T> change(call: suspend (String) -> ApiResult<T>): T? = when (val result = calls.mutateOnce(origin, call)) {
+        is ApiResult.Success -> result.data
+        is ApiResult.Failure -> throw when (result.status) {
+            401 -> ProviderAccessException("로그인을 다시 확인했어요. 한 번 더 시도해 주세요")
+            403 -> ProviderAccessException(result.error?.message ?: "이 공간을 관리할 권한이 없어요")
+            in 400..499 -> SpaceRefusedException(result.error.refusalText())
+            else -> outcomeUnknown()
         }
     }
 }
 
-private val won = NumberFormat.getInstance(Locale.KOREA)
+private fun formatWon(value: Int) = NumberFormat.getInstance(Locale.KOREA).format(value)
 
 /** No image loader yet: the card keeps its placeholder, and thumbnailUrl is not read. */
 private fun ProviderSpaceSummaryResponse.toSpace(): Space {
@@ -106,18 +199,19 @@ private fun ProviderSpaceSummaryResponse.toSpace(): Space {
     return Space(
         id = id.toString(),
         name = title ?: "이름 없는 공간",
-        summary = "${won.format(dailyPrice)}원 / 일 · 사진 ${photoCount}장 · 증빙 ${proofCount}건",
+        summary = "${formatWon(dailyPrice)}원 / 일 · 사진 ${photoCount}장 · 증빙 ${proofCount}건",
         status = status,
         fixReason = reviewComment?.takeIf { status == SpaceStatus.RevisionRequested || status == SpaceStatus.OnHold },
     )
 }
 
-private fun isNegotiating(negotiationStatus: String?) = negotiationStatus == "WAITING_PROVIDER" || negotiationStatus == "WAITING_APPLICANT"
+private fun isNegotiating(negotiationStatus: String?) = negotiationStatus != "NONE" && negotiationStatus != "AGREED"
 
 private fun ApplicationSummaryResponse.toRequest(): SpaceRequest? = RequestStatus.fromServer(status)?.let {
     SpaceRequest(
         id.toString(), spaceId.toString(), applicantName ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan = null, status = it, negotiating = isNegotiating(negotiationStatus),
+        conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
     )
 }
 
@@ -125,5 +219,52 @@ private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromS
     SpaceRequest(
         id.toString(), space?.id?.toString().orEmpty(), applicant?.name ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan.orEmpty(), it, statusReason, isNegotiating(negotiationStatus),
+        conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
     )
+}
+
+private fun List<com.dasisiheung.android.core.data.OptionChoice>.choices() = map { ProviderChoice(it.code, it.label) }
+
+private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sortOrder)
+private fun SpaceProofResponse.toServerProof() = ServerProof(id.toString(), proofType, originalName, fileSize)
+
+/** The signed proof links stop here. Area text is normalized so "33.060" reads as the form's own "33.06". */
+private fun ProviderSpaceResponse.toDetail() = SpaceDetail(
+    SpaceStatus.fromServer(status),
+    SpaceDraft(
+        spaceId = id.toString(), name = title.orEmpty(), description = description.orEmpty(), rules = rules.orEmpty(), address = address.orEmpty(),
+        buildingName = buildingName.orEmpty(), unitNumber = unitNumber.orEmpty(), latitude = coordinateText(latitude), longitude = coordinateText(longitude),
+        area = areaSqm?.let { BigDecimal(it).stripTrailingZeros().toPlainString() }.orEmpty(), pricePerDay = dailyPrice.toString(),
+        availableDates = availableDates, facilityCodes = facilities.toSet(), activityCodes = activityTypes.toSet(),
+        buildingUseCode = buildingUse, commercialThemeCode = commercialTheme,
+    ),
+    photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
+    proofs.map { it.toServerProof() },
+)
+
+/** Only ever called on a draft that passed [stepError]. Optional text left empty is left out, which clears it on an update. */
+internal fun SpaceDraft.toWrite(sendDates: Boolean) = SpaceWriteRequest(
+    title = name.trim(), description = description.trim(), rules = rules.trim().ifEmpty { null }, address = address.trim(),
+    buildingName = buildingName.trim().ifEmpty { null }, unitNumber = unitNumber.trim().ifEmpty { null },
+    latitude = checkNotNull(coordinateOf(latitude, MAX_LATITUDE)), longitude = checkNotNull(coordinateOf(longitude, MAX_LONGITUDE)),
+    areaSqm = area, buildingUse = checkNotNull(buildingUseCode), commercialTheme = commercialThemeCode, dailyPrice = pricePerDay.toInt(),
+    facilities = facilityCodes.sorted(), activityTypes = activityCodes.sorted(), availableDates = availableDates.takeIf { sendDates },
+)
+
+private fun LocalAttachment.toUpload(open: (LocalAttachment) -> InputStream) = ProviderUpload(name, mimeType, sizeBytes) { open(this) }
+
+private val spaceFieldLabels = mapOf(
+    "title" to "공간명", "description" to "공간 소개", "rules" to "이용 수칙", "address" to "도로명 주소", "buildingName" to "건물 이름",
+    "unitNumber" to "호실", "latitude" to "위도", "longitude" to "경도", "areaSqm" to "전용 면적", "buildingUse" to "건축물 용도",
+    "commercialTheme" to "상권 테마", "dailyPrice" to "기본 요금", "facilities" to "보유 시설", "activityTypes" to "허용 활동", "availableDates" to "이용 가능 날짜",
+)
+
+/** Plain text for the screen: the field the server named, or its message. */
+private fun ApiError?.refusalText(): String {
+    val field = this?.fieldErrors?.firstOrNull()
+    val reason = field?.reason
+    return when {
+        reason != null -> "${spaceFieldLabels[field.field] ?: "입력값"}: $reason"
+        else -> this?.message ?: "처리할 수 없는 요청이에요"
+    }
 }

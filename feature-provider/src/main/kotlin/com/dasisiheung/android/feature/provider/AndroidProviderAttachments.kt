@@ -66,6 +66,11 @@ class AndroidProviderAttachments(
         }
     }
 
+    override fun openForUpload(uri: String): InputStream {
+        requireContentUri(uri)
+        return open(Uri.parse(uri))
+    }
+
     /** Decode on IO with bounded input and sampled dimensions; no full-size image allocation. */
     suspend fun preview(attachment: LocalAttachment): Bitmap? {
         if (attachment.kind != AttachmentKind.Photo || attachment.access != AttachmentAccess.LocalSelected) return null

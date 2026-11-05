@@ -48,8 +48,9 @@ class ProviderAttachmentStateTest {
     }
 
     private fun validDraft() = SpaceDraft(name = "공간", address = "시흥시", area = "40", capacity = "10",
-        equipment = mapOf(Equip.Included to "의자"), pricePerDay = "30000", period = "2026.11",
-        proof = attachmentFixture(AttachmentKind.Proof))
+        equipment = mapOf(Equip.Included to "의자"), pricePerDay = "30000", availableDates = listOf("2026-11-06"),
+        proof = attachmentFixture(AttachmentKind.Proof), description = "소개", latitude = "37.3", longitude = "126.7",
+        buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT")
 
     @Test fun pickerCancellationAndReadFailureLeaveExistingDraftIntact() = runTest(dispatcher) {
         val reader = Reader()
@@ -130,7 +131,7 @@ class ProviderAttachmentStateTest {
         var submits = 0
         val inner = FakeProviderRepository(0)
         val repo = object : ProviderRepository by inner {
-            override suspend fun submit(draft: SpaceDraft): List<Space> { submits++; return inner.submit(draft) }
+            override suspend fun submit(draft: SpaceDraft): String { submits++; return inner.submit(draft) }
         }
         val reader = Reader().apply { error = SecurityException("fixture revoked") }
         val vm = ProviderViewModel(repo, attachmentReader = reader)
@@ -252,7 +253,7 @@ class ProviderAttachmentStateTest {
         val inner = FakeProviderRepository(0)
         var fail = true
         val repo = object : ProviderRepository by inner {
-            override suspend fun submit(draft: SpaceDraft): List<Space> { if (fail) error("fixture failure"); return inner.submit(draft) }
+            override suspend fun submit(draft: SpaceDraft): String { if (fail) error("fixture failure"); return inner.submit(draft) }
         }
         val vm = ProviderViewModel(repo, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register(3)); vm.editDraft { validDraft() }

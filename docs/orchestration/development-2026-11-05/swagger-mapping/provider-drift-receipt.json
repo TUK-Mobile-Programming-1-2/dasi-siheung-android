@@ -1,0 +1,14 @@
+{
+  "checkedAt": "2026-11-05T05:00:24.582445+00:00",
+  "source": "https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app/v3/api-docs",
+  "frozenSha256": "6cfbae5a8256d3f6ef193c470eb055676d81cf40a579d1d1cc0990248fd7a93b",
+  "status": 200,
+  "sha256": "bb877fbf25f1fe1b5168f02e2fa271926c6c8668fa9bb93d3ef6b2f4bcb02715",
+  "drift": true,
+  "operationCount": 78,
+  "schemaCount": 125,
+  "changedOperations": [
+    "POST /api/v1/reports (common-owned)"
+  ],
+  "providerOperationsChanged": []
+}

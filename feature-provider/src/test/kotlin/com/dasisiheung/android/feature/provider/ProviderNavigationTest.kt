@@ -216,7 +216,7 @@ class ProviderNavigationTest {
         assertTrue(opened.isEmpty())
 
         vm.openChat("r1", opened::add)
-        assertEquals(listOf("r1"), opened)
+        assertEquals(listOf("101"), opened)
         assertNull(vm.state.value.toast)
         vm.openChat("r1", null)
         assertEquals("채팅 화면은 아직 연결되지 않았어요", vm.state.value.toast)
@@ -226,11 +226,11 @@ class ProviderNavigationTest {
         // Ignored while a confirmation dialog is open or an approval/rejection is in flight.
         vm.askApprove()
         vm.openChat("r1", opened::add); vm.openChat("r1", null)
-        assertEquals(listOf("r1"), opened); assertNull(vm.state.value.toast)
+        assertEquals(listOf("101"), opened); assertNull(vm.state.value.toast)
         vm.confirmApprove(); runCurrent()
         assertTrue(vm.state.value.submitting)
         vm.openChat("r1", opened::add); vm.openChat("r1", null)
-        assertEquals(listOf("r1"), opened); assertNull(vm.state.value.toast)
+        assertEquals(listOf("101"), opened); assertNull(vm.state.value.toast)
         approveGate.complete(Unit); advanceUntilIdle()
     }
 }
