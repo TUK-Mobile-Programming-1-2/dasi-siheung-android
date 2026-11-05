@@ -51,7 +51,22 @@ data class Faq(val question: String, val answer: String)
 
 enum class ReportStatus(val label: String) { REVIEWING("검토 중"), DONE("처리 완료") }
 
-data class MyReport(val id: String, val date: String, val title: String, val result: String, val status: ReportStatus)
+/**
+ * 내가 접수한 신고 한 건. 위 다섯 칸은 목록 카드, 아래 칸은 상세 화면에 쓴다(없으면 빈 문자열).
+ * [targetKind]는 공간·게시글·댓글·채팅, [targetTitle]은 신고한 대상의 제목, [reportedAt]은 접수 시각이다.
+ */
+data class MyReport(
+    val id: String,
+    val date: String,
+    val title: String,
+    val result: String,
+    val status: ReportStatus,
+    val targetKind: String = "",
+    val targetTitle: String = "",
+    val reason: String = "",
+    val detail: String = "",
+    val reportedAt: String = "",
+)
 
 data class BlockedUser(val id: String, val nickname: String, val blockedAt: String)
 

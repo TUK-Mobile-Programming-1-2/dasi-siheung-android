@@ -36,8 +36,6 @@ data class CommunityNavigator(
     val openNotifications: () -> Unit,
     /** 통합 신고 센터(02 공통 COM-07). kind는 post. */
     val openReport: (kind: String, id: String, title: String) -> Unit,
-    /** 피드 검색. 04 시안에 검색 화면이 없어 호스트가 정한다(지금은 연결 없음). */
-    val openSearch: () -> Unit = {},
 )
 
 /** 04 커뮤니티 화면 전체를 그래프에 넣는다. */
@@ -49,7 +47,6 @@ fun NavGraphBuilder.communityGraph(nav: NavController, out: CommunityNavigator) 
         FeedScreen(
             FeedActions(
                 onNotifications = out.openNotifications,
-                onSearch = out.openSearch,
                 onPost = { nav.navigate(CommunityRoutes.post(it)) },
                 onWrite = { nav.navigate(CommunityRoutes.write(it)) },
             ),

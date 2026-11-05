@@ -192,7 +192,7 @@ fun SpaceDetailDto.toSpace(): Space {
         SpaceHost(provider?.name.orEmpty().ifBlank { "공간 제공자" }, "", spaceConversationRef(id)),
         rules.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() },
         // 제공자가 적은 비품(이름·수량)을 먼저, 그다음 보유 시설을 '포함'으로 보인다.
-        equipment.map { Equipment(it.name, "${it.quantity}개", EquipmentStatus.INCLUDED) } +
+        equipment.map { Equipment(it.name, "${it.quantity}개", EquipmentStatus.INCLUDED, quantity = it.quantity) } +
             facilitySet.map { Equipment(it.label, "", EquipmentStatus.INCLUDED) },
         maxCapacity, priceNegotiable,
     )

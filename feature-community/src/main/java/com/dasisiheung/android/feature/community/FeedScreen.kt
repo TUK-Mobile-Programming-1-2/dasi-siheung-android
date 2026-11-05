@@ -59,6 +59,7 @@ import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsHeroIcon
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
+import com.dasisiheung.android.core.ui.DsSearchBar
 import com.dasisiheung.android.core.ui.DsSheetOption
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsType
@@ -71,7 +72,6 @@ import com.dasisiheung.android.core.ui.R as UiR
 /** 동네생활 피드에서 나가는 길. */
 data class FeedActions(
     val onNotifications: () -> Unit,
-    val onSearch: () -> Unit,
     val onPost: (String) -> Unit,
     /** 글쓰기. 지금 고른 분류(전체면 null)를 넘겨 글쓰기 분류의 처음 값으로 쓴다. */
     val onWrite: (PostCategory?) -> Unit,
@@ -89,6 +89,7 @@ fun FeedScreen(actions: FeedActions, viewModel: FeedViewModel = hiltViewModel())
     FeedContent(
         state = state, filter = filter, neighborhood = viewModel.neighborhood, actions = actions,
         onCategory = viewModel::selectCategory,
+        onSearch = viewModel::search,
         onRegion = viewModel::selectRegion,
         onReload = viewModel::reload,
         onLoadMore = viewModel::loadMore,
@@ -105,11 +106,15 @@ internal fun FeedContent(
     onRegion: (Region?) -> Unit,
     onReload: () -> Unit,
     onLoadMore: () -> Unit,
+    onSearch: (String) -> Unit = {},
     initialRegionSheet: Boolean = false,
 ) {
     val c = Ds.colors
     val all = filter.category == null
     var regionSheet by rememberSaveable { mutableStateOf(initialRegionSheet) }
+    // 검색 바: 검색 버튼을 누르면 열리고, 뒤로(×)를 누르면 닫히면서 검색도 풀린다.
+    var searching by rememberSaveable { mutableStateOf(filter.keyword.isNotEmpty()) }
+    var query by rememberSaveable { mutableStateOf(filter.keyword) }
     val listState = rememberLazyListState()
 
     // 끝에서 3개 남았을 때 다음 페이지를 부른다(정의서 로딩 정책 · 구현 메모: 리스트 끝 도달 시 자동).
@@ -122,15 +127,23 @@ internal fun FeedContent(
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
-            if (all) {
+            if (searching) {
+                DsSearchBar(
+                    value = query,
+                    onValueChange = { query = it.take(50) },
+                    onSearch = { onSearch(query) },
+                    onClose = { searching = false; query = ""; onSearch("") },
+                    placeholder = "제목·내용으로 글 검색",
+                )
+            } else if (all) {
                 FeedMainHeader(
                     regionLabel = filter.region?.label ?: neighborhood,
                     onRegion = { regionSheet = true },
-                    onSearch = actions.onSearch,
+                    onSearch = { searching = true },
                     onNotifications = actions.onNotifications,
                 )
             } else {
-                FeedHomeTopBar(onNotifications = actions.onNotifications)
+                FeedHomeTopBar(onSearch = { searching = true }, onNotifications = actions.onNotifications)
             }
             LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                 item(key = "chips") {
@@ -155,7 +168,14 @@ internal fun FeedContent(
                         ) { DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp)) }
                     }
                     is LoadState.Loaded -> {
-                        if (state.items.isEmpty()) {
+                        if (state.items.isEmpty() && filter.keyword.isNotEmpty()) {
+                            item(key = "no-result") {
+                                FeedMessage(
+                                    UiR.drawable.ic_search, c.point, c.pointTint,
+                                    "'${filter.keyword}' 검색 결과가 없어요", "다른 검색어로 찾아보거나\n분류를 '전체'로 바꿔 보세요.",
+                                ) {}
+                            }
+                        } else if (state.items.isEmpty()) {
                             item(key = "empty") {
                                 val (title, message) = emptyCopy(filter.category)
                                 FeedMessage(UiR.drawable.ic_nav_community, c.point, c.pointTint, title, message) {
@@ -246,12 +266,13 @@ private fun FeedMainHeader(regionLabel: String, onRegion: () -> Unit, onSearch: 
 
 /** 분류 피드 머리: v3/TopBar Type=Home(제목 · 알림). */
 @Composable
-private fun FeedHomeTopBar(onNotifications: () -> Unit) {
+private fun FeedHomeTopBar(onSearch: () -> Unit, onNotifications: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding().height(56.dp).padding(start = DsSpace.gutter, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("동네생활", style = DsType.title, color = Ds.colors.text, modifier = Modifier.weight(1f))
+        DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = onSearch, iconSize = 22.dp)
         DsIconButton(UiR.drawable.ic_bell, contentDescription = "알림", onClick = onNotifications)
     }
 }
@@ -375,7 +396,7 @@ private fun LazyItemScope.FeedMessage(
 // 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
 // 하단 탭바는 앱 Scaffold가 그리므로 Preview에서는 같이 그려 피그마와 맞춘다.
 
-private val previewFeedActions = FeedActions({}, {}, {}, {})
+private val previewFeedActions = FeedActions({}, {}, {})
 
 @Composable
 private fun FeedPreview(

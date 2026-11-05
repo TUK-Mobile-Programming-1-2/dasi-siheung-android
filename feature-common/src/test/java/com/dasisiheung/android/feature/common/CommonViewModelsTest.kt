@@ -101,6 +101,30 @@ class CommonViewModelsTest {
         assertEquals(listOf(0, 5), list.map { it.unread })
     }
 
+    @Test fun `채팅 검색은 상대 이름 공간 이름 메시지에서 찾고 대소문자를 가리지 않는다`() {
+        val list = listOf(
+            Conversation("1", "홍길동", "프로젝터 가능해요", "10:00", 0, AccountRole.PROVIDER, "배곧 카페 2층", "", 0L to 0L),
+            Conversation("2", "김제공", "안녕하세요", "09:00", 1, AccountRole.PROVIDER, "정왕역 Studio", "", 0L to 0L),
+        )
+        assertEquals(listOf("1"), list.matching("길동").map { it.id })      // 상대 이름
+        assertEquals(listOf("1"), list.matching("카페").map { it.id })      // 공간 이름
+        assertEquals(listOf("1"), list.matching("프로젝터").map { it.id })  // 마지막 메시지
+        assertEquals(listOf("2"), list.matching("studio").map { it.id })   // 대소문자 무시
+        assertEquals(2, list.matching("  ").size)                          // 빈 검색어는 전체
+        assertTrue(list.matching("없는말").isEmpty())
+    }
+
+    @Test fun `내 신고 상세는 누른 신고 한 건을 찾아 보여 준다`() = runTest(dispatcher) {
+        val support = FakeSupportRepository()
+        val vm = MyReportDetailViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "r2")), support)
+        advanceUntilIdle()
+        assertEquals("r2", ((vm.state.value as LoadState.Loaded).data)?.id)
+
+        val missing = MyReportDetailViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "없는번호")), support)
+        advanceUntilIdle()
+        assertEquals(null, (missing.state.value as LoadState.Loaded).data) // 없으면 null → '찾을 수 없어요'
+    }
+
     @Test fun `채팅 필터는 상대 유형으로 거른다`() {
         fun conv(id: String, role: AccountRole) = Conversation(id, "", "", "", 0, role, "", "", 0L to 0L)
         val list = listOf(conv("a", AccountRole.PROVIDER), conv("b", AccountRole.CREATOR))

@@ -17,6 +17,7 @@ object ExploreRoutes {
     const val MAP = "explore/map"
     const val SPACE = "explore/space/{id}"
     const val REVIEWS = "explore/space/{id}/reviews"
+    const val EQUIPMENT = "explore/space/{id}/equipment"
     const val THEMES = "explore/themes"
     const val INBOX = "explore/inbox"
     const val APPLY_DATE = "explore/apply/{id}/date"
@@ -35,6 +36,7 @@ object ExploreRoutes {
 
     fun space(id: String) = "explore/space/${Uri.encode(id)}"
     fun reviews(id: String) = "explore/space/${Uri.encode(id)}/reviews"
+    fun equipment(id: String) = "explore/space/${Uri.encode(id)}/equipment"
     fun applyDate(spaceId: String) = "explore/apply/${Uri.encode(spaceId)}/date"
     fun applyForm(spaceId: String) = "explore/apply/${Uri.encode(spaceId)}/form"
     fun applyConfirm(spaceId: String) = "explore/apply/${Uri.encode(spaceId)}/confirm"
@@ -111,9 +113,11 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
                 onMap = openMap,
                 onChat = { nav.navigate(ExploreRoutes.chat(it)) },
                 onApply = { nav.navigate(ExploreRoutes.applyDate(id)) },
+                onEquipment = { nav.navigate(ExploreRoutes.equipment(id)) },
             ),
         )
     }
+    composable(ExploreRoutes.EQUIPMENT) { SpaceEquipmentScreen(onBack = back) }
     composable(ExploreRoutes.REVIEWS) { ReviewsScreen(onBack = back) }
     composable(ExploreRoutes.THEMES) { ThemeScreen(onBack = back, onOpenArea = { openList() }) }
     composable(ExploreRoutes.INBOX) {

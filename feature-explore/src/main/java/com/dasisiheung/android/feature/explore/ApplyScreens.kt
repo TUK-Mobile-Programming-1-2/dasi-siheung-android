@@ -184,7 +184,7 @@ internal fun ApplyFormContent(
             Text("같은 기간에 여러 신청이 들어올 수 있어요", style = DsType.heading, color = c.text)
             Spacer(Modifier.height(8.dp))
             Text("보내기만 해서는 일정이 잡히지 않아요. 제공자가 승인하면 겹치는 다른 신청은 자동으로 취소돼요.", style = DsType.body, color = c.textSub)
-            DsCheckbox(draft.noticeChecked, { v -> onChange { it.copy(noticeChecked = v) } }, label = "안내를 확인했어요")
+            DsCheckbox(draft.noticeChecked, { v -> onChange { it.copy(noticeChecked = v) } }, label = "안내를 확인했어요", required = true)
             errors["notice"]?.let { Text(it, style = DsType.caption, color = c.danger) }
         }
         Spacer(Modifier.height(20.dp))

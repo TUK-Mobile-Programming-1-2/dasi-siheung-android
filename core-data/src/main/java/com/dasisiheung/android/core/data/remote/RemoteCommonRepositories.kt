@@ -197,7 +197,16 @@ internal fun ConversationDto.toConversation(): Conversation = Conversation(
 
 /** 이 기기에서 접수한 신고 한 건. 서버에 '내 신고 목록' API가 없어 접수할 때 기기에 적어 둔다. */
 @Serializable
-internal data class StoredReport(val id: String, val date: String, val title: String)
+internal data class StoredReport(
+    val id: String,
+    val date: String,
+    val title: String,
+    val kind: String = "",
+    val targetTitle: String = "",
+    val reason: String = "",
+    val detail: String = "",
+    val time: String = "",
+)
 
 /** 접수한 신고를 회원별로 SharedPreferences에 적어 둔다(최근 50건). 다른 계정으로 로그인하면 그 계정 것만 보인다. */
 internal class ReportLog(context: Context, private val auth: AuthRepository) {
@@ -235,7 +244,10 @@ class RemoteSupportRepository(
     override suspend fun faqs(): List<Faq> = fake.faqs()
     override suspend fun sendInquiry(type: String, content: String, photoCount: Int) = fake.sendInquiry(type, content, photoCount)
     override suspend fun myReports(): List<MyReport> = log.list().map {
-        MyReport(it.id, it.date, it.title, "접수됐어요. 관리자가 확인하고 있어요.", ReportStatus.REVIEWING)
+        MyReport(
+            it.id, it.date, it.title, "접수됐어요. 관리자가 확인하고 있어요.", ReportStatus.REVIEWING,
+            targetKind = it.kind, targetTitle = it.targetTitle, reason = it.reason, detail = it.detail, reportedAt = it.time,
+        )
     }
     override suspend fun blockedUsers(): List<BlockedUser> = fake.blockedUsers()
     override suspend fun unblock(userId: String) = fake.unblock(userId)
@@ -259,7 +271,8 @@ class RemoteSupportRepository(
         }
         val sent = ApiCall.call { api.report(parts) }
         val kind = when (target.kind) { "space" -> "공간"; "post" -> "게시글"; "comment" -> "댓글"; else -> "채팅" }
-        log.add(StoredReport(sent.id.toString(), sent.createdAt.dotDate(), "$kind · $reason"))
+        val time = sent.createdAt.toDateTime()?.let { "%d.%02d.%02d %02d:%02d".format(it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute) }.orEmpty()
+        log.add(StoredReport(sent.id.toString(), sent.createdAt.dotDate(), "$kind · $reason", kind, target.title, reason, detail.trim(), time))
     }
 
     private suspend fun counterpartId(ref: String): Long {

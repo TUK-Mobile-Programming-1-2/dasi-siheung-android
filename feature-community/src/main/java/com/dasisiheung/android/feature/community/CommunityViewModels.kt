@@ -73,6 +73,14 @@ class FeedViewModel @Inject constructor(private val repo: CommunityRepository) :
         reload()
     }
 
+    /** 제목·본문 검색. 빈 검색어면 검색을 풀고 전체 피드로 돌아간다. */
+    fun search(keyword: String) {
+        val k = keyword.trim().take(50)
+        if (_filter.value.keyword == k) return
+        _filter.update { it.copy(keyword = k) }
+        reload()
+    }
+
     fun reload() {
         job?.cancel()
         page = 0

@@ -62,6 +62,8 @@ data class PostPage(val items: List<Post>, val hasMore: Boolean)
 data class FeedFilter(
     val category: PostCategory? = null,
     val region: Region? = null,
+    /** 제목·본문 검색어(서버 기준 최대 50자). 비어 있으면 검색하지 않는다. */
+    val keyword: String = "",
 )
 
 /** 글쓰기(COMM-03) 입력값. 수정할 때는 [editingId]에 원래 글 번호가 있다. */

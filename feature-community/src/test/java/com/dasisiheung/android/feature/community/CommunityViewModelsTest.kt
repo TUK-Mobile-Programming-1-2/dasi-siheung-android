@@ -43,6 +43,28 @@ class CommunityViewModelsTest {
         assertTrue(vm.state.value.items.isEmpty())
     }
 
+    @Test fun `검색어를 넣으면 제목이나 본문에 있는 글만 보이고 비우면 전체로 돌아간다`() = runTest(dispatcher) {
+        val vm = FeedViewModel(FakeCommunityRepository(total = 6))
+        advanceUntilIdle()
+        val all = vm.state.value.items
+        val word = all.first().title.take(2)
+
+        vm.search("  $word  ")
+        advanceUntilIdle()
+        assertEquals(word, vm.filter.value.keyword) // 앞뒤 공백은 지운다
+        assertTrue(vm.state.value.items.isNotEmpty())
+        assertTrue(vm.state.value.items.all { it.title.contains(word, true) || it.body.contains(word, true) })
+
+        vm.search("절대없는검색어zzz")
+        advanceUntilIdle()
+        assertTrue(vm.state.value.first is LoadState.Loaded)
+        assertTrue(vm.state.value.items.isEmpty())
+
+        vm.search("")
+        advanceUntilIdle()
+        assertEquals(all.size, vm.state.value.items.size)
+    }
+
     @Test fun `목록 끝에 닿으면 다음 20개를 붙인다`() = runTest(dispatcher) {
         val vm = FeedViewModel(FakeCommunityRepository(total = 26))
         advanceUntilIdle()

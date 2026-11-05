@@ -111,7 +111,13 @@ class RemoteCommunityRepository(
 
     /** 서버 글 목록은 분류와 검색어만 받는다. 동네·거래 방식 조건은 서버에 보내지 않는다. */
     override suspend fun feed(filter: FeedFilter, page: Int, pageSize: Int): PostPage {
-        val res = ApiCall.call { api.posts(category = filter.category?.let(CommunityCategoryMap::toServer), page = page, size = pageSize) }
+        val res = ApiCall.call {
+            api.posts(
+                category = filter.category?.let(CommunityCategoryMap::toServer),
+                keyword = filter.keyword.trim().take(50).ifEmpty { null },
+                page = page, size = pageSize,
+            )
+        }
         return PostPage(res.content.map { it.toPost(myId) }, hasMore = res.hasNext)
     }
 

@@ -368,23 +368,26 @@ internal fun DashedAddTile(icon: Int, label: String, size: Int, onClick: () -> U
 // ── SET-08 내 신고 내역 ─────────────────────────────────────
 
 @Composable
-fun MyReportsScreen(onBack: () -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
+fun MyReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MyReportsContent(state = state, onBack = onBack)
+    MyReportsContent(state = state, onBack = onBack, onOpen = onOpen)
 }
 
 /** [MyReportsScreen]의 UI. */
 @Composable
-internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit) {
+internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     DsSubScreen(title = "내 신고 내역", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state) { list ->
             if (list.isEmpty()) Text("신고한 내역이 없어요.", style = DsType.body, color = Ds.colors.textSub)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 list.forEach { r ->
+                    // 카드를 누르면 신고 상세로 간다.
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(Ds.colors.surfaceRaised)
-                            .border(1.dp, Ds.colors.line, RoundedCornerShape(DsRadius.card)).padding(16.dp)
+                            .border(1.dp, Ds.colors.line, RoundedCornerShape(DsRadius.card))
+                            .dsClickable(onClick = { onOpen(r.id) }, onClickLabel = "신고 상세 보기")
+                            .padding(16.dp)
                             .semantics(mergeDescendants = true) {},
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -393,11 +396,70 @@ internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Un
                             DsBadge(r.status.label)
                         }
                         Text(r.title, style = DsType.headingL, color = Ds.colors.text)
-                        Text(r.result, style = DsType.body, color = Ds.colors.textSub)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.result, style = DsType.body, color = Ds.colors.textSub, modifier = Modifier.weight(1f))
+                            DsIcon(UiR.drawable.ic_right_14, tint = Ds.colors.textSub, size = 14.dp)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 내 신고 상세. 신고한 대상·사유·자세한 내용과 처리 상태를 보여 준다. */
+@Composable
+fun MyReportDetailScreen(onBack: () -> Unit, viewModel: MyReportDetailViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    MyReportDetailContent(state = state, onBack = onBack)
+}
+
+@Composable
+internal fun MyReportDetailContent(state: LoadState<MyReport?>, onBack: () -> Unit) {
+    val c = Ds.colors
+    DsSubScreen(title = "신고 상세", onBack = onBack) {
+        Spacer(Modifier.height(16.dp))
+        LoadContent(state) { r ->
+            if (r == null) {
+                Text("신고 내역을 찾을 수 없어요.", style = DsType.body, color = c.textSub)
+                return@LoadContent
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    r.reportedAt.ifBlank { "${r.date} 접수" },
+                    style = DsType.caption, color = c.textSub, modifier = Modifier.weight(1f),
+                )
+                DsBadge(r.status.label)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(r.title, style = DsType.title, color = c.text)
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (r.targetKind.isNotBlank() || r.targetTitle.isNotBlank()) {
+                    ReportInfoRow("신고 대상", listOf(r.targetKind, r.targetTitle).filter { it.isNotBlank() }.joinToString(" · "))
+                }
+                if (r.reason.isNotBlank()) ReportInfoRow("신고 사유", r.reason)
+                ReportInfoRow("자세한 내용", r.detail.ifBlank { "작성한 내용이 없어요." })
+                ReportInfoRow("신고 번호", r.id)
+            }
+            Spacer(Modifier.height(24.dp))
+            Text("처리 상태", style = DsType.headingL, color = c.text)
+            Spacer(Modifier.height(6.dp))
+            Text(r.result, style = DsType.body, color = c.textSub)
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** 신고 상세의 한 줄: 작은 제목 + 내용. */
+@Composable
+private fun ReportInfoRow(label: String, value: String) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = DsType.caption, color = Ds.colors.textSub)
+        Text(value, style = DsType.body, color = Ds.colors.text)
     }
 }
 
@@ -602,6 +664,13 @@ private fun MyReportsPreview() = PreviewTheme {
 @Composable
 private fun MyReportsEmptyPreview() = PreviewTheme {
     MyReportsContent(LoadState.Loaded(emptyList()), onBack = {})
+}
+
+/** 내 신고 상세 (피그마에 없음) */
+@LightDarkPreview
+@Composable
+private fun MyReportDetailPreview() = PreviewTheme {
+    MyReportDetailContent(LoadState.Loaded(previewMyReportDetail), onBack = {})
 }
 
 /** [SET-09 이용약관] */

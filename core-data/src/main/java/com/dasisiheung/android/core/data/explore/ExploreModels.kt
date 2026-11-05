@@ -57,7 +57,8 @@ data class SpaceFilter(
 /** 시설 및 비품 한 줄의 제공 상태. */
 enum class EquipmentStatus(val label: String) { INCLUDED("포함"), EXTRA("추가 비용"), BRING_OWN("직접 준비"), UNKNOWN("정보 없음") }
 
-data class Equipment(val name: String, val note: String, val status: EquipmentStatus)
+/** [quantity]는 제공자가 등록한 '비품'의 수량(1~999). 보유 시설 한 줄이면 null이다. */
+data class Equipment(val name: String, val note: String, val status: EquipmentStatus, val quantity: Int? = null)
 
 /** 공간 제공자 카드. */
 data class SpaceHost(val name: String, val responseNote: String, val conversationId: String)

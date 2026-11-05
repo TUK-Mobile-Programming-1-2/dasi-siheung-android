@@ -15,6 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 /**
@@ -22,7 +27,14 @@ import androidx.compose.ui.unit.dp
  * [label]이 있으면 글자까지 한 덩어리로 눌린다(터치 영역 최소 48).
  */
 @Composable
-fun DsCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String? = null) {
+fun DsCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    /** true면 글자 끝에 빨간 *를 붙여 꼭 체크해야 하는 항목임을 보인다. */
+    required: Boolean = false,
+) {
     val c = Ds.colors
     Row(
         modifier.heightIn(min = 48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
@@ -38,6 +50,16 @@ fun DsCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: M
         ) {
             if (checked) DsIcon(R.drawable.ic_check, tint = c.onPoint, size = 16.dp)
         }
-        if (label != null) Text(label, style = DsType.bodyStrong, color = c.text)
+        if (label != null) {
+            Text(
+                buildAnnotatedString {
+                    append(label)
+                    if (required) withStyle(SpanStyle(color = c.danger)) { append(" *") }
+                },
+                style = DsType.bodyStrong,
+                color = c.text,
+                modifier = Modifier.semantics { if (required) stateDescription = if (checked) "필수 항목, 체크함" else "필수 항목, 체크 필요" },
+            )
+        }
     }
 }

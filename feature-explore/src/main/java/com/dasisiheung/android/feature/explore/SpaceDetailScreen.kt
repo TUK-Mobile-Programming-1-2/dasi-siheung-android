@@ -72,6 +72,8 @@ data class SpaceDetailActions(
     val onMap: () -> Unit,
     val onChat: (conversationId: String) -> Unit,
     val onApply: () -> Unit,
+    /** '시설 및 비품 전체 n개 >' → 시설·비품 내역 화면. */
+    val onEquipment: () -> Unit = {},
 )
 
 /** USR-03 공간 상세 (+ USR-03 공간 상세 12월 일정). 날짜 '변경'은 DateRangePicker를 연다. */
@@ -123,6 +125,8 @@ internal fun SpaceDetailContent(
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
     var picking by rememberSaveable { mutableStateOf(false) }
+    // 사진을 눌렀을 때 크게 보는 화면. 눌린 사진 번호(없으면 닫힘).
+    var viewerIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     val (start, end) = dates
     val days = daysBetween(start, end)
     val allOpen = generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.none { it in booked }
@@ -135,7 +139,14 @@ internal fun SpaceDetailContent(
                 val pager = rememberPagerState { photos.size }
                 Box(Modifier.fillMaxWidth().height(280.dp)) {
                     HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
-                        DsImage(photos[i], Modifier.fillMaxSize(), contentDescription = "${space.name} 사진 ${i + 1}/${photos.size}")
+                        val hasPhoto = space.photoUrls.isNotEmpty()
+                        DsImage(
+                            photos[i],
+                            Modifier.fillMaxSize().then(
+                                if (hasPhoto) Modifier.dsClickable(onClick = { viewerIndex = i }, onClickLabel = "사진 크게 보기") else Modifier,
+                            ),
+                            contentDescription = "${space.name} 사진 ${i + 1}/${photos.size}",
+                        )
                     }
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircleButton(UiR.drawable.ic_back, "뒤로", actions.onBack)
@@ -215,7 +226,7 @@ internal fun SpaceDetailContent(
                 }
                 Band()
                 // section · 시설 및 비품
-                Section("시설 및 비품", action = "전체 ${space.equipment.size}개") {
+                Section("시설 및 비품", action = "전체 ${space.equipment.size}개", onAction = actions.onEquipment) {
                     space.equipment.forEachIndexed { i, e -> EquipmentRow(e, divider = i != space.equipment.lastIndex) }
                 }
                 Band()
@@ -265,6 +276,9 @@ internal fun SpaceDetailContent(
     if (picking) {
         DateRangeDialog(start, end, booked, onDismiss = { picking = false }, onConfirm = { s, e -> onDates(s, e); picking = false })
     }
+    viewerIndex?.let { i ->
+        PhotoViewerDialog(space.photoUrls, startIndex = i, title = space.name, onDismiss = { viewerIndex = null })
+    }
 }
 
 /** 사진 위 흰 동그라미 버튼(circle-btn, 44). */
@@ -289,9 +303,9 @@ private fun KeyFact(label: String, value: String, modifier: Modifier) {
 private fun Band() = Box(Modifier.fillMaxWidth().height(8.dp).background(Ds.colors.surface))
 
 @Composable
-private fun Section(title: String, action: String? = null, content: @Composable () -> Unit) {
+private fun Section(title: String, action: String? = null, onAction: () -> Unit = {}, content: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 24.dp, bottom = 24.dp)) {
-        SectionHead(title, action = action)
+        SectionHead(title, action = action, onAction = onAction)
         Spacer(Modifier.height(if (action == null) 14.dp else 4.dp))
         content()
     }
@@ -307,7 +321,7 @@ private fun PriceLine(label: String, value: String) {
 
 /** 시설 및 비품 한 줄. 상태 알약: 포함·추가 비용·직접 준비·정보 없음. */
 @Composable
-private fun EquipmentRow(e: Equipment, divider: Boolean) {
+internal fun EquipmentRow(e: Equipment, divider: Boolean) {
     val c = Ds.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

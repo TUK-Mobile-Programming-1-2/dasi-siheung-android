@@ -171,6 +171,12 @@ private fun CreatorApp(
         activityTabSelector.select(tab)
         nav.switchTab(ActivityRoutes.HOME)
     }
+    // 마이에서 신청 내역·찜한 공간·내 후기·채팅을 열 때는 탭을 갈아타지 않고 그 위에 쌓는다.
+    // 그래야 뒤로가기를 눌렀을 때 홈이 아니라 마이로 돌아온다.
+    val pushActivityTab: (ActivityTab) -> Unit = { tab ->
+        activityTabSelector.select(tab)
+        nav.navigate(ActivityRoutes.HOME) { launchSingleTop = true }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     // 홈 탭 안의 탐색 목록·지도도 탭바를 보이고 '홈'을 고른 상태로 둔다.
@@ -238,12 +244,11 @@ private fun CreatorApp(
             commonGraph(
                 nav,
                 CommonNavigator(
-                    openApplications = { openActivityTab(ActivityTab.Applications) },
-                    openFavorites = { openActivityTab(ActivityTab.Favorites) },
-                    openReviews = { openActivityTab(ActivityTab.Reviews) },
-                    openChatTab = { nav.switchTab(CommonRoutes.CHAT_LIST) },
+                    openApplications = { pushActivityTab(ActivityTab.Applications) },
+                    openFavorites = { pushActivityTab(ActivityTab.Favorites) },
+                    openReviews = { pushActivityTab(ActivityTab.Reviews) },
+                    openChatTab = { nav.navigate(CommonRoutes.CHAT_LIST) { launchSingleTop = true } },
                     openConversation = { nav.navigate(ExploreRoutes.chat(it)) },
-                    openChatSearch = { /* TODO: 대화 검색 화면은 시안에 없음 */ },
                     browseSpaces = { nav.switchTab(ExploreRoutes.HOME) },
                     openApplicationDetail = { nav.navigate(ExploreRoutes.application(it)) },
                     toLogin = { role -> nav.toLogin(role) },

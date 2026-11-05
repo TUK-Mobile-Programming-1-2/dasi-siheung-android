@@ -72,7 +72,7 @@ data class PostDetailActions(
 )
 
 /** 내 글 ⋯ 메뉴에서 뜨는 것: POST 내 게시글 메뉴(하단 시트) → POST 게시글 삭제 확인(가운데 확인창). */
-enum class DetailOverlay { Menu, DeleteConfirm }
+enum class DetailOverlay { Menu, ReportMenu, DeleteConfirm }
 
 /** 서버 기준 댓글 최대 글자 수. */
 private const val COMMENT_MAX = 1_000
@@ -120,8 +120,9 @@ internal fun PostDetailContent(
                     val mine = detail.post.mine
                     DsIconButton(
                         UiR.drawable.ic_more,
-                        contentDescription = if (mine) "게시글 메뉴" else "신고",
-                        onClick = { if (mine) { overlay = DetailOverlay.Menu } else { actions.onReport(detail.post.id, detail.post.title) } },
+                        contentDescription = "게시글 메뉴",
+                        // 내 글이면 수정·삭제, 남의 글이면 신고하기 메뉴가 먼저 뜬다(바로 신고 화면으로 가지 않는다).
+                        onClick = { overlay = if (mine) DetailOverlay.Menu else DetailOverlay.ReportMenu },
                     )
                 }
             }
@@ -149,6 +150,14 @@ internal fun PostDetailContent(
                 detail?.let { actions.onEdit(it.post.id) }
             }
             MenuOption(UiR.drawable.ic_trash, "삭제하기", c.danger) { overlay = DetailOverlay.DeleteConfirm }
+            Box(Modifier.height(8.dp))
+            DsButton("닫기", { overlay = null }, style = DsButtonStyle.Secondary)
+        }
+        DetailOverlay.ReportMenu -> DsBottomSheet(onDismiss = { overlay = null }, title = null) {
+            MenuOption(UiR.drawable.ic_flag, "신고하기", c.danger) {
+                overlay = null
+                detail?.let { actions.onReport(it.post.id, it.post.title) }
+            }
             Box(Modifier.height(8.dp))
             DsButton("닫기", { overlay = null }, style = DsButtonStyle.Secondary)
         }
@@ -319,6 +328,11 @@ private fun PostDetailCommentedPreview() = DetailPreview(LoadState.Loaded(previe
 @LightDarkPreview
 @Composable
 private fun MyPostDetailPreview() = DetailPreview(LoadState.Loaded(previewMyDetail))
+
+/** 남의 글 ⋯ 메뉴(신고하기) 하단 시트 */
+@LightDarkPreview
+@Composable
+private fun OthersPostMenuPreview() = DetailPreview(LoadState.Loaded(previewDetail), overlay = DetailOverlay.ReportMenu)
 
 /** [POST 내 게시글 메뉴] 하단 시트 */
 @LightDarkPreview

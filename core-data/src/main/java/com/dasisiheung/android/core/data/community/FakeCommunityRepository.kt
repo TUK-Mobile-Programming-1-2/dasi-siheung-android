@@ -113,7 +113,8 @@ class FakeCommunityRepository(
         delay(FAKE_LATENCY)
         val matched = posts.value.filter { p ->
             (filter.category == null || p.category == filter.category) &&
-                (filter.region == null || p.region == filter.region)
+                (filter.region == null || p.region == filter.region) &&
+                (filter.keyword.isBlank() || p.title.contains(filter.keyword.trim(), ignoreCase = true) || p.body.contains(filter.keyword.trim(), ignoreCase = true))
         }
         val from = page * pageSize
         return PostPage(matched.drop(from).take(pageSize), hasMore = matched.size > from + pageSize)

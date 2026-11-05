@@ -64,6 +64,12 @@ internal val previewFaqs = listOf(
     Faq("가격 협의는 어떻게 하나요?", "공간 상세에서 제공자에게 채팅으로 문의하면 대화방에서 제공자가 가격을 제안할 수 있어요."),
 )
 
+internal val previewMyReportDetail = MyReport(
+    "r3", "2026.11.06", "게시글 · 광고 · 도배", "접수됐어요. 관리자가 확인하고 있어요.", ReportStatus.REVIEWING,
+    targetKind = "게시글", targetTitle = "배곧 카페 양도합니다", reason = "광고 · 도배",
+    detail = "같은 내용의 글이 하루에 여러 번 올라와요.", reportedAt = "2026.11.06 14:03",
+)
+
 internal val previewMyReports = listOf(
     MyReport("r1", "2026.10.17", "게시글 · 외부 결제를 유도하는 거래", "신고한 게시글이 삭제되고 작성자에게 경고가 갔어요.", ReportStatus.DONE),
     MyReport("r2", "2026.10.09", "채팅 · 욕설·비방", "관리자가 확인하고 있어요. 결과는 알림으로 알려 드려요.", ReportStatus.REVIEWING),

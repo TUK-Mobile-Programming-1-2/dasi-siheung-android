@@ -23,6 +23,7 @@ object CommonRoutes {
     const val FAQ = "common/faq"
     const val INQUIRY = "common/inquiry"
     const val MY_REPORTS = "common/reports"
+    const val MY_REPORT = "common/reports/{id}"
     const val DOC = "common/doc/{doc}"
     const val LICENSES = "common/licenses"
     const val LICENSE = "common/licenses/{kind}"
@@ -38,6 +39,7 @@ object CommonRoutes {
 
     fun account(withdraw: Boolean = false) = "common/account?withdraw=$withdraw"
     fun notice(id: String) = "common/notices/$id"
+    fun myReport(id: String) = "common/reports/${Uri.encode(id)}"
     fun doc(doc: CommonDoc) = "common/doc/${doc.route}"
     fun license(kind: LicenseKind) = "common/licenses/${kind.route}"
 
@@ -58,7 +60,6 @@ data class CommonNavigator(
     val openReviews: () -> Unit,
     val openChatTab: () -> Unit,
     val openConversation: (String) -> Unit,
-    val openChatSearch: () -> Unit,
     val browseSpaces: () -> Unit,
     val openApplicationDetail: (String) -> Unit,
     /** 로그아웃·탈퇴·세션 만료 뒤 로그인 화면으로. [role]이 있으면 그 유형의 로그인 화면(계정 전환). */
@@ -85,7 +86,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
         )
     }
     composable(CommonRoutes.CHAT_LIST) {
-        ChatListScreen(onOpenConversation = out.openConversation, onSearch = out.openChatSearch, onBrowseSpaces = out.browseSpaces)
+        ChatListScreen(onOpenConversation = out.openConversation, onBrowseSpaces = out.browseSpaces)
     }
     composable(CommonRoutes.SETTINGS) {
         SettingsScreen(
@@ -128,7 +129,8 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
     composable(CommonRoutes.NOTICE) { entry -> NoticeDetailScreen(entry.arguments?.getString("id").orEmpty(), onBack = back) }
     composable(CommonRoutes.FAQ) { FaqScreen(onBack = back) }
     composable(CommonRoutes.INQUIRY) { InquiryScreen(onBack = back) }
-    composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back) }
+    composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back, onOpen = { nav.navigate(CommonRoutes.myReport(it)) }) }
+    composable(CommonRoutes.MY_REPORT) { MyReportDetailScreen(onBack = back) }
     composable(CommonRoutes.DOC) { entry ->
         val doc = CommonDoc.entries.firstOrNull { it.route == entry.arguments?.getString("doc") } ?: CommonDoc.Terms
         DocumentScreen(doc, onBack = back)
