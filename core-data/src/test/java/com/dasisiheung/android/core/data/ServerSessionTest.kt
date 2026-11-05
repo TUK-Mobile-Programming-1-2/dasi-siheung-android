@@ -27,8 +27,9 @@ import java.util.concurrent.TimeUnit
 class ServerSessionTest {
     private class MemoryStore(@Volatile var value: SessionTokens? = null) : SessionStore {
         var failWrites = false
+        var failReads = false
         var beforeWrite: suspend () -> Unit = {}
-        override suspend fun read() = value
+        override suspend fun read(): SessionTokens? { if (failReads) throw java.io.IOException("disk"); return value }
         override suspend fun replace(tokens: SessionTokens?) { beforeWrite(); if (failWrites) throw java.io.IOException("disk"); value = tokens }
     }
     private val server = MockWebServer().apply { start() }
@@ -361,6 +362,20 @@ class ServerSessionTest {
         val thrown = runCatching { session.read<Unit>(origin) { ApiResult.Failure(ApiResult.Kind.SERVER, 401) } }
         assertTrue(thrown.exceptionOrNull() is java.io.IOException) // the provider ViewModels catch it and sessionEnded fires
         assertNull(session.role.value); assertTrue(session.snapshot.value.expired)
+    }
+
+    @Test fun aFailedSignOutDoesNotDisarmALaterFailClosed() = runTest {
+        for (failure in listOf<(MemoryStore) -> Unit>({ it.failWrites = true }, { it.failReads = true })) {
+            val memory = MemoryStore()
+            val other = ServerSession(memory, retrofit.create(), retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+            respond(200, tokenJson()); other.login("x@example.com", "p"); next()
+            failure(memory)
+            assertTrue(other.signOut() is SignOutOutcome.Unavailable); assertEquals(AccountRole.CREATOR, other.role.value)
+            memory.failReads = false; memory.failWrites = true
+            respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
+            other.restore(); other.verification?.join(); next(); next()
+            assertNull(other.role.value); assertTrue(other.snapshot.value.expired)
+        }
     }
 
     // ---- identity checked inside the store's lock ----

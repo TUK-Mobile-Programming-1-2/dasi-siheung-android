@@ -58,14 +58,15 @@ class ServerSession(
     internal var verification: Job? = null
 
     private val observed = object : SessionStore {
-        override suspend fun read() = store.read()
+        // signingOut lives only inside the clear's lock: every way out of it consumes the flag before the lock is released.
+        override suspend fun read() = try { store.read() } catch (e: Exception) { signingOut = false; throw e }
         override suspend fun replace(tokens: SessionTokens?) {
             try {
                 store.replace(tokens)
             } catch (e: Exception) {
-                // Fail closed for this run: the server ended this session. The file stays, so the next start verifies it again.
-                // A user's sign-out is different: it reports Unavailable and keeps the role, so they can retry.
-                if (tokens == null && !signingOut) publish(null)
+                // A user's sign-out reports Unavailable and keeps the role, so they can retry. Otherwise the server ended
+                // this session: fail closed for this run. The file stays, so the next start verifies it again.
+                if (tokens == null) { if (signingOut) signingOut = false else publish(null) }
                 throw e
             }
             publish(tokens)
@@ -186,7 +187,6 @@ class ServerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            signingOut = false // the clear failed, so publish never consumed it
             SignOutOutcome.Unavailable("secure session store failed")
         }
     }
