@@ -24,6 +24,8 @@ data class SessionSnapshot(
     val scope: Long,
     /** Signed out by the server (refresh token dead, account no longer usable), not by the user: the login screen says so. */
     val expired: Boolean = false,
+    /** Signed out because the server confirmed the account's withdrawal: the login screen says so. */
+    val withdrawn: Boolean = false,
 )
 
 /**
@@ -45,6 +47,9 @@ interface AuthenticatedSession {
      * started its work as another identity gets [SignOutOutcome.Stale] and the newer identity is left untouched.
      */
     suspend fun signOut(expected: SessionSnapshot): SignOutOutcome
+
+    /** Server-confirmed account removal: also close the in-memory identity if local credential deletion fails. */
+    suspend fun endAfterWithdrawal(expected: SessionSnapshot): SignOutOutcome = signOut(expected)
 
     /** Signs out the identity that is current right now. Long operations must capture [snapshot] up front instead. */
     suspend fun signOut(): SignOutOutcome = signOut(snapshot.value)

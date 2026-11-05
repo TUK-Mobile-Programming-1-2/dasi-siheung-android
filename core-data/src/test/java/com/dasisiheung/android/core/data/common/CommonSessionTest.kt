@@ -24,7 +24,7 @@ class CommonSessionTest {
         assertNull(repo.profile.value.role)
         assertEquals("", repo.profile.value.name); assertEquals("", repo.profile.value.loginId)
         assertTrue(repo.logout() is SignOutOutcome.Unavailable)
-        assertEquals(WithdrawResult.Unavailable, repo.withdraw())
+        assertEquals(WithdrawResult.Unavailable, repo.withdraw("fixture"))
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.updateProfile("a", "b") } }
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.changePassword("a", "b") } }
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.changePhone("01012345678", "123456") } }
@@ -62,7 +62,7 @@ class CommonSessionTest {
         assertEquals(emptyList<MyReport>(), support.myReports()); assertEquals(emptyList<BlockedUser>(), support.blockedUsers())
         assertThrows(PendingBackendException::class.java) { runBlocking { support.sendInquiry("계정", "x", 0) } }
         assertThrows(PendingBackendException::class.java) { runBlocking { support.report(ReportTarget("space", "1", "t"), "r", "d") } }
-        assertThrows(PendingBackendException::class.java) { runBlocking { PendingPhotoRecordRepository().save("1", 0, 0) } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { PendingPhotoRecordRepository().upload("1", com.dasisiheung.android.core.data.remote.ActivityPhotoPhase.BEFORE, emptyList()) } }
         val notifications = PendingNotificationSettingsRepository()
         assertThrows(PendingBackendException::class.java) { runBlocking { notifications.update(NotificationSettings(push = false)) } }
         assertEquals(NotificationSettings(), notifications.settings.value) // nothing pretends to be saved

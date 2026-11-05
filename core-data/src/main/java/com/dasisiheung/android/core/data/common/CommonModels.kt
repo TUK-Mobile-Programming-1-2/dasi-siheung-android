@@ -37,12 +37,15 @@ data class Conversation(
     val lastMessage: String,
     val time: String,
     val unread: Int,
-    val counterpartRole: AccountRole,
+    /** Null for a counterpart with no mobile role (ADMIN or a code added later): never defaulted to a role. */
+    val counterpartRole: AccountRole?,
     val context: String,
     val emoji: String,
     /** 사진이 없을 때 쓰는 자리 색(시작·끝). 실제 앱은 공간 대표 사진을 쓴다. */
     val placeholder: Pair<Long, Long>,
-)
+) {
+    override fun toString() = "Conversation(id=$id, unread=$unread)" // names and messages stay out of logs
+}
 
 data class Notice(val id: String, val tag: String, val title: String, val date: String, val body: List<String>)
 
@@ -57,7 +60,8 @@ data class BlockedUser(val id: String, val nickname: String, val blockedAt: Stri
 /** 신고 대상. 공간·게시글·채팅에서 통합 신고 센터로 들어온다. */
 data class ReportTarget(val kind: String, val id: String, val title: String)
 
-data class ReportReason(val title: String, val description: String)
+/** [code] is what the server receives; [title] is what the screen shows. */
+data class ReportReason(val title: String, val description: String, val code: String = title)
 
 /** 1:1 문의 유형. */
 val InquiryTypes = listOf("신청·예약", "결제·환불", "계정", "공간 정보", "기타")
@@ -66,6 +70,8 @@ val InquiryTypes = listOf("신청·예약", "결제·환불", "계정", "공간 
 sealed interface WithdrawResult {
     data object Accepted : WithdrawResult
     data object BlockedByReservation : WithdrawResult
+    /** The server refused the password: nothing was withdrawn. */
+    data object WrongPassword : WithdrawResult
     /** No server/secure-session bridge is wired yet: nothing was withdrawn. */
     data object Unavailable : WithdrawResult
 }

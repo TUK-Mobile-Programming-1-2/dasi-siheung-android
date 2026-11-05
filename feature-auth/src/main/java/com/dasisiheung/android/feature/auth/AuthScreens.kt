@@ -229,9 +229,9 @@ fun PhoneLoginScreen(
 }
 
 @Composable
-fun EmailLoginRoute(onSignup: () -> Unit, sessionExpired: Boolean = false, vm: EmailLoginViewModel = hiltViewModel()) {
+fun EmailLoginRoute(onSignup: () -> Unit, sessionExpired: Boolean = false, accountWithdrawn: Boolean = false, vm: EmailLoginViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup, sessionExpired)
+    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup, sessionExpired, accountWithdrawn)
 }
 
 @Composable
@@ -242,6 +242,7 @@ fun EmailLoginScreen(
     onSubmit: () -> Unit,
     onSignup: () -> Unit,
     sessionExpired: Boolean = false,
+    accountWithdrawn: Boolean = false,
 ) {
     AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit) }) {
         Headline("이메일로 로그인", "이메일과 비밀번호를 입력해 주세요")
@@ -249,7 +250,7 @@ fun EmailLoginScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         DsTextField("비밀번호", s.password, onPassword, error = s.passwordError, enabled = !s.submitting,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
-        (s.message ?: SESSION_EXPIRED_MESSAGE.takeIf { sessionExpired })?.let { DsFakeDataBanner(it) }
+        (s.message ?: ACCOUNT_WITHDRAWN_MESSAGE.takeIf { accountWithdrawn } ?: SESSION_EXPIRED_MESSAGE.takeIf { sessionExpired })?.let { DsFakeDataBanner(it) }
         Spacer(Modifier.weight(1f))
         if (s.demo) DsFakeDataBanner(DEMO_AUTH_NOTICE)
         SignupLink(onSignup)

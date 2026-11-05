@@ -283,6 +283,61 @@ class ServerSessionTest {
         assertTrue(session.signOut() is SignOutOutcome.Unavailable); assertEquals(AccountRole.CREATOR, session.role.value)
         assertFalse(session.snapshot.value.expired); assertEquals("r1", store.value?.refreshToken)
     }
+
+    @Test fun serverConfirmedWithdrawalFailsClosedWhenCredentialDeletionFails() = runTest {
+        signedIn()
+        val origin = session.snapshot.value
+        store.failWrites = true
+        assertTrue(session.endAfterWithdrawal(origin) is SignOutOutcome.Unavailable)
+        assertNull(session.role.value)
+        assertEquals(origin.scope + 1, session.snapshot.value.scope)
+        // Disk deletion failed: do not claim the file disappeared or another app start was tested.
+        assertNotNull(store.value)
+        var sent = false
+        assertEquals(401, (session.mutateOnce<Unit>(origin) { sent = true; ApiResult.Success(null, 200) } as ApiResult.Failure).status)
+        assertFalse(sent)
+    }
+
+    @Test fun serverConfirmedWithdrawalAlsoClosesMemoryWhenReadingTheStoreFails() = runTest {
+        signedIn(); val origin = session.snapshot.value
+        store.failReads = true
+        assertTrue(session.endAfterWithdrawal(origin) is SignOutOutcome.Unavailable)
+        assertNull(session.role.value)
+    }
+
+    @Test fun aWithdrawalIsNotReportedAsAnExpiredSession() = runTest {
+        signedIn(); val origin = session.snapshot.value
+        respond(200, """{"success":true}""")
+        assertEquals(SignOutOutcome.Done, session.endAfterWithdrawal(origin))
+        assertTrue(session.snapshot.value.withdrawn); assertFalse(session.snapshot.value.expired)
+    }
+    @Test fun aFailedDeletionAfterWithdrawalStillSaysWithdrawn() = runTest {
+        signedIn(); val origin = session.snapshot.value
+        store.failWrites = true
+        session.endAfterWithdrawal(origin)
+        assertTrue(session.snapshot.value.withdrawn); assertFalse(session.snapshot.value.expired)
+    }
+    @Test fun aRestartAfterAWithdrawalClearsTheLeftoverSession() = runTest {
+        store.value = stored()
+        respond(404, error("MEMBER_NOT_FOUND")); respond(200, """{"success":true}""")
+        session.restore(); session.verification?.join()
+        assertNull(store.value); assertNull(session.role.value)
+    }
+    @Test fun anotherFailureAtRestartKeepsTheSession() = runTest {
+        store.value = stored()
+        respond(404, error("RESOURCE_NOT_FOUND"))
+        session.restore(); session.verification?.join()
+        assertNotNull(store.value); assertEquals(AccountRole.CREATOR, session.role.value)
+    }
+    @Test fun staleWithdrawalCannotClearAReplacementAccount() = runTest {
+        signedIn(); val old = session.snapshot.value
+        respond(200, tokenJson(id = 8, refresh = "new-account"))
+        assertEquals(AuthResult.Success, session.login("next@example.com", "p"))
+        store.failWrites = true
+        assertEquals(SignOutOutcome.Stale, session.endAfterWithdrawal(old))
+        assertEquals("new-account", store.value?.refreshToken)
+        assertEquals(AccountRole.CREATOR, session.role.value)
+    }
     @Test fun cancelledSignOutStillRevokes() = runTest {
         signedIn()
         val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>(); val revoked = mutableListOf<String>()

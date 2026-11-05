@@ -51,5 +51,6 @@ internal suspend fun applyNotificationUpdate(
 internal fun withdrawEvent(result: WithdrawResult?): AccountUiEvent = when (result) {
     WithdrawResult.Accepted -> AccountUiEvent.Withdrawn
     WithdrawResult.BlockedByReservation -> AccountUiEvent.WithdrawBlocked
+    WithdrawResult.WrongPassword -> AccountUiEvent.WithdrawWrongPassword
     WithdrawResult.Unavailable, null -> AccountUiEvent.WithdrawUnavailable
 }

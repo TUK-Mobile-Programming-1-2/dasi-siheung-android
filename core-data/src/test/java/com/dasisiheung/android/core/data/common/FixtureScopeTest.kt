@@ -43,7 +43,7 @@ class FixtureScopeTest {
         val session = FixtureAuthenticatedSession(AccountRole.PROVIDER)
         val repo = FakeAccountRepository(session)
         repo.updateProfile("탈퇴할 계정", "소개")
-        assertEquals(WithdrawResult.Accepted, repo.withdraw())
+        assertEquals(WithdrawResult.Accepted, repo.withdraw("fixture"))
         assertNull(session.role.value); assertEquals(blankProfile(null), repo.profile.value)
         session.setRole(AccountRole.PROVIDER)
         assertFalse(repo.profile.value.nickname == "탈퇴할 계정")

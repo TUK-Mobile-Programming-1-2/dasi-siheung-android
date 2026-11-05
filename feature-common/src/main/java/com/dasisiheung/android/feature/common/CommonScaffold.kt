@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.common
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -147,7 +149,12 @@ internal fun rememberToastState(initialMessage: String? = null): DsToastState =
 @Composable
 internal fun SubmittingOverlay(visible: Boolean) {
     if (!visible) return
-    Box(Modifier.fillMaxSize().background(Ds.colors.scrim.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+    BackHandler {} // leaving now would hide the request's result
+    Box(
+        Modifier.fillMaxSize().background(Ds.colors.scrim.copy(alpha = 0.2f))
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+        contentAlignment = Alignment.Center,
+    ) {
         CircularProgressIndicator(color = Ds.colors.point)
     }
 }

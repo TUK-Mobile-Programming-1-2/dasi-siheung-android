@@ -117,7 +117,7 @@ internal fun ReportContent(
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             reasons.forEachIndexed { i, r ->
-                DsSelectOption(r.title, selected = s.reasonIndex == i, onClick = { onSelectReason(i) }, description = r.description)
+                DsSelectOption(r.title, selected = s.reasonIndex == i, onClick = { onSelectReason(i) }, description = r.description.ifBlank { null })
             }
         }
         Spacer(Modifier.height(16.dp))

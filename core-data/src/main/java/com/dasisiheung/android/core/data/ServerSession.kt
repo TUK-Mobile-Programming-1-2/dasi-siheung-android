@@ -53,6 +53,7 @@ class ServerSession(
 
     @Volatile private var memberId: Long? = null
     @Volatile private var signingOut = false
+    @Volatile private var withdrawing = false
     private val restoreLock = Mutex()
     private var restored = false
     internal var verification: Job? = null
@@ -78,11 +79,12 @@ class ServerSession(
     private fun publish(tokens: SessionTokens?) {
         val role = tokens?.role?.toAccountRole()
         val sameMember = tokens?.memberId != null && tokens.memberId == memberId
-        val expired = !signingOut
-        if (tokens == null) signingOut = false // consumed inside the clear's lock: the revocation that follows runs outside it
+        val withdrawn = withdrawing
+        val expired = !signingOut && !withdrawn
+        if (tokens == null) { signingOut = false; withdrawing = false } // consumed inside the clear's lock: the revocation that follows runs outside it
         state.update { current ->
             when {
-                tokens == null -> if (current.role == null) current else SessionSnapshot(null, current.scope + 1, expired = expired)
+                tokens == null -> if (current.role == null) current else SessionSnapshot(null, current.scope + 1, expired = expired, withdrawn = withdrawn)
                 sameMember && role == current.role -> current
                 else -> SessionSnapshot(role, current.scope + 1)
             }
@@ -143,7 +145,9 @@ class ServerSession(
         try {
             val me = sessions.readWithRefresh { apiCall { memberApi.me(it) } }
             val profile = (me as? ApiResult.Success)?.data
-            if (identity.role == null || (profile != null && (profile.status != "ACTIVE" || profile.id != tokens.memberId || profile.role != tokens.role))) {
+            // A withdrawn member's access token stays valid until it expires, but the server no longer knows the member.
+            val gone = (me as? ApiResult.Failure)?.error?.code == MEMBER_NOT_FOUND
+            if (identity.role == null || gone || (profile != null && (profile.status != "ACTIVE" || profile.id != tokens.memberId || profile.role != tokens.role))) {
                 sessions.logout { state.value == identity }
             }
         } catch (e: CancellationException) {
@@ -191,10 +195,30 @@ class ServerSession(
         }
     }
 
+    override suspend fun endAfterWithdrawal(expected: SessionSnapshot): SignOutOutcome {
+        var matched = false
+        return try {
+            sessions.logoutAfterWithdrawal(onClearFailure = { publish(null) }) {
+                matched = expected.role != null && state.value == expected
+                signingOut = matched
+                withdrawing = matched
+                matched
+            }
+            if (matched) SignOutOutcome.Done else SignOutOutcome.Stale
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            SignOutOutcome.Unavailable("secure session store failed after withdrawal")
+        }
+    }
+
     private suspend fun revoke(refreshToken: String) {
         withContext(NonCancellable) { apiCall { authApi.logout(RefreshTokenRequest(refreshToken)) } }
     }
 }
+
+/** Only meaningful for the signed-in member's own calls: elsewhere the server uses this code for other members. */
+internal const val MEMBER_NOT_FOUND = "MEMBER_NOT_FOUND"
 
 /** API boundary: the server's USER is the app's CREATOR. ADMIN and unknown values get no role. */
 internal fun String.toAccountRole(): AccountRole? = when (this) {
