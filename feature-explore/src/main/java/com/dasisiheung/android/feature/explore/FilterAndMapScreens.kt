@@ -61,6 +61,7 @@ import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.R as UiR
+import com.dasisiheung.android.core.ui.WonVisualTransformation
 
 // ── USR-01-FILTER 다면 필터 ─────────────────────────────────
 

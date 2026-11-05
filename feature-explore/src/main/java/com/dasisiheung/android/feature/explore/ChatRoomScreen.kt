@@ -70,6 +70,7 @@ import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
+import com.dasisiheung.android.core.ui.WonVisualTransformation
 
 /*
  * USR-06 1:1 대화·가격 협의 (+ USR-06 메시지 보낸 뒤, CHAT 가격 제안 보내기, CHAT 대화 메뉴,
