@@ -54,8 +54,9 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
         return call(tokens.authorization())
     }
 
-    suspend fun <T> readWithRefresh(call: suspend (String) -> ApiResult<T>): ApiResult<T> {
-        val snapshot = mutex.withLock { store.read()?.let { generation to it } }
+    /** Reads the token only if [precondition] holds, checked atomically with the read. */
+    suspend fun <T> readWithRefresh(precondition: () -> Boolean = { true }, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
+        val snapshot = mutex.withLock { if (precondition()) store.read()?.let { generation to it } else null }
             ?: return ApiResult.Failure(ApiResult.Kind.HTTP, 401)
         val first = call(snapshot.second.authorization())
         if (first !is ApiResult.Failure || first.status != 401) return first

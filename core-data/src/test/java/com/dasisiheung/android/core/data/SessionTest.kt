@@ -57,11 +57,26 @@ class SessionTest {
                 if (header == "Bearer old") { if (oldCalls.incrementAndGet() == 2) both.complete(Unit); release.await(); return unauthorized() }
                 return ApiResult.Success("ok", 200)
             }
-            val a = async { repo.readWithRefresh(::read) }; val b = async { repo.readWithRefresh(::read) }
+            val a = async { repo.readWithRefresh(call = ::read) }; val b = async { repo.readWithRefresh(call = ::read) }
             both.await(); release.complete(Unit); f.refreshEntered.await(); runCurrent(); assertEquals(1, f.refreshCount.get())
             f.refreshRelease.complete(Unit)
             assertTrue(a.await() is ApiResult.Success); assertTrue(b.await() is ApiResult.Success)
             assertEquals(2, headers.count { it == "Bearer old" }); assertEquals(2, headers.count { it == "Bearer new" }); assertEquals(1, f.refreshCount.get())
+        }
+    }
+    @Test fun readPreconditionIsCheckedInsideTheLock() = runTest {
+        Fixture().use { f ->
+            val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+            val store = object : MemoryStore() {
+                override suspend fun read(): SessionTokens? { entered.complete(Unit); release.await(); return super.read() }
+            }
+            val repo = SessionRepository(store, f.api)
+            val holder = async { repo.current() }; entered.await() // holds the lock
+            var holds = true; var sent = 0
+            val read = async { repo.readWithRefresh({ holds }) { sent++; ApiResult.Success("ok", 200) } }
+            runCurrent(); holds = false; release.complete(Unit)
+            assertEquals(401, (read.await() as ApiResult.Failure).status); assertEquals(0, sent)
+            holder.await()
         }
     }
     @Test fun loginInstallInvalidatesReadOfPreviousAccount() = runTest {

@@ -3,7 +3,6 @@ package com.dasisiheung.android.core.data.common
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 /** Result of asking the session layer to drop the credentials. */
 sealed interface SignOutOutcome {
@@ -56,21 +55,4 @@ class PendingAuthenticatedSession : AuthenticatedSession {
     override val snapshot: StateFlow<SessionSnapshot> = MutableStateFlow(SessionSnapshot(null, 0L)).asStateFlow()
     override suspend fun signOut(expected: SessionSnapshot) =
         SignOutOutcome.Unavailable("secure session store is not wired to the common screens yet")
-}
-
-/** FIXTURE (debug preview only): a session with a chosen role. It holds no credentials and talks to no server. */
-class FixtureAuthenticatedSession(initial: AccountRole?) : AuthenticatedSession {
-    private val state = MutableStateFlow(SessionSnapshot(initial, 0L))
-    override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
-
-    /** Choosing an account in the preview is always a new identity, even for the same role. One atomic update. */
-    fun setRole(role: AccountRole?) { state.update { SessionSnapshot(role, it.scope + 1) } }
-
-    override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {
-        while (true) {
-            val current = state.value
-            if (current != expected || current.role == null) return SignOutOutcome.Stale
-            if (state.compareAndSet(current, SessionSnapshot(null, current.scope + 1))) return SignOutOutcome.Done
-        }
-    }
 }

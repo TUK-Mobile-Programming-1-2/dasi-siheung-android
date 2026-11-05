@@ -58,8 +58,19 @@ class ServerSession(
     internal var verification: Job? = null
 
     private val observed = object : SessionStore {
-        override suspend fun read() = store.read()
-        override suspend fun replace(tokens: SessionTokens?) { store.replace(tokens); publish(tokens) }
+        // signingOut lives only inside the clear's lock: every way out of it consumes the flag before the lock is released.
+        override suspend fun read() = try { store.read() } catch (e: Exception) { signingOut = false; throw e }
+        override suspend fun replace(tokens: SessionTokens?) {
+            try {
+                store.replace(tokens)
+            } catch (e: Exception) {
+                // A user's sign-out reports Unavailable and keeps the role, so they can retry. Otherwise the server ended
+                // this session: fail closed for this run. The file stays, so the next start verifies it again.
+                if (tokens == null) { if (signingOut) signingOut = false else publish(null) }
+                throw e
+            }
+            publish(tokens)
+        }
     }
     private val sessions = SessionRepository(observed, authApi)
 
@@ -138,15 +149,14 @@ class ServerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // The store failed; the next protected request meets the same failure and reports it.
+            // The store failed; [observed] has already failed closed if this was a clear.
         }
     }
 
     private val staleIdentity = ApiResult.Failure(ApiResult.Kind.HTTP, 401)
 
     override suspend fun <T> read(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
-        if (state.value != origin) return staleIdentity
-        val result = sessions.readWithRefresh(call)
+        val result = sessions.readWithRefresh({ state.value == origin }, call)
         return if (state.value == origin) result else staleIdentity
     }
 
@@ -155,11 +165,11 @@ class ServerSession(
         if (state.value != origin) return staleIdentity // like read(): a reply for an old identity is not handed to the new one
         if (result is ApiResult.Failure && result.status == 401) {
             try {
-                sessions.readWithRefresh { apiCall { memberApi.me(it) } }
+                sessions.readWithRefresh({ state.value == origin }) { apiCall { memberApi.me(it) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // The store failed; the next protected request meets the same failure and reports it.
+                // The store failed; [observed] has already failed closed if this was a clear.
             }
         }
         return result
@@ -177,7 +187,6 @@ class ServerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            signingOut = false // the clear failed, so publish never consumed it
             SignOutOutcome.Unavailable("secure session store failed")
         }
     }
