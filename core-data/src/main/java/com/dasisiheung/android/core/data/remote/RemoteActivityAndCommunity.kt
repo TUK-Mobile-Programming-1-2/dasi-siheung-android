@@ -73,7 +73,7 @@ class RemoteReviewRepository(
 
     /** 이용 전·후 활동 사진(서버: GET /applications/{id}/activity-photos)의 주소. */
     override suspend fun recordedPhotos(applicationId: String): List<String> =
-        ApiCall.call { api.activityPhotos(applicationId.toLong()) }.map { it.url }
+        ApiCall.call { api.activityPhotos(applicationId.toLong()) }.mapNotNull { ImageUrls.resolve(it.url) }
 }
 
 private fun ReviewDto.toMyReview(app: Application? = null): MyReview = MyReview(
@@ -92,33 +92,10 @@ private fun ReviewDto.toMyReview(app: Application? = null): MyReview = MyReview(
 
 // ───── 04 커뮤니티 ─────
 
-/**
- * 앱의 동네생활 분류(거래·대여 / 네트워킹·공동 기획 / 상권 정보 / 견적 요청)와
- * 서버의 분류(공지 / 시흥 지역 소식 / 공간 활용 이야기 / 팀·협업 모집 / 질문)는 서로 다르다.
- * 팀이 한쪽으로 맞추기 전까지 가장 가까운 것끼리 이어 둔다. **이 표 하나만 바꾸면 된다.**
- */
+/** 앱의 동네생활 분류는 서버 분류와 이름이 같다. 모르는 새 분류가 오면 '시흥 지역 소식'으로 본다. */
 internal object CommunityCategoryMap {
-    private val toServer = mapOf(
-        PostCategory.TRADE to "SPACE_STORY",
-        PostCategory.NETWORKING to "RECRUIT",
-        PostCategory.LOCAL_INFO to "LOCAL_NEWS",
-        PostCategory.QUOTE to "QUESTION",
-    )
-    private val serverLabels = mapOf(
-        "NOTICE" to "공지",
-        "LOCAL_NEWS" to "시흥 지역 소식",
-        "SPACE_STORY" to "공간 활용 이야기",
-        "RECRUIT" to "팀·협업 모집",
-        "QUESTION" to "질문",
-    )
-
-    fun toServer(category: PostCategory): String = toServer.getValue(category)
-
-    /** 서버 분류 → 앱 분류. 공지는 앱에 대응하는 분류가 없어 '상권 정보'에 모은다. */
-    fun fromServer(code: String): PostCategory = toServer.entries.firstOrNull { it.value == code }?.key ?: PostCategory.LOCAL_INFO
-
-    /** 목록·상세에서 앱 분류 이름 대신 서버가 부르는 이름을 꼬리표로 보인다. */
-    fun label(code: String): String? = serverLabels[code]
+    fun toServer(category: PostCategory): String = category.name
+    fun fromServer(code: String): PostCategory = PostCategory.entries.firstOrNull { it.name == code } ?: PostCategory.LOCAL_NEWS
 }
 
 class RemoteCommunityRepository(
@@ -181,7 +158,6 @@ private fun PostSummaryDto.toPost(myId: Long?): Post = Post(
     author = author?.name.orEmpty(),
     postedAgo = createdAt.agoLabel(),
     commentCount = commentCount,
-    tag = CommunityCategoryMap.label(category),
     mine = myId != null && author?.id == myId,
 )
 
@@ -195,7 +171,6 @@ private fun PostDetailDto.toPost(): Post = Post(
     author = author?.name.orEmpty(),
     postedAgo = createdAt.agoLabel(),
     commentCount = commentCount,
-    tag = CommunityCategoryMap.label(category),
     mine = mine,
 )
 

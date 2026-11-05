@@ -10,7 +10,6 @@ import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
-import com.dasisiheung.android.core.data.community.TradeType
 import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
 import com.dasisiheung.android.core.data.loadInto
@@ -62,17 +61,11 @@ class FeedViewModel @Inject constructor(private val repo: CommunityRepository) :
     /** 분류 칩. 분류를 바꾸면 거래 방식 하위 필터는 '전체'로 돌아간다. */
     fun selectCategory(category: PostCategory?) {
         if (_filter.value.category == category) return
-        _filter.update { it.copy(category = category, tradeType = null) }
+        _filter.update { it.copy(category = category) }
         reload()
     }
 
     /** 거래·대여 안의 하위 필터(전체·양도·대여·구함). */
-    fun selectTradeType(type: TradeType?) {
-        if (_filter.value.tradeType == type) return
-        _filter.update { it.copy(tradeType = type) }
-        reload()
-    }
-
     /** 헤더 동네 고르기(생활권). null이면 전체. */
     fun selectRegion(region: Region?) {
         if (_filter.value.region == region) return
@@ -189,7 +182,7 @@ class WriteViewModel @Inject constructor(
     private val startCategory: PostCategory? =
         PostCategory.entries.firstOrNull { it.name == savedState.get<String>(CommunityRoutes.ARG_CATEGORY) }
 
-    private val _draft = MutableStateFlow(PostDraft(category = startCategory ?: PostCategory.TRADE, editingId = editId))
+    private val _draft = MutableStateFlow(PostDraft(category = startCategory ?: PostCategory.LOCAL_NEWS, editingId = editId))
     val draft: StateFlow<PostDraft> = _draft.asStateFlow()
     private val _phase = MutableStateFlow(SubmitPhase.Editing)
     val phase: StateFlow<SubmitPhase> = _phase.asStateFlow()
@@ -203,7 +196,6 @@ class WriteViewModel @Inject constructor(
             repo.post(editId)?.post?.let { p ->
                 val d = PostDraft(
                     category = p.category, title = p.title, body = p.body,
-                    tradeType = p.tradeType ?: TradeType.GIVE, price = p.price?.toString().orEmpty(),
                     photos = List(p.photoCount) { i -> "existing://${p.id}/$i" }, editingId = p.id,
                 )
                 original = d
@@ -217,7 +209,6 @@ class WriteViewModel @Inject constructor(
             n.copy(
                 title = n.title.take(PostDraft.TITLE_MAX),
                 body = n.body.take(PostDraft.BODY_MAX),
-                price = n.price.filter(Char::isDigit).take(9),
                 photos = n.photos.take(PostDraft.PHOTO_MAX),
             )
         }

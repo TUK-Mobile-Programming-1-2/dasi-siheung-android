@@ -7,7 +7,6 @@ import com.dasisiheung.android.core.data.community.FakePosts
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
-import com.dasisiheung.android.core.data.community.TradeType
 
 /*
  * Compose @Preview 전용 예시 데이터. 앱 실행 중에는 쓰지 않는다.
@@ -19,14 +18,14 @@ private fun post(id: String) = FakePosts.first { it.id == id }
 /** [COMM-01 동네생활 피드] 전체: 시안 순서대로 다섯 글. */
 internal val previewAllFeed = listOf(post("p1"), post("p2"), post("p3"), post("p4"), post("p5"))
 
-/** [COMM-01 거래·대여] */
-internal val previewTradeFeed = listOf(post("p3"), post("p4"), post("p5"))
+/** [COMM-01 공간 활용 이야기] */
+internal val previewSpaceStoryFeed = listOf(post("p3"), post("p4"))
 
-/** [COMM-01 네트워킹·공동 기획] 시안은 '공간 구함' 글도 이 분류에 둔다. */
-internal val previewNetworkingFeed = listOf(post("p1"), post("p2").copy(category = PostCategory.NETWORKING))
+/** [COMM-01 시흥 지역 소식] */
+internal val previewLocalNewsFeed = listOf(post("p1"))
 
-/** [COMM-01 견적 요청] */
-internal val previewQuoteFeed = listOf(post("p6"), post("p2"))
+/** [COMM-01 질문] */
+internal val previewQuestionFeed = listOf(post("p2"), post("p5"), post("p6"))
 
 /** [COMM-02 커뮤니티 글 상세] 남의 글 + 댓글 2개. */
 internal val previewDetail = PostDetail(post("p1"), FakeComments.getValue("p1"))
@@ -43,8 +42,8 @@ internal val previewMyDetail = PostDetail(
     emptyList(),
 )
 
-/** [COMM-03 글쓰기] 처음 상태. 시안처럼 거래·대여 · 양도 · 35,000원이 골라져 있다. */
-internal val previewDraftEmpty = PostDraft(category = PostCategory.TRADE, tradeType = TradeType.GIVE, price = "35000")
+/** [COMM-03 글쓰기] 처음 상태. 공간 활용 이야기가 골라져 있다. */
+internal val previewDraftEmpty = PostDraft(category = PostCategory.SPACE_STORY)
 
 /** [COMM-03 글쓰기 입력 완료] */
 internal val previewDraftFilled = previewDraftEmpty.copy(

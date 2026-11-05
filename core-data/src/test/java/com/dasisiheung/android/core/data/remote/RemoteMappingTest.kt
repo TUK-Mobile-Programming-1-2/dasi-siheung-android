@@ -115,14 +115,12 @@ class RemoteMappingTest {
     }
 
     @Test
-    fun `커뮤니티 분류를 서버 분류와 주고받는다`() {
-        assertEquals("RECRUIT", CommunityCategoryMap.toServer(PostCategory.NETWORKING))
-        assertEquals("LOCAL_NEWS", CommunityCategoryMap.toServer(PostCategory.LOCAL_INFO))
-        assertEquals("QUESTION", CommunityCategoryMap.toServer(PostCategory.QUOTE))
+    fun `커뮤니티 분류는 서버 분류와 이름이 같다`() {
         PostCategory.entries.forEach { assertEquals(it, CommunityCategoryMap.fromServer(CommunityCategoryMap.toServer(it))) }
-        // 앱에 없는 분류(공지)도 목록에서 사라지지 않는다.
-        assertEquals(PostCategory.LOCAL_INFO, CommunityCategoryMap.fromServer("NOTICE"))
-        assertEquals("공지", CommunityCategoryMap.label("NOTICE"))
+        assertEquals("SPACE_STORY", CommunityCategoryMap.toServer(PostCategory.SPACE_STORY))
+        assertEquals("공지", PostCategory.NOTICE.label)
+        // 모르는 새 분류가 와도 글이 사라지지 않는다.
+        assertEquals(PostCategory.LOCAL_NEWS, CommunityCategoryMap.fromServer("SOMETHING_NEW"))
     }
 
     @Test

@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDraft
-import com.dasisiheung.android.core.data.community.TradeType
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsChip
@@ -193,27 +192,6 @@ private fun WriteForm(draft: PostDraft, onChange: ((PostDraft) -> PostDraft) -> 
                 singleLine = false, minHeight = 120.dp,
             )
             Counter("${count.format(draft.body.length)} / ${count.format(PostDraft.BODY_MAX)}")
-        }
-        // 거래 정보: 거래·대여 글에만
-        if (draft.category == PostCategory.TRADE) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("거래 정보", style = DsType.heading, color = c.text)
-                DsSegmented(
-                    options = TradeType.entries.map { it.label },
-                    selectedIndex = TradeType.entries.indexOf(draft.tradeType),
-                    onSelect = { i -> onChange { it.copy(tradeType = TradeType.entries[i]) } },
-                    track = c.surfaceRaised,
-                )
-                DsTextField(
-                    value = draft.price, onValueChange = { v -> onChange { it.copy(price = v) } },
-                    label = "가격 (직접 협의면 비워 두세요)", placeholder = "예: 35,000",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    visualTransformation = WonVisualTransformation,
-                )
-            }
         }
         // 사진(최대 5장)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

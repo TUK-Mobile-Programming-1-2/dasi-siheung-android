@@ -49,7 +49,6 @@ import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.community.FeedFilter
 import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
-import com.dasisiheung.android.core.data.community.TradeType
 import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomSheet
@@ -79,7 +78,7 @@ data class FeedActions(
 )
 
 /**
- * COMM-01 동네생활 피드. 분류 칩별로 상태가 4개 더 있다(거래·대여 · 네트워킹·공동 기획 · 상권 정보(글 없음) · 견적 요청).
+ * COMM-01 동네생활 피드. 분류 칩은 서버 분류 5개(공지 · 시흥 지역 소식 · 공간 활용 이야기 · 팀·협업 모집 · 질문)다.
  * '전체'는 사진 썸네일이 있는 피드, 분류를 고르면 글자 위주 피드로 그린다(시안이 두 모양이다).
  * 탭 루트라 하단 탭바가 보인다(탭바는 앱 Scaffold가 그린다).
  */
@@ -90,7 +89,6 @@ fun FeedScreen(actions: FeedActions, viewModel: FeedViewModel = hiltViewModel())
     FeedContent(
         state = state, filter = filter, neighborhood = viewModel.neighborhood, actions = actions,
         onCategory = viewModel::selectCategory,
-        onTradeType = viewModel::selectTradeType,
         onRegion = viewModel::selectRegion,
         onReload = viewModel::reload,
         onLoadMore = viewModel::loadMore,
@@ -104,7 +102,6 @@ internal fun FeedContent(
     neighborhood: String,
     actions: FeedActions,
     onCategory: (PostCategory?) -> Unit,
-    onTradeType: (TradeType?) -> Unit,
     onRegion: (Region?) -> Unit,
     onReload: () -> Unit,
     onLoadMore: () -> Unit,
@@ -138,15 +135,6 @@ internal fun FeedContent(
             LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                 item(key = "chips") {
                     if (all) MainCategoryChips(onCategory) else CategoryChips(filter.category, onCategory)
-                }
-                if (filter.category == PostCategory.TRADE) item(key = "trade-filter") {
-                    Column(Modifier.padding(horizontal = DsSpace.gutter)) {
-                        TradeSubFilter(filter.tradeType, onTradeType)
-                        InfoNote(
-                            "결제·배송 기능은 없어요. 거래는 앱 밖에서 직접 협의해요.",
-                            UiR.drawable.ic_info_18, iconSize = 18.dp, corner = 14.dp,
-                        )
-                    }
                 }
                 if (all) item(key = "trade-note") {
                     InfoNote(
@@ -226,9 +214,9 @@ internal fun FeedContent(
     }
 }
 
-/** 분류별 빈 화면 문구. 시안에는 상권 정보만 있어 나머지 분류는 같은 틀로 맞췄다. */
+/** 분류별 빈 화면 문구. 시안에는 한 가지뿐이라 나머지 분류는 같은 틀로 맞췄다. */
 private fun emptyCopy(category: PostCategory?): Pair<String, String> = when (category) {
-    PostCategory.LOCAL_INFO -> "아직 상권 정보 글이 없어요" to "유동 인구, 새로 생긴 가게, 행사 소식처럼\n동네 상권 이야기를 처음으로 남겨 보세요."
+    PostCategory.SPACE_STORY -> "아직 공간 활용 이야기가 없어요" to "빈 상가를 어떻게 쓰고 있는지\n첫 이야기를 남겨 보세요."
     null -> "아직 동네생활 글이 없어요" to "동네 창작자·제공자와 나누고 싶은 소식을\n처음으로 남겨 보세요."
     else -> "아직 ${category.label} 글이 없어요" to "동네 창작자·제공자와 나누고 싶은 소식을\n처음으로 남겨 보세요."
 }
@@ -305,26 +293,6 @@ private fun CategoryChips(selected: PostCategory?, onCategory: (PostCategory?) -
     }
 }
 
-/** 거래·대여 하위 필터(seg · 전체/양도/대여/구함): 선택은 color/point-tint 바탕 + color/point-text. */
-@Composable
-private fun TradeSubFilter(selected: TradeType?, onSelect: (TradeType?) -> Unit) {
-    val c = Ds.colors
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (listOf<TradeType?>(null) + TradeType.entries).forEach { t ->
-            val on = t == selected
-            Box(
-                Modifier.heightIn(min = 36.dp).clip(CircleShape)
-                    .background(if (on) c.pointTint else c.bg)
-                    .selectable(selected = on, onClick = { onSelect(t) }, role = Role.Tab)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(t?.label ?: "전체", style = DsType.label, color = if (on) c.pointText else c.textSub)
-            }
-        }
-    }
-}
-
 /** 전체 피드 글 한 줄: 분류·거래 방식·지역 / 제목 / 요약 / 글쓴이 · 시간 · 댓글 수 + 오른쪽 썸네일(84). */
 @Composable
 private fun MainPostRow(post: Post, onClick: () -> Unit) {
@@ -336,7 +304,6 @@ private fun MainPostRow(post: Post, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 PostTag(post.category.label)
-                post.tradeType?.let { TradeTag(it.label) }
                 post.region?.let { Text(it.label, style = DsType.caption, color = c.textSub) }
             }
             Text(post.title, style = DsType.bodyBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -424,7 +391,7 @@ private fun FeedPreview(
             FeedContent(
                 state = FeedState(first, items, hasMore = loadingMore || moreFailed, loadingMore = loadingMore, moreFailed = moreFailed),
                 filter = filter, neighborhood = "배곧동", actions = previewFeedActions,
-                onCategory = {}, onTradeType = {}, onRegion = {}, onReload = {}, onLoadMore = {},
+                onCategory = {}, onRegion = {}, onReload = {}, onLoadMore = {},
                 initialRegionSheet = regionSheet,
             )
         }
@@ -441,25 +408,25 @@ private fun FeedPreview(
 @Composable
 private fun FeedAllPreview() = FeedPreview(FeedFilter(), previewAllFeed, loadingMore = true)
 
-/** [COMM-01 거래·대여] */
+/** [COMM-01 공간 활용 이야기] */
 @LightDarkPreview
 @Composable
-private fun FeedTradePreview() = FeedPreview(FeedFilter(PostCategory.TRADE), previewTradeFeed)
+private fun FeedSpaceStoryPreview() = FeedPreview(FeedFilter(PostCategory.SPACE_STORY), previewSpaceStoryFeed)
 
-/** [COMM-01 네트워킹·공동 기획] */
+/** [COMM-01 시흥 지역 소식] */
 @LightDarkPreview
 @Composable
-private fun FeedNetworkingPreview() = FeedPreview(FeedFilter(PostCategory.NETWORKING), previewNetworkingFeed)
+private fun FeedLocalNewsPreview() = FeedPreview(FeedFilter(PostCategory.LOCAL_NEWS), previewLocalNewsFeed)
 
-/** [COMM-01 상권 정보 (글 없음)] */
+/** [COMM-01 팀·협업 모집 (글 없음)] */
 @LightDarkPreview
 @Composable
-private fun FeedLocalInfoEmptyPreview() = FeedPreview(FeedFilter(PostCategory.LOCAL_INFO), emptyList())
+private fun FeedRecruitEmptyPreview() = FeedPreview(FeedFilter(PostCategory.RECRUIT), emptyList())
 
-/** [COMM-01 견적 요청] */
+/** [COMM-01 질문] */
 @LightDarkPreview
 @Composable
-private fun FeedQuotePreview() = FeedPreview(FeedFilter(PostCategory.QUOTE), previewQuoteFeed)
+private fun FeedQuestionPreview() = FeedPreview(FeedFilter(PostCategory.QUESTION), previewQuestionFeed)
 
 /** 피드 불러오는 중(스켈레톤). 로딩 정책에 따른 상태로, 시안에는 따로 없다. */
 @LightDarkPreview
@@ -474,7 +441,7 @@ private fun FeedFailedPreview() = FeedPreview(FeedFilter(), emptyList(), first =
 /** 다음 글 불러오기 실패 → '다시 시도'(구현 메모). */
 @LightDarkPreview
 @Composable
-private fun FeedMoreFailedPreview() = FeedPreview(FeedFilter(PostCategory.TRADE), previewTradeFeed, moreFailed = true)
+private fun FeedMoreFailedPreview() = FeedPreview(FeedFilter(PostCategory.SPACE_STORY), previewSpaceStoryFeed, moreFailed = true)
 
 /** 동네 고르기 하단 시트(헤더 '배곧동 ▾'). 시안에는 따로 없다. */
 @LightDarkPreview

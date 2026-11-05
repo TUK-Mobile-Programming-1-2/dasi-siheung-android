@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.community.FakeCommunityRepository
 import com.dasisiheung.android.core.data.community.PostCategory
-import com.dasisiheung.android.core.data.community.TradeType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -27,24 +26,19 @@ class CommunityViewModelsTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    @Test fun `분류와 거래 방식을 고르면 그 글만 보인다`() = runTest(dispatcher) {
+    @Test fun `분류를 고르면 그 글만 보인다`() = runTest(dispatcher) {
         val vm = FeedViewModel(FakeCommunityRepository(total = 6))
         advanceUntilIdle()
         assertEquals(6, vm.state.value.items.size)
 
-        vm.selectCategory(PostCategory.TRADE)
+        vm.selectCategory(PostCategory.SPACE_STORY)
         advanceUntilIdle()
-        assertTrue(vm.state.value.items.all { it.category == PostCategory.TRADE })
-        assertEquals(3, vm.state.value.items.size)
+        assertTrue(vm.state.value.items.all { it.category == PostCategory.SPACE_STORY })
+        assertEquals(listOf("p3", "p4"), vm.state.value.items.map { it.id })
 
-        vm.selectTradeType(TradeType.RENT)
+        // 글이 없는 분류는 빈 목록(오류가 아니다).
+        vm.selectCategory(PostCategory.NOTICE)
         advanceUntilIdle()
-        assertEquals(listOf("p4"), vm.state.value.items.map { it.id })
-
-        // 분류를 바꾸면 거래 방식 하위 필터는 전체로 돌아간다.
-        vm.selectCategory(PostCategory.LOCAL_INFO)
-        advanceUntilIdle()
-        assertNull(vm.filter.value.tradeType)
         assertTrue(vm.state.value.first is LoadState.Loaded)
         assertTrue(vm.state.value.items.isEmpty())
     }
@@ -66,9 +60,8 @@ class CommunityViewModelsTest {
         advanceUntilIdle()
         assertFalse(vm.draft.value.isComplete)
 
-        vm.update { it.copy(title = "3단 원목 진열 매대 양도해요", body = "직접 가져가실 분을 찾아요.", price = "35,000") }
+        vm.update { it.copy(title = "3단 원목 진열 매대 양도해요", body = "직접 가져가실 분을 찾아요.") }
         assertTrue(vm.draft.value.isComplete)
-        assertEquals("35000", vm.draft.value.price)
 
         var posted: String? = null
         vm.submit { posted = it }
@@ -82,7 +75,7 @@ class CommunityViewModelsTest {
         val id = checkNotNull(posted)
         val detail = checkNotNull(repo.post(id))
         assertTrue(detail.post.mine)
-        assertEquals(TradeType.GIVE, detail.post.tradeType)
+        assertEquals(PostCategory.LOCAL_NEWS, detail.post.category)
     }
 
     @Test fun `댓글을 달면 목록 끝에 내 댓글로 붙는다`() = runTest(dispatcher) {
