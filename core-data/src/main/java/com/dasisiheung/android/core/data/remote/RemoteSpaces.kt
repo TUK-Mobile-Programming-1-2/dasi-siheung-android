@@ -7,7 +7,9 @@ import com.dasisiheung.android.core.data.PageResponse
 import com.dasisiheung.android.core.data.RawNumberSerializer
 import com.dasisiheung.android.core.data.SpacePhotoResponse
 import com.dasisiheung.android.core.data.apiCall
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 import retrofit2.Response
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -40,10 +42,13 @@ data class SpaceSearch(
     val facilities: List<Facility>? = null, val keyword: String? = null, val sort: SpaceSort? = null,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SpaceSummaryResponse(
     val id: Long, val title: String? = null, val region: String? = null, val address: String? = null, val thumbnailUrl: String? = null,
     val dailyPrice: Int? = null, @Serializable(with = RawNumberSerializer::class) val areaSqm: String? = null,
+    @JsonNames("capacity", "maxHeadcount") val maxCapacity: Int? = null,
+    @JsonNames("negotiable") val priceNegotiable: Boolean? = null,
     val commercialTheme: String? = null, val activityTypes: List<String> = emptyList(), val latitude: Double? = null, val longitude: Double? = null,
     val favoriteCount: Int? = null, val reviewCount: Int? = null, @Serializable(with = RawNumberSerializer::class) val ratingAverage: String? = null,
 ) {
@@ -54,12 +59,21 @@ data class SpaceSummaryResponse(
     override fun toString() = "ProviderProfile(id=$id)"
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SpaceDetailResponse(
     val id: Long, val region: String? = null, val title: String? = null, val description: String? = null, val rules: String? = null,
     val address: String? = null, val buildingName: String? = null, val unitNumber: String? = null, val latitude: Double? = null, val longitude: Double? = null,
-    @Serializable(with = RawNumberSerializer::class) val areaSqm: String? = null, val buildingUse: String? = null, val commercialTheme: String? = null,
-    val dailyPrice: Int? = null, val facilities: List<String> = emptyList(), val activityTypes: List<String> = emptyList(),
+    @Serializable(with = RawNumberSerializer::class) val areaSqm: String? = null,
+    @JsonNames("capacity", "maxHeadcount") val maxCapacity: Int? = null,
+    val buildingUse: String? = null, val commercialTheme: String? = null,
+    val dailyPrice: Int? = null, @JsonNames("negotiable") val priceNegotiable: Boolean? = null,
+    val equipment: String? = null,
+    @JsonNames("includedEquipment") val equipmentIncluded: String? = null,
+    @JsonNames("extraCostEquipment") val equipmentExtraCost: String? = null,
+    @JsonNames("selfPrepareEquipment", "bringOwnEquipment") val equipmentSelfPrepare: String? = null,
+    @JsonNames("unavailableEquipment", "unknownEquipment") val equipmentUnavailable: String? = null,
+    val facilities: List<String> = emptyList(), val activityTypes: List<String> = emptyList(),
     val availableDates: List<String> = emptyList(), val photos: List<SpacePhotoResponse> = emptyList(), val provider: ProviderProfile? = null,
     val favoriteCount: Int? = null, val reviewCount: Int? = null, @Serializable(with = RawNumberSerializer::class) val ratingAverage: String? = null,
     val favorited: Boolean? = null,

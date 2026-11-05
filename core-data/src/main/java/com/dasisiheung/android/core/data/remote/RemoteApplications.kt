@@ -55,7 +55,8 @@ data class ApplicationResponse(
     val id: Long, val status: String? = null, val statusReason: String? = null, val space: ApplicationSpaceInfo? = null, val applicant: ApplicantInfo? = null,
     val activityType: String? = null, val activityTitle: String? = null, val plan: String? = null, val headcount: Int? = null, val startDate: String? = null, val endDate: String? = null,
     val days: Int? = null, val listDailyPrice: Int? = null, val listTotalPrice: Int? = null, val totalPrice: Int? = null, val negotiationStatus: String? = null,
-    val pendingOfferAmount: Int? = null, val offers: List<PriceOfferResponse> = emptyList(), val createdAt: String? = null, val decidedAt: String? = null,
+    val pendingOfferAmount: Int? = null, val offers: List<PriceOfferResponse> = emptyList(), val conversationId: Long? = null,
+    val createdAt: String? = null, val decidedAt: String? = null,
 ) {
     override fun toString() = "ApplicationResponse(id=$id, status=$status)"
 }
@@ -63,7 +64,7 @@ data class ApplicationResponse(
 data class ApplicationSummaryResponse(
     val id: Long, val status: String? = null, val spaceId: Long? = null, val spaceTitle: String? = null, val thumbnailUrl: String? = null, val applicantName: String? = null,
     val activityType: String? = null, val activityTitle: String? = null, val startDate: String? = null, val endDate: String? = null,
-    val totalPrice: Int? = null, val negotiationStatus: String? = null, val createdAt: String? = null,
+    val totalPrice: Int? = null, val negotiationStatus: String? = null, val conversationId: Long? = null, val createdAt: String? = null,
 ) {
     override fun toString() = "ApplicationSummaryResponse(id=$id, status=$status)"
 }

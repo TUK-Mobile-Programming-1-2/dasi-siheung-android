@@ -16,7 +16,8 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-@Serializable enum class PostCategory { NOTICE, LOCAL_NEWS, SPACE_STORY, RECRUIT, QUESTION }
+/** Server categories (NOTICE..QUESTION) plus the four Figma COM-01 community board categories (TRADE..QUOTE). */
+@Serializable enum class PostCategory { NOTICE, LOCAL_NEWS, SPACE_STORY, RECRUIT, QUESTION, TRADE, NETWORKING, LOCAL_INFO, QUOTE }
 
 @Serializable class PostRequest(val category: PostCategory, val title: String, val content: String)
 @Serializable class CommentRequest(val content: String)

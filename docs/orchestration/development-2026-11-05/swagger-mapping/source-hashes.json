@@ -67,12 +67,12 @@
    "changedSinceCodexFreeze": true
   },
   "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt": {
-   "sha256": "4e39bb2ff6990e50c90d2512e6ee7b7ed1bf1e96d40e094e019af273cb8ef25e",
-   "changedSinceCodexFreeze": false
+   "sha256": "06888882773df51e483fd816d48396b4ce643487b66b45b694d0a01f89c30dfe",
+   "changedSinceCodexFreeze": true
   },
   "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt": {
-   "sha256": "03e434ce12457c142ecc46015ebb5ff7bfe305eea8a9d9b298f4d765a87228f5",
-   "changedSinceCodexFreeze": false
+   "sha256": "22f19a2b28c90f080f5aafd50bc9b2a069d306371e1de2b5046cf703f33d5121",
+   "changedSinceCodexFreeze": true
   },
   "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt": {
    "sha256": "c93e5d6afe9f9a53c4d17216e25698c606c2a3cda336d7203a2199e19fc5170c",
@@ -83,12 +83,12 @@
    "changedSinceCodexFreeze": true
   },
   "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt": {
-   "sha256": "7490d522dfc13f92d9ce3828ced4fb0a95f2e0d7dbcc350fd0d5041a4b6f8b85",
-   "changedSinceCodexFreeze": false
+   "sha256": "ca5c81c4d10928c954f8cf19f8a756958d02ad9b962dd5d451a129165417d599",
+   "changedSinceCodexFreeze": true
   },
   "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt": {
-   "sha256": "fd1253640bdb33fd20d4435a65c10cc62929997db7a912aae9ba81794252e1d2",
-   "changedSinceCodexFreeze": false
+   "sha256": "fd6662be86c4f2c89bc4a22b753462ee0fcc2ef2cf67df62f9b31eedb3d35c22",
+   "changedSinceCodexFreeze": true
   },
   "core-data/src/test/java/com/dasisiheung/android/core/data/OptionsTest.kt": {
    "sha256": "7aeff1ab33a63ca653883bd33236a157ccfca665ddd5a7e34555cbad59865f0f",
@@ -115,7 +115,7 @@
    "changedSinceCodexFreeze": false
   },
   "core-data/src/test/java/com/dasisiheung/android/core/data/remote/MobileContractsTest.kt": {
-   "sha256": "a58deef6c5590cb5b158181aa3e0a1b64ad09d060457b520e9f8abebc137c40a",
+   "sha256": "3ca3e25f8f3157d933d686755a32a4728cb1d104576eb24621027f540ebba362",
    "changedSinceCodexFreeze": true
   },
   "core-ui/src/main/java/com/dasisiheung/android/core/ui/DsOverlays.kt": {

@@ -108,6 +108,8 @@ class MobileContractsTest {
         exchange("DELETE", "/api/v1/reviews/4", auth, null, """{"success":true}""") { reviews.delete(auth, 4) }
         exchange("GET", "/api/v1/spaces/5/reviews?page=0&size=20", null, null, page()) { reviews.forSpace(5) }
         exchange("GET", "/api/v1/members/me/reviews?page=0&size=20", auth, null, page()) { reviews.mine(auth) }
+        exchange("GET", "/api/v1/provider/reviews?page=0&size=20", auth, null, page()) { reviews.received(auth) }
+        exchange("GET", "/api/v1/provider/reviews?spaceId=5&page=0&size=20", auth, null, page()) { reviews.received(auth, spaceId = 5) }
     }
 
     @Test fun conversations() {
@@ -126,6 +128,9 @@ class MobileContractsTest {
         val post = """{"success":true,"data":{"id":2,"category":"QUESTION"}}"""
         exchange("GET", "/api/v1/community/posts?page=0&size=20", null, null, page()) { community.posts() }
         exchange("GET", "/api/v1/community/posts?category=NOTICE&keyword=k&page=0&size=20", null, null, page()) { community.posts(PostCategory.NOTICE, "k") }
+        for (cat in listOf(PostCategory.TRADE, PostCategory.NETWORKING, PostCategory.LOCAL_INFO, PostCategory.QUOTE)) {
+            exchange("GET", "/api/v1/community/posts?category=${cat.name}&page=0&size=20", null, null, page()) { community.posts(cat) }
+        }
         exchange("GET", "/api/v1/community/posts/2", null, null, post) { community.post(2) }
         exchange("GET", "/api/v1/community/posts/2", auth, null, post) { community.post(2, auth) }
         exchange("POST", "/api/v1/community/posts", auth, """{"category":"QUESTION","title":"t","content":"c"}""", post, 201) { community.write(auth, PostRequest(PostCategory.QUESTION, "t", "c")) }
@@ -173,14 +178,20 @@ class MobileContractsTest {
     // ---- decoding against the spec's schemas ----
 
     @Test fun fullResponsesKeepNullsUnknownCodesRawNumbersAndTimes() {
-        val detail = exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":9007199254740993,"region":"FUTURE_REGION","title":"공간","areaSqm":33.060,"buildingUse":"FUTURE","dailyPrice":50000,
+        val detail = exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":9007199254740993,"region":"FUTURE_REGION","title":"공간","areaSqm":33.060,"capacity":20,"negotiable":true,"equipment":"요약","includedEquipment":"의자","equipmentExtraCost":"빔","selfPrepareEquipment":"노트북","unavailableEquipment":"주차","buildingUse":"FUTURE","dailyPrice":50000,
             "facilities":["WIFI","FUTURE"],"activityTypes":["CLASS"],"availableDates":["2026-12-01"],"photos":[{"id":1,"url":"u","sortOrder":0}],"provider":{"id":2,"name":"n"},"favoriteCount":1,"reviewCount":0,"ratingAverage":null,"favorited":false,"brandNew":1}}""") { spaces.detail(5) }!!
         assertEquals(9007199254740993L, detail.id); assertEquals("FUTURE_REGION", detail.region); assertEquals("33.060", detail.areaSqm)
+        assertEquals(20, detail.maxCapacity); assertEquals(true, detail.priceNegotiable); assertEquals("요약", detail.equipment)
+        assertEquals("의자", detail.equipmentIncluded); assertEquals("빔", detail.equipmentExtraCost); assertEquals("노트북", detail.equipmentSelfPrepare); assertEquals("주차", detail.equipmentUnavailable)
         assertNull(detail.ratingAverage); assertEquals(listOf("WIFI", "FUTURE"), detail.facilities); assertNull(detail.description)
 
         val application = exchange("GET", "/api/v1/applications/3", auth, null, """{"success":true,"data":{"id":3,"status":"FUTURE","space":{"id":5,"thumbnailUrl":null},"applicant":{"id":6,"name":"n"},
-            "negotiationStatus":"WAITING_PROVIDER","pendingOfferAmount":null,"offers":[{"id":1,"proposerSide":"APPLICANT","amount":10,"acceptedAt":null,"createdAt":"2026-11-05T10:00:00"}],"decidedAt":null}}""") { applications.detail(auth, 3) }!!
-        assertEquals("FUTURE", application.status); assertEquals(1, application.offers.size); assertEquals("2026-11-05T10:00:00", application.offers.single().createdAt); assertNull(application.decidedAt)
+            "negotiationStatus":"WAITING_PROVIDER","pendingOfferAmount":null,"offers":[{"id":1,"proposerSide":"APPLICANT","amount":10,"acceptedAt":null,"createdAt":"2026-11-05T10:00:00"}],"conversationId":12,"decidedAt":null}}""") { applications.detail(auth, 3) }!!
+        assertEquals("FUTURE", application.status); assertEquals(1, application.offers.size); assertEquals(12L, application.conversationId)
+        assertEquals("2026-11-05T10:00:00", application.offers.single().createdAt); assertNull(application.decidedAt)
+
+        val summaryPage = exchange("GET", "/api/v1/applications?page=0&size=20", auth, null, page("""{"id":9,"status":"PENDING","conversationId":15}""")) { applications.mine(auth) }!!
+        assertEquals(15L, summaryPage.content.single().conversationId)
 
         val map = exchange("GET", "/api/v1/spaces/map?swLat=1.0&swLng=2.0&neLat=3.0&neLng=4.0", null, null, """{"success":true,"data":{"markers":[{"id":1,"latitude":37.5,"longitude":126.7}],"truncated":true}}""") { spaces.markers(1.0, 2.0, 3.0, 4.0) }!!
         assertEquals(true, map.truncated); assertEquals(37.5, map.markers.single().latitude!!, 0.0)
@@ -197,12 +208,12 @@ class MobileContractsTest {
         val printed = listOf(
             ActivityPhotoResponse(1, url = "https://signed", uploaderName = "홍길동"), MessageResponse(1, content = "비밀", senderName = "홍길동"),
             ConversationResponse(1, lastMessagePreview = "비밀", counterpart = Counterpart(2, "홍길동")), ReviewResponse(1, content = "비밀", reviewerName = "홍길동"),
-            SpaceDetailResponse(1, address = "주소", latitude = 37.5), ApplicationResponse(1, plan = "비밀", applicant = ApplicantInfo(2, "홍길동")),
+            SpaceDetailResponse(1, address = "주소", latitude = 37.5, equipment = "비품비밀", equipmentIncluded = "포함비밀"), ApplicationResponse(1, plan = "비밀", applicant = ApplicantInfo(2, "홍길동")),
             PostDetailResponse(1, content = "비밀", author = AuthorInfo(2, "홍길동")), ReportResponse(1, detail = "비밀"),
             com.dasisiheung.android.core.data.MemberSummary(1, "secret@example.com", "홍길동", "USER"),
             com.dasisiheung.android.core.data.MyProfile(1, "secret@example.com", "홍길동", "01012345678", "USER", "ACTIVE", "2026-01-01"),
         ).joinToString()
-        listOf("signed", "홍길동", "비밀", "주소", "37.5", "secret@example.com", "01012345678").forEach { assertFalse(it, printed.contains(it)) }
+        listOf("signed", "홍길동", "비밀", "주소", "37.5", "비품비밀", "포함비밀", "secret@example.com", "01012345678").forEach { assertFalse(it, printed.contains(it)) }
     }
 
     // ---- failures ----

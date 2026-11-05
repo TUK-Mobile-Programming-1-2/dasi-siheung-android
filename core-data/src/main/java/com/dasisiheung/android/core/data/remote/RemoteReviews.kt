@@ -27,7 +27,7 @@ data class ReviewResponse(
     override fun toString() = "ReviewResponse(id=$id, rating=$rating)"
 }
 
-/** The provider's reply (POST /reviews/{id}/reply) belongs to the provider adapters. */
+/** The provider's reply (POST /reviews/{id}/reply) belongs to the provider adapters; [received] lists reviews across the provider's spaces. */
 interface RemoteReviewsApi {
     @POST("api/v1/applications/{applicationId}/review")
     suspend fun write(@Header("Authorization") authorization: String, @Path("applicationId") applicationId: Long, @Body request: ReviewRequest): Response<Envelope<ReviewResponse>>
@@ -39,6 +39,8 @@ interface RemoteReviewsApi {
     suspend fun forSpace(@Path("spaceId") spaceId: Long, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ReviewResponse>>>
     @GET("api/v1/members/me/reviews")
     suspend fun mine(@Header("Authorization") authorization: String, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ReviewResponse>>>
+    @GET("api/v1/provider/reviews")
+    suspend fun received(@Header("Authorization") authorization: String, @Query("spaceId") spaceId: Long?, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ReviewResponse>>>
 }
 
 class RemoteReviews(private val api: RemoteReviewsApi) {
@@ -47,4 +49,5 @@ class RemoteReviews(private val api: RemoteReviewsApi) {
     suspend fun delete(authorization: String, reviewId: Long) = apiCall { api.delete(authorization, reviewId) }
     suspend fun forSpace(spaceId: Long, query: PageQuery = PageQuery()) = apiCall { api.forSpace(spaceId, query.page, query.size) }
     suspend fun mine(authorization: String, query: PageQuery = PageQuery()) = apiCall { api.mine(authorization, query.page, query.size) }
+    suspend fun received(authorization: String, spaceId: Long? = null, query: PageQuery = PageQuery()) = apiCall { api.received(authorization, spaceId, query.page, query.size) }
 }
