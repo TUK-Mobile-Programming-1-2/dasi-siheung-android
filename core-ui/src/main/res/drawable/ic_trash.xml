@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/trash (내 게시글 메뉴 삭제하기) (04 커뮤니티). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <path
+        android:pathData="M4.58333 6.41667H6.41667M6.41667 6.41667H9.16667M6.41667 6.41667L7.33333 18.3333H14.6667L15.5833 6.41667M9.16667 6.41667H12.8333M9.16667 6.41667V3.66667H12.8333V6.41667M12.8333 6.41667H15.5833M15.5833 6.41667H17.4167"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
