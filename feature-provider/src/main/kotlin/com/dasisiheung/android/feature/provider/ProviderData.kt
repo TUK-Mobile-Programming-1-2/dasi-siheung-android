@@ -32,7 +32,10 @@ data class Space(
     /** Null: a code this build does not know. The card says so instead of folding it into a known state. */
     val status: SpaceStatus?,
     val fixReason: String? = null,
-)
+) {
+    // Names and reasons are user text; keep them out of logs and crash reports.
+    override fun toString() = "Space(id=$id, status=$status)"
+}
 
 /**
  * Server ApplicationStatus, one-to-one. CLOSED is the server closing an overlapping pending request when another one
@@ -70,7 +73,10 @@ data class SpaceRequest(
     val statusReason: String? = null,
     /** A price offer is waiting for an answer: [agreedPrice] is not final and the server refuses approval. */
     val negotiating: Boolean = false,
-)
+) {
+    // Applicant, plan and reasons are personal text; keep them out of logs and crash reports.
+    override fun toString() = "SpaceRequest(id=$id, spaceId=$spaceId, status=$status)"
+}
 
 enum class Overlap(val label: String) { Partial("부분 겹침"), Full("전체 겹침") }
 
@@ -152,6 +158,9 @@ data class SpaceDraft(
     val facilityCodes: Set<String> = emptySet(),
     val buildingUseCode: String? = null,
 ) : java.io.Serializable {
+    // Address and name are personal text; print only whether a step's data exists.
+    override fun toString() = "SpaceDraft(proof=${proof != null}, photos=${photos.size})"
+
     internal fun forRestore() = copy(
         proof = proof?.copy(access = AttachmentAccess.NeedsCheck),
         photos = photos.map { it.copy(access = AttachmentAccess.NeedsCheck) },
