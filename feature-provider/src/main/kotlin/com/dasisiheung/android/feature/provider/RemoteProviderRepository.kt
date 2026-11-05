@@ -53,6 +53,17 @@ class RemoteProviderRepository(
     override suspend fun request(id: String): SpaceRequest =
         read { remote.applications.detail(it, id.toLong()) }.toRequest() ?: throw IOException("unknown request status")
 
+    override suspend fun reviews(): List<ReceivedReview> = allPages { auth, page ->
+        remote.reviews.list(auth, page).also {
+            if (it is ApiResult.Failure && it.status in listOf(404, 405)) {
+                throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
+            }
+        }
+    }.map {
+        if (it.id <= 0) throw IOException("invalid review id")
+        ReceivedReview(it.id.toString(), it.spaceTitle ?: "이름 없는 공간", it.reviewerName ?: "이름 없음", it.rating, it.content.orEmpty(), it.reply)
+    }.uniqueIds { it.id }
+
     override suspend fun approve(id: String): SpaceRequest =
         decide { remote.applications.approve(it, id.toLong()) }.checkedDecision(id, RequestStatus.Approved)
 
@@ -200,6 +211,7 @@ private fun ApplicationSummaryResponse.toRequest(): SpaceRequest? = RequestStatu
     SpaceRequest(
         id.toString(), spaceId.toString(), applicantName ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan = null, status = it, negotiating = isNegotiating(negotiationStatus),
+        conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
     )
 }
 
@@ -207,6 +219,7 @@ private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromS
     SpaceRequest(
         id.toString(), space?.id?.toString().orEmpty(), applicant?.name ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan.orEmpty(), it, statusReason, isNegotiating(negotiationStatus),
+        conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
     )
 }
 

@@ -19,6 +19,8 @@ data class ApplicationSummaryResponse(
     val id: Long, val status: String, val spaceId: Long, val spaceTitle: String? = null, val thumbnailUrl: String? = null,
     val applicantName: String? = null, val activityType: String? = null, val activityTitle: String? = null,
     val startDate: String, val endDate: String, val totalPrice: Int, val negotiationStatus: String? = null, val createdAt: String? = null,
+    /** Optional until the backend deploys the conversation link; an application id is never its fallback. */
+    val conversationId: Long? = null,
 ) {
     override fun toString() = "ApplicationSummaryResponse(id=$id, status=$status)"
 }
@@ -46,6 +48,7 @@ data class ApplicationResponse(
     val plan: String? = null, val headcount: Int? = null, val startDate: String, val endDate: String, val days: Int? = null,
     val listDailyPrice: Int? = null, val listTotalPrice: Int? = null, val totalPrice: Int, val negotiationStatus: String? = null,
     val pendingOfferAmount: Int? = null, val offers: List<PriceOfferResponse> = emptyList(), val createdAt: String? = null, val decidedAt: String? = null,
+    val conversationId: Long? = null,
 ) {
     override fun toString() = "ApplicationResponse(id=$id, status=$status)"
 }
@@ -97,7 +100,7 @@ fun providerRemote(baseUrl: String = BuildConfig.API_BASE_URL): ProviderRemote {
         RemoteProviderSpaces(reads.create()),
         RemoteProviderApplications(reads.create(), writes.create()),
         RemoteProviderSpaceWrites(writes.create(), uploads.create()),
-        RemoteProviderReviews(writes.create()),
+        RemoteProviderReviews(reads.create(), writes.create()),
         OptionsRepository(reads.create()),
     )
 }

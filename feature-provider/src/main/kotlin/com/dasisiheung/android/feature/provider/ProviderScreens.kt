@@ -82,6 +82,7 @@ typealias ProviderBottomBar = @Composable (active: ProviderTab, onSelect: (Provi
  * [bottomBar] only on them (hidden over registration, review and dialogs); the default is [ProviderTabBar], a host with
  * the shared core-ui bar passes it here, and null hides the bar. [onTabSelected] receives Chat/My, which
  * the host owns; null [onTabSelected]/[onOpenChat] means the host has no such screen and the action says so.
+ * [onOpenChat] receives only a server conversation id; an absent link reports unavailable without a request-id fallback.
  * A host that shows common screens beside this route passes [providerViewModel] for a shared owner (see ProviderHost.kt).
  * Any other custom [viewModel] must pass `AndroidProviderAttachments(context.applicationContext.contentResolver)` as
  * its attachmentReader; otherwise every file selection is rejected.
@@ -90,7 +91,7 @@ typealias ProviderBottomBar = @Composable (active: ProviderTab, onSelect: (Provi
 fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: ((ProviderTab) -> Unit)? = null,
-    onOpenChat: ((requestId: String) -> Unit)? = null,
+    onOpenChat: ((conversationId: String) -> Unit)? = null,
     viewModel: ProviderViewModel,
     facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
     buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
@@ -120,6 +121,8 @@ fun ProviderRoute(
                 is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
                 is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
                 is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilityChoices, useChoices, proofChoices)
+                ProviderScreen.Reviews -> ProviderReviewsScreen(state, viewModel)
+                is ProviderScreen.Reply -> ProviderReplyScreen(state, s.reviewId, viewModel)
             }
             if (state.detailLoading) Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = .9f)), Alignment.Center) { CircularProgressIndicator(color = c.point) }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
@@ -246,6 +249,9 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     Stat(state.pendingCount, "대기 신청", c.pointText, c)
                 }
+            }
+            item {
+                Btn("받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { vm.openReviews() }
             }
             if (state.spaces.isEmpty()) item {
                 Column(Modifier.padding(16.dp, 24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,

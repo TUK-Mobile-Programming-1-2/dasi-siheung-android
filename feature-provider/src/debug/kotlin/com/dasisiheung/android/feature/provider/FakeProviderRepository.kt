@@ -24,11 +24,12 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
     )
     var requests = listOf(
         SpaceRequest("r1", "s1", "홍길동", "팝업 판매 · 공예품", d, d.plusDays(2), 85_000,
-            "시흥 로컬 청년 창작자들과 함께 자체 제작 수공예품을 전시 및 판매합니다."),
+            "시흥 로컬 청년 창작자들과 함께 자체 제작 수공예품을 전시 및 판매합니다.", conversationId = "101"),
         SpaceRequest("r2", "s1", "김OO", "전시", d.plusDays(1), d.plusDays(2), 60_000, "소규모 사진 전시"),
         SpaceRequest("r3", "s1", "박OO", "워크숍", d, d.plusDays(2), 90_000, "가죽 공예 원데이 클래스"),
     )
     var failNext = false
+    var receivedReviews = listOf(ReceivedReview("1", "시연용 공간", "시연 작성자", 5, "기기 안의 모의 후기입니다.", null))
     /** Holds what a detail read returns, by space id; a space with no entry has fixture fields only. */
     val details = HashMap<String, SpaceDetail>()
     private var nextFile = 100
@@ -138,5 +139,13 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
         details[id] = detail(id).let { it.copy(proofs = it.proofs.filterNot { p -> p.id == proofId }) }
     }
 
-    override suspend fun replyToReview(reviewId: String, content: String): ReviewReply { step(); return ReviewReply(reviewId, content.trim()) }
+    override suspend fun reviews(): List<ReceivedReview> { step(); return receivedReviews }
+
+    override suspend fun replyToReview(reviewId: String, content: String): ReviewReply {
+        step()
+        reviewReplyError(content)?.let { throw SpaceRefusedException(it) }
+        if (receivedReviews.none { it.id == reviewId }) throw SpaceRefusedException("후기를 찾을 수 없어요")
+        receivedReviews = receivedReviews.map { if (it.id == reviewId) it.copy(reply = content.trim()) else it }
+        return ReviewReply(reviewId, content.trim())
+    }
 }

@@ -240,6 +240,34 @@ class RemoteProviderWritesTest {
         assertEquals(auth, request.headers["Authorization"])
     }
 
+    @Test fun conversationLinksAreOptionalAndKeepLongPrecision() = runBlocking {
+        val row = """{"id":1,"status":"PENDING","spaceId":2,"startDate":"2026-11-06","endDate":"2026-11-07","totalPrice":0}"""
+        for (link in listOf("", ",\"conversationId\":null", ",\"conversationId\":9007199254740993")) {
+            val data = row.dropLast(1) + link + "}"
+            server.enqueue(json(200, """{"success":true,"data":{"content":[$data],"page":0,"size":20,"totalElements":1,"totalPages":1,"hasNext":false}}"""))
+            val summary = (applications.list(auth) as ApiResult.Success).data!!.content.single()
+            server.enqueue(json(200, """{"success":true,"data":$data}"""))
+            val detail = (applications.detail(auth, 1) as ApiResult.Success).data!!
+            val expected = if (link.contains("9007199254740993")) 9007199254740993L else null
+            assertEquals(expected, summary.conversationId); assertEquals(expected, detail.conversationId)
+            taken(); taken()
+        }
+    }
+
+    /** A user-requested future mapping tested locally, not evidence that the endpoint is deployed. */
+    @Test fun receivedReviewsCarryAuthAndPageQueryAndDoNotHideAnUnavailableEndpoint() = runBlocking {
+        server.enqueue(json(200, """{"success":true,"data":{"content":[{"id":7,"rating":5,"content":"후기","reply":null}],"page":1,"size":20,"totalElements":21,"totalPages":2,"hasNext":false}}"""))
+        val page = (reviews.list(auth, PageQuery(1, 20)) as ApiResult.Success).data!!
+        assertEquals(7L, page.content.single().id); assertEquals(1, page.page); assertNull(page.content.single().reply)
+        val req = taken()
+        assertEquals("GET", req.method); assertEquals("/api/v1/provider/reviews?page=1&size=20", req.target)
+        assertEquals(auth, req.headers["Authorization"])
+        server.enqueue(json(404, """{"success":false,"error":{"code":"NOT_FOUND","message":"unavailable"}}"""))
+        assertEquals(404, (reviews.list(auth) as ApiResult.Failure).status)
+        taken()
+        Unit
+    }
+
     @Test fun aChangedFileSizeStopsTheStreamAndClosesIt() {
         for (actual in listOf(2, 4)) {
             var closed = false

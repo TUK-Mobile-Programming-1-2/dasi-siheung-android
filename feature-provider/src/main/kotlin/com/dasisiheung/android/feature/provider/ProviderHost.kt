@@ -41,10 +41,10 @@ data class ProviderCommonExits(
     val openApplicationDetail: (requestId: String) -> Unit,
     /** Chat list empty state "browse spaces": for a provider, 내 공간. */
     val browseSpaces: () -> Unit,
-    /** 찜한 공간 / 내 후기 are creator screens with no provider counterpart. */
+    /** 찜한 공간 is creator-owned. For a provider, openReviews opens received reviews. */
     val openFavorites: (() -> Unit)? = null,
     val openReviews: (() -> Unit)? = null,
-    /** The user-branch conversation screen is still TODO, and a provider request id is not a conversation id. */
+    /** Host-owned conversation screen; receives only a server conversation id. */
     val openConversation: ((conversationId: String) -> Unit)? = null,
 )
 
@@ -56,4 +56,5 @@ fun ProviderViewModel.commonExits(toProvider: () -> Unit) = ProviderCommonExits(
     openApplications = { toProvider(); showRoot(ProviderTab.Requests) },
     openApplicationDetail = { id -> toProvider(); openRequest(id) },
     browseSpaces = { toProvider(); showRoot(ProviderTab.MySpace) },
+    openReviews = { toProvider(); openReviews() },
 )

@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.ServerSession
 import com.dasisiheung.android.core.data.SessionStore
 import com.dasisiheung.android.core.data.SessionTokens
@@ -17,6 +18,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -68,6 +71,7 @@ class RemoteProviderRepositoryTest {
     private val session = ServerSession(store, retrofit.create(), retrofit.create())
     private val remote = providerRemote(server.url("/").toString())
     private val main: ExecutorCoroutineDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val viewModels = ArrayList<ProviderViewModel>()
 
     private fun script(key: String, code: Int, body: String) {
         scripts.getOrPut(key) { ConcurrentLinkedQueue() } += MockResponse.Builder().code(code).body(body).build()
@@ -103,13 +107,20 @@ class RemoteProviderRepositoryTest {
     }
     @After fun tearDown() {
         holds.values.forEach { it.countDown() }
+        // A real executor can still deliver a read or collect session state after an assertion.
+        // Finish those scopes before replacing Dispatchers.Main for the next test.
+        runBlocking(main) {
+            val jobs = viewModels.mapNotNull { it.viewModelScope.coroutineContext[Job] }
+            jobs.forEach { it.cancel() }
+            jobs.joinAll()
+        }
         Dispatchers.resetMain(); main.close(); server.close()
     }
 
     private fun load(spaces: String = page(spaceJson(1)), requests: String = page(summaryJson(5))) {
         script(spacesKey, 200, spaces); script(requestsKey, 200, requests)
     }
-    private fun vm() = ProviderViewModel(repo, SavedStateHandle())
+    private fun vm() = ProviderViewModel(repo, SavedStateHandle()).also { viewModels += it }
     private fun ProviderViewModel.await(condition: (ProviderUiState) -> Boolean) =
         runBlocking { withTimeout(5_000) { state.first(condition) } }
     private fun ProviderViewModel.loaded() = await { !it.loading && it.error == null }
@@ -377,6 +388,38 @@ class RemoteProviderRepositoryTest {
         assertEquals("""{"content":"감사해요"}""", seen.last().body)
     }
 
+    @Test fun conversationLinksMapFromBothListAndDetailWithoutInventingAnId() = runBlocking {
+        for (link in listOf("null", "0", "-1", "9007199254740993")) {
+            val expected = link.takeIf { it == "9007199254740993" }
+            script(requestsKey, 200, page(summaryJson(5).dropLast(1) + ",\"conversationId\":$link}"))
+            assertEquals(expected, repo.requests().single().conversationId)
+            script("GET /api/v1/applications/5", 200, ok(detailJson(5).dropLast(1) + ",\"conversationId\":$link}"))
+            assertEquals(expected, repo.request("5").conversationId)
+        }
+        script(requestsKey, 200, page(summaryJson(5)))
+        assertNull(repo.requests().single().conversationId)
+    }
+
+    @Test fun receivedReviewsReadAllPagesAndKeepUnavailabilityAndAuthorizationFailures() = runBlocking {
+        val key = "GET /api/v1/provider/reviews"
+        val review = """{"id":8,"spaceTitle":"fixture","reviewerName":"fixture author","rating":5,"content":"fixture content","reply":null}"""
+        script(key, 200, ok("""{"content":[$review],"page":0,"size":100,"totalElements":2,"totalPages":2,"hasNext":true}"""))
+        script(key, 200, ok("""{"content":[{"id":9,"reply":"existing"}],"page":1,"size":100,"totalElements":2,"totalPages":2,"hasNext":false}"""))
+        val rows = repo.reviews()
+        assertEquals(listOf("8", "9"), rows.map { it.id }); assertEquals("existing", rows[1].reply)
+        assertFalse(rows.toString().contains("fixture")); assertEquals(2, count(key))
+        script(key, 404, refused("NOT_FOUND", "unavailable"))
+        assertThrows(ProviderFeatureUnavailableException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 403, refused("FORBIDDEN", "no access"))
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 200, page(review, pageIndex = 2))
+        assertThrows(IOException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 200, page("$review,$review"))
+        assertThrows(IOException::class.java) { runBlocking { repo.reviews() } }
+        script(key, 200, page(""))
+        assertTrue(repo.reviews().isEmpty())
+    }
+
     @Test fun invalidPageAndDuplicateIdsFailWithoutShowingAPartialList() {
         script(spacesKey, 200, page(spaceJson(1), pageIndex = 2))
         assertThrows(IOException::class.java) { runBlocking { repo.spaces() } }
@@ -435,7 +478,7 @@ class RemoteProviderRepositoryTest {
 
     @Test fun aWholeRegistrationReachesTheServerInOrderAndOnlyThenSaysSo() {
         load()
-        val vm = ProviderViewModel(repo, SavedStateHandle(), reader); vm.loaded()
+        val vm = ProviderViewModel(repo, SavedStateHandle(), reader).also { viewModels += it }; vm.loaded()
         script("POST /api/v1/provider/spaces", 201, ok(editableSpace))
         script("POST /api/v1/provider/spaces/1/proofs", 201, ok("""{"id":20,"fileSize":3}"""))
         script("POST /api/v1/provider/spaces/1/photos", 201, ok("""[{"id":10,"sortOrder":0}]"""))
@@ -454,7 +497,7 @@ class RemoteProviderRepositoryTest {
 
     @Test fun aLostRegistrationAnswerLeavesTheFormAskingAndSendsNothingElse() {
         load()
-        val vm = ProviderViewModel(repo, SavedStateHandle(), reader); vm.loaded()
+        val vm = ProviderViewModel(repo, SavedStateHandle(), reader).also { viewModels += it }; vm.loaded()
         val key = "POST /api/v1/provider/spaces"
         script(key, 502, "<html>bad gateway</html>")
         load()

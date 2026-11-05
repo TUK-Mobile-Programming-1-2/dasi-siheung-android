@@ -34,6 +34,8 @@ sealed interface ProviderScreen {
     data class Requests(val tab: RequestStatus = RequestStatus.Pending) : ProviderScreen
     data class Review(val requestId: String, val confirm: ReviewConfirm? = null) : ProviderScreen
     data class Register(val step: Int = 0) : ProviderScreen
+    data object Reviews : ProviderScreen
+    data class Reply(val reviewId: String) : ProviderScreen
 }
 
 data class ProviderUiState(
@@ -70,6 +72,12 @@ data class ProviderUiState(
     val fileDeletion: FileDeletion? = null,
     /** "2/5" while files go up, one request each. */
     val uploadProgress: String? = null,
+    val reviews: List<ReceivedReview> = emptyList(),
+    val reviewsLoading: Boolean = false,
+    val reviewsError: String? = null,
+    val replyText: String = "",
+    val replyError: String? = null,
+    val replyOutcomeUnknown: Boolean = false,
 ) {
     // Plan, reject reason, error texts and the lists' contents are not printed; the lists redact themselves.
     override fun toString() = "ProviderUiState(loading=$loading, screen=$screen, spaces=${spaces.size}, requests=${requests.size})"
@@ -120,6 +128,9 @@ class ProviderViewModel(
     private var planJob: Job? = null
     private var detailJob: Job? = null
     private var optionsJob: Job? = null
+    private var reviewsJob: Job? = null
+    private var replyJob: Job? = null
+    private var reviewsTicket = 0
     private var detailTicket = 0
     private var active = true
     private var initialDraft: SpaceDraft? = saved.get<Any?>("provider_initial_draft") as? SpaceDraft
@@ -173,14 +184,18 @@ class ProviderViewModel(
 
     /** 401/403 on a read: what this account saw must not stay on screen. The root shows why and can retry. */
     private fun denied(message: String?) {
+        reviewsTicket++
+        reviewsJob?.cancel()
+        replyJob?.cancel()
         filesChanged = false
         closeEditing()
         spacesRevision++
         requestsRevision++
         deferredLink = null
         _state.update {
-            it.copy(loading = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
-                reviewPlan = null, stack = listOf(it.stack.first()))
+            it.copy(loading = false, submitting = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
+                reviewPlan = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
+                reviewsError = null, replyText = "", replyError = null, replyOutcomeUnknown = false)
         }
     }
 
@@ -311,12 +326,18 @@ class ProviderViewModel(
     private fun loadReviewPlan(id: String) {
         planJob?.cancel()
         _state.update { it.copy(reviewPlan = null, reviewPlanFailed = false) }
-        if (_state.value.requests.firstOrNull { it.id == id }?.plan != null) return
+        val row = _state.value.requests.firstOrNull { it.id == id }
+        if (row?.plan != null && (row.conversationId != null || !_state.value.serverBacked)) return
         fun stillOpen() = (_state.value.screen as? ProviderScreen.Review)?.requestId == id
         planJob = viewModelScope.launch {
             try {
-                val plan = repo.request(id).plan
-                if (stillOpen()) _state.update { it.copy(reviewPlan = plan.orEmpty()) }
+                val detail = repo.request(id)
+                check(detail.id == id && detail.spaceId == row?.spaceId) { "request detail mismatch" }
+                if (stillOpen()) _state.update { state ->
+                    state.copy(reviewPlan = detail.plan.orEmpty(), requests = state.requests.map {
+                        if (it.id == id) it.copy(conversationId = detail.conversationId) else it
+                    })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ProviderAccessException) {
@@ -342,11 +363,18 @@ class ProviderViewModel(
             top is ProviderScreen.Review && top.confirm != null -> cancelConfirm()
             top is ProviderScreen.Register && top.step > 0 -> replaceTop(ProviderScreen.Register(top.step - 1))
             s.stack.size > 1 -> {
+                if (top is ProviderScreen.Reviews || top is ProviderScreen.Reply) {
+                    reviewsTicket++
+                    reviewsJob?.cancel()
+                }
                 if (top is ProviderScreen.Register) {
                     cancelAttachmentWork()
                     if (s.editing) closeEditing()
                 }
-                _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null) }
+                _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null,
+                    reviewsLoading = false, replyText = "", replyError = null, replyOutcomeUnknown = false) }
+                // A canceled list read must not leave an empty, apparently successful inbox after returning from a reply.
+                if (top is ProviderScreen.Reply) loadReviews()
             }
             // Standard Android tabs: back from a non-start root returns to the start tab before leaving.
             top is ProviderScreen.Requests -> selectTab(ProviderTab.MySpace)
@@ -437,7 +465,94 @@ class ProviderViewModel(
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
         if (s.submitting || review.confirm != null || review.requestId != requestId) return
-        host?.invoke(requestId) ?: hostUnavailable(ProviderTab.Chat)
+        val conversationId = s.requests.firstOrNull { it.id == requestId }?.conversationId?.takeIf { it.isNotBlank() }
+        if (conversationId == null) {
+            _state.update { it.copy(toast = "이 신청의 채팅 연결 정보가 아직 없어요") }
+            return
+        }
+        host?.invoke(conversationId) ?: hostUnavailable(ProviderTab.Chat)
+    }
+
+    /** Provider-owned received reviews; never discards a registration draft or another open flow. */
+    fun openReviews(): Boolean {
+        val s = _state.value
+        if (!active || s.submitting || s.detailLoading || !s.showsTabBar) return false
+        deferredLink = null
+        open(ProviderScreen.Reviews)
+        loadReviews()
+        return _state.value.screen == ProviderScreen.Reviews
+    }
+
+    fun loadReviews() {
+        val s = _state.value
+        if (!active || s.submitting || s.screen != ProviderScreen.Reviews) return
+        reviewsJob?.cancel()
+        val ticket = ++reviewsTicket
+        _state.update { it.copy(reviewsLoading = true, reviewsError = null) }
+        reviewsJob = viewModelScope.launch {
+            try {
+                val reviews = repo.reviews()
+                currentCoroutineContext().ensureActive()
+                if (active && ticket == reviewsTicket && _state.value.screen == ProviderScreen.Reviews) {
+                    _state.update { it.copy(reviews = reviews, reviewsLoading = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ProviderAccessException) {
+                if (active && ticket == reviewsTicket) denied(e.message)
+            } catch (e: Exception) {
+                if (active && ticket == reviewsTicket) _state.update {
+                    it.copy(reviewsLoading = false, reviewsError = if (e is ProviderFeatureUnavailableException) e.message else "받은 후기를 불러오지 못했어요")
+                }
+            }
+        }
+    }
+
+    fun openReply(id: String) {
+        val s = _state.value
+        if (!active || s.submitting || s.screen != ProviderScreen.Reviews || s.reviewsLoading || s.reviewsError != null) return
+        val review = s.reviews.firstOrNull { it.id == id } ?: return
+        _state.update { it.copy(stack = it.stack + ProviderScreen.Reply(id), replyText = review.reply.orEmpty(), replyError = null, replyOutcomeUnknown = false) }
+    }
+
+    fun editReply(text: String) {
+        val s = _state.value
+        if (!active || s.submitting || s.replyOutcomeUnknown || s.screen !is ProviderScreen.Reply) return
+        _state.update { it.copy(replyText = text.take(MAX_REVIEW_REPLY + 1), replyError = null) }
+    }
+
+    fun sendReply() {
+        val s = _state.value
+        val screen = s.screen as? ProviderScreen.Reply ?: return
+        if (!active || s.submitting || s.replyOutcomeUnknown || s.reviews.none { it.id == screen.reviewId }) return
+        reviewReplyError(s.replyText)?.let { error -> _state.update { it.copy(replyError = error) }; return }
+        val content = s.replyText.trim()
+        _state.update { it.copy(submitting = true, replyError = null) }
+        replyJob = viewModelScope.launch {
+            try {
+                val reply = repo.replyToReview(screen.reviewId, content)
+                currentCoroutineContext().ensureActive()
+                if (!active || _state.value.screen != screen) return@launch
+                if (reply.reviewId != screen.reviewId || reply.reply == null) throw DecisionOutcomeUnknownException("답글 결과를 확인하지 못했어요")
+                _state.update { state -> state.copy(submitting = false, stack = state.stack.dropLast(1),
+                    reviews = state.reviews.map { if (it.id == reply.reviewId) it.copy(reply = reply.reply) else it },
+                    replyText = "", replyError = null, replyOutcomeUnknown = false, toast = if (state.serverBacked) "답글을 저장했어요" else "기기 안에서 답글을 모의 저장했어요") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ProviderAccessException) {
+                if (active) { _state.update { it.copy(submitting = false) }; denied(e.message) }
+            } catch (e: Exception) {
+                if (active) _state.update { it.copy(submitting = false,
+                    replyOutcomeUnknown = e !is SpaceRefusedException,
+                    replyError = if (e is SpaceRefusedException) e.message else "답글 처리 결과를 확인하지 못했어요. 목록을 새로 확인해 주세요") }
+            }
+        }
+    }
+
+    fun refreshReviewsAfterReply() {
+        val s = _state.value
+        if (s.screen !is ProviderScreen.Reply || !s.replyOutcomeUnknown || s.submitting) return
+        back()
     }
 
     fun askApprove() = ask(ReviewConfirm.Approve)

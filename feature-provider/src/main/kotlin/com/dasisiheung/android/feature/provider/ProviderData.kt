@@ -74,6 +74,8 @@ data class SpaceRequest(
     val statusReason: String? = null,
     /** A price offer is waiting for an answer: [agreedPrice] is not final and the server refuses approval. */
     val negotiating: Boolean = false,
+    /** Server conversation link only; null means the host cannot open a conversation for this request. */
+    val conversationId: String? = null,
 ) {
     // Applicant, plan and reasons are personal text; keep them out of logs and crash reports.
     override fun toString() = "SpaceRequest(id=$id, spaceId=$spaceId, status=$status)"
@@ -97,6 +99,8 @@ class ApprovalBlockedException(message: String) : IllegalStateException(message)
 
 /** The server answered 401/403. [message] is shown as is. */
 class ProviderAccessException(message: String) : IllegalStateException(message)
+
+class ProviderFeatureUnavailableException(message: String) : IllegalStateException(message)
 
 /** The server refused a space change, so nothing changed. [message] is shown as is. */
 class SpaceRefusedException(message: String) : IllegalStateException(message)
@@ -288,7 +292,19 @@ data class SpaceDetail(
     override fun toString() = "SpaceDetail(id=${draft.spaceId}, status=$status)"
 }
 
-/** The server's review with its reply; no provider screen lists reviews yet, so only the mapping exists. */
+/** In-memory inbox item, never saved to SavedStateHandle or printed with personal text. */
+data class ReceivedReview(
+    val id: String,
+    val spaceTitle: String,
+    val reviewerName: String,
+    val rating: Int?,
+    val content: String,
+    val reply: String?,
+) {
+    override fun toString() = "ReceivedReview(id=$id)"
+}
+
+/** The server-confirmed reply. */
 data class ReviewReply(val reviewId: String, val reply: String?) {
     override fun toString() = "ReviewReply(reviewId=$reviewId)"
 }
@@ -342,6 +358,8 @@ interface ProviderRepository {
     suspend fun proofs(id: String): List<ServerProof>
     suspend fun addProof(id: String, typeCode: String, file: LocalAttachment, open: (LocalAttachment) -> InputStream): ServerProof
     suspend fun deleteProof(id: String, proofId: String)
+    /** Until deployed, the inbox reports unavailable rather than an empty successful list. */
+    suspend fun reviews(): List<ReceivedReview> = throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
     /** Sending again replaces the reply. */
     suspend fun replyToReview(reviewId: String, content: String): ReviewReply
 }
