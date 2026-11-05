@@ -313,7 +313,7 @@ private fun ApplicationCard(a: Application, state: ActivityState, actions: Activ
             Text(spec.date, style = DsType.caption, color = c.textSub)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SpaceThumb(a.spaceEmoji, a.placeholder, Modifier.size(64.dp).alpha(if (closed) 0.45f else 1f))
+            SpaceThumb(a.thumbnailUrl, Modifier.size(64.dp).alpha(if (closed) 0.45f else 1f))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(a.spaceName, style = DsType.bodyBold, color = if (closed) c.textSub else c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(spec.subtitle, style = DsType.caption, color = c.textSub, maxLines = 2, overflow = TextOverflow.Ellipsis)

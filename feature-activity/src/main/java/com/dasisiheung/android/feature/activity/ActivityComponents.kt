@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.activity
 
+import com.dasisiheung.android.core.ui.DsImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -112,15 +113,7 @@ internal fun ActivityTabs(selected: ActivityTab, onSelect: (ActivityTab) -> Unit
  * Figma처럼 그라데이션 + 이모지를 그린다. 장식이라 스크린리더는 읽지 않는다.
  */
 @Composable
-internal fun SpaceThumb(emoji: String, colors: Pair<Long, Long>, modifier: Modifier = Modifier, corner: Dp = 12.dp, emojiSize: TextUnit = 25.sp) {
-    Box(
-        modifier.clip(RoundedCornerShape(corner))
-            .background(Brush.linearGradient(listOf(Color(colors.first), Color(colors.second)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(emoji, fontSize = emojiSize, color = Ds.colors.onMediaSub, modifier = Modifier.clearAndSetSemantics {})
-    }
-}
+internal fun SpaceThumb(url: String?, modifier: Modifier = Modifier, corner: Dp = 12.dp) = DsImage(url, modifier, corner = corner)
 
 // ── 버튼 ────────────────────────────────────────────────────
 

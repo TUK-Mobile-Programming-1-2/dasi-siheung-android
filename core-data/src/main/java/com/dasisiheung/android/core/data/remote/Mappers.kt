@@ -137,7 +137,7 @@ private fun spaceBase(
 ): Space {
     val r = region.toRegion()
     val (mapX, mapY) = mapPosition(lat, lng)
-    val photoUrls = photos.ifEmpty { listOfNotNull(thumbnailUrl) }
+    val photoUrls = photos.mapNotNull { ImageUrls.resolve(it) }.ifEmpty { listOfNotNull(ImageUrls.resolve(thumbnailUrl)) }
     return Space(
         id = id.toString(),
         name = title,
@@ -164,7 +164,7 @@ private fun spaceBase(
         mapX = mapX,
         mapY = mapY,
         markerLabel = markerLabel(title, dailyPrice),
-        thumbnailUrl = thumbnailUrl ?: photoUrls.firstOrNull(),
+        thumbnailUrl = photoUrls.firstOrNull(),
         photoUrls = photoUrls,
     )
 }
@@ -247,6 +247,7 @@ fun ApplicationDto.toApplication(): Application {
         rejectReason = statusReason.takeIf { status == ApplicationStatus.REJECTED },
         conflictAt = decidedAt.dotDate().takeIf { status == ApplicationStatus.AUTO_CLOSED && it.isNotEmpty() },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
+        thumbnailUrl = ImageUrls.resolve(s?.thumbnailUrl),
     )
 }
 
@@ -272,5 +273,6 @@ fun ApplicationSummaryDto.toApplication(): Application {
         conversationId = spaceConversationRef(spaceId),
         finalPrice = totalPrice.takeIf { agreed },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
+        thumbnailUrl = ImageUrls.resolve(thumbnailUrl),
     )
 }

@@ -195,7 +195,7 @@ private fun ReviewingBody(a: Application, actions: ApplicationStatusActions, onC
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SpacePhoto(a.spaceEmoji, a.placeholder, Modifier.size(48.dp), corner = 12.dp, emojiSize = 18.sp)
+                SpacePhoto(a.thumbnailUrl, Modifier.size(48.dp), corner = 12.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(a.spaceName, style = DsType.labelBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(a.activitySummary, style = DsType.caption, color = c.textSub)

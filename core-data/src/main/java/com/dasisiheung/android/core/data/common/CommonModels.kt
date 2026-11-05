@@ -39,6 +39,8 @@ data class Conversation(
     val emoji: String,
     /** 사진이 없을 때 쓰는 자리 색(시작·끝). 실제 앱은 공간 대표 사진을 쓴다. */
     val placeholder: Pair<Long, Long>,
+    /** 공간 대표 사진 주소. 없으면 '이미지 없음'. */
+    val thumbnailUrl: String? = null,
 )
 
 data class Notice(val id: String, val tag: String, val title: String, val date: String, val body: List<String>)

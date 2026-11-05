@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.explore
 
+import com.dasisiheung.android.core.ui.DsImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -240,7 +241,7 @@ private fun MapPreviewCard(space: Space, modifier: Modifier, onClick: () -> Unit
             .background(c.surfaceRaised).dsClickable(onClick = onClick).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(88.dp).clip(RoundedCornerShape(DsRadius.sm)).background(c.surface))
+        DsImage(space.thumbnailUrl, Modifier.size(88.dp), corner = DsRadius.sm)
         Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${space.region.label} · ${space.areaM2}㎡", style = DsType.caption, color = c.textSub)
             Text(space.name, style = DsType.heading, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -255,8 +256,8 @@ private fun MapPreviewCard(space: Space, modifier: Modifier, onClick: () -> Unit
 private fun MapPopupSheet(space: Space, onDismiss: () -> Unit, onDetail: () -> Unit) {
     val c = Ds.colors
     DsBottomSheet(onDismiss = onDismiss, title = "") {
-        Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(DsRadius.card)).background(c.surface)) {
-            Text("1 / ${space.photoCount}", style = DsType.captionStrong, color = c.text, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+        DsImage(space.thumbnailUrl, Modifier.fillMaxWidth().height(160.dp), corner = DsRadius.card) {
+            if (space.photoCount > 1) Text("1 / ${space.photoCount}", style = DsType.captionStrong, color = c.text, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
         }
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { space.activities.forEach { DsChip(it.label, false, {}) } }

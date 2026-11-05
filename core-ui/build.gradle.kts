@@ -19,5 +19,7 @@ dependencies {
     api(libs.compose.ui)
     api(libs.compose.material3)
     api(libs.compose.ui.tooling.preview)
+    api(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     debugImplementation(libs.compose.ui.tooling)
 }

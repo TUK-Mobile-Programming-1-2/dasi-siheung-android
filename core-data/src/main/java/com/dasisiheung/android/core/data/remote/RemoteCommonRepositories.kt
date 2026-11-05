@@ -146,6 +146,7 @@ internal fun ConversationDto.toConversation(): Conversation = Conversation(
     context = spaceTitle,
     emoji = "🏬",
     placeholder = 0xFFF7D9C2 to 0xFFE7A47C,
+    thumbnailUrl = ImageUrls.resolve(spaceThumbnailUrl),
 )
 
 /**

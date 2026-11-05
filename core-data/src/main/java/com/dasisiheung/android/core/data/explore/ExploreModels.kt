@@ -180,6 +180,8 @@ data class Application(
      * 없으면 이용 마지막 날([end])로 본다.
      */
     val completedAt: LocalDate? = null,
+    /** 공간 대표 사진 주소. 없으면 '이미지 없음'. */
+    val thumbnailUrl: String? = null,
 ) {
     val days: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 }

@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -137,13 +138,7 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 사진 자리(placeholder). 실제 데이터는 공간 대표 사진을 Coil로 지연 로딩한다.
-        Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color(conv.placeholder.first), Color(conv.placeholder.second))))
-                .clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
-        ) { Text(conv.emoji, fontSize = 20.sp, color = c.onMediaSub) }
+        DsImage(conv.thumbnailUrl, Modifier.size(52.dp), corner = 16.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(conv.title, style = DsType.labelBold, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

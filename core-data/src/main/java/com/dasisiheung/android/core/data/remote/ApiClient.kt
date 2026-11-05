@@ -140,9 +140,28 @@ internal class TokenAuthenticator(private val baseUrl: String, private val token
     private fun Request.withToken(token: String) = newBuilder().header("Authorization", "Bearer $token").build()
 }
 
+/**
+ * 서버가 주는 사진 주소를 그릴 수 있는 주소로 바꾼다.
+ * `https://…`이면 그대로, `/files/a.jpg`처럼 경로만 오면 서버 주소를 앞에 붙인다.
+ */
+object ImageUrls {
+    @Volatile
+    var baseUrl: String = ""
+
+    fun resolve(url: String?): String? {
+        val u = url?.trim().orEmpty()
+        return when {
+            u.isEmpty() -> null
+            u.startsWith("http://") || u.startsWith("https://") -> u
+            else -> baseUrl.trimEnd('/') + "/" + u.trimStart('/')
+        }
+    }
+}
+
 object ApiClient {
     /** [baseUrl]은 `https://서버주소` 형태(끝에 `/` 없음). */
     fun create(baseUrl: String, tokens: TokenStore): DasiApi {
+        ImageUrls.baseUrl = baseUrl
         val client = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)

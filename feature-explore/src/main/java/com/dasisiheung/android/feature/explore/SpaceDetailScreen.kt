@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.explore
 
+import com.dasisiheung.android.core.ui.DsImage
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,8 +130,13 @@ internal fun SpaceDetailContent(
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                // hero (사진 캐러셀). TODO(사진): 서버 사진이 오면 HorizontalPager + Coil로 바꾼다.
-                SpacePhoto(space.emoji, space.placeholder, Modifier.fillMaxWidth().height(280.dp).semantics { contentDescription = "${space.name} 사진 1/${space.photoCount}" }, corner = 0.dp, emojiSize = 82.sp) {
+                // hero (사진 캐러셀). 사진이 없으면 한 칸짜리 '이미지 없음'.
+                val photos: List<String?> = space.photoUrls.ifEmpty { listOf(null) }
+                val pager = rememberPagerState { photos.size }
+                Box(Modifier.fillMaxWidth().height(280.dp)) {
+                    HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+                        DsImage(photos[i], Modifier.fillMaxSize(), contentDescription = "${space.name} 사진 ${i + 1}/${photos.size}")
+                    }
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircleButton(UiR.drawable.ic_back, "뒤로", actions.onBack)
                         Spacer(Modifier.weight(1f))
@@ -137,7 +145,7 @@ internal fun SpaceDetailContent(
                             FavButton(favorite, { onFavorite { toast.show("찜한 공간에 추가했어요") } }, onPhoto = false, iconSize = 20.dp)
                         }
                     }
-                    Pill("1 / ${space.photoCount}", PillTone.Shade, Modifier.align(Alignment.BottomEnd).padding(14.dp))
+                    if (photos.size > 1) Pill("${pager.currentPage + 1} / ${photos.size}", PillTone.Shade, Modifier.align(Alignment.BottomEnd).padding(14.dp))
                 }
                 // title-block
                 Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

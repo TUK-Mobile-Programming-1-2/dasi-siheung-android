@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.explore
 
+import com.dasisiheung.android.core.ui.DsImage
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,27 +51,14 @@ import com.dasisiheung.android.core.ui.R as UiR
 
 // ── 사진 자리 ───────────────────────────────────────────────
 
-/**
- * 공간 사진 자리(photo placeholder). 실제 앱은 대표 사진을 Coil로 지연 로딩하고,
- * 사진이 없거나 오기 전에는 Figma처럼 그라데이션 + 이모지를 그린다. 장식이라 스크린리더는 읽지 않는다.
- */
+/** 공간 사진. 서버 주소의 사진을 불러오고, 없거나 실패하면 '이미지 없음'을 보인다([DsImage]). */
 @Composable
 internal fun SpacePhoto(
-    emoji: String,
-    colors: Pair<Long, Long>,
+    url: String?,
     modifier: Modifier = Modifier,
     corner: Dp = DsRadius.sm,
-    emojiSize: TextUnit = 39.sp,
     content: @Composable BoxScope.() -> Unit = {},
-) {
-    Box(
-        modifier.clip(RoundedCornerShape(corner))
-            .background(Brush.linearGradient(listOf(Color(colors.first), Color(colors.second)))),
-    ) {
-        Text(emoji, fontSize = emojiSize, color = Ds.colors.onMediaSub, modifier = Modifier.align(Alignment.Center).clearAndSetSemantics {})
-        content()
-    }
-}
+) = DsImage(url, modifier, corner = corner, content = content)
 
 /** 사진 위 알약(pill). Raised = 흰 바탕 글자, Shade = 어두운 반투명(1 / 5), Point = 주황(지금 · 도예 마켓), Scrim = 진한 반투명. */
 internal enum class PillTone { Raised, Shade, Scrim, Point, Surface }
@@ -145,7 +133,7 @@ internal fun PriceText(price: Int?, unit: String, modifier: Modifier = Modifier,
 @Composable
 internal fun SpaceCardSmall(space: Space, favorite: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.width(156.dp).dsClickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SpacePhoto(space.emoji, space.placeholder, Modifier.size(156.dp)) {
+        SpacePhoto(space.thumbnailUrl, Modifier.size(156.dp)) {
             space.highlights.firstOrNull()?.let { Pill(it, PillTone.Raised, Modifier.align(Alignment.TopStart).padding(8.dp)) }
             FavButton(favorite, onFavorite, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp))
         }
@@ -162,11 +150,11 @@ internal fun SpaceCardSmall(space: Space, favorite: Boolean, onFavorite: () -> U
 @Composable
 internal fun SpaceCardLarge(space: Space, favorite: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().dsClickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SpacePhoto(space.emoji, space.placeholder, Modifier.fillMaxWidth().height(200.dp), corner = 16.dp, emojiSize = 50.sp) {
+        SpacePhoto(space.thumbnailUrl, Modifier.fillMaxWidth().height(200.dp), corner = 16.dp) {
             Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 space.highlights.forEach { Pill(it, PillTone.Raised) }
             }
-            Pill("1 / ${space.photoCount}", PillTone.Shade, Modifier.align(Alignment.BottomEnd).padding(12.dp))
+            if (space.photoCount > 1) Pill("1 / ${space.photoCount}", PillTone.Shade, Modifier.align(Alignment.BottomEnd).padding(12.dp))
             FavButton(favorite, onFavorite, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp), iconSize = 28.dp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
