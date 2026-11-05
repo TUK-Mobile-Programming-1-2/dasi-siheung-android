@@ -40,6 +40,7 @@ data class SpaceSearch(
     val region: Region? = null, val activityType: ActivityType? = null, val purpose: UsePurpose? = null,
     val startDate: LocalDate? = null, val endDate: LocalDate? = null, val minPrice: Int? = null, val maxPrice: Int? = null,
     val facilities: List<Facility>? = null, val keyword: String? = null, val sort: SpaceSort? = null,
+    val headcount: Int? = null, val negotiableOnly: Boolean? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -96,6 +97,7 @@ interface RemoteSpacesApi {
         @Query("region") region: Region?, @Query("activityType") activityType: ActivityType?, @Query("purpose") purpose: UsePurpose?,
         @Query("startDate") startDate: LocalDate?, @Query("endDate") endDate: LocalDate?, @Query("minPrice") minPrice: Int?, @Query("maxPrice") maxPrice: Int?,
         @Query("facilities") facilities: List<@JvmSuppressWildcards Facility>?, @Query("keyword") keyword: String?, @Query("sort") sort: SpaceSort?,
+        @Query("headcount") headcount: Int?, @Query("negotiableOnly") negotiableOnly: Boolean?,
         @Query("page") page: Int, @Query("size") size: Int,
     ): Response<Envelope<PageResponse<SpaceSummaryResponse>>>
 
@@ -127,7 +129,12 @@ interface RemoteSpacesApi {
 
 class RemoteSpaces(private val api: RemoteSpacesApi) {
     suspend fun search(filter: SpaceSearch = SpaceSearch(), query: PageQuery = PageQuery()) = apiCall {
-        api.search(filter.region, filter.activityType, filter.purpose, filter.startDate, filter.endDate, filter.minPrice, filter.maxPrice, filter.facilities, filter.keyword, filter.sort, query.page, query.size)
+        api.search(
+            filter.region, filter.activityType, filter.purpose, filter.startDate, filter.endDate,
+            filter.minPrice, filter.maxPrice, filter.facilities, filter.keyword, filter.sort,
+            filter.headcount, filter.negotiableOnly,
+            query.page, query.size,
+        )
     }
     suspend fun detail(spaceId: Long, authorization: String? = null) = apiCall { api.detail(authorization, spaceId) }
     suspend fun markers(swLat: Double, swLng: Double, neLat: Double, neLng: Double, activityType: ActivityType? = null, maxPrice: Int? = null) =

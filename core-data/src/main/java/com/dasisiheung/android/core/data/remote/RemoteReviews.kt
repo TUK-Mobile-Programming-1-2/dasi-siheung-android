@@ -40,7 +40,13 @@ interface RemoteReviewsApi {
     @GET("api/v1/members/me/reviews")
     suspend fun mine(@Header("Authorization") authorization: String, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ReviewResponse>>>
     @GET("api/v1/provider/reviews")
-    suspend fun received(@Header("Authorization") authorization: String, @Query("spaceId") spaceId: Long?, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ReviewResponse>>>
+    suspend fun received(
+        @Header("Authorization") authorization: String,
+        @Query("spaceId") spaceId: Long?,
+        @Query("replied") replied: Boolean?,
+        @Query("page") page: Int,
+        @Query("size") size: Int,
+    ): Response<Envelope<PageResponse<ReviewResponse>>>
 }
 
 class RemoteReviews(private val api: RemoteReviewsApi) {
@@ -49,5 +55,6 @@ class RemoteReviews(private val api: RemoteReviewsApi) {
     suspend fun delete(authorization: String, reviewId: Long) = apiCall { api.delete(authorization, reviewId) }
     suspend fun forSpace(spaceId: Long, query: PageQuery = PageQuery()) = apiCall { api.forSpace(spaceId, query.page, query.size) }
     suspend fun mine(authorization: String, query: PageQuery = PageQuery()) = apiCall { api.mine(authorization, query.page, query.size) }
-    suspend fun received(authorization: String, spaceId: Long? = null, query: PageQuery = PageQuery()) = apiCall { api.received(authorization, spaceId, query.page, query.size) }
+    suspend fun received(authorization: String, spaceId: Long? = null, replied: Boolean? = null, query: PageQuery = PageQuery()) =
+        apiCall { api.received(authorization, spaceId, replied, query.page, query.size) }
 }

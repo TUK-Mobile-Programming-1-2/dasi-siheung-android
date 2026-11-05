@@ -75,6 +75,12 @@ class MobileContractsTest {
         ) {
             spaces.search(SpaceSearch(Region.BAEGOT, ActivityType.CLASS, UsePurpose.SALES, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3), 1, 9, listOf(Facility.WIFI, Facility.SINK), "카페", SpaceSort.RATING), PageQuery(2, 100))
         }
+        exchange(
+            "GET", "/api/v1/spaces?headcount=10&negotiableOnly=true&page=0&size=20",
+            null, null, page(),
+        ) {
+            spaces.search(SpaceSearch(headcount = 10, negotiableOnly = true))
+        }
         exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":5}}""") { spaces.detail(5) }
         exchange("GET", "/api/v1/spaces/5", auth, null, """{"success":true,"data":{"id":5,"favorited":true}}""") { spaces.detail(5, auth) }
         exchange("GET", "/api/v1/spaces/map?swLat=37.3&swLng=126.7&neLat=37.4&neLng=126.8", null, null, """{"success":true,"data":{"markers":[],"truncated":false}}""") { spaces.markers(37.3, 126.7, 37.4, 126.8) }
@@ -110,6 +116,7 @@ class MobileContractsTest {
         exchange("GET", "/api/v1/members/me/reviews?page=0&size=20", auth, null, page()) { reviews.mine(auth) }
         exchange("GET", "/api/v1/provider/reviews?page=0&size=20", auth, null, page()) { reviews.received(auth) }
         exchange("GET", "/api/v1/provider/reviews?spaceId=5&page=0&size=20", auth, null, page()) { reviews.received(auth, spaceId = 5) }
+        exchange("GET", "/api/v1/provider/reviews?spaceId=5&replied=false&page=0&size=20", auth, null, page()) { reviews.received(auth, spaceId = 5, replied = false) }
     }
 
     @Test fun conversations() {
