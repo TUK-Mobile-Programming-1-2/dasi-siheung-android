@@ -59,7 +59,17 @@ class ServerSession(
 
     private val observed = object : SessionStore {
         override suspend fun read() = store.read()
-        override suspend fun replace(tokens: SessionTokens?) { store.replace(tokens); publish(tokens) }
+        override suspend fun replace(tokens: SessionTokens?) {
+            try {
+                store.replace(tokens)
+            } catch (e: Exception) {
+                // Fail closed for this run: the server ended this session. The file stays, so the next start verifies it again.
+                // A user's sign-out is different: it reports Unavailable and keeps the role, so they can retry.
+                if (tokens == null && !signingOut) publish(null)
+                throw e
+            }
+            publish(tokens)
+        }
     }
     private val sessions = SessionRepository(observed, authApi)
 
@@ -138,15 +148,14 @@ class ServerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // The store failed; the next protected request meets the same failure and reports it.
+            // The store failed; [observed] has already failed closed if this was a clear.
         }
     }
 
     private val staleIdentity = ApiResult.Failure(ApiResult.Kind.HTTP, 401)
 
     override suspend fun <T> read(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>): ApiResult<T> {
-        if (state.value != origin) return staleIdentity
-        val result = sessions.readWithRefresh(call)
+        val result = sessions.readWithRefresh({ state.value == origin }, call)
         return if (state.value == origin) result else staleIdentity
     }
 
@@ -155,11 +164,11 @@ class ServerSession(
         if (state.value != origin) return staleIdentity // like read(): a reply for an old identity is not handed to the new one
         if (result is ApiResult.Failure && result.status == 401) {
             try {
-                sessions.readWithRefresh { apiCall { memberApi.me(it) } }
+                sessions.readWithRefresh({ state.value == origin }) { apiCall { memberApi.me(it) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // The store failed; the next protected request meets the same failure and reports it.
+                // The store failed; [observed] has already failed closed if this was a clear.
             }
         }
         return result

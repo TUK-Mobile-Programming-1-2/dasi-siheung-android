@@ -6,10 +6,12 @@ import com.dasisiheung.android.core.data.common.SignOutOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -25,8 +27,9 @@ import java.util.concurrent.TimeUnit
 class ServerSessionTest {
     private class MemoryStore(@Volatile var value: SessionTokens? = null) : SessionStore {
         var failWrites = false
+        var beforeWrite: suspend () -> Unit = {}
         override suspend fun read() = value
-        override suspend fun replace(tokens: SessionTokens?) { if (failWrites) throw java.io.IOException("disk"); value = tokens }
+        override suspend fun replace(tokens: SessionTokens?) { beforeWrite(); if (failWrites) throw java.io.IOException("disk"); value = tokens }
     }
     private val server = MockWebServer().apply { start() }
     private val store = MemoryStore()
@@ -277,6 +280,7 @@ class ServerSessionTest {
     @Test fun storageFailureIsReportedAndDoesNotClaimSignOut() = runTest {
         signedIn(); store.failWrites = true
         assertTrue(session.signOut() is SignOutOutcome.Unavailable); assertEquals(AccountRole.CREATOR, session.role.value)
+        assertFalse(session.snapshot.value.expired); assertEquals("r1", store.value?.refreshToken)
     }
     @Test fun cancelledSignOutStillRevokes() = runTest {
         signedIn()
@@ -319,6 +323,73 @@ class ServerSessionTest {
         respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
         restoreAndVerify()
         assertNull(store.value); assertTrue(session.snapshot.value.expired)
+    }
+
+    // ---- a server-driven clear the disk refused ----
+
+    /** Memory fails closed for this run; the old tokens stay on disk, so the next run restores and verifies them again. */
+    private suspend fun assertFailedClosedThenNextRunRestores() {
+        assertNull(session.role.value); assertTrue(session.snapshot.value.expired); assertEquals("old-refresh", store.value?.refreshToken)
+        store.failWrites = false
+        respond(200, profileJson())
+        val nextRun = ServerSession(store, retrofit.create(), retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+        nextRun.restore(); nextRun.verification?.join()
+        assertEquals(AccountRole.CREATOR, nextRun.role.value)
+    }
+    @Test fun deadRefreshTokenWithAFailedClearFailsClosedInMemory() = runTest {
+        store.value = stored(); store.failWrites = true
+        respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
+        restoreAndVerify() // the store failure stays inside verify
+        assertFailedClosedThenNextRunRestores()
+    }
+    @Test fun refusedAccountWithAFailedClearFailsClosedInMemory() = runTest {
+        store.value = stored(); store.failWrites = true
+        respond(200, profileJson(status = "SUSPENDED"))
+        restoreAndVerify()
+        assertFailedClosedThenNextRunRestores()
+    }
+    @Test fun identityChangeOnRefreshWithAFailedClearFailsClosedAndStillRevokes() = runTest {
+        store.value = stored(); store.failWrites = true
+        respond(401, error("EXPIRED_TOKEN")); respond(200, tokenJson(role = "PROVIDER")); respond(200, """{"success":true}""")
+        restoreAndVerify()
+        next(); next(); assertEquals("""{"refreshToken":"r1"}""", next().body?.utf8())
+        assertFailedClosedThenNextRunRestores()
+    }
+    @Test fun aReadWhoseClearFailsReportsTheStoreErrorAndTheIdentityIsGone() = runTest {
+        val origin = signedInProvider(); store.failWrites = true
+        respond(401, error("INVALID_REFRESH_TOKEN"))
+        val thrown = runCatching { session.read<Unit>(origin) { ApiResult.Failure(ApiResult.Kind.SERVER, 401) } }
+        assertTrue(thrown.exceptionOrNull() is java.io.IOException) // the provider ViewModels catch it and sessionEnded fires
+        assertNull(session.role.value); assertTrue(session.snapshot.value.expired)
+    }
+
+    // ---- identity checked inside the store's lock ----
+
+    /** Pauses another account's login inside the lock, before it publishes: the stale call queues behind it. */
+    private fun pauseNextWrite(): Pair<CompletableDeferred<Unit>, CompletableDeferred<Unit>> {
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+        store.beforeWrite = { entered.complete(Unit); release.await() }
+        return entered to release
+    }
+    @Test fun aReadQueuedBehindALoginDoesNotRunWithTheNewAccountsToken() = runTest {
+        val origin = signedInProvider(); val (entered, release) = pauseNextWrite()
+        respond(200, tokenJson(id = 9, refresh = "r2"))
+        val login = async { session.login("y@example.com", "p") }
+        entered.await()
+        val tokens = mutableListOf<String>()
+        val read = async { session.read<Unit>(origin) { tokens += it; ApiResult.Success(Unit, 200) } }
+        runCurrent(); release.complete(Unit)
+        assertEquals(401, (read.await() as ApiResult.Failure).status); assertEquals(AuthResult.Success, login.await())
+        assertEquals(emptyList<String>(), tokens)
+    }
+    @Test fun aMutationFollowUpQueuedBehindALoginDoesNotRunWithTheNewAccountsToken() = runTest {
+        val origin = signedInProvider(); val (entered, release) = pauseNextWrite()
+        respond(200, tokenJson(id = 9, refresh = "r2"))
+        val login = async(start = CoroutineStart.LAZY) { session.login("y@example.com", "p") }
+        val mutation = async { session.mutateOnce<Unit>(origin) { login.start(); entered.await(); ApiResult.Failure(ApiResult.Kind.SERVER, 401) } }
+        entered.await(); runCurrent(); release.complete(Unit) // the 401's follow-up now waits behind the login
+        assertEquals(401, (mutation.await() as ApiResult.Failure).status); assertEquals(AuthResult.Success, login.await())
+        assertEquals(2, server.requestCount) // the two logins: no /members/me with the new account's token
     }
 
     // ---- authenticated calls ----
