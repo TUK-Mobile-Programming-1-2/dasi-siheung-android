@@ -233,4 +233,37 @@ class CommonViewModelsTest {
         assertEquals("24.3MB", formatBytes((24.3 * 1024 * 1024).toLong()))
         assertEquals("512B", formatBytes(512))
     }
+
+    @Test fun `대화방은 메시지를 불러오고 전송한다`() = runTest(dispatcher) {
+        val messagesList = mutableListOf(
+            com.dasisiheung.android.core.data.common.ChatMessage("1", "c1", 1L, "상대", false, "안녕", "10:00")
+        )
+        var readMarked: Long? = null
+        val chat = object : com.dasisiheung.android.core.data.common.ChatRepository by com.dasisiheung.android.core.data.common.PendingChatRepository() {
+            override suspend fun conversation(id: String) = com.dasisiheung.android.core.data.common.Conversation("c1", "상대방", "안녕", "10:00", 0, AccountRole.PROVIDER, "", "", 0L to 0L)
+            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<com.dasisiheung.android.core.data.common.ChatMessage> {
+                return if (after != null) messagesList.filter { (it.id.toLongOrNull() ?: 0L) > after } else messagesList
+            }
+            override suspend fun sendMessage(conversationId: String, content: String): com.dasisiheung.android.core.data.common.ChatMessage {
+                val m = com.dasisiheung.android.core.data.common.ChatMessage("2", conversationId, 2L, "나", true, content, "10:01")
+                messagesList.add(m)
+                return m
+            }
+            override suspend fun markRead(conversationId: String, lastMessageId: Long) {
+                readMarked = lastMessageId
+            }
+        }
+        val handle = SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "c1"))
+        val vm = ChatRoomViewModel(handle, chat, FixtureAuthenticatedSession(AccountRole.PROVIDER))
+        advanceUntilIdle()
+        assertEquals(1, (vm.messages.value as LoadState.Loaded).data.size)
+        assertEquals(1L, readMarked)
+
+        vm.onInput("반가워요")
+        vm.send()
+        advanceUntilIdle()
+        assertEquals(2, (vm.messages.value as LoadState.Loaded).data.size)
+        assertEquals(2L, readMarked)
+        assertEquals("", vm.input.value)
+    }
 }

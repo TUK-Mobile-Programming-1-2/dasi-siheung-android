@@ -148,6 +148,7 @@ private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderReposi
         browseSpaces = pending,
         toLogin = toLogin,
         appVersion = BuildConfig.VERSION_NAME,
+        openConversation = { id -> nav.navigate(CommonRoutes.conversation(id)) },
     )
     NavHost(nav, startDestination = CommonRoutes.MY) { commonGraph(nav, navigator) }
 }

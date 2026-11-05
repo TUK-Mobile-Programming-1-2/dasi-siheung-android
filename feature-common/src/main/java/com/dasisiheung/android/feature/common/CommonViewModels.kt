@@ -10,6 +10,7 @@ import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.common.BlockedUser
+import com.dasisiheung.android.core.data.common.ChatMessage
 import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.data.common.Faq
@@ -102,6 +103,116 @@ internal fun List<Conversation>.filteredBy(f: ChatFilter) = when (f) {
 
 /** 안읽음 배지: 99 초과 시 '99+'. */
 internal fun unreadLabel(count: Int) = if (count > 99) "99+" else count.toString()
+
+// ── COM-06 1:1 대화방 ───────────────────────────────────────
+
+const val CHAT_POLL_MS = 4000L
+
+@HiltViewModel
+class ChatRoomViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val chat: ChatRepository,
+    session: AuthenticatedSession,
+) : ViewModel() {
+    val conversationId: String = savedStateHandle[CommonRoutes.ARG_ID] ?: ""
+    val role = session.role
+
+    private val _conversation = MutableStateFlow<Conversation?>(null)
+    val conversation: StateFlow<Conversation?> = _conversation.asStateFlow()
+
+    private val _messages = MutableStateFlow<LoadState<List<ChatMessage>>>(LoadState.Pending)
+    val messages: StateFlow<LoadState<List<ChatMessage>>> = _messages.asStateFlow()
+
+    private val _input = MutableStateFlow("")
+    val input: StateFlow<String> = _input.asStateFlow()
+
+    private val _sending = MutableStateFlow(false)
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+    fun consumeError() { _error.value = null }
+
+    init {
+        loadConversation()
+        loadMessages()
+    }
+
+    fun loadConversation() {
+        if (conversationId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                _conversation.value = chat.conversation(conversationId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+    }
+
+    fun loadMessages() {
+        if (conversationId.isBlank()) return
+        viewModelScope.loadInto(_messages) {
+            val list = chat.messages(conversationId)
+            markReadIfPossible(list)
+            list
+        }
+    }
+
+    suspend fun pollNewMessages() {
+        if (conversationId.isBlank()) return
+        val current = (_messages.value as? LoadState.Loaded)?.data ?: return
+        val lastId = current.lastOrNull()?.id?.toLongOrNull()
+        try {
+            val fresh = chat.messages(conversationId, after = lastId)
+            if (fresh.isNotEmpty()) {
+                val known = current.map { it.id }.toSet()
+                val added = fresh.filter { it.id !in known }
+                if (added.isNotEmpty()) {
+                    val updated = current + added
+                    _messages.value = LoadState.Loaded(updated)
+                    markReadIfPossible(updated)
+                }
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+    }
+
+    fun onInput(v: String) { _input.value = v.take(1000) }
+
+    fun send() {
+        val text = _input.value.trim()
+        if (text.isEmpty() || _sending.value || conversationId.isBlank()) return
+        _input.value = ""
+        _sending.value = true
+        viewModelScope.launch {
+            try {
+                val msg = chat.sendMessage(conversationId, text)
+                val current = (_messages.value as? LoadState.Loaded)?.data ?: emptyList()
+                val updated = if (current.none { it.id == msg.id }) current + msg else current
+                _messages.value = LoadState.Loaded(updated)
+                markReadIfPossible(updated)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _input.value = text
+                _error.value = "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            } finally {
+                _sending.value = false
+            }
+        }
+    }
+
+    private fun markReadIfPossible(messages: List<ChatMessage>) {
+        val lastId = messages.lastOrNull()?.id?.toLongOrNull() ?: return
+        viewModelScope.launch {
+            try {
+                chat.markRead(conversationId, lastId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+    }
+}
 
 // ── COM-08 설정 ─────────────────────────────────────────────
 

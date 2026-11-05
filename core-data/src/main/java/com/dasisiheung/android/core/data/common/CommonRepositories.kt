@@ -27,6 +27,17 @@ interface NotificationSettingsRepository {
 interface ChatRepository {
     /** 1:1 대화 목록(COM-06). */
     suspend fun conversations(): List<Conversation>
+    suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
+    /** 대화 메시지 목록. */
+    suspend fun messages(conversationId: String, after: Long? = null, before: Long? = null, size: Int? = null): List<ChatMessage>
+    /** 메시지 전송. */
+    suspend fun sendMessage(conversationId: String, content: String): ChatMessage
+    /** 읽음 처리. */
+    suspend fun markRead(conversationId: String, lastMessageId: Long)
+    /** 신청에 묶인 대화방 열기 또는 반환. */
+    suspend fun openForApplication(applicationId: String): Conversation
+    /** 공간에 묶인 대화방 열기 또는 반환. */
+    suspend fun openForSpace(spaceId: Long): Conversation
 }
 
 /** 공지·FAQ·1:1 문의·신고·차단(설정 하위 화면과 통합 신고 센터). */

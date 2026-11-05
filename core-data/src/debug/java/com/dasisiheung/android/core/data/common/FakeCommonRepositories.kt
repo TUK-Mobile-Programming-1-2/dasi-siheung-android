@@ -98,6 +98,12 @@ class FakeNotificationSettingsRepository : NotificationSettingsRepository {
 }
 
 class FakeChatRepository : ChatRepository {
+    private val fakeMessages = mutableListOf(
+        ChatMessage("m1", "c1", 101L, "배곧 아브뉴프랑 제공자", false, "안녕하세요! 팝업 공간 신청 문의드립니다.", "10:30"),
+        ChatMessage("m2", "c1", 100L, "나", true, "네 안녕하세요! 빔 프로젝터 사용 가능한가요?", "10:32"),
+        ChatMessage("m3", "c1", 101L, "배곧 아브뉴프랑 제공자", false, "네, 프로젝터 포함 조건 좋아요! 합의안에 동의할게요.", "10:35"),
+    )
+
     override suspend fun conversations(): List<Conversation> {
         delay(FAKE_LATENCY)
         return listOf(
@@ -113,6 +119,26 @@ class FakeChatRepository : ChatRepository {
                 AccountRole.CREATOR, "거래·대여 · LED 레일등 세트", "💡", 0xFFF3E3B5 to 0xFFD6B25C),
         )
     }
+
+    override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
+
+    override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<ChatMessage> {
+        delay(FAKE_LATENCY)
+        return fakeMessages.filter { it.conversationId == conversationId }
+    }
+
+    override suspend fun sendMessage(conversationId: String, content: String): ChatMessage {
+        delay(FAKE_LATENCY)
+        val msg = ChatMessage("m${fakeMessages.size + 1}", conversationId, 100L, "나", true, content, "방금")
+        fakeMessages.add(msg)
+        return msg
+    }
+
+    override suspend fun markRead(conversationId: String, lastMessageId: Long) = Unit
+
+    override suspend fun openForApplication(applicationId: String): Conversation = conversations().first()
+
+    override suspend fun openForSpace(spaceId: Long): Conversation = conversations().first()
 }
 
 class FakeSupportRepository : SupportRepository {

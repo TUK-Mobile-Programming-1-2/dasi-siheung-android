@@ -14,6 +14,7 @@ import com.dasisiheung.android.core.data.common.AccountRole
 object CommonRoutes {
     const val MY = "common/my"
     const val CHAT_LIST = "common/chats"
+    const val CONVERSATION = "common/chats/{id}"
     const val SETTINGS = "common/settings"
     const val ACCOUNT = "common/account?withdraw={withdraw}"
     const val PROFILE = "common/profile"
@@ -39,6 +40,7 @@ object CommonRoutes {
     internal const val ARG_TITLE = "title"
 
     fun account(withdraw: Boolean = false) = "common/account?withdraw=$withdraw"
+    fun conversation(id: String) = "common/chats/${Uri.encode(id)}"
     fun notice(id: String) = "common/notices/$id"
     fun doc(doc: CommonDoc) = "common/doc/${doc.route}"
     fun license(kind: LicenseKind) = "common/licenses/${kind.route}"
@@ -106,9 +108,20 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
         val context = LocalContext.current
         val notConnected = { what: String -> Toast.makeText(context, "$what 아직 연결되지 않았어요", Toast.LENGTH_SHORT).show() }
         ChatListScreen(
-            onOpenConversation = out.openConversation ?: { notConnected("대화방은") },
+            onOpenConversation = out.openConversation ?: { nav.navigate(CommonRoutes.conversation(it)) },
             onSearch = out.openChatSearch ?: { notConnected("대화 검색은") },
             onBrowseSpaces = out.browseSpaces,
+        )
+    }
+    composable(
+        CommonRoutes.CONVERSATION,
+        arguments = listOf(navArgument(CommonRoutes.ARG_ID) { type = NavType.StringType }),
+    ) {
+        ChatRoomScreen(
+            actions = ChatRoomActions(
+                onBack = back,
+                onReport = { kind, id, title -> nav.openReport(kind, id, title) },
+            ),
         )
     }
     composable(CommonRoutes.SETTINGS) {

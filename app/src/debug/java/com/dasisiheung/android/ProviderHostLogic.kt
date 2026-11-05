@@ -115,6 +115,19 @@ internal fun hostBarTab(route: String?): ProviderTabItem? = when (route) {
     else -> null
 }
 
+/** Resolves which bottom navigation tab the host should highlight, or null if the bar should be hidden. */
+internal fun hostActiveTab(route: String?, providerTab: ProviderTab?, showsProviderBar: Boolean): ProviderTabItem? = when (route) {
+    CommonRoutes.MY -> ProviderTabItem.My
+    CommonRoutes.CHAT_LIST -> ProviderTabItem.Chat
+    HostRoutes.PROVIDER -> if (showsProviderBar) {
+        when (providerTab) {
+            ProviderTab.Requests -> ProviderTabItem.Requests
+            else -> ProviderTabItem.MySpace
+        }
+    } else null
+    else -> null
+}
+
 internal fun ProviderTab.toItem() = ProviderTabItem.valueOf(name)
 internal fun ProviderTabItem.toProviderTab() = ProviderTab.valueOf(name)
 

@@ -47,6 +47,19 @@ data class Conversation(
     override fun toString() = "Conversation(id=$id, unread=$unread)" // names and messages stay out of logs
 }
 
+data class ChatMessage(
+    val id: String,
+    val conversationId: String = "",
+    val senderId: Long? = null,
+    val senderName: String? = null,
+    val mine: Boolean = false,
+    val content: String = "",
+    val time: String = "",
+) {
+    val text: String get() = content
+    override fun toString() = "ChatMessage(id=$id, mine=$mine)"
+}
+
 data class Notice(val id: String, val tag: String, val title: String, val date: String, val body: List<String>)
 
 data class Faq(val question: String, val answer: String)

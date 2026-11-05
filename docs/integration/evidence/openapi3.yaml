@@ -46,7 +46,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-applications-937757632"
+                $ref: "#/components/schemas/api-v1-applications1750884053"
               examples:
                 application-my-list:
                   value: |-
@@ -66,6 +66,7 @@ paths:
                           "endDate" : "2026-10-24",
                           "totalPrice" : 100000,
                           "negotiationStatus" : "NONE",
+                          "conversationId" : 3,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
                         "page" : 0,
@@ -145,7 +146,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 application-submit:
                   value: |-
@@ -187,6 +188,7 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
                       }
@@ -725,6 +727,18 @@ paths:
         required: false
         schema:
           type: string
+      - name: headcount
+        in: query
+        description: "운영 인원 — 이 인원을 수용할 수 있는 공간만 (수용 인원을 정한 공간 중에서, 1~500)"
+        required: false
+        schema:
+          type: string
+      - name: negotiableOnly
+        in: query
+        description: true 면 가격 협의가 가능한 공간만
+        required: false
+        schema:
+          type: string
       - name: keyword
         in: query
         description: 공간 이름 · 주소 검색어 (최대 50자)
@@ -755,7 +769,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-spaces1120394837"
+                $ref: "#/components/schemas/api-v1-spaces1378034036"
               examples:
                 space-search:
                   value: |-
@@ -772,6 +786,8 @@ paths:
                           "areaSqm" : 33.06,
                           "commercialTheme" : "FOOD_ALLEY",
                           "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                          "maxCapacity" : 10,
+                          "priceNegotiable" : true,
                           "latitude" : 37.3517,
                           "longitude" : 126.7428,
                           "favoriteCount" : 12,
@@ -829,8 +845,8 @@ paths:
                         },
                         "membersByRole" : {
                           "USER" : 10,
-                          "PROVIDER" : 5,
-                          "ADMIN" : 1
+                          "ADMIN" : 1,
+                          "PROVIDER" : 5
                         },
                         "pendingApplicationCount" : 5,
                         "applicationsByStatus" : {
@@ -1028,7 +1044,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 application-detail:
                   value: |-
@@ -1070,6 +1086,7 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
                       }
@@ -1278,17 +1295,17 @@ paths:
                           "field" : "phone",
                           "reason" : "휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)"
                         }, {
-                          "field" : "password",
-                          "reason" : "비밀번호는 영문과 숫자를 포함해 8~64자여야 합니다."
-                        }, {
                           "field" : "email",
                           "reason" : "must be a well-formed email address"
+                        }, {
+                          "field" : "role",
+                          "reason" : "must not be null"
                         }, {
                           "field" : "name",
                           "reason" : "must not be blank"
                         }, {
-                          "field" : "role",
-                          "reason" : "must not be null"
+                          "field" : "password",
+                          "reason" : "비밀번호는 영문과 숫자를 포함해 8~64자여야 합니다."
                         } ]
                       }
                     }
@@ -1655,7 +1672,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-applications-937757632"
+                $ref: "#/components/schemas/api-v1-applications1750884053"
               examples:
                 provider-application-list:
                   value: |-
@@ -1675,7 +1692,86 @@ paths:
                           "endDate" : "2026-10-24",
                           "totalPrice" : 100000,
                           "negotiationStatus" : "NONE",
+                          "conversationId" : 3,
                           "createdAt" : "2026-10-20T21:00:00"
+                        } ],
+                        "page" : 0,
+                        "size" : 20,
+                        "totalElements" : 1,
+                        "totalPages" : 1,
+                        "hasNext" : false
+                      }
+                    }
+      security:
+      - bearerAuthJWT: []
+  /api/v1/provider/reviews:
+    get:
+      tags:
+      - Review
+      summary: 받은 후기 (공간 제공자)
+      description: 내 모든 공간의 후기 (최근 순). 답글을 달 후기를 모아 보는 화면용. 답글 대기 개수는 replied=false&size=1
+        의 totalElements 로 알 수 있습니다. 이용자는 403.
+      operationId: review-received-list
+      parameters:
+      - name: spaceId
+        in: query
+        description: 특정 공간만 (없으면 내 모든 공간)
+        required: false
+        schema:
+          type: string
+      - name: replied
+        in: query
+        description: true 답글 단 후기만 | false 답글을 기다리는 후기만 | 없으면 전체
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: 페이지 (0부터)
+        required: false
+        schema:
+          type: string
+      - name: size
+        in: query
+        description: 페이지 크기 (최대 100)
+        required: false
+        schema:
+          type: string
+      - name: Authorization
+        in: header
+        description: "Bearer {액세스 토큰}"
+        required: true
+        schema:
+          type: string
+        example: Bearer eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiIyIiwicm9sZSI6IlBST1ZJREVSIiwiaWF0IjoxNzkyNDk3NjAwLCJleHAiOjE3OTI0OTk0MDB9.VEUCXhahNeSb4jlMaTy6uAqIlIcahDAIoVq8TeDv7kol7EbWQ1W5-F3SQMqluapg
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: "#/components/schemas/api-v1-provider-reviews-2113025089"
+              examples:
+                review-received-list:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "content" : [ {
+                          "id" : 4,
+                          "spaceId" : 10,
+                          "spaceTitle" : "정왕역 앞 1층 상가",
+                          "applicationId" : 8,
+                          "reviewerName" : "박전시",
+                          "activityType" : "EXHIBITION",
+                          "startDate" : "2026-10-15",
+                          "endDate" : "2026-10-16",
+                          "rating" : 4,
+                          "content" : "채광이 좋아 작품이 잘 보였어요. 주차만 조금 아쉬웠습니다.",
+                          "reply" : null,
+                          "repliedAt" : null,
+                          "createdAt" : "2026-10-20T21:00:00",
+                          "updatedAt" : "2026-10-20T21:00:00"
                         } ],
                         "page" : 0,
                         "size" : 20,
@@ -1772,7 +1868,7 @@ paths:
         content:
           application/json;charset=UTF-8:
             schema:
-              $ref: "#/components/schemas/api-v1-provider-spaces976926076"
+              $ref: "#/components/schemas/api-v1-provider-spaces-1769093125"
             examples:
               provider-space-register-out-of-area:
                 value: |-
@@ -1789,9 +1885,18 @@ paths:
                     "buildingUse" : "NEIGHBORHOOD_1",
                     "commercialTheme" : "FOOD_ALLEY",
                     "dailyPrice" : 50000,
-                    "facilities" : [ "ELECTRICITY", "WIFI" ],
-                    "activityTypes" : [ "EXHIBITION", "POPUP_STORE" ],
-                    "availableDates" : [ ]
+                    "facilities" : [ "WIFI", "ELECTRICITY" ],
+                    "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                    "availableDates" : [ ],
+                    "maxCapacity" : 10,
+                    "equipment" : [ {
+                      "name" : "접이식 테이블",
+                      "quantity" : 4
+                    }, {
+                      "name" : "의자",
+                      "quantity" : 8
+                    } ],
+                    "priceNegotiable" : true
                   }
               provider-space-register:
                 value: |-
@@ -1808,9 +1913,18 @@ paths:
                     "buildingUse" : "NEIGHBORHOOD_1",
                     "commercialTheme" : "FOOD_ALLEY",
                     "dailyPrice" : 50000,
-                    "facilities" : [ "ELECTRICITY", "WIFI" ],
-                    "activityTypes" : [ "EXHIBITION", "POPUP_STORE" ],
-                    "availableDates" : [ "2026-10-22", "2026-10-21" ]
+                    "facilities" : [ "WIFI", "ELECTRICITY" ],
+                    "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                    "availableDates" : [ "2026-10-21", "2026-10-22" ],
+                    "maxCapacity" : 10,
+                    "equipment" : [ {
+                      "name" : "접이식 테이블",
+                      "quantity" : 4
+                    }, {
+                      "name" : "의자",
+                      "quantity" : 8
+                    } ],
+                    "priceNegotiable" : true
                   }
       responses:
         "400":
@@ -1834,7 +1948,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-285995485"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-pause-1626865794"
               examples:
                 provider-space-register:
                   value: |-
@@ -1860,6 +1974,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21", "2026-10-22" ],
                         "photos" : [ ],
                         "proofs" : [ ],
@@ -2082,7 +2205,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-spaces-recommendations-1748978293"
+                $ref: "#/components/schemas/api-v1-spaces-recommendations1097508056"
               examples:
                 space-recommendations:
                   value: |-
@@ -2099,6 +2222,8 @@ paths:
                           "areaSqm" : 33.06,
                           "commercialTheme" : "FOOD_ALLEY",
                           "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                          "maxCapacity" : 10,
+                          "priceNegotiable" : true,
                           "latitude" : 37.3517,
                           "longitude" : 126.7428,
                           "favoriteCount" : 12,
@@ -2145,7 +2270,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-spaces-spaceId-412594582"
+                $ref: "#/components/schemas/api-v1-spaces-spaceId1951789283"
               examples:
                 space-detail:
                   value: |-
@@ -2168,6 +2293,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21" ],
                         "photos" : [ {
                           "id" : 2,
@@ -2428,7 +2562,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-admin-spaces-spaceId-theme1217508754"
+                $ref: "#/components/schemas/api-v1-admin-spaces-spaceId-reviews-391093405"
               examples:
                 admin-space-detail:
                   value: |-
@@ -2455,6 +2589,15 @@ paths:
                           "dailyPrice" : 50000,
                           "facilities" : [ "WIFI", "ELECTRICITY" ],
                           "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                          "maxCapacity" : 10,
+                          "equipment" : [ {
+                            "name" : "접이식 테이블",
+                            "quantity" : 4
+                          }, {
+                            "name" : "의자",
+                            "quantity" : 8
+                          } ],
+                          "priceNegotiable" : true,
                           "availableDates" : [ "2026-10-21" ],
                           "photos" : [ {
                             "id" : 2,
@@ -2720,7 +2863,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 application-cancel:
                   value: |-
@@ -2762,8 +2905,62 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
+                      }
+                    }
+      security:
+      - bearerAuthJWT: []
+  /api/v1/applications/{applicationId}/conversation:
+    post:
+      tags:
+      - Conversation
+      summary: 신청에서 대화 열기
+      description: "신청자 · 해당 공간 제공자 모두 호출할 수 있습니다. 받은 신청 · 보낸 신청 화면의 '채팅' 버튼용으로, 이\
+        미 있으면 그 대화를 돌려줍니다(멱등). 대화는 공간 · 이용자 한 쌍에 하나라 같은 공간에 여러 번 신청해도 같은 대화입니다. 참여\
+        자가 아니면 403 NOT_APPLICATION_PARTICIPANT, 신청이 없으면 404 APPLICATION_NOT_FOUND."
+      operationId: conversation-open-for-application
+      parameters:
+      - name: applicationId
+        in: path
+        description: 신청 ID
+        required: true
+        schema:
+          type: string
+      - name: Authorization
+        in: header
+        description: "Bearer {액세스 토큰}"
+        required: true
+        schema:
+          type: string
+        example: Bearer eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiIyIiwicm9sZSI6IlBST1ZJREVSIiwiaWF0IjoxNzkyNDk3NjAwLCJleHAiOjE3OTI0OTk0MDB9.VEUCXhahNeSb4jlMaTy6uAqIlIcahDAIoVq8TeDv7kol7EbWQ1W5-F3SQMqluapg
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: "#/components/schemas/api-v1-conversations-conversationId-read1869411185"
+              examples:
+                conversation-open-for-application:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : 1,
+                        "spaceId" : 10,
+                        "spaceTitle" : "정왕역 앞 1층 상가",
+                        "spaceThumbnailUrl" : "https://abc.supabase.co/storage/v1/object/public/space-photos/spaces/10/photos/b.jpg",
+                        "counterpart" : {
+                          "id" : 1,
+                          "name" : "이이용",
+                          "role" : "USER"
+                        },
+                        "lastMessagePreview" : "안녕하세요! 11월 첫 주말에 팝업 가능할까요?",
+                        "lastMessageAt" : "2026-10-20T21:00:00",
+                        "unreadCount" : 1,
+                        "myLastReadMessageId" : 0
                       }
                     }
       security:
@@ -2829,7 +3026,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 application-offer:
                   value: |-
@@ -2871,6 +3068,7 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
                       }
@@ -3356,7 +3554,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-spaces1120394837"
+                $ref: "#/components/schemas/api-v1-spaces1378034036"
               examples:
                 favorite-my-list:
                   value: |-
@@ -3373,6 +3571,8 @@ paths:
                           "areaSqm" : 33.06,
                           "commercialTheme" : "FOOD_ALLEY",
                           "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                          "maxCapacity" : 10,
+                          "priceNegotiable" : true,
                           "latitude" : 37.3517,
                           "longitude" : 126.7428,
                           "favoriteCount" : 12,
@@ -3452,7 +3652,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-spaces-spaceId-reviews-2113025089"
+                $ref: "#/components/schemas/api-v1-provider-reviews-2113025089"
               examples:
                 review-my-list:
                   value: |-
@@ -3553,7 +3753,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-1035856747"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId1590115096"
               examples:
                 provider-space-detail:
                   value: |-
@@ -3579,6 +3779,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21" ],
                         "photos" : [ {
                           "id" : 2,
@@ -3629,7 +3838,7 @@ paths:
         content:
           application/json;charset=UTF-8:
             schema:
-              $ref: "#/components/schemas/api-v1-provider-spaces976926076"
+              $ref: "#/components/schemas/api-v1-provider-spaces-1769093125"
             examples:
               provider-space-update:
                 value: |-
@@ -3646,9 +3855,18 @@ paths:
                     "buildingUse" : "NEIGHBORHOOD_1",
                     "commercialTheme" : "FOOD_ALLEY",
                     "dailyPrice" : 50000,
-                    "facilities" : [ "ELECTRICITY", "WIFI" ],
-                    "activityTypes" : [ "EXHIBITION", "POPUP_STORE" ],
-                    "availableDates" : [ "2026-10-21" ]
+                    "facilities" : [ "WIFI", "ELECTRICITY" ],
+                    "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                    "availableDates" : [ "2026-10-21" ],
+                    "maxCapacity" : 10,
+                    "equipment" : [ {
+                      "name" : "접이식 테이블",
+                      "quantity" : 4
+                    }, {
+                      "name" : "의자",
+                      "quantity" : 8
+                    } ],
+                    "priceNegotiable" : true
                   }
       responses:
         "200":
@@ -3656,7 +3874,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-285995485"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-pause-1626865794"
               examples:
                 provider-space-update:
                   value: |-
@@ -3682,6 +3900,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21", "2026-10-22" ],
                         "photos" : [ ],
                         "proofs" : [ ],
@@ -3919,7 +4146,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-spaces-spaceId-reviews-2113025089"
+                $ref: "#/components/schemas/api-v1-provider-reviews-2113025089"
               examples:
                 review-space-list:
                   value: |-
@@ -4181,7 +4408,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-admin-spaces-spaceId-theme1217508754"
+                $ref: "#/components/schemas/api-v1-admin-spaces-spaceId-reviews-391093405"
               examples:
                 admin-space-review:
                   value: |-
@@ -4208,6 +4435,15 @@ paths:
                           "dailyPrice" : 50000,
                           "facilities" : [ "WIFI", "ELECTRICITY" ],
                           "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                          "maxCapacity" : 10,
+                          "equipment" : [ {
+                            "name" : "접이식 테이블",
+                            "quantity" : 4
+                          }, {
+                            "name" : "의자",
+                            "quantity" : 8
+                          } ],
+                          "priceNegotiable" : true,
                           "availableDates" : [ "2026-10-21" ],
                           "photos" : [ {
                             "id" : 2,
@@ -4312,7 +4548,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-admin-spaces-spaceId-theme1217508754"
+                $ref: "#/components/schemas/api-v1-admin-spaces-spaceId-reviews-391093405"
               examples:
                 admin-space-theme:
                   value: |-
@@ -4339,6 +4575,15 @@ paths:
                           "dailyPrice" : 50000,
                           "facilities" : [ "WIFI", "ELECTRICITY" ],
                           "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                          "maxCapacity" : 10,
+                          "equipment" : [ {
+                            "name" : "접이식 테이블",
+                            "quantity" : 4
+                          }, {
+                            "name" : "의자",
+                            "quantity" : 8
+                          } ],
+                          "priceNegotiable" : true,
                           "availableDates" : [ "2026-10-21" ],
                           "photos" : [ {
                             "id" : 2,
@@ -4458,7 +4703,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 application-offer-accept:
                   value: |-
@@ -4500,6 +4745,7 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
                       }
@@ -4638,7 +4884,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 provider-application-approve:
                   value: |-
@@ -4680,6 +4926,7 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
                       }
@@ -4765,7 +5012,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-applications-applicationId-offers-accept499487600"
+                $ref: "#/components/schemas/api-v1-applications337582482"
               examples:
                 provider-application-reject:
                   value: |-
@@ -4807,6 +5054,7 @@ paths:
                           "acceptedAt" : null,
                           "createdAt" : "2026-10-20T21:00:00"
                         } ],
+                        "conversationId" : 3,
                         "createdAt" : "2026-10-20T21:00:00",
                         "decidedAt" : null
                       }
@@ -4851,7 +5099,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-285995485"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-pause-1626865794"
               examples:
                 provider-space-available-dates:
                   value: |-
@@ -4877,6 +5125,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21", "2026-10-22" ],
                         "photos" : [ ],
                         "proofs" : [ ],
@@ -4914,7 +5171,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-285995485"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-pause-1626865794"
               examples:
                 provider-space-pause:
                   value: |-
@@ -4940,6 +5197,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21", "2026-10-22" ],
                         "photos" : [ ],
                         "proofs" : [ ],
@@ -5112,7 +5378,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-285995485"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-pause-1626865794"
               examples:
                 provider-space-resubmit:
                   value: |-
@@ -5138,6 +5404,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21", "2026-10-22" ],
                         "photos" : [ ],
                         "proofs" : [ ],
@@ -5174,7 +5449,7 @@ paths:
           content:
             application/json;charset=UTF-8:
               schema:
-                $ref: "#/components/schemas/api-v1-provider-spaces-285995485"
+                $ref: "#/components/schemas/api-v1-provider-spaces-spaceId-pause-1626865794"
               examples:
                 provider-space-resume:
                   value: |-
@@ -5200,6 +5475,15 @@ paths:
                         "dailyPrice" : 50000,
                         "facilities" : [ "WIFI", "ELECTRICITY" ],
                         "activityTypes" : [ "POPUP_STORE", "EXHIBITION" ],
+                        "maxCapacity" : 10,
+                        "equipment" : [ {
+                          "name" : "접이식 테이블",
+                          "quantity" : 4
+                        }, {
+                          "name" : "의자",
+                          "quantity" : 8
+                        } ],
+                        "priceNegotiable" : true,
                         "availableDates" : [ "2026-10-21", "2026-10-22" ],
                         "photos" : [ ],
                         "proofs" : [ ],
@@ -5373,419 +5657,11 @@ components:
         content:
           type: string
           description: 댓글 (최대 1000자)
-    api-v1-spaces-spaceId-412594582:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          required:
-          - activityTypes
-          - address
-          - areaSqm
-          - availableDates
-          - buildingUse
-          - dailyPrice
-          - description
-          - facilities
-          - favoriteCount
-          - favorited
-          - id
-          - latitude
-          - longitude
-          - photos
-          - region
-          - reviewCount
-          - title
-          type: object
-          properties:
-            dailyPrice:
-              type: number
-              description: 1일 이용료(원)
-            areaSqm:
-              type: number
-              description: 전용 면적(㎡)
-            address:
-              type: string
-              description: 도로명 주소
-            latitude:
-              type: number
-              description: 위도
-            unitNumber:
-              type: string
-              description: 호실
-              nullable: true
-            description:
-              type: string
-              description: 공간 소개
-            rules:
-              type: string
-              description: 이용 수칙
-              nullable: true
-            title:
-              type: string
-              description: 공간 이름
-            photos:
-              type: array
-              description: "사진 (순서대로, 첫 번째가 대표)"
-              items:
-                required:
-                - id
-                - sortOrder
-                - url
-                type: object
-                properties:
-                  sortOrder:
-                    type: number
-                    description: 순서 (0 이 대표 사진)
-                  id:
-                    type: number
-                    description: 사진 ID
-                  url:
-                    type: string
-                    description: "사진 주소 (공개, 고정)"
-            activityTypes:
-              type: array
-              description: 허용 활동
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            buildingName:
-              type: string
-              description: 건물 이름
-              nullable: true
-            availableDates:
-              type: array
-              description: 오늘 이후 사용 가능 날짜 (오름차순)
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            commercialTheme:
-              type: string
-              description: 상권 테마
-              nullable: true
-            buildingUse:
-              type: string
-              description: 건축물 용도
-            reviewCount:
-              type: number
-              description: 후기 수
-            provider:
-              required:
-              - id
-              - name
-              type: object
-              properties:
-                name:
-                  type: string
-                  description: 공간 제공자 이름
-                id:
-                  type: number
-                  description: 공간 제공자 회원 ID
-            id:
-              type: number
-              description: 공간 ID
-            facilities:
-              type: array
-              description: 보유 시설
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            region:
-              type: string
-              description: 서비스 지역
-            favorited:
-              type: boolean
-              description: 내가 찜했는지 (비로그인이면 false)
-            ratingAverage:
-              type: number
-              description: 평균 평점 (후기 없으면 null)
-              nullable: true
-            favoriteCount:
-              type: number
-              description: 찜 수
-            longitude:
-              type: number
-              description: 경도
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
     api-v1-provider-spaces-spaceId-proofs-proofId-34535438:
       required:
       - success
       type: object
       properties:
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
-    api-v1-admin-spaces-spaceId-theme1217508754:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          type: object
-          properties:
-            referenceLinks:
-              type: array
-              items:
-                required:
-                - name
-                - url
-                type: object
-                properties:
-                  name:
-                    type: string
-                    description: 공식 정보 사이트 이름
-                  url:
-                    type: string
-                    description: 주소
-            reviews:
-              type: array
-              items:
-                required:
-                - adminName
-                - decision
-                - id
-                - reviewedAt
-                type: object
-                properties:
-                  adminName:
-                    type: string
-                    description: 검수한 관리자
-                  reason:
-                    type: string
-                    description: 사유
-                    nullable: true
-                  decision:
-                    type: string
-                    description: 검수 결과
-                  reviewedAt:
-                    type: string
-                    description: 검수 시각
-                  checklist:
-                    required:
-                    - addressMatched
-                    - areaMatched
-                    - authorityVerified
-                    - buildingUnitMatched
-                    - usageMatched
-                    type: object
-                    properties:
-                      buildingUnitMatched:
-                        type: boolean
-                        description: 건물·호실 일치
-                      areaMatched:
-                        type: boolean
-                        description: 면적 일치
-                      usageMatched:
-                        type: boolean
-                        description: 용도 일치
-                      addressMatched:
-                        type: boolean
-                        description: 주소 일치
-                      authorityVerified:
-                        type: boolean
-                        description: 제공 권한 확인
-                  id:
-                    type: number
-                    description: 검수 ID
-            provider:
-              required:
-              - email
-              - id
-              - name
-              type: object
-              properties:
-                phone:
-                  type: string
-                  description: 제공자 휴대폰 번호
-                  nullable: true
-                name:
-                  type: string
-                  description: 제공자 이름
-                id:
-                  type: number
-                  description: 제공자 회원 ID
-                email:
-                  type: string
-                  description: 제공자 이메일
-            space:
-              required:
-              - activityTypes
-              - address
-              - areaSqm
-              - availableDates
-              - buildingUse
-              - createdAt
-              - dailyPrice
-              - description
-              - facilities
-              - id
-              - latitude
-              - longitude
-              - photos
-              - proofs
-              - region
-              - status
-              - title
-              - updatedAt
-              type: object
-              properties:
-                dailyPrice:
-                  type: number
-                  description: 1일 이용료(원)
-                areaSqm:
-                  type: number
-                  description: 전용 면적(㎡)
-                address:
-                  type: string
-                  description: 도로명 주소
-                reviewComment:
-                  type: string
-                  description: 가장 최근 검수 사유
-                  nullable: true
-                latitude:
-                  type: number
-                  description: 위도
-                reviewedAt:
-                  type: string
-                  description: 가장 최근 검수 시각
-                  nullable: true
-                unitNumber:
-                  type: string
-                  description: 호실
-                  nullable: true
-                description:
-                  type: string
-                  description: 공간 소개
-                rules:
-                  type: string
-                  description: 이용 수칙
-                  nullable: true
-                title:
-                  type: string
-                  description: 공간 이름
-                photos:
-                  type: array
-                  description: "사진 (순서대로, 첫 번째가 대표)"
-                  items:
-                    required:
-                    - id
-                    - sortOrder
-                    - url
-                    type: object
-                    properties:
-                      sortOrder:
-                        type: number
-                        description: 순서 (0 이 대표 사진)
-                      id:
-                        type: number
-                        description: 사진 ID
-                      url:
-                        type: string
-                        description: "사진 주소 (공개, 고정)"
-                activityTypes:
-                  type: array
-                  description: 허용 활동
-                  items:
-                    oneOf:
-                    - type: object
-                    - type: boolean
-                    - type: string
-                    - type: number
-                createdAt:
-                  type: string
-                  description: 등록 시각
-                buildingName:
-                  type: string
-                  description: 건물 이름
-                  nullable: true
-                availableDates:
-                  type: array
-                  description: 사용 가능 날짜 (오름차순)
-                  items:
-                    oneOf:
-                    - type: object
-                    - type: boolean
-                    - type: string
-                    - type: number
-                commercialTheme:
-                  type: string
-                  description: 상권 테마
-                  nullable: true
-                buildingUse:
-                  type: string
-                  description: 건축물 용도
-                proofs:
-                  type: array
-                  description: 권한 증빙 (임시 주소 포함)
-                  items:
-                    required:
-                    - contentType
-                    - createdAt
-                    - fileSize
-                    - id
-                    - proofType
-                    - url
-                    type: object
-                    properties:
-                      originalName:
-                        type: string
-                        description: 올린 파일 이름
-                        nullable: true
-                      createdAt:
-                        type: string
-                        description: 올린 시각
-                      fileSize:
-                        type: number
-                        description: 파일 크기(바이트)
-                      proofType:
-                        type: string
-                        description: 증빙 종류 (선택지 proofTypes)
-                      id:
-                        type: number
-                        description: 증빙 ID
-                      contentType:
-                        type: string
-                        description: 파일 형식
-                      url:
-                        type: string
-                        description: 열람용 임시 주소 (10분 뒤 만료)
-                id:
-                  type: number
-                  description: 공간 ID
-                facilities:
-                  type: array
-                  description: 보유 시설
-                  items:
-                    oneOf:
-                    - type: object
-                    - type: boolean
-                    - type: string
-                    - type: number
-                region:
-                  type: string
-                  description: 서비스 지역 (좌표로 판정)
-                updatedAt:
-                  type: string
-                  description: 마지막 수정 시각
-                longitude:
-                  type: number
-                  description: 경도
-                status:
-                  type: string
-                  description: PENDING_REVIEW 검수 대기 | REVISION_REQUESTED 수정 요청 | ON_HOLD
-                    공개 보류 | PUBLISHED 공개 | PAUSED 일시 중단 | HIDDEN 숨김
         success:
           type: boolean
           description: 요청 성공 여부 (true)
@@ -5897,6 +5773,102 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
+    api-v1-applications1750884053:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - content
+          - hasNext
+          - page
+          - size
+          - totalElements
+          - totalPages
+          type: object
+          properties:
+            size:
+              type: number
+              description: 페이지 크기
+            totalPages:
+              type: number
+              description: 전체 페이지 수
+            hasNext:
+              type: boolean
+              description: 다음 페이지 존재 여부
+            page:
+              type: number
+              description: 현재 페이지 (0부터)
+            content:
+              type: array
+              description: 현재 페이지 항목
+              items:
+                required:
+                - activityTitle
+                - activityType
+                - applicantName
+                - createdAt
+                - endDate
+                - id
+                - negotiationStatus
+                - spaceId
+                - spaceTitle
+                - startDate
+                - status
+                - totalPrice
+                type: object
+                properties:
+                  spaceTitle:
+                    type: string
+                    description: 공간 이름
+                  totalPrice:
+                    type: number
+                    description: 현재 합의 금액(원)
+                  endDate:
+                    type: string
+                    description: 이용 종료일
+                  conversationId:
+                    type: number
+                    description: 신청자 ↔ 공간 제공자 1:1 대화 ID (아직 없으면 null)
+                    nullable: true
+                  negotiationStatus:
+                    type: string
+                    description: 가격 협의 상태 (선택지 negotiationStatuses)
+                  applicantName:
+                    type: string
+                    description: 신청자 이름
+                  createdAt:
+                    type: string
+                    description: 신청 시각
+                  spaceId:
+                    type: number
+                    description: 공간 ID
+                  activityTitle:
+                    type: string
+                    description: 활동 이름
+                  id:
+                    type: number
+                    description: 신청 ID
+                  activityType:
+                    type: string
+                    description: 활동 종류
+                  startDate:
+                    type: string
+                    description: 이용 시작일
+                  thumbnailUrl:
+                    type: string
+                    description: 공간 대표 사진 주소
+                    nullable: true
+                  status:
+                    type: string
+                    description: 신청 상태 (선택지 applicationStatuses)
+            totalElements:
+              type: number
+              description: 전체 항목 수
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
     api-v1-admin-dashboard-915550492:
       required:
       - success
@@ -5987,6 +5959,164 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부
+    api-v1-applications337582482:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - activityTitle
+          - activityType
+          - createdAt
+          - days
+          - endDate
+          - headcount
+          - id
+          - listDailyPrice
+          - listTotalPrice
+          - negotiationStatus
+          - offers
+          - plan
+          - startDate
+          - status
+          - totalPrice
+          type: object
+          properties:
+            offers:
+              type: array
+              description: 가격 협의 이력 (오래된 순)
+              items:
+                type: object
+                properties:
+                  createdAt:
+                    type: string
+                    description: 제안 시각
+                    nullable: true
+                  amount:
+                    type: number
+                    description: "제안 금액(원, 기간 합계)"
+                    nullable: true
+                  proposerName:
+                    type: string
+                    description: 제안한 회원 이름
+                    nullable: true
+                  proposerSide:
+                    type: string
+                    description: APPLICANT 신청자 | PROVIDER 공간 제공자
+                    nullable: true
+                  id:
+                    type: number
+                    description: 제안 ID
+                    nullable: true
+                  message:
+                    type: string
+                    description: 한마디
+                    nullable: true
+                  acceptedAt:
+                    type: string
+                    description: 상대가 수락한 시각 (수락 전이면 null)
+                    nullable: true
+            headcount:
+              type: number
+              description: 예상 운영 인원
+            totalPrice:
+              type: number
+              description: 현재 합의 금액(원) — 협의 전에는 정가 합계
+            endDate:
+              type: string
+              description: 이용 종료일
+            conversationId:
+              type: number
+              description: "신청자 ↔ 공간 제공자 1:1 대화 ID (아직 없으면 null — POST /api/v1/applications/{id}/conversation\
+                \ 으로 열기)"
+              nullable: true
+            negotiationStatus:
+              type: string
+              description: NONE 정가 신청 | WAITING_PROVIDER 제공자 답변 대기 | WAITING_APPLICANT
+                신청자 답변 대기 | AGREED 가격 합의
+            listTotalPrice:
+              type: number
+              description: 정가 합계(원)
+            listDailyPrice:
+              type: number
+              description: 신청 시점 1일 이용료(원)
+            space:
+              required:
+              - address
+              - id
+              - region
+              - title
+              type: object
+              properties:
+                address:
+                  type: string
+                  description: 도로명 주소
+                id:
+                  type: number
+                  description: 공간 ID
+                region:
+                  type: string
+                  description: 서비스 지역
+                title:
+                  type: string
+                  description: 공간 이름
+                thumbnailUrl:
+                  type: string
+                  description: 대표 사진 주소
+                  nullable: true
+            applicant:
+              required:
+              - id
+              - name
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: 신청자 이름
+                id:
+                  type: number
+                  description: 신청자 회원 ID
+            createdAt:
+              type: string
+              description: 신청 시각
+            pendingOfferAmount:
+              type: number
+              description: 답변을 기다리는 제안 금액
+              nullable: true
+            statusReason:
+              type: string
+              description: 거절 · 취소 · 마감 사유
+              nullable: true
+            activityTitle:
+              type: string
+              description: 활동 이름
+            decidedAt:
+              type: string
+              description: 확정 · 거절 · 취소 · 마감 시각
+              nullable: true
+            days:
+              type: number
+              description: 이용 일수
+            id:
+              type: number
+              description: 신청 ID
+            activityType:
+              type: string
+              description: 활동 종류
+            plan:
+              type: string
+              description: 활동 계획
+            startDate:
+              type: string
+              description: 이용 시작일
+            status:
+              type: string
+              description: PENDING 검토 중 | APPROVED 예약 확정 | REJECTED 거절 | CANCELLED
+                취소 | CLOSED 마감(다른 신청 확정)
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
     api-v1-provider-spaces-spaceId-proofs770688767:
       required:
       - success
@@ -6041,108 +6171,6 @@ components:
           type: string
           description: "한마디 (선택, 최대 300자)"
           nullable: true
-    api-v1-spaces1120394837:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          required:
-          - content
-          - hasNext
-          - page
-          - size
-          - totalElements
-          - totalPages
-          type: object
-          properties:
-            size:
-              type: number
-              description: 페이지 크기
-            totalPages:
-              type: number
-              description: 전체 페이지 수
-            hasNext:
-              type: boolean
-              description: 다음 페이지 존재 여부
-            page:
-              type: number
-              description: 현재 페이지 (0부터)
-            content:
-              type: array
-              description: 현재 페이지 항목
-              items:
-                required:
-                - activityTypes
-                - address
-                - areaSqm
-                - dailyPrice
-                - favoriteCount
-                - id
-                - latitude
-                - longitude
-                - region
-                - reviewCount
-                - title
-                type: object
-                properties:
-                  dailyPrice:
-                    type: number
-                    description: 1일 이용료(원)
-                  areaSqm:
-                    type: number
-                    description: 전용 면적(㎡)
-                  address:
-                    type: string
-                    description: 도로명 주소
-                  latitude:
-                    type: number
-                    description: 위도
-                  title:
-                    type: string
-                    description: 공간 이름
-                  activityTypes:
-                    type: array
-                    description: 허용 활동
-                    items:
-                      oneOf:
-                      - type: object
-                      - type: boolean
-                      - type: string
-                      - type: number
-                  commercialTheme:
-                    type: string
-                    description: 상권 테마
-                    nullable: true
-                  reviewCount:
-                    type: number
-                    description: 후기 수
-                  id:
-                    type: number
-                    description: 공간 ID
-                  region:
-                    type: string
-                    description: 서비스 지역
-                  ratingAverage:
-                    type: number
-                    description: 평균 평점 (후기 없으면 null)
-                    nullable: true
-                  favoriteCount:
-                    type: number
-                    description: 찜 수
-                  longitude:
-                    type: number
-                    description: 경도
-                  thumbnailUrl:
-                    type: string
-                    description: 대표 사진 주소 (없으면 null)
-                    nullable: true
-            totalElements:
-              type: number
-              description: 전체 항목 수
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
     api-v1-conversations-conversationId-read1869411185:
       required:
       - success
@@ -6299,6 +6327,46 @@ components:
             message:
               type: string
               description: 오류 메시지
+    api-v1-applications1219687579:
+      required:
+      - activityTitle
+      - activityType
+      - endDate
+      - headcount
+      - plan
+      - spaceId
+      - startDate
+      type: object
+      properties:
+        spaceId:
+          type: number
+          description: 신청할 공간 ID
+        headcount:
+          type: number
+          description: 예상 운영 인원 (1~200)
+        activityTitle:
+          type: string
+          description: 활동 이름 (최대 60자)
+        endDate:
+          type: string
+          description: 이용 종료일 yyyy-MM-dd (최대 30일)
+        offerMessage:
+          type: string
+          description: 가격 제안 한마디 (선택)
+          nullable: true
+        offerAmount:
+          type: number
+          description: "처음부터 제안할 금액(원, 기간 합계, 선택) — 없으면 정가로 신청"
+          nullable: true
+        activityType:
+          type: string
+          description: 활동 종류 (공간이 허용한 활동만)
+        plan:
+          type: string
+          description: 활동 계획 · 공간 사용 방법 (최대 2000자)
+        startDate:
+          type: string
+          description: 이용 시작일 yyyy-MM-dd (오늘부터)
     api-v1-admin-spaces-1125711538:
       required:
       - success
@@ -6379,46 +6447,6 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
-    api-v1-applications1219687579:
-      required:
-      - activityTitle
-      - activityType
-      - endDate
-      - headcount
-      - plan
-      - spaceId
-      - startDate
-      type: object
-      properties:
-        spaceId:
-          type: number
-          description: 신청할 공간 ID
-        headcount:
-          type: number
-          description: 예상 운영 인원 (1~200)
-        activityTitle:
-          type: string
-          description: 활동 이름 (최대 60자)
-        endDate:
-          type: string
-          description: 이용 종료일 yyyy-MM-dd (최대 30일)
-        offerMessage:
-          type: string
-          description: 가격 제안 한마디 (선택)
-          nullable: true
-        offerAmount:
-          type: number
-          description: "처음부터 제안할 금액(원, 기간 합계, 선택) — 없으면 정가로 신청"
-          nullable: true
-        activityType:
-          type: string
-          description: 활동 종류 (공간이 허용한 활동만)
-        plan:
-          type: string
-          description: 활동 계획 · 공간 사용 방법 (최대 2000자)
-        startDate:
-          type: string
-          description: 이용 시작일 yyyy-MM-dd (오늘부터)
     api-v1-conversations-conversationId-read-1544618942:
       required:
       - lastMessageId
@@ -6465,19 +6493,7 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
-    api-v1-members-me-password-779065310:
-      required:
-      - currentPassword
-      - newPassword
-      type: object
-      properties:
-        newPassword:
-          type: string
-          description: 새 비밀번호 (영문·숫자 포함 8~64자)
-        currentPassword:
-          type: string
-          description: 현재 비밀번호
-    api-v1-spaces-spaceId-reviews-2113025089:
+    api-v1-provider-reviews-2113025089:
       required:
       - success
       type: object
@@ -6573,6 +6589,120 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
+    api-v1-members-me-password-779065310:
+      required:
+      - currentPassword
+      - newPassword
+      type: object
+      properties:
+        newPassword:
+          type: string
+          description: 새 비밀번호 (영문·숫자 포함 8~64자)
+        currentPassword:
+          type: string
+          description: 현재 비밀번호
+    api-v1-spaces-recommendations1097508056:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            required:
+            - reasons
+            - score
+            type: object
+            properties:
+              score:
+                type: number
+                description: 추천 점수 (0~100)
+              reasons:
+                type: array
+                description: 추천 이유 (화면에 그대로 표시)
+                items:
+                  oneOf:
+                  - type: object
+                  - type: boolean
+                  - type: string
+                  - type: number
+              space:
+                required:
+                - activityTypes
+                - address
+                - areaSqm
+                - dailyPrice
+                - favoriteCount
+                - id
+                - latitude
+                - longitude
+                - priceNegotiable
+                - region
+                - reviewCount
+                - title
+                type: object
+                properties:
+                  dailyPrice:
+                    type: number
+                    description: 1일 이용료(원)
+                  areaSqm:
+                    type: number
+                    description: 전용 면적(㎡)
+                  address:
+                    type: string
+                    description: 도로명 주소
+                  latitude:
+                    type: number
+                    description: 위도
+                  maxCapacity:
+                    type: number
+                    description: 최대 수용 인원 (정하지 않았으면 null)
+                    nullable: true
+                  title:
+                    type: string
+                    description: 공간 이름
+                  activityTypes:
+                    type: array
+                    description: 허용 활동
+                    items:
+                      oneOf:
+                      - type: object
+                      - type: boolean
+                      - type: string
+                      - type: number
+                  commercialTheme:
+                    type: string
+                    description: 상권 테마
+                    nullable: true
+                  reviewCount:
+                    type: number
+                    description: 후기 수
+                  priceNegotiable:
+                    type: boolean
+                    description: 가격 협의 가능 여부
+                  id:
+                    type: number
+                    description: 공간 ID
+                  region:
+                    type: string
+                    description: 서비스 지역
+                  ratingAverage:
+                    type: number
+                    description: 평균 평점 (후기 없으면 null)
+                    nullable: true
+                  favoriteCount:
+                    type: number
+                    description: 찜 수
+                  longitude:
+                    type: number
+                    description: 경도
+                  thumbnailUrl:
+                    type: string
+                    description: 대표 사진 주소 (없으면 null)
+                    nullable: true
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
     api-v1-conversations-conversationId-messages1558548695:
       required:
       - content
@@ -6633,159 +6763,6 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
-    api-v1-applications-applicationId-offers-accept499487600:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          required:
-          - activityTitle
-          - activityType
-          - createdAt
-          - days
-          - endDate
-          - headcount
-          - id
-          - listDailyPrice
-          - listTotalPrice
-          - negotiationStatus
-          - offers
-          - plan
-          - startDate
-          - status
-          - totalPrice
-          type: object
-          properties:
-            offers:
-              type: array
-              description: 가격 협의 이력 (오래된 순)
-              items:
-                type: object
-                properties:
-                  createdAt:
-                    type: string
-                    description: 제안 시각
-                    nullable: true
-                  amount:
-                    type: number
-                    description: "제안 금액(원, 기간 합계)"
-                    nullable: true
-                  proposerName:
-                    type: string
-                    description: 제안한 회원 이름
-                    nullable: true
-                  proposerSide:
-                    type: string
-                    description: APPLICANT 신청자 | PROVIDER 공간 제공자
-                    nullable: true
-                  id:
-                    type: number
-                    description: 제안 ID
-                    nullable: true
-                  message:
-                    type: string
-                    description: 한마디
-                    nullable: true
-                  acceptedAt:
-                    type: string
-                    description: 상대가 수락한 시각 (수락 전이면 null)
-                    nullable: true
-            headcount:
-              type: number
-              description: 예상 운영 인원
-            totalPrice:
-              type: number
-              description: 현재 합의 금액(원) — 협의 전에는 정가 합계
-            endDate:
-              type: string
-              description: 이용 종료일
-            negotiationStatus:
-              type: string
-              description: NONE 정가 신청 | WAITING_PROVIDER 제공자 답변 대기 | WAITING_APPLICANT
-                신청자 답변 대기 | AGREED 가격 합의
-            listTotalPrice:
-              type: number
-              description: 정가 합계(원)
-            listDailyPrice:
-              type: number
-              description: 신청 시점 1일 이용료(원)
-            space:
-              required:
-              - address
-              - id
-              - region
-              - title
-              type: object
-              properties:
-                address:
-                  type: string
-                  description: 도로명 주소
-                id:
-                  type: number
-                  description: 공간 ID
-                region:
-                  type: string
-                  description: 서비스 지역
-                title:
-                  type: string
-                  description: 공간 이름
-                thumbnailUrl:
-                  type: string
-                  description: 대표 사진 주소
-                  nullable: true
-            applicant:
-              required:
-              - id
-              - name
-              type: object
-              properties:
-                name:
-                  type: string
-                  description: 신청자 이름
-                id:
-                  type: number
-                  description: 신청자 회원 ID
-            createdAt:
-              type: string
-              description: 신청 시각
-            pendingOfferAmount:
-              type: number
-              description: 답변을 기다리는 제안 금액
-              nullable: true
-            statusReason:
-              type: string
-              description: 거절 · 취소 · 마감 사유
-              nullable: true
-            activityTitle:
-              type: string
-              description: 활동 이름
-            decidedAt:
-              type: string
-              description: 확정 · 거절 · 취소 · 마감 시각
-              nullable: true
-            days:
-              type: number
-              description: 이용 일수
-            id:
-              type: number
-              description: 신청 ID
-            activityType:
-              type: string
-              description: 활동 종류
-            plan:
-              type: string
-              description: 활동 계획
-            startDate:
-              type: string
-              description: 이용 시작일
-            status:
-              type: string
-              description: PENDING 검토 중 | APPROVED 예약 확정 | REJECTED 거절 | CANCELLED
-                취소 | CLOSED 마감(다른 신청 확정)
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
     api-v1-admin-spaces-spaceId-reviews335511626:
       required:
       - decision
@@ -6822,6 +6799,175 @@ components:
             authorityVerified:
               type: boolean
               description: 제공 권한 확인
+    api-v1-spaces-spaceId1951789283:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - activityTypes
+          - address
+          - areaSqm
+          - availableDates
+          - buildingUse
+          - dailyPrice
+          - description
+          - equipment
+          - facilities
+          - favoriteCount
+          - favorited
+          - id
+          - latitude
+          - longitude
+          - photos
+          - priceNegotiable
+          - region
+          - reviewCount
+          - title
+          type: object
+          properties:
+            dailyPrice:
+              type: number
+              description: 1일 이용료(원)
+            areaSqm:
+              type: number
+              description: 전용 면적(㎡)
+            latitude:
+              type: number
+              description: 위도
+            unitNumber:
+              type: string
+              description: 호실
+              nullable: true
+            description:
+              type: string
+              description: 공간 소개
+            rules:
+              type: string
+              description: 이용 수칙
+              nullable: true
+            title:
+              type: string
+              description: 공간 이름
+            photos:
+              type: array
+              description: "사진 (순서대로, 첫 번째가 대표)"
+              items:
+                required:
+                - id
+                - sortOrder
+                - url
+                type: object
+                properties:
+                  sortOrder:
+                    type: number
+                    description: 순서 (0 이 대표 사진)
+                  id:
+                    type: number
+                    description: 사진 ID
+                  url:
+                    type: string
+                    description: "사진 주소 (공개, 고정)"
+            activityTypes:
+              type: array
+              description: 허용 활동
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            commercialTheme:
+              type: string
+              description: 상권 테마
+              nullable: true
+            reviewCount:
+              type: number
+              description: 후기 수
+            provider:
+              required:
+              - id
+              - name
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: 공간 제공자 이름
+                id:
+                  type: number
+                  description: 공간 제공자 회원 ID
+            id:
+              type: number
+              description: 공간 ID
+            favorited:
+              type: boolean
+              description: 내가 찜했는지 (비로그인이면 false)
+            longitude:
+              type: number
+              description: 경도
+            address:
+              type: string
+              description: 도로명 주소
+            equipment:
+              type: array
+              description: 빌려주는 비품 (입력 순서대로)
+              items:
+                type: object
+                properties:
+                  quantity:
+                    type: number
+                    description: 수량
+                    nullable: true
+                  name:
+                    type: string
+                    description: 비품 이름
+                    nullable: true
+            maxCapacity:
+              type: number
+              description: 최대 수용 인원 (정하지 않았으면 null)
+              nullable: true
+            buildingName:
+              type: string
+              description: 건물 이름
+              nullable: true
+            availableDates:
+              type: array
+              description: 오늘 이후 사용 가능 날짜 (오름차순)
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            buildingUse:
+              type: string
+              description: 건축물 용도
+            priceNegotiable:
+              type: boolean
+              description: 가격 협의 가능 여부 (false 면 정가로만 신청)
+            facilities:
+              type: array
+              description: 보유 시설
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            region:
+              type: string
+              description: 서비스 지역
+            ratingAverage:
+              type: number
+              description: 평균 평점 (후기 없으면 null)
+              nullable: true
+            favoriteCount:
+              type: number
+              description: 찜 수
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
     api-v1-members-me1722620437:
       required:
       - success
@@ -7095,88 +7241,6 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
-    api-v1-provider-spaces976926076:
-      required:
-      - activityTypes
-      - address
-      - areaSqm
-      - buildingUse
-      - dailyPrice
-      - description
-      - latitude
-      - longitude
-      - title
-      type: object
-      properties:
-        dailyPrice:
-          type: number
-          description: 1일 이용료(원)
-        areaSqm:
-          type: number
-          description: "전용 면적(㎡), 소수 둘째 자리까지"
-        address:
-          type: string
-          description: 도로명 주소
-        latitude:
-          type: number
-          description: 위도 (지도 SDK 로 주소를 변환한 값)
-        unitNumber:
-          type: string
-          description: 호실 (선택)
-          nullable: true
-        description:
-          type: string
-          description: 공간 소개 (최대 2000자)
-        rules:
-          type: string
-          description: 이용 수칙 (선택)
-          nullable: true
-        title:
-          type: string
-          description: 공간 이름 (최대 60자)
-        activityTypes:
-          type: array
-          description: "허용 활동 (선택지 activityTypes, 1개 이상)"
-          items:
-            oneOf:
-            - type: object
-            - type: boolean
-            - type: string
-            - type: number
-        buildingName:
-          type: string
-          description: 건물 이름 (선택)
-          nullable: true
-        availableDates:
-          type: array
-          description: 사용 가능 날짜 yyyy-MM-dd (오늘~1년). 수정 시 보내지 않으면 기존 캘린더 유지
-          nullable: true
-          items:
-            oneOf:
-            - type: object
-            - type: boolean
-            - type: string
-            - type: number
-        commercialTheme:
-          type: string
-          description: "상권 테마 (선택지 commercialThemes, 선택)"
-          nullable: true
-        buildingUse:
-          type: string
-          description: 건축물 용도 (선택지 buildingUses)
-        facilities:
-          type: array
-          description: 보유 시설 (선택지 facilities)
-          nullable: true
-          items:
-            oneOf:
-            - type: object
-            - type: boolean
-            - type: string
-            - type: number
-        longitude:
-          type: number
-          description: 경도
     api-v1-auth-signup-1218437977:
       required:
       - email
@@ -7238,100 +7302,6 @@ components:
             url:
               type: string
               description: 열람용 임시 주소 (10분 뒤 만료)
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
-    api-v1-spaces-recommendations-1748978293:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          type: array
-          items:
-            required:
-            - reasons
-            - score
-            type: object
-            properties:
-              score:
-                type: number
-                description: 추천 점수 (0~100)
-              reasons:
-                type: array
-                description: 추천 이유 (화면에 그대로 표시)
-                items:
-                  oneOf:
-                  - type: object
-                  - type: boolean
-                  - type: string
-                  - type: number
-              space:
-                required:
-                - activityTypes
-                - address
-                - areaSqm
-                - dailyPrice
-                - favoriteCount
-                - id
-                - latitude
-                - longitude
-                - region
-                - reviewCount
-                - title
-                type: object
-                properties:
-                  dailyPrice:
-                    type: number
-                    description: 1일 이용료(원)
-                  areaSqm:
-                    type: number
-                    description: 전용 면적(㎡)
-                  address:
-                    type: string
-                    description: 도로명 주소
-                  latitude:
-                    type: number
-                    description: 위도
-                  title:
-                    type: string
-                    description: 공간 이름
-                  activityTypes:
-                    type: array
-                    description: 허용 활동
-                    items:
-                      oneOf:
-                      - type: object
-                      - type: boolean
-                      - type: string
-                      - type: number
-                  commercialTheme:
-                    type: string
-                    description: 상권 테마
-                    nullable: true
-                  reviewCount:
-                    type: number
-                    description: 후기 수
-                  id:
-                    type: number
-                    description: 공간 ID
-                  region:
-                    type: string
-                    description: 서비스 지역
-                  ratingAverage:
-                    type: number
-                    description: 평균 평점 (후기 없으면 null)
-                    nullable: true
-                  favoriteCount:
-                    type: number
-                    description: 찜 수
-                  longitude:
-                    type: number
-                    description: 경도
-                  thumbnailUrl:
-                    type: string
-                    description: 대표 사진 주소 (없으면 null)
-                    nullable: true
         success:
           type: boolean
           description: 요청 성공 여부 (true)
@@ -7443,6 +7413,291 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
+    api-v1-admin-spaces-spaceId-reviews-391093405:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            referenceLinks:
+              type: array
+              items:
+                required:
+                - name
+                - url
+                type: object
+                properties:
+                  name:
+                    type: string
+                    description: 공식 정보 사이트 이름
+                  url:
+                    type: string
+                    description: 주소
+            reviews:
+              type: array
+              items:
+                required:
+                - adminName
+                - decision
+                - id
+                - reviewedAt
+                type: object
+                properties:
+                  adminName:
+                    type: string
+                    description: 검수한 관리자
+                  reason:
+                    type: string
+                    description: 사유
+                    nullable: true
+                  decision:
+                    type: string
+                    description: 검수 결과
+                  reviewedAt:
+                    type: string
+                    description: 검수 시각
+                  checklist:
+                    required:
+                    - addressMatched
+                    - areaMatched
+                    - authorityVerified
+                    - buildingUnitMatched
+                    - usageMatched
+                    type: object
+                    properties:
+                      buildingUnitMatched:
+                        type: boolean
+                        description: 건물·호실 일치
+                      areaMatched:
+                        type: boolean
+                        description: 면적 일치
+                      usageMatched:
+                        type: boolean
+                        description: 용도 일치
+                      addressMatched:
+                        type: boolean
+                        description: 주소 일치
+                      authorityVerified:
+                        type: boolean
+                        description: 제공 권한 확인
+                  id:
+                    type: number
+                    description: 검수 ID
+            provider:
+              required:
+              - email
+              - id
+              - name
+              type: object
+              properties:
+                phone:
+                  type: string
+                  description: 제공자 휴대폰 번호
+                  nullable: true
+                name:
+                  type: string
+                  description: 제공자 이름
+                id:
+                  type: number
+                  description: 제공자 회원 ID
+                email:
+                  type: string
+                  description: 제공자 이메일
+            space:
+              required:
+              - activityTypes
+              - address
+              - areaSqm
+              - availableDates
+              - buildingUse
+              - createdAt
+              - dailyPrice
+              - description
+              - equipment
+              - facilities
+              - id
+              - latitude
+              - longitude
+              - photos
+              - priceNegotiable
+              - proofs
+              - region
+              - status
+              - title
+              - updatedAt
+              type: object
+              properties:
+                dailyPrice:
+                  type: number
+                  description: 1일 이용료(원)
+                areaSqm:
+                  type: number
+                  description: 전용 면적(㎡)
+                latitude:
+                  type: number
+                  description: 위도
+                reviewedAt:
+                  type: string
+                  description: 가장 최근 검수 시각
+                  nullable: true
+                unitNumber:
+                  type: string
+                  description: 호실
+                  nullable: true
+                description:
+                  type: string
+                  description: 공간 소개
+                rules:
+                  type: string
+                  description: 이용 수칙
+                  nullable: true
+                title:
+                  type: string
+                  description: 공간 이름
+                photos:
+                  type: array
+                  description: "사진 (순서대로, 첫 번째가 대표)"
+                  items:
+                    required:
+                    - id
+                    - sortOrder
+                    - url
+                    type: object
+                    properties:
+                      sortOrder:
+                        type: number
+                        description: 순서 (0 이 대표 사진)
+                      id:
+                        type: number
+                        description: 사진 ID
+                      url:
+                        type: string
+                        description: "사진 주소 (공개, 고정)"
+                activityTypes:
+                  type: array
+                  description: 허용 활동
+                  items:
+                    oneOf:
+                    - type: object
+                    - type: boolean
+                    - type: string
+                    - type: number
+                createdAt:
+                  type: string
+                  description: 등록 시각
+                commercialTheme:
+                  type: string
+                  description: 상권 테마
+                  nullable: true
+                id:
+                  type: number
+                  description: 공간 ID
+                updatedAt:
+                  type: string
+                  description: 마지막 수정 시각
+                longitude:
+                  type: number
+                  description: 경도
+                address:
+                  type: string
+                  description: 도로명 주소
+                reviewComment:
+                  type: string
+                  description: 가장 최근 검수 사유
+                  nullable: true
+                equipment:
+                  type: array
+                  description: 빌려주는 비품 (입력 순서대로)
+                  items:
+                    type: object
+                    properties:
+                      quantity:
+                        type: number
+                        description: 수량
+                        nullable: true
+                      name:
+                        type: string
+                        description: 비품 이름
+                        nullable: true
+                maxCapacity:
+                  type: number
+                  description: 최대 수용 인원 (정하지 않았으면 null)
+                  nullable: true
+                buildingName:
+                  type: string
+                  description: 건물 이름
+                  nullable: true
+                availableDates:
+                  type: array
+                  description: 사용 가능 날짜 (오름차순)
+                  items:
+                    oneOf:
+                    - type: object
+                    - type: boolean
+                    - type: string
+                    - type: number
+                buildingUse:
+                  type: string
+                  description: 건축물 용도
+                proofs:
+                  type: array
+                  description: 권한 증빙 (임시 주소 포함)
+                  items:
+                    required:
+                    - contentType
+                    - createdAt
+                    - fileSize
+                    - id
+                    - proofType
+                    - url
+                    type: object
+                    properties:
+                      originalName:
+                        type: string
+                        description: 올린 파일 이름
+                        nullable: true
+                      createdAt:
+                        type: string
+                        description: 올린 시각
+                      fileSize:
+                        type: number
+                        description: 파일 크기(바이트)
+                      proofType:
+                        type: string
+                        description: 증빙 종류 (선택지 proofTypes)
+                      id:
+                        type: number
+                        description: 증빙 ID
+                      contentType:
+                        type: string
+                        description: 파일 형식
+                      url:
+                        type: string
+                        description: 열람용 임시 주소 (10분 뒤 만료)
+                priceNegotiable:
+                  type: boolean
+                  description: 가격 협의 가능 여부 (false 면 정가로만 신청)
+                facilities:
+                  type: array
+                  description: 보유 시설
+                  items:
+                    oneOf:
+                    - type: object
+                    - type: boolean
+                    - type: string
+                    - type: number
+                region:
+                  type: string
+                  description: 서비스 지역 (좌표로 판정)
+                status:
+                  type: string
+                  description: PENDING_REVIEW 검수 대기 | REVISION_REQUESTED 수정 요청 | ON_HOLD
+                    공개 보류 | PUBLISHED 공개 | PAUSED 일시 중단 | HIDDEN 숨김
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
     api-v1-spaces-map1619498579:
       required:
       - success
@@ -7505,321 +7760,7 @@ components:
         content:
           type: string
           description: 본문 (최대 5000자)
-    api-v1-provider-spaces-285995485:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          required:
-          - activityTypes
-          - address
-          - areaSqm
-          - availableDates
-          - buildingUse
-          - createdAt
-          - dailyPrice
-          - description
-          - facilities
-          - id
-          - latitude
-          - longitude
-          - photos
-          - proofs
-          - region
-          - status
-          - title
-          - updatedAt
-          type: object
-          properties:
-            dailyPrice:
-              type: number
-              description: 1일 이용료(원)
-            areaSqm:
-              type: number
-              description: 전용 면적(㎡)
-            address:
-              type: string
-              description: 도로명 주소
-            reviewComment:
-              type: string
-              description: 가장 최근 검수 사유
-              nullable: true
-            latitude:
-              type: number
-              description: 위도
-            reviewedAt:
-              type: string
-              description: 가장 최근 검수 시각
-              nullable: true
-            unitNumber:
-              type: string
-              description: 호실
-              nullable: true
-            description:
-              type: string
-              description: 공간 소개
-            rules:
-              type: string
-              description: 이용 수칙
-              nullable: true
-            title:
-              type: string
-              description: 공간 이름
-            photos:
-              type: array
-              description: "사진 (순서대로, 첫 번째가 대표)"
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            activityTypes:
-              type: array
-              description: 허용 활동
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            createdAt:
-              type: string
-              description: 등록 시각
-            buildingName:
-              type: string
-              description: 건물 이름
-              nullable: true
-            availableDates:
-              type: array
-              description: 사용 가능 날짜 (오름차순)
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            commercialTheme:
-              type: string
-              description: 상권 테마
-              nullable: true
-            buildingUse:
-              type: string
-              description: 건축물 용도
-            proofs:
-              type: array
-              description: 권한 증빙 (임시 주소 포함)
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            id:
-              type: number
-              description: 공간 ID
-            facilities:
-              type: array
-              description: 보유 시설
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            region:
-              type: string
-              description: 서비스 지역 (좌표로 판정)
-            updatedAt:
-              type: string
-              description: 마지막 수정 시각
-            longitude:
-              type: number
-              description: 경도
-            status:
-              type: string
-              description: PENDING_REVIEW 검수 대기 | REVISION_REQUESTED 수정 요청 | ON_HOLD
-                공개 보류 | PUBLISHED 공개 | PAUSED 일시 중단 | HIDDEN 숨김
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
-    api-v1-provider-spaces-spaceId-1035856747:
-      required:
-      - success
-      type: object
-      properties:
-        data:
-          required:
-          - activityTypes
-          - address
-          - areaSqm
-          - availableDates
-          - buildingUse
-          - createdAt
-          - dailyPrice
-          - description
-          - facilities
-          - id
-          - latitude
-          - longitude
-          - photos
-          - proofs
-          - region
-          - status
-          - title
-          - updatedAt
-          type: object
-          properties:
-            dailyPrice:
-              type: number
-              description: 1일 이용료(원)
-            areaSqm:
-              type: number
-              description: 전용 면적(㎡)
-            address:
-              type: string
-              description: 도로명 주소
-            reviewComment:
-              type: string
-              description: 가장 최근 검수 사유
-              nullable: true
-            latitude:
-              type: number
-              description: 위도
-            reviewedAt:
-              type: string
-              description: 가장 최근 검수 시각
-              nullable: true
-            unitNumber:
-              type: string
-              description: 호실
-              nullable: true
-            description:
-              type: string
-              description: 공간 소개
-            rules:
-              type: string
-              description: 이용 수칙
-              nullable: true
-            title:
-              type: string
-              description: 공간 이름
-            photos:
-              type: array
-              description: "사진 (순서대로, 첫 번째가 대표)"
-              items:
-                required:
-                - id
-                - sortOrder
-                - url
-                type: object
-                properties:
-                  sortOrder:
-                    type: number
-                    description: 순서 (0 이 대표 사진)
-                  id:
-                    type: number
-                    description: 사진 ID
-                  url:
-                    type: string
-                    description: "사진 주소 (공개, 고정)"
-            activityTypes:
-              type: array
-              description: 허용 활동
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            createdAt:
-              type: string
-              description: 등록 시각
-            buildingName:
-              type: string
-              description: 건물 이름
-              nullable: true
-            availableDates:
-              type: array
-              description: 사용 가능 날짜 (오름차순)
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            commercialTheme:
-              type: string
-              description: 상권 테마
-              nullable: true
-            buildingUse:
-              type: string
-              description: 건축물 용도
-            proofs:
-              type: array
-              description: 권한 증빙 (임시 주소 포함)
-              items:
-                required:
-                - contentType
-                - createdAt
-                - fileSize
-                - id
-                - proofType
-                - url
-                type: object
-                properties:
-                  originalName:
-                    type: string
-                    description: 올린 파일 이름
-                    nullable: true
-                  createdAt:
-                    type: string
-                    description: 올린 시각
-                  fileSize:
-                    type: number
-                    description: 파일 크기(바이트)
-                  proofType:
-                    type: string
-                    description: 증빙 종류 (선택지 proofTypes)
-                  id:
-                    type: number
-                    description: 증빙 ID
-                  contentType:
-                    type: string
-                    description: 파일 형식
-                  url:
-                    type: string
-                    description: 열람용 임시 주소 (10분 뒤 만료)
-            id:
-              type: number
-              description: 공간 ID
-            facilities:
-              type: array
-              description: 보유 시설
-              items:
-                oneOf:
-                - type: object
-                - type: boolean
-                - type: string
-                - type: number
-            region:
-              type: string
-              description: 서비스 지역 (좌표로 판정)
-            updatedAt:
-              type: string
-              description: 마지막 수정 시각
-            longitude:
-              type: number
-              description: 경도
-            status:
-              type: string
-              description: PENDING_REVIEW 검수 대기 | REVISION_REQUESTED 수정 요청 | ON_HOLD
-                공개 보류 | PUBLISHED 공개 | PAUSED 일시 중단 | HIDDEN 숨김
-        success:
-          type: boolean
-          description: 요청 성공 여부 (true)
-    api-v1-provider-applications-937757632:
+    api-v1-spaces1378034036:
       required:
       - success
       type: object
@@ -7851,60 +7792,78 @@ components:
               description: 현재 페이지 항목
               items:
                 required:
-                - activityTitle
-                - activityType
-                - applicantName
-                - createdAt
-                - endDate
+                - activityTypes
+                - address
+                - areaSqm
+                - dailyPrice
+                - favoriteCount
                 - id
-                - negotiationStatus
-                - spaceId
-                - spaceTitle
-                - startDate
-                - status
-                - totalPrice
+                - latitude
+                - longitude
+                - priceNegotiable
+                - region
+                - reviewCount
+                - title
                 type: object
                 properties:
-                  spaceTitle:
+                  dailyPrice:
+                    type: number
+                    description: 1일 이용료(원)
+                  areaSqm:
+                    type: number
+                    description: 전용 면적(㎡)
+                  address:
+                    type: string
+                    description: 도로명 주소
+                  latitude:
+                    type: number
+                    description: 위도
+                  maxCapacity:
+                    type: number
+                    description: 최대 수용 인원 (정하지 않았으면 null)
+                    nullable: true
+                  title:
                     type: string
                     description: 공간 이름
-                  totalPrice:
+                  activityTypes:
+                    type: array
+                    description: 허용 활동
+                    items:
+                      oneOf:
+                      - type: object
+                      - type: boolean
+                      - type: string
+                      - type: number
+                  commercialTheme:
+                    type: string
+                    description: 상권 테마
+                    nullable: true
+                  reviewCount:
                     type: number
-                    description: 현재 합의 금액(원)
-                  endDate:
-                    type: string
-                    description: 이용 종료일
-                  negotiationStatus:
-                    type: string
-                    description: 가격 협의 상태 (선택지 negotiationStatuses)
-                  applicantName:
-                    type: string
-                    description: 신청자 이름
-                  createdAt:
-                    type: string
-                    description: 신청 시각
-                  spaceId:
-                    type: number
-                    description: 공간 ID
-                  activityTitle:
-                    type: string
-                    description: 활동 이름
+                    description: 후기 수
+                  priceNegotiable:
+                    type: boolean
+                    description: 가격 협의 가능 여부
                   id:
                     type: number
-                    description: 신청 ID
-                  activityType:
+                    description: 공간 ID
+                  region:
                     type: string
-                    description: 활동 종류
-                  startDate:
-                    type: string
-                    description: 이용 시작일
+                    description: 서비스 지역
+                  ratingAverage:
+                    type: number
+                    description: 평균 평점 (후기 없으면 null)
+                    nullable: true
+                  favoriteCount:
+                    type: number
+                    description: 찜 수
+                  longitude:
+                    type: number
+                    description: 경도
                   thumbnailUrl:
                     type: string
-                    description: 공간 대표 사진 주소
+                    description: 대표 사진 주소 (없으면 null)
                     nullable: true
-                  status:
-                    type: string
-                    description: 신청 상태 (선택지 applicationStatuses)
             totalElements:
               type: number
               description: 전체 항목 수
@@ -7976,6 +7935,204 @@ components:
               content:
                 type: string
                 description: 내용
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
+    api-v1-provider-spaces-spaceId1590115096:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - activityTypes
+          - address
+          - areaSqm
+          - availableDates
+          - buildingUse
+          - createdAt
+          - dailyPrice
+          - description
+          - equipment
+          - facilities
+          - id
+          - latitude
+          - longitude
+          - photos
+          - priceNegotiable
+          - proofs
+          - region
+          - status
+          - title
+          - updatedAt
+          type: object
+          properties:
+            dailyPrice:
+              type: number
+              description: 1일 이용료(원)
+            areaSqm:
+              type: number
+              description: 전용 면적(㎡)
+            latitude:
+              type: number
+              description: 위도
+            reviewedAt:
+              type: string
+              description: 가장 최근 검수 시각
+              nullable: true
+            unitNumber:
+              type: string
+              description: 호실
+              nullable: true
+            description:
+              type: string
+              description: 공간 소개
+            rules:
+              type: string
+              description: 이용 수칙
+              nullable: true
+            title:
+              type: string
+              description: 공간 이름
+            photos:
+              type: array
+              description: "사진 (순서대로, 첫 번째가 대표)"
+              items:
+                required:
+                - id
+                - sortOrder
+                - url
+                type: object
+                properties:
+                  sortOrder:
+                    type: number
+                    description: 순서 (0 이 대표 사진)
+                  id:
+                    type: number
+                    description: 사진 ID
+                  url:
+                    type: string
+                    description: "사진 주소 (공개, 고정)"
+            activityTypes:
+              type: array
+              description: 허용 활동
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            createdAt:
+              type: string
+              description: 등록 시각
+            commercialTheme:
+              type: string
+              description: 상권 테마
+              nullable: true
+            id:
+              type: number
+              description: 공간 ID
+            updatedAt:
+              type: string
+              description: 마지막 수정 시각
+            longitude:
+              type: number
+              description: 경도
+            address:
+              type: string
+              description: 도로명 주소
+            reviewComment:
+              type: string
+              description: 가장 최근 검수 사유
+              nullable: true
+            equipment:
+              type: array
+              description: 빌려주는 비품 (입력 순서대로)
+              items:
+                type: object
+                properties:
+                  quantity:
+                    type: number
+                    description: 수량
+                    nullable: true
+                  name:
+                    type: string
+                    description: 비품 이름
+                    nullable: true
+            maxCapacity:
+              type: number
+              description: 최대 수용 인원 (정하지 않았으면 null)
+              nullable: true
+            buildingName:
+              type: string
+              description: 건물 이름
+              nullable: true
+            availableDates:
+              type: array
+              description: 사용 가능 날짜 (오름차순)
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            buildingUse:
+              type: string
+              description: 건축물 용도
+            proofs:
+              type: array
+              description: 권한 증빙 (임시 주소 포함)
+              items:
+                required:
+                - contentType
+                - createdAt
+                - fileSize
+                - id
+                - proofType
+                - url
+                type: object
+                properties:
+                  originalName:
+                    type: string
+                    description: 올린 파일 이름
+                    nullable: true
+                  createdAt:
+                    type: string
+                    description: 올린 시각
+                  fileSize:
+                    type: number
+                    description: 파일 크기(바이트)
+                  proofType:
+                    type: string
+                    description: 증빙 종류 (선택지 proofTypes)
+                  id:
+                    type: number
+                    description: 증빙 ID
+                  contentType:
+                    type: string
+                    description: 파일 형식
+                  url:
+                    type: string
+                    description: 열람용 임시 주소 (10분 뒤 만료)
+            priceNegotiable:
+              type: boolean
+              description: 가격 협의 가능 여부 (false 면 정가로만 신청)
+            facilities:
+              type: array
+              description: 보유 시설
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            region:
+              type: string
+              description: 서비스 지역 (좌표로 판정)
+            status:
+              type: string
+              description: PENDING_REVIEW 검수 대기 | REVISION_REQUESTED 수정 요청 | ON_HOLD
+                공개 보류 | PUBLISHED 공개 | PAUSED 일시 중단 | HIDDEN 숨김
         success:
           type: boolean
           description: 요청 성공 여부 (true)
@@ -8687,6 +8844,110 @@ components:
         success:
           type: boolean
           description: 요청 성공 여부 (true)
+    api-v1-provider-spaces-1769093125:
+      required:
+      - activityTypes
+      - address
+      - areaSqm
+      - buildingUse
+      - dailyPrice
+      - description
+      - latitude
+      - longitude
+      - title
+      type: object
+      properties:
+        dailyPrice:
+          type: number
+          description: 1일 이용료(원)
+        areaSqm:
+          type: number
+          description: "전용 면적(㎡), 소수 둘째 자리까지"
+        address:
+          type: string
+          description: 도로명 주소
+        latitude:
+          type: number
+          description: 위도 (지도 SDK 로 주소를 변환한 값)
+        equipment:
+          type: array
+          description: "빌려주는 비품 (최대 20줄, 선택). 수정할 때는 보낸 목록으로 통째로 바뀝니다"
+          items:
+            type: object
+            properties:
+              quantity:
+                type: number
+                description: 수량 (1~999)
+                nullable: true
+              name:
+                type: string
+                description: "비품 이름 (최대 40자, 같은 이름은 한 줄로)"
+                nullable: true
+        maxCapacity:
+          type: number
+          description: "최대 수용 인원 (1~500, 선택). 정하면 이보다 많은 운영 인원의 신청은 400 HEADCOUNT_EXCEEDS_CAPACITY"
+          nullable: true
+        unitNumber:
+          type: string
+          description: 호실 (선택)
+          nullable: true
+        description:
+          type: string
+          description: 공간 소개 (최대 2000자)
+        rules:
+          type: string
+          description: 이용 수칙 (선택)
+          nullable: true
+        title:
+          type: string
+          description: 공간 이름 (최대 60자)
+        activityTypes:
+          type: array
+          description: "허용 활동 (선택지 activityTypes, 1개 이상)"
+          items:
+            oneOf:
+            - type: object
+            - type: boolean
+            - type: string
+            - type: number
+        buildingName:
+          type: string
+          description: 건물 이름 (선택)
+          nullable: true
+        availableDates:
+          type: array
+          description: 사용 가능 날짜 yyyy-MM-dd (오늘~1년). 수정 시 보내지 않으면 기존 캘린더 유지
+          nullable: true
+          items:
+            oneOf:
+            - type: object
+            - type: boolean
+            - type: string
+            - type: number
+        commercialTheme:
+          type: string
+          description: "상권 테마 (선택지 commercialThemes, 선택)"
+          nullable: true
+        buildingUse:
+          type: string
+          description: 건축물 용도 (선택지 buildingUses)
+        priceNegotiable:
+          type: boolean
+          description: "가격 협의 가능 여부 (선택, 기본 true). false 면 가격 제안이 409 PRICE_NEGOTIATION_NOT_ALLOWED"
+          nullable: true
+        facilities:
+          type: array
+          description: 보유 시설 (선택지 facilities)
+          nullable: true
+          items:
+            oneOf:
+            - type: object
+            - type: boolean
+            - type: string
+            - type: number
+        longitude:
+          type: number
+          description: 경도
     api-v1-admin-spaces-spaceId-theme1063396244:
       type: object
       properties:
@@ -8694,6 +8955,168 @@ components:
           type: string
           description: "상권 테마 (선택지 commercialThemes, null 이면 비움)"
           nullable: true
+    api-v1-provider-spaces-spaceId-pause-1626865794:
+      required:
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - activityTypes
+          - address
+          - areaSqm
+          - availableDates
+          - buildingUse
+          - createdAt
+          - dailyPrice
+          - description
+          - equipment
+          - facilities
+          - id
+          - latitude
+          - longitude
+          - photos
+          - priceNegotiable
+          - proofs
+          - region
+          - status
+          - title
+          - updatedAt
+          type: object
+          properties:
+            dailyPrice:
+              type: number
+              description: 1일 이용료(원)
+            areaSqm:
+              type: number
+              description: 전용 면적(㎡)
+            latitude:
+              type: number
+              description: 위도
+            reviewedAt:
+              type: string
+              description: 가장 최근 검수 시각
+              nullable: true
+            unitNumber:
+              type: string
+              description: 호실
+              nullable: true
+            description:
+              type: string
+              description: 공간 소개
+            rules:
+              type: string
+              description: 이용 수칙
+              nullable: true
+            title:
+              type: string
+              description: 공간 이름
+            photos:
+              type: array
+              description: "사진 (순서대로, 첫 번째가 대표)"
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            activityTypes:
+              type: array
+              description: 허용 활동
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            createdAt:
+              type: string
+              description: 등록 시각
+            commercialTheme:
+              type: string
+              description: 상권 테마
+              nullable: true
+            id:
+              type: number
+              description: 공간 ID
+            updatedAt:
+              type: string
+              description: 마지막 수정 시각
+            longitude:
+              type: number
+              description: 경도
+            address:
+              type: string
+              description: 도로명 주소
+            reviewComment:
+              type: string
+              description: 가장 최근 검수 사유
+              nullable: true
+            equipment:
+              type: array
+              description: 빌려주는 비품 (입력 순서대로)
+              items:
+                type: object
+                properties:
+                  quantity:
+                    type: number
+                    description: 수량
+                    nullable: true
+                  name:
+                    type: string
+                    description: 비품 이름
+                    nullable: true
+            maxCapacity:
+              type: number
+              description: 최대 수용 인원 (정하지 않았으면 null)
+              nullable: true
+            buildingName:
+              type: string
+              description: 건물 이름
+              nullable: true
+            availableDates:
+              type: array
+              description: 사용 가능 날짜 (오름차순)
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            buildingUse:
+              type: string
+              description: 건축물 용도
+            priceNegotiable:
+              type: boolean
+              description: 가격 협의 가능 여부 (false 면 정가로만 신청)
+            proofs:
+              type: array
+              description: 권한 증빙 (임시 주소 포함)
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            facilities:
+              type: array
+              description: 보유 시설
+              items:
+                oneOf:
+                - type: object
+                - type: boolean
+                - type: string
+                - type: number
+            region:
+              type: string
+              description: 서비스 지역 (좌표로 판정)
+            status:
+              type: string
+              description: PENDING_REVIEW 검수 대기 | REVISION_REQUESTED 수정 요청 | ON_HOLD
+                공개 보류 | PUBLISHED 공개 | PAUSED 일시 중단 | HIDDEN 숨김
+        success:
+          type: boolean
+          description: 요청 성공 여부 (true)
     api-v1-admin-reports-reportId-resolve-1119150928:
       required:
       - action
