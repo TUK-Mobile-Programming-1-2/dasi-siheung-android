@@ -58,14 +58,14 @@ class ProviderChoiceStateTest {
         var submitted: SpaceDraft? = null
         val inner = FakeProviderRepository(0)
         val repo = object : ProviderRepository by inner {
-            override suspend fun submit(draft: SpaceDraft): List<Space> {
+            override suspend fun submit(draft: SpaceDraft): String {
                 submitted = draft; gate.await(); return inner.submit(draft)
             }
         }
         val vm = ProviderViewModel(repo, attachmentReader = fixtureAttachmentReader)
         advanceUntilIdle(); vm.open(ProviderScreen.Register(4))
-        vm.editDraft { SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100", "기간",
-            proof = attachmentFixture(AttachmentKind.Proof)) }
+        vm.editDraft { SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100",
+            availableDates = listOf("2026-11-06"), proof = attachmentFixture(AttachmentKind.Proof), description = "소개", latitude = "37.3", longitude = "126.7", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT") }
         vm.selectBuildingUse("fixture-a", choices); vm.setFacilitySelected("fixture-a", true, choices)
         vm.nextStep(); runCurrent()
         vm.clearFacilities(); vm.selectBuildingUse("fixture-b", choices)

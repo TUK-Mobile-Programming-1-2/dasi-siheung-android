@@ -92,11 +92,13 @@ class ProviderPresentationTest {
         assertFalse(String(bytes, Charsets.ISO_8859_1).contains("fixture-label-never-stored"))
     }
 
-    @Test fun optionsDoNotIntroduceRequirednessOrChangeExistingStepValidation() {
+    @Test fun requiredContractFieldsAreValidatedWithoutImplicitDefaults() {
         val proof = LocalAttachment("content://fixture/proof", "proof.pdf", "application/pdf", 12, AttachmentKind.Proof)
-        val draft = SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100", "기간", proof = proof)
+        val draft = SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100", proof = proof, availableDates = listOf("2026-11-06"),
+            description = "소개", latitude = "0", longitude = "0", buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT")
         (0..4).forEach { assertNull(draft.stepError(it)) }
-        val stale = draft.copy(facilityCodes = setOf("unknown"), buildingUseCode = "unknown")
-        (0..4).forEach { assertEquals(draft.stepError(it), stale.stepError(it)) }
+        assertEquals("건축물 용도를 선택해 주세요", draft.copy(buildingUseCode = null).stepError(0))
+        assertEquals("허용 활동을 한 개 이상 선택해 주세요", draft.copy(activityCodes = emptySet()).stepError(1))
+        assertEquals("증빙 종류를 선택해 주세요", draft.copy(proofTypeCode = null).stepError(3))
     }
 }

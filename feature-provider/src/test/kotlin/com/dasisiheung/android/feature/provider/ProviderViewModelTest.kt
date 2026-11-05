@@ -46,12 +46,13 @@ class ProviderViewModelTest {
         override suspend fun reject(id: String, reason: String): SpaceRequest {
             rejectCalls++; lastRejectReason = reason; gate?.await(); rejectError?.let { throw it }; return inner.reject(id, reason)
         }
-        override suspend fun submit(draft: SpaceDraft): List<Space> {
+        override suspend fun submit(draft: SpaceDraft): String {
             submitCalls++; gate?.await(); submitError?.let { throw it }; return inner.submit(draft)
         }
     }
 
-    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", mapOf(Equip.Included to "Wi-Fi"), "30000", "2026.11.01 ~ 11.30", true, attachmentFixture(AttachmentKind.Proof), listOf(attachmentFixture(AttachmentKind.Photo)))
+    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", mapOf(Equip.Included to "Wi-Fi"), "30000", true, attachmentFixture(AttachmentKind.Proof), listOf(attachmentFixture(AttachmentKind.Photo)),
+        description = "소개", latitude = "37.3", longitude = "126.7", buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT", availableDates = listOf("2026-11-06"))
 
     @Test fun overlapClassificationMatchesFigmaFixture() {
         val repo = FakeProviderRepository()
@@ -161,13 +162,13 @@ class ProviderViewModelTest {
         val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register())
         vm.nextStep(); assertEquals("공간명을 입력해 주세요", vm.state.value.draftError)
-        vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10") }; vm.nextStep()
+        vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10", description = "소개", latitude = "37.3", longitude = "126.7", buildingUseCode = "SALES") }; vm.nextStep()
         vm.nextStep(); assertNotNull(vm.state.value.draftError) // equipment empty
-        vm.editDraft { it.copy(equipment = mapOf(Equip.Included to "Wi-Fi")) }; vm.nextStep()
-        vm.editDraft { it.copy(pricePerDay = "30000") }; vm.nextStep(); assertNotNull(vm.state.value.draftError) // period empty
-        vm.editDraft { it.copy(period = "2026.11.01 ~ 11.30") }; vm.nextStep()
+        vm.editDraft { it.copy(activityCodes = setOf("POPUP_STORE")) }; vm.nextStep()
+        vm.nextStep(); assertNotNull(vm.state.value.draftError) // price missing
+        vm.editDraft { it.copy(pricePerDay = "30000", availableDates = listOf("2026-11-06")) }; vm.nextStep()
         vm.nextStep(); assertNotNull(vm.state.value.draftError) // proof missing
-        vm.editDraft { it.copy(proof = attachmentFixture(AttachmentKind.Proof)) }; vm.nextStep()
+        vm.editDraft { it.copy(proof = attachmentFixture(AttachmentKind.Proof), proofTypeCode = "LEASE_CONTRACT") }; vm.nextStep()
         assertEquals(ProviderScreen.Register(4), vm.state.value.screen)
         vm.nextStep(); vm.nextStep(); advanceUntilIdle()
         vm.editDraft { it.copy(name = "changed during submit") }
@@ -260,7 +261,7 @@ class ProviderViewModelTest {
     @Test fun validationErrorStaysWithItsStepWhenNavigating() = runTest(dispatcher) {
         val vm = ProviderViewModel(Spy()); advanceUntilIdle()
         vm.open(ProviderScreen.Register())
-        vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10") }; vm.nextStep()
+        vm.editDraft { it.copy(name = "정왕 팝업", address = "시흥시 정왕동 1", area = "40", capacity = "10", description = "소개", latitude = "37.3", longitude = "126.7", buildingUseCode = "SALES") }; vm.nextStep()
         vm.nextStep(); assertNotNull(vm.state.value.draftError) // equipment missing
         assertTrue(vm.back())
         assertEquals(ProviderScreen.Register(0), vm.state.value.screen)
@@ -281,12 +282,12 @@ class ProviderViewModelTest {
         val spy = Spy()
         val vm = ProviderViewModel(spy, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
         vm.open(ProviderScreen.Register())
-        vm.editDraft { validDraft().copy(equipment = emptyMap(), proof = null) } // steps 1 and 3 invalid
+        vm.editDraft { validDraft().copy(activityCodes = emptySet(), proof = null) } // steps 1 and 3 invalid
         vm.goToStep(ProviderViewModel.LAST_STEP) // jump past the per-step checks
         vm.nextStep(); advanceUntilIdle()
         assertEquals(0, spy.submitCalls)
         assertEquals(ProviderScreen.Register(1), vm.state.value.screen)
-        assertEquals("비품을 한 항목 이상 입력해 주세요", vm.state.value.draftError)
+        assertEquals("허용 활동을 한 개 이상 선택해 주세요", vm.state.value.draftError)
     }
 
     @Test fun draftCannotBeEditedWhileSubmitting() = runTest(dispatcher) {
@@ -388,15 +389,15 @@ class ProviderViewModelTest {
         val huge = "가".repeat(100_000)
         vm.editDraft { it.copy(address = "시흥시 정왕동") }
         listOf<(SpaceDraft) -> SpaceDraft>(
-            { it.copy(address = huge) }, { it.copy(name = huge) }, { it.copy(period = huge) },
+            { it.copy(address = huge) }, { it.copy(name = huge) }, { it.copy(rules = huge) },
             { it.copy(equipment = mapOf(Equip.Included to huge)) },
         ).forEach { edit ->
             vm.editDraft(edit)
             assertEquals("시흥시 정왕동", vm.state.value.draft.address)
-            assertTrue(vm.state.value.draft.let { d -> d.name.isEmpty() && d.period.isEmpty() && d.equipment.isEmpty() })
+            assertTrue(vm.state.value.draft.let { d -> d.name.isEmpty() && d.rules.isEmpty() && d.equipment.isEmpty() })
             assertNotNull(vm.state.value.draftError)
         }
-        val ok = "가".repeat(ProviderViewModel.MAX_TEXT)
+        val ok = "가".repeat(MAX_SPACE_ADDRESS)
         vm.editDraft { it.copy(address = ok) }
         assertEquals(ok, vm.state.value.draft.address)
         assertNull(vm.state.value.draftError)
@@ -422,12 +423,12 @@ class ProviderViewModelTest {
 
     @Test fun overLimitRestoredDraftIsCutOnceKeepingValidFields() = runTest(dispatcher) {
         val saved = SavedStateHandle(mapOf("provider_draft" to SpaceDraft(
-            name = "정왕 팝업", address = "a".repeat(1001), period = "b".repeat(1001), area = "1234567890123", capacity = "12",
+            name = "정왕 팝업", address = "a".repeat(1001), rules = "b".repeat(MAX_SPACE_RULES + 1), area = "1234567890123", capacity = "12",
             pricePerDay = "3".repeat(30_000), equipment = mapOf(Equip.Included to "의자", Equip.Extra to "c".repeat(5000)),
         ), "provider_register_step" to 2))
         val vm = restoredVm(SpaceDraft(), saved)
         val d = vm.state.value.draft
-        assertEquals("a".repeat(1000), d.address); assertEquals("b".repeat(1000), d.period)
+        assertEquals("a".repeat(MAX_SPACE_ADDRESS), d.address); assertEquals("b".repeat(MAX_SPACE_RULES), d.rules)
         assertEquals("c".repeat(1000), d.equipment[Equip.Extra]); assertEquals("의자", d.equipment[Equip.Included])
         assertEquals("1234567890", d.area) // cut stays a valid positive Int
         assertEquals("", d.pricePerDay) // 3333333333 overflows Int, so it is cleared rather than kept wrong
@@ -442,11 +443,11 @@ class ProviderViewModelTest {
     }
 
     @Test fun twoRestoredLongFieldsCanBeRepairedInEitherOrder() = runTest(dispatcher) {
-        val legacy = SpaceDraft(address = "a".repeat(1001), period = "b".repeat(1001))
-        listOf(listOf("address", "period"), listOf("period", "address")).forEach { order ->
+        val legacy = SpaceDraft(address = "a".repeat(1001), rules = "b".repeat(MAX_SPACE_RULES + 1))
+        listOf(listOf("address", "rules"), listOf("rules", "address")).forEach { order ->
             val vm = restoredVm(legacy)
-            order.forEach { f -> vm.editDraft { if (f == "address") it.copy(address = "시흥시") else it.copy(period = "2026.11") } }
-            assertEquals("시흥시", vm.state.value.draft.address); assertEquals("2026.11", vm.state.value.draft.period)
+            order.forEach { f -> vm.editDraft { if (f == "address") it.copy(address = "시흥시") else it.copy(rules = "수칙") } }
+            assertEquals("시흥시", vm.state.value.draft.address); assertEquals("수칙", vm.state.value.draft.rules)
             assertNull(vm.state.value.draftError)
         }
     }
@@ -468,7 +469,7 @@ class ProviderViewModelTest {
         val spy = Spy()
         val vm = ProviderViewModel(spy); advanceUntilIdle()
         vm.open(ProviderScreen.Register(2))
-        vm.editDraft { it.copy(pricePerDay = "9999999999", period = "2026.11") }
+        vm.editDraft { it.copy(pricePerDay = "9999999999", availableDates = listOf("2026-11-06")) }
         assertEquals("9999999999", vm.state.value.draft.pricePerDay)
         vm.nextStep()
         assertEquals(ProviderScreen.Register(2), vm.state.value.screen)

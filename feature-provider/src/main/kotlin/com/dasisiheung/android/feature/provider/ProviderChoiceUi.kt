@@ -78,7 +78,7 @@ internal fun ProviderChoiceField(
         is ProviderChoiceState.Content -> if (multiple) "여러 개 선택할 수 있어요" else "선택해 주세요"
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("$title (선택)", style = DsType.label, color = colors.text)
+        Text(title, style = DsType.label, color = colors.text)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(DsRadius.sm)).background(colors.surfaceRaised)
                 .border(1.dp, if (shown is ProviderChoiceState.Error) colors.danger else colors.lineStrong, RoundedCornerShape(DsRadius.sm))

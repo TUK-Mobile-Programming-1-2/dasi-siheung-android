@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +15,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class ReviewConfirm { Approve, Reject }
+enum class SpaceAction(val label: String) {
+    Pause("공개 중단"), Resume("공개 재개"), Resubmit("다시 검수 요청");
+
+    /** What the server accepts; a review comment is optional, so RESUBMIT never depends on one being present. */
+    fun allowedFrom(status: SpaceStatus?) = when (this) {
+        Pause -> status == SpaceStatus.Published
+        Resume -> status == SpaceStatus.Paused
+        Resubmit -> status == SpaceStatus.RevisionRequested || status == SpaceStatus.OnHold
+    }
+}
+data class SpaceConfirmation(val id: String, val action: SpaceAction)
+enum class ServerFileKind { Photo, Proof }
+data class FileDeletion(val kind: ServerFileKind, val fileId: String)
 
 sealed interface ProviderScreen {
     data object Home : ProviderScreen
@@ -44,11 +59,28 @@ data class ProviderUiState(
     val reviewPlan: String? = null,
     val reviewPlanFailed: Boolean = false,
     val registrationAvailable: Boolean = true,
+    val serverBacked: Boolean = false,
+    val options: ProviderOptions? = null,
+    val optionsLoading: Boolean = false,
+    val optionsError: Boolean = false,
+    val detailLoading: Boolean = false,
+    val detail: SpaceDetail? = null,
+    val editing: Boolean = false,
+    val spaceConfirmation: SpaceConfirmation? = null,
+    val fileDeletion: FileDeletion? = null,
+    /** "2/5" while files go up, one request each. */
+    val uploadProgress: String? = null,
 ) {
     // Plan, reject reason, error texts and the lists' contents are not printed; the lists redact themselves.
     override fun toString() = "ProviderUiState(loading=$loading, screen=$screen, spaces=${spaces.size}, requests=${requests.size})"
 
     val screen get() = stack.last()
+    fun choiceState(items: List<ProviderChoice>?): ProviderChoiceState = when {
+        optionsLoading -> ProviderChoiceState.Loading
+        optionsError -> ProviderChoiceState.Error("선택 목록을 불러오지 못했어요")
+        items == null -> ProviderChoiceState.NotRequested
+        else -> ProviderChoiceState.Content(items).forDisplay()
+    }
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
     /** Root tab owning the stack; the bottom bar shows only on that root, never over registration/review flows. */
     val rootTab get() = if (stack.first() is ProviderScreen.Requests) ProviderTab.Requests else ProviderTab.MySpace
@@ -74,7 +106,9 @@ class ProviderViewModel(
                     if (saved.get<Any?>(KEY_ROOT) == ProviderTab.Requests.name) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home,
                     (saved.get<Any?>(KEY_STEP) as? Int)?.takeIf { repo.registrationAvailable }?.let { ProviderScreen.Register(it.coerceIn(0, LAST_STEP)) },
                 ),
+                editing = saved.get<Any?>("provider_editing") as? Boolean ?: false,
                 registrationAvailable = repo.registrationAvailable,
+                serverBacked = repo.serverBacked,
                 toast = if (draft != restored) "일부 입력이 너무 길어 줄였어요" else null,
             )
         )
@@ -84,6 +118,16 @@ class ProviderViewModel(
     private var loadJob: Job? = null
     private var attachmentJob: Job? = null
     private var planJob: Job? = null
+    private var detailJob: Job? = null
+    private var optionsJob: Job? = null
+    private var detailTicket = 0
+    private var active = true
+    private var initialDraft: SpaceDraft? = saved.get<Any?>("provider_initial_draft") as? SpaceDraft
+    private var initialDates: List<String> = initialDraft?.availableDates.orEmpty()
+    /** The new-space form an edit interrupted; it comes back when the edit ends. */
+    private var parkedDraft: SpaceDraft? = (saved.get<Any?>(KEY_PARKED) as? SpaceDraft)?.forRestore()
+    /** Saved photos/proofs changed during this edit, so the list's counts and status must be read again. */
+    private var filesChanged = false
     private var attachmentRevision = 0
     /** Bumped per dataset by every completed mutation, so an earlier load cannot overwrite that dataset only. */
     private var spacesRevision = 0
@@ -99,12 +143,17 @@ class ProviderViewModel(
 
     init {
         load()
+        loadOptions()
+        _state.value.draft.spaceId?.takeIf { _state.value.editing }?.let { id -> viewModelScope.launch { refreshDetail(id) } }
         viewModelScope.launch {
             _state.collect {
                 saved[KEY_DRAFT] = it.draft
                 saved[KEY_STEP] = (it.screen as? ProviderScreen.Register)?.step
                 saved[KEY_ROOT] = it.rootTab.name
                 saved[KEY_FILTER] = requestsFilter.name
+                saved["provider_editing"] = it.editing
+                saved["provider_initial_draft"] = initialDraft
+                saved[KEY_PARKED] = parkedDraft
             }
         }
         viewModelScope.launch { repo.sessionEnded.take(1).collect { endSession() } }
@@ -112,13 +161,20 @@ class ProviderViewModel(
 
     /** The identity is gone: this VM never works again, and nothing of that account stays in memory or saved state. */
     private fun endSession() {
+        active = false
+        detailTicket++
+        initialDraft = null
+        initialDates = emptyList()
+        parkedDraft = null
         viewModelScope.cancel()
-        _state.value = ProviderUiState(loading = false, registrationAvailable = repo.registrationAvailable)
+        _state.value = ProviderUiState(loading = false, registrationAvailable = false, serverBacked = repo.serverBacked)
         saved.keys().forEach { saved.remove<Any?>(it) }
     }
 
     /** 401/403 on a read: what this account saw must not stay on screen. The root shows why and can retry. */
     private fun denied(message: String?) {
+        filesChanged = false
+        closeEditing()
         spacesRevision++
         requestsRevision++
         deferredLink = null
@@ -144,6 +200,7 @@ class ProviderViewModel(
             } catch (_: Exception) {
                 return@launch _state.update { it.copy(loading = false, error = "내 공간을 불러오지 못했어요") }
             }
+            if (spacesAt == spacesRevision) _state.update { it.copy(spaces = spaces) }
             val requests = try {
                 repo.requests()
             } catch (e: CancellationException) {
@@ -234,7 +291,7 @@ class ProviderViewModel(
     /** Ignored while submitting and when the same kind of screen is already on top, so a double tap cannot stack it twice. */
     fun open(screen: ProviderScreen) {
         val s = _state.value
-        if (s.submitting || s.screen::class == screen::class) return
+        if (s.submitting || s.detailLoading || s.screen::class == screen::class) return
         // A stale row tap can name a request a refresh already removed or decided.
         if (screen is ProviderScreen.Review && !isPending(screen.requestId)) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
         if (screen is ProviderScreen.Register && !s.registrationAvailable) return _state.update { it.copy(toast = "공간 등록은 아직 앱에서 준비 중이에요") }
@@ -242,7 +299,9 @@ class ProviderViewModel(
         deferredLink = null
         _state.update {
             val review = screen is ProviderScreen.Review
-            it.copy(stack = it.stack + screen, draftError = null,
+            // A form whose last send has no known outcome opens where that can be resolved.
+            val target = if (screen is ProviderScreen.Register && it.draft.outcomeUnknown) ProviderScreen.Register(LAST_STEP) else screen
+            it.copy(stack = it.stack + target, draftError = null,
                 rejectReason = if (review) "" else it.rejectReason, rejectError = if (review) null else it.rejectError)
         }
         if (screen is ProviderScreen.Review) loadReviewPlan(screen.requestId)
@@ -276,12 +335,17 @@ class ProviderViewModel(
     fun back(): Boolean {
         val s = _state.value
         if (s.submitting) return true
+        if (s.detailLoading) { detailTicket++; detailJob?.cancel(); _state.update { it.copy(detailLoading = false) }; return true }
+        if (s.spaceConfirmation != null) { cancelSpaceAction(); return true }
         val top = s.screen
         when {
             top is ProviderScreen.Review && top.confirm != null -> cancelConfirm()
             top is ProviderScreen.Register && top.step > 0 -> replaceTop(ProviderScreen.Register(top.step - 1))
             s.stack.size > 1 -> {
-                if (top is ProviderScreen.Register) cancelAttachmentWork()
+                if (top is ProviderScreen.Register) {
+                    cancelAttachmentWork()
+                    if (s.editing) closeEditing()
+                }
                 _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null) }
             }
             // Standard Android tabs: back from a non-start root returns to the start tab before leaving.
@@ -305,7 +369,7 @@ class ProviderViewModel(
      */
     fun showPendingRequests() {
         val s = _state.value
-        if (s.submitting || !s.showsTabBar) return
+        if (s.submitting || s.detailLoading || !s.showsTabBar) return
         if (s.rootTab == ProviderTab.Requests) return selectRequestTab(RequestStatus.Pending)
         requestsFilter = RequestStatus.Pending
         selectTab(ProviderTab.Requests)
@@ -318,7 +382,7 @@ class ProviderViewModel(
      */
     internal fun selectTab(tab: ProviderTab) {
         val s = _state.value
-        if (s.submitting || !s.showsTabBar || tab == ProviderTab.Chat || tab == ProviderTab.My || tab == s.rootTab) return
+        if (s.submitting || s.detailLoading || !s.showsTabBar || tab == ProviderTab.Chat || tab == ProviderTab.My || tab == s.rootTab) return
         val root = if (tab == ProviderTab.Requests) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home
         deferredLink = null
         _state.update { it.copy(stack = listOf(root), draftError = null) }
@@ -333,7 +397,7 @@ class ProviderViewModel(
      */
     fun onBottomTab(tab: ProviderTab, host: ((ProviderTab) -> Unit)?) {
         val s = _state.value
-        if (s.submitting || !s.showsTabBar) return
+        if (s.submitting || s.detailLoading || !s.showsTabBar) return
         if (tab != ProviderTab.Chat && tab != ProviderTab.My) return selectTab(tab)
         if (host == null) return hostUnavailable(tab)
         deferredLink = null
@@ -415,6 +479,7 @@ class ProviderViewModel(
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
         if (s.submitting || !isPending(review.requestId)) return
+        if (kind == ReviewConfirm.Approve && s.requests.firstOrNull { it.id == review.requestId }?.negotiating != false) return
         _state.update { it.copy(stack = it.stack.dropLast(1) + review.copy(confirm = kind), draftError = null, rejectError = null) }
     }
 
@@ -463,7 +528,7 @@ class ProviderViewModel(
      * sees unbounded text; only the fields the edit changed are judged.
      */
     fun editDraft(transform: (SpaceDraft) -> SpaceDraft) {
-        if (_state.value.submitting) return
+        if (!active || _state.value.submitting) return
         _state.update {
             val next = transform(it.draft)
             val error = next.inputLimitError(it.draft)
@@ -472,21 +537,204 @@ class ProviderViewModel(
     }
 
     private fun SpaceDraft.inputLimitError(prev: SpaceDraft): String? {
-        fun grew(field: (SpaceDraft) -> String?, limit: Int) = field(this).let { it != null && it != field(prev) && it.length > limit }
-        val text = listOf<(SpaceDraft) -> String?>({ it.name }, { it.address }, { it.period }) + Equip.entries.map { e -> { d -> d.equipment[e] } }
+        fun grew(value: String, old: String, max: Int) = value != old && value.length > max
+        val tooLong = grew(name, prev.name, MAX_SPACE_TITLE) || grew(address, prev.address, MAX_SPACE_ADDRESS) ||
+            grew(description, prev.description, MAX_SPACE_DESCRIPTION) || grew(rules, prev.rules, MAX_SPACE_RULES) ||
+            grew(buildingName, prev.buildingName, MAX_BUILDING_NAME) || grew(unitNumber, prev.unitNumber, MAX_UNIT_NUMBER) ||
+            grew(latitude, prev.latitude, 25) || grew(longitude, prev.longitude, 25) ||
+            equipment.any { (k,v) -> grew(v, prev.equipment[k].orEmpty(), MAX_TEXT) }
         return when {
-            listOf<(SpaceDraft) -> String?>({ it.area }, { it.capacity }, { it.pricePerDay }).any { grew(it, MAX_DIGITS) } -> "숫자는 ${MAX_DIGITS}자리까지 입력할 수 있어요"
-            text.any { grew(it, MAX_TEXT) } -> "한 칸에 ${MAX_TEXT}자까지 입력할 수 있어요"
+            listOf(area to prev.area, capacity to prev.capacity, pricePerDay to prev.pricePerDay).any { (n,o) -> grew(n,o,MAX_DIGITS) } -> "숫자는 ${MAX_DIGITS}자리까지 입력할 수 있어요"
+            tooLong -> "입력할 수 있는 길이를 넘었어요"
+            availableDates.size > MAX_AVAILABLE_DATES -> "이용 가능 날짜는 ${MAX_AVAILABLE_DATES}일까지 고를 수 있어요"
             else -> null
         }
     }
 
-    /** Text keeps its leading [MAX_TEXT] chars; a number keeps its leading [MAX_DIGITS] digits only while still a positive Int. */
-    private fun SpaceDraft.bounded(): SpaceDraft {
-        fun text(v: String) = v.take(MAX_TEXT)
-        fun digits(v: String) = if (v.length <= MAX_DIGITS) v else v.take(MAX_DIGITS).takeIf { (it.toIntOrNull() ?: 0) > 0 }.orEmpty()
-        return copy(name = text(name), address = text(address), period = text(period), equipment = equipment.mapValues { text(it.value) },
-            area = digits(area), capacity = digits(capacity), pricePerDay = digits(pricePerDay))
+    private fun SpaceDraft.bounded(): SpaceDraft = copy(
+        name = name.take(MAX_SPACE_TITLE), address = address.take(MAX_SPACE_ADDRESS), description = description.take(MAX_SPACE_DESCRIPTION),
+        rules = rules.take(MAX_SPACE_RULES), buildingName = buildingName.take(MAX_BUILDING_NAME), unitNumber = unitNumber.take(MAX_UNIT_NUMBER),
+        latitude = latitude.take(25), longitude = longitude.take(25),
+        equipment = equipment.mapValues { it.value.take(MAX_TEXT) }, area = area.take(MAX_DIGITS), capacity = capacity.take(MAX_DIGITS),
+        pricePerDay = if (pricePerDay.length > MAX_DIGITS && pricePerDay.take(MAX_DIGITS).toIntOrNull() == null) "" else pricePerDay.take(MAX_DIGITS), availableDates = availableDates.take(MAX_AVAILABLE_DATES),
+    )
+
+    fun loadOptions() {
+        if (optionsJob?.isActive == true) return
+        _state.update { it.copy(optionsLoading = true, optionsError = false) }
+        optionsJob = viewModelScope.launch {
+            try { val choices = repo.options(); _state.update { it.copy(options = choices) } }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _state.update { it.copy(optionsError = true) } }
+            finally { _state.update { it.copy(optionsLoading = false) } }
+        }
+    }
+
+    fun editSpace(id: String) {
+        val s = _state.value
+        if (!active || s.loading || s.error != null || s.submitting || s.detailLoading || !s.showsTabBar) return
+        deferredLink = null
+        val ticket = ++detailTicket
+        _state.update { it.copy(detailLoading = true) }
+        detailJob = viewModelScope.launch {
+            try {
+                val detail = repo.space(id)
+                if (ticket != detailTicket) return@launch
+                initialDraft = detail.draft.serverFields()
+                initialDates = detail.draft.availableDates
+                parkedDraft = _state.value.draft
+                cancelAttachmentWork()
+                _state.update { it.copy(draft = detail.draft, detail = detail, editing = true,
+                    stack = it.stack + ProviderScreen.Register(), draftError = null, previewTokens = emptyMap()) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: ProviderAccessException) { denied(e.message) }
+            catch (_: Exception) { if (ticket == detailTicket) _state.update { it.copy(toast = "공간 정보를 불러오지 못했어요. 다시 시도해 주세요") } }
+            finally { if (ticket == detailTicket) _state.update { it.copy(detailLoading = false) } }
+        }
+    }
+
+    fun askSpaceAction(id: String, action: SpaceAction) {
+        val s = _state.value
+        if (!active || s.loading || s.error != null || s.submitting || s.detailLoading || !s.showsTabBar) return
+        val status = s.spaces.firstOrNull { it.id == id }?.status ?: return
+        if (action.allowedFrom(status)) _state.update { it.copy(spaceConfirmation = SpaceConfirmation(id, action)) }
+    }
+
+    fun cancelSpaceAction() { if (!_state.value.submitting) _state.update { it.copy(spaceConfirmation = null) } }
+
+    fun confirmSpaceAction() {
+        val s = _state.value
+        val confirmation = s.spaceConfirmation ?: return
+        if (s.submitting) return
+        _state.update { it.copy(submitting = true, spaceConfirmation = null) }
+        viewModelScope.launch {
+            try {
+                when (confirmation.action) {
+                    SpaceAction.Pause -> repo.pause(confirmation.id)
+                    SpaceAction.Resume -> repo.resume(confirmation.id)
+                    SpaceAction.Resubmit -> repo.resubmit(confirmation.id)
+                }
+                spacesRevision++
+                _state.update { it.copy(toast = if (repo.serverBacked) "${confirmation.action.label} 요청을 처리했어요" else "기기 안에서만 모의로 처리했어요") }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _state.update { it.copy(toast = spaceError(e)) } }
+            finally { _state.update { it.copy(submitting = false) } }
+            load() // Read only, including after a lost answer; never replay the command.
+        }
+    }
+
+    /** Ends an edit: the form that names a server space goes away, so it can never reach a new registration. */
+    private fun closeEditing() {
+        val back = parkedDraft ?: SpaceDraft()
+        parkedDraft = null
+        initialDraft = null
+        initialDates = emptyList()
+        _state.update { it.copy(editing = false, detail = null, draft = back, previewTokens = emptyMap(), fileDeletion = null, uploadProgress = null) }
+        if (filesChanged) { filesChanged = false; load() }
+    }
+
+    private suspend fun refreshDetail(id: String) {
+        val fresh = try {
+            repo.space(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return // The rows stay as they are; the server still judges every change.
+        }
+        if (_state.value.editing && _state.value.draft.spaceId == id) _state.update { it.copy(detail = fresh) }
+    }
+
+    fun askDeleteFile(kind: ServerFileKind, fileId: String) {
+        val s = _state.value
+        if (!s.submitting && s.editing && s.detail != null) _state.update { it.copy(fileDeletion = FileDeletion(kind, fileId)) }
+    }
+
+    fun cancelDeleteFile() { if (!_state.value.submitting) _state.update { it.copy(fileDeletion = null) } }
+
+    fun confirmDeleteFile() {
+        val deletion = _state.value.fileDeletion ?: return
+        changeFiles("삭제했어요") { id, detail ->
+            when (deletion.kind) {
+                ServerFileKind.Photo -> {
+                    repo.deletePhoto(id, deletion.fileId)
+                    detail.copy(photos = detail.photos.filterNot { it.id == deletion.fileId })
+                }
+                ServerFileKind.Proof -> {
+                    repo.deleteProof(id, deletion.fileId)
+                    val fresh = try {
+                        repo.proofs(id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        detail.proofs.filterNot { it.id == deletion.fileId } // The delete itself was answered.
+                    }
+                    detail.copy(proofs = fresh)
+                }
+            }
+        }
+    }
+
+    /** The first photo is the main one. The server takes the whole order, so a stale list is refused rather than half applied. */
+    fun movePhoto(photoId: String, delta: Int) {
+        val photos = _state.value.detail?.photos ?: return
+        val from = photos.indexOfFirst { it.id == photoId }
+        val to = from + delta
+        if (from < 0 || to !in photos.indices) return
+        val order = photos.map { it.id }.toMutableList().apply { add(to, removeAt(from)) }
+        changeFiles(null) { id, detail -> detail.copy(photos = repo.reorderPhotos(id, order)) }
+    }
+
+    /** One file action at a time, never resent; anything but a clean answer re-reads what the server holds. */
+    private fun changeFiles(done: String?, block: suspend (String, SpaceDetail) -> SpaceDetail) {
+        val s = _state.value
+        val id = s.draft.spaceId
+        val detail = s.detail
+        if (id == null || detail == null || !s.editing || s.submitting || s.draft.outcomeUnknown) return
+        _state.update { it.copy(submitting = true, fileDeletion = null) }
+        viewModelScope.launch {
+            try {
+                val next = block(id, detail)
+                filesChanged = true
+                _state.update { it.copy(detail = next, toast = done ?: it.toast) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                filesChanged = true
+                _state.update { it.copy(toast = spaceError(e)) }
+                if (e !is ProviderAccessException) refreshDetail(id)
+            } finally {
+                _state.update { it.copy(submitting = false) }
+            }
+        }
+    }
+
+    /** The user checked the list and decided the last send did not land: the next tap sends it. Never automatic. */
+    fun retryAfterUnknownOutcome() {
+        if (!_state.value.submitting) _state.update { it.copy(draft = it.draft.copy(outcomeUnknown = false), draftError = null) }
+    }
+
+    /** The user checked the list and decided it did land: the form goes away and nothing is sent. */
+    fun discardAfterUnknownOutcome() {
+        val s = _state.value
+        if (s.submitting || !s.draft.outcomeUnknown) return
+        cancelAttachmentWork()
+        if (s.editing) closeEditing() else _state.update { it.copy(draft = SpaceDraft(), previewTokens = emptyMap()) }
+        _state.update { it.copy(stack = it.stack.filterNot { screen -> screen is ProviderScreen.Register }, draftError = null) }
+        load()
+    }
+
+    private fun spaceError(e: Exception) = when (e) {
+        is SpaceRefusedException, is ProviderAccessException, is DecisionOutcomeUnknownException -> e.message
+        else -> "처리하지 못했어요. 입력한 내용은 그대로 있어요"
+    }
+
+    fun selectActivity(code: String, selected: Boolean) = editDraft {
+        if (!selected) it.copy(activityCodes = it.activityCodes - code)
+        else if (_state.value.options?.activityTypes?.any { c -> c.code == code } == true) it.copy(activityCodes = it.activityCodes + code) else it
+    }
+
+    fun selectTheme(code: String?) = editDraft {
+        if (code == null || _state.value.options?.commercialThemes?.any { c -> c.code == code } == true) it.copy(commercialThemeCode = code) else it
     }
 
     fun selectBuildingUse(code: String?, choices: ProviderChoiceState) = editDraft { it.withBuildingUse(code, choices) }
@@ -501,9 +749,12 @@ class ProviderViewModel(
         if (uris.isEmpty() || _state.value.submitting || _state.value.screen !is ProviderScreen.Register) return
         if (kind == AttachmentKind.Photo) {
             val existing = _state.value.draft.photos.map { it.uri }.toSet()
-            if (existing.size + uris.distinct().count { it !in existing } > MAX_PHOTOS) {
+            if (existing.size + (_state.value.detail?.photos?.size ?: 0) + uris.distinct().count { it !in existing } > MAX_PHOTOS) {
                 return _state.update { it.copy(attachmentError = "사진은 공간당 최대 ${MAX_PHOTOS}장까지 선택할 수 있어요") }
             }
+        }
+        if (kind == AttachmentKind.Proof && (_state.value.detail?.proofs?.size ?: 0) >= MAX_PROOFS) {
+            return _state.update { it.copy(attachmentError = "증빙은 공간당 최대 ${MAX_PROOFS}개까지 올릴 수 있어요") }
         }
         cancelAttachmentWork()
         val revision = attachmentRevision
@@ -623,40 +874,91 @@ class ProviderViewModel(
         if (firstInvalid != null) {
             return _state.update { it.copy(stack = it.stack.dropLast(1) + ProviderScreen.Register(firstInvalid), draftError = it.draft.stepError(firstInvalid)) }
         }
+        if (s.draft.outcomeUnknown) return _state.update { it.copy(draftError = "이전 요청 결과를 확인하지 못했어요. 내 공간 목록에서 등록·첨부 내역을 먼저 확인해 주세요") }
         val snapshot = s.draft
         _state.update { it.copy(submitting = true) }
         viewModelScope.launch {
             try {
-                val checked = checkedAttachments(snapshot)
-                val attachmentError = checked.stepError(3)
-                if (attachmentError != null) {
-                    _state.update { it.copy(submitting = false, draft = checked,
-                        stack = it.stack.dropLast(1) + ProviderScreen.Register(3), draftError = attachmentError) }
+                var draft = checkedAttachments(snapshot)
+                draft.stepError(3)?.let { error ->
+                    _state.update { it.copy(draft = draft, stack = it.stack.dropLast(1) + ProviderScreen.Register(3), draftError = error) }
                     return@launch
                 }
-                val spaces = repo.submit(checked)
-                spacesRevision++
-                _state.update {
-                    it.copy(submitting = false, spaces = spaces, draft = SpaceDraft(), previewTokens = emptyMap(), stack = listOf(ProviderScreen.Home),
-                        toast = "검수 요청을 기기 안에서만 모의로 처리했어요")
+                suspend fun mutate(block: suspend () -> Unit) {
+                    if (repo.serverBacked) _state.update { it.copy(draft = it.draft.copy(outcomeUnknown = true)) }
+                    // Save synchronously before suspending: process death must not permit an automatic replay.
+                    saved[KEY_DRAFT] = _state.value.draft
+                    try { block(); currentCoroutineContext().ensureActive() }
+                    catch (e: SpaceRefusedException) { _state.update { it.copy(draft = it.draft.copy(outcomeUnknown = false)) }; throw e }
+                    catch (e: ProviderAccessException) { _state.update { it.copy(draft = it.draft.copy(outcomeUnknown = false)) }; throw e }
+                    _state.update { it.copy(draft = it.draft.copy(outcomeUnknown = false)) }
                 }
-            } catch (e: CancellationException) {
-                _state.update { it.copy(submitting = false) }
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(submitting = false, toast = "제출하지 못했어요. 입력한 내용은 그대로 있어요") }
+                var id = draft.spaceId
+                if (id == null) {
+                    mutate {
+                        id = repo.submit(draft)
+                        currentCoroutineContext().ensureActive()
+                        draft = draft.copy(spaceId = id)
+                        initialDraft = draft.serverFields(); initialDates = draft.availableDates
+                        _state.update { it.copy(draft = draft, editing = true, detail = SpaceDetail(null, draft, emptyList(), emptyList())) }
+                    }
+                    spacesRevision++
+                } else if (_state.value.editing && draft.serverFields() != initialDraft) {
+                    val target = id
+                    val datesChanged = draft.availableDates != initialDates
+                    val fieldsChanged = draft.serverFields().copy(availableDates = initialDates) != initialDraft
+                    mutate {
+                        if (fieldsChanged) repo.update(target, draft, sendDates = datesChanged)
+                        else repo.changeAvailableDates(target, draft.availableDates)
+                        initialDraft = draft.serverFields(); initialDates = draft.availableDates
+                    }
+                    spacesRevision++
+                }
+                val target = checkNotNull(id)
+                // One request per file: the server caps a request at 100MB, and a file that landed is never offered again.
+                val total = listOfNotNull(draft.proof).size + draft.photos.size
+                var sent = 0
+                fun progress() = _state.update { it.copy(uploadProgress = "${++sent}/$total") }
+                draft.proof?.let { file ->
+                    progress()
+                    lateinit var proof: ServerProof
+                    mutate { proof = repo.addProof(target, checkNotNull(draft.proofTypeCode), file) { attachmentReader.openForUpload(it.uri) } }
+                    draft = draft.copy(proof = null, proofTypeCode = null)
+                    _state.update { it.copy(draft = draft, detail = it.detail?.run { copy(proofs = proofs + proof) }) }
+                }
+                for (photo in draft.photos) {
+                    progress()
+                    var photos = emptyList<ServerPhoto>()
+                    mutate { photos = repo.addPhotos(target, listOf(photo)) { attachmentReader.openForUpload(it.uri) } }
+                    draft = draft.copy(photos = draft.photos - photo)
+                    _state.update { it.copy(draft = draft, detail = it.detail?.copy(photos = photos), previewTokens = it.previewTokens - photo.uri) }
+                }
+                closeEditing()
+                _state.update { it.copy(stack = listOf(ProviderScreen.Home),
+                    toast = if (repo.serverBacked) "공간 정보를 저장했어요. 검수 상태는 내 공간에서 확인해 주세요" else "검수 요청을 기기 안에서만 모의로 처리했어요") }
+                load()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                _state.update { it.copy(draftError = spaceError(e), toast = spaceError(e)) }
+                if (e is DecisionOutcomeUnknownException) load() // The list is how the user finds out what landed.
             }
+            finally { _state.update { it.copy(submitting = false, uploadProgress = null) }; if (active) saved[KEY_DRAFT] = _state.value.draft }
         }
     }
 
-    /** Leaves registration; the draft is kept for this task (incl. process death) but is not a saved draft: closing the app drops it. */
+    /** Leaves the wizard with local saved-state metadata only; no server draft endpoint exists. */
     fun saveDraftAndExit() {
-        if (_state.value.submitting) return
+        val s = _state.value
+        if (s.submitting) return
         cancelAttachmentWork()
-        _state.update {
-            it.copy(stack = it.stack.filterNot { s -> s is ProviderScreen.Register }, draftError = null,
-                toast = "앱을 닫으면 작성 중인 내용이 사라져요 (임시저장 미지원)")
+        val toast = when {
+            !repo.serverBacked -> "서버에 저장하지 않은 로컬 모의 내용이에요"
+            s.draft.outcomeUnknown -> "요청 결과를 확인하지 못했어요. 내 공간에서 등록·첨부 내역을 확인해 주세요"
+            s.draft.spaceId != null -> "이미 저장된 내용은 그대로예요. 나머지는 공간 수정에서 이어서 할 수 있어요"
+            else -> "작성 내용은 서버에 저장하지 않았어요. 나중에 다시 입력해야 할 수 있어요"
         }
+        if (s.editing) closeEditing()
+        _state.update { it.copy(stack = it.stack.filterNot { screen -> screen is ProviderScreen.Register }, draftError = null, toast = toast) }
     }
 
     fun toastShown() = _state.update { it.copy(toast = null) }
@@ -677,5 +979,6 @@ class ProviderViewModel(
         private const val KEY_STEP = "provider_register_step"
         private const val KEY_ROOT = "provider_root_tab"
         private const val KEY_FILTER = "provider_requests_filter"
+        private const val KEY_PARKED = "provider_parked_draft"
     }
 }
