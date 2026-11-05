@@ -1,0 +1,10 @@
+{
+  "jsonParse": "passed",
+  "profileReferences": "passed",
+  "profiles": 9,
+  "sourceBuild": "not applicable: orchestration policy only",
+  "runtimeModels": "not globally changed; next-dispatch exact model verification required",
+  "geminiCalls": "catalog discovery only; no inference on exhausted credits",
+  "unrelatedPendingDeletions": "preserved",
+  "pushCommit": "none"
+}

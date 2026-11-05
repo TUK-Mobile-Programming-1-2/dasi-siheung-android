@@ -1,0 +1,4268 @@
+[
+  {
+    "method": "PUT",
+    "path": "/api/v1/spaces/{spaceId}/favorite",
+    "operationId": "add",
+    "tags": [
+      "Favorite"
+    ],
+    "summary": "찜하기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultFavoriteResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/spaces/{spaceId}/favorite",
+    "operationId": "remove",
+    "tags": [
+      "Favorite"
+    ],
+    "summary": "찜 해제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultFavoriteResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/reviews/{reviewId}",
+    "operationId": "edit",
+    "tags": [
+      "Review"
+    ],
+    "summary": "후기 수정",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ReviewRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "reviewId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultReviewResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/reviews/{reviewId}",
+    "operationId": "delete",
+    "tags": [
+      "Review"
+    ],
+    "summary": "후기 삭제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "reviewId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/provider/spaces/{spaceId}",
+    "operationId": "getMySpace",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "내 공간 상세",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/provider/spaces/{spaceId}",
+    "operationId": "update",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "공간 정보 수정",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SpaceRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/provider/spaces/{spaceId}/photos/order",
+    "operationId": "reorderPhotos",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "사진 순서 변경",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/PhotoOrderRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListSpacePhotoResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/provider/spaces/{spaceId}/available-dates",
+    "operationId": "changeAvailableDates",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "사용 가능 날짜(캘린더) 설정",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AvailableDatesRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/community/posts/{postId}",
+    "operationId": "getPost",
+    "tags": [
+      "Community"
+    ],
+    "summary": "게시글 상세",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "postId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPostDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/community/posts/{postId}",
+    "operationId": "edit_1",
+    "tags": [
+      "Community"
+    ],
+    "summary": "게시글 수정",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/PostRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "postId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPostDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/community/posts/{postId}",
+    "operationId": "delete_1",
+    "tags": [
+      "Community"
+    ],
+    "summary": "게시글 삭제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "postId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/spaces/{spaceId}/theme",
+    "operationId": "correctTheme",
+    "tags": [
+      "Admin Space"
+    ],
+    "summary": "상권 테마 보정",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ThemeCorrectionRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultAdminSpaceDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/spaces/{spaceId}/conversations",
+    "operationId": "open",
+    "tags": [
+      "Conversation"
+    ],
+    "summary": "대화 열기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultConversationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reviews/{reviewId}/reply",
+    "operationId": "reply",
+    "tags": [
+      "Review"
+    ],
+    "summary": "후기 답글 (공간 제공자)",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ReviewReplyRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "reviewId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultReviewResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reports",
+    "operationId": "report",
+    "tags": [
+      "Report"
+    ],
+    "summary": "신고하기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReports.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ReportRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultReportResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/provider/spaces",
+    "operationId": "getMySpaces",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "내 공간 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "PENDING_REVIEW",
+            "REVISION_REQUESTED",
+            "ON_HOLD",
+            "PUBLISHED",
+            "PAUSED",
+            "HIDDEN"
+          ]
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseProviderSpaceSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/spaces",
+    "operationId": "register",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "공간 등록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SpaceRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/spaces/{spaceId}/resume",
+    "operationId": "resume",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "공개 재개",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/spaces/{spaceId}/resubmit",
+    "operationId": "resubmit",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "다시 검수 요청",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/provider/spaces/{spaceId}/proofs",
+    "operationId": "getProofs",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "권한 증빙 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListSpaceProofResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/spaces/{spaceId}/proofs",
+    "operationId": "addProof",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "권한 증빙 추가",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "multipart/form-data": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "required": [
+              "file"
+            ]
+          }
+        }
+      }
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "proofType",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "REGISTRY_CERTIFICATE",
+            "LEASE_CONTRACT",
+            "SUBLEASE_CONSENT",
+            "POWER_OF_ATTORNEY",
+            "BUSINESS_REGISTRATION",
+            "OTHER"
+          ]
+        }
+      }
+    ],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultSpaceProofResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/spaces/{spaceId}/photos",
+    "operationId": "addPhotos",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "사진 추가",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "multipart/form-data": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "required": [
+              "files"
+            ]
+          }
+        }
+      }
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListSpacePhotoResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/spaces/{spaceId}/pause",
+    "operationId": "pause",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "공개 일시 중단",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultProviderSpaceResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/applications/{applicationId}/reject",
+    "operationId": "reject",
+    "tags": [
+      "Provider Application"
+    ],
+    "summary": "신청 거절",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RejectApplicationRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/provider/applications/{applicationId}/approve",
+    "operationId": "approve",
+    "tags": [
+      "Provider Application"
+    ],
+    "summary": "신청 승인 (예약 확정)",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/members/me/withdraw",
+    "operationId": "withdraw",
+    "tags": [
+      "Member"
+    ],
+    "summary": "회원 탈퇴",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/WithdrawRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/conversations/{conversationId}/read",
+    "operationId": "markRead",
+    "tags": [
+      "Conversation"
+    ],
+    "summary": "읽음 처리",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ReadRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "conversationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultConversationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/conversations/{conversationId}/messages",
+    "operationId": "getMessages",
+    "tags": [
+      "Conversation"
+    ],
+    "summary": "메시지 조회 (폴링)",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "conversationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "after",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "before",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListMessageResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/conversations/{conversationId}/messages",
+    "operationId": "send",
+    "tags": [
+      "Conversation"
+    ],
+    "summary": "메시지 보내기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/MessageRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "conversationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMessageResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/community/posts",
+    "operationId": "getPosts",
+    "tags": [
+      "Community"
+    ],
+    "summary": "게시글 목록",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "category",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "NOTICE",
+            "LOCAL_NEWS",
+            "SPACE_STORY",
+            "RECRUIT",
+            "QUESTION"
+          ]
+        }
+      },
+      {
+        "name": "keyword",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "maxLength": 50,
+          "minLength": 0
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponsePostSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/community/posts",
+    "operationId": "write",
+    "tags": [
+      "Community"
+    ],
+    "summary": "게시글 쓰기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/PostRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPostDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/community/posts/{postId}/comments",
+    "operationId": "getComments",
+    "tags": [
+      "Community"
+    ],
+    "summary": "댓글 목록",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "postId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseCommentResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/community/posts/{postId}/comments",
+    "operationId": "writeComment",
+    "tags": [
+      "Community"
+    ],
+    "summary": "댓글 쓰기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CommentRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "postId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultCommentResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/signup",
+    "operationId": "signup",
+    "tags": [
+      "Auth"
+    ],
+    "summary": "회원가입",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SignupRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMemberSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "operationId": "refresh",
+    "tags": [
+      "Auth"
+    ],
+    "summary": "토큰 재발급",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RefreshTokenRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultTokenResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/logout",
+    "operationId": "logout",
+    "tags": [
+      "Auth"
+    ],
+    "summary": "로그아웃",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RefreshTokenRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login",
+    "operationId": "login",
+    "tags": [
+      "Auth"
+    ],
+    "summary": "로그인",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/LoginRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultTokenResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/applications",
+    "operationId": "getMyApplications",
+    "tags": [
+      "Application"
+    ],
+    "summary": "내가 보낸 신청",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "PENDING",
+            "APPROVED",
+            "REJECTED",
+            "CANCELLED",
+            "CLOSED"
+          ]
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseApplicationSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications",
+    "operationId": "submit",
+    "tags": [
+      "Application"
+    ],
+    "summary": "신청서 제출",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ApplicationRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/{applicationId}/review",
+    "operationId": "write_1",
+    "tags": [
+      "Review"
+    ],
+    "summary": "후기 작성",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ReviewRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultReviewResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/{applicationId}/offers",
+    "operationId": "offer",
+    "tags": [
+      "Application"
+    ],
+    "summary": "가격 제안 · 역제안",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/PriceOfferRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/{applicationId}/offers/accept",
+    "operationId": "acceptOffer",
+    "tags": [
+      "Application"
+    ],
+    "summary": "받은 가격 제안 수락",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/{applicationId}/cancel",
+    "operationId": "cancel",
+    "tags": [
+      "Application"
+    ],
+    "summary": "신청 취소",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CancelApplicationRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/applications/{applicationId}/activity-photos",
+    "operationId": "getPhotos",
+    "tags": [
+      "Activity Photo"
+    ],
+    "summary": "활동 사진 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListActivityPhotoResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/{applicationId}/activity-photos",
+    "operationId": "upload",
+    "tags": [
+      "Activity Photo"
+    ],
+    "summary": "활동 사진 올리기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "multipart/form-data": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "required": [
+              "files"
+            ]
+          }
+        }
+      }
+    },
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "phase",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "BEFORE",
+            "AFTER"
+          ]
+        }
+      }
+    ],
+    "responses": {
+      "201": {
+        "description": "Created",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListActivityPhotoResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/spaces/{spaceId}/reviews",
+    "operationId": "review",
+    "tags": [
+      "Admin Space"
+    ],
+    "summary": "검수 결과 등록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SpaceReviewRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultAdminSpaceDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/{reportId}/resolve",
+    "operationId": "resolve",
+    "tags": [
+      "Admin Report"
+    ],
+    "summary": "신고 처리",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ResolveReportRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "reportId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultAdminReportResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/privacy/purge",
+    "operationId": "purge",
+    "tags": [
+      "Admin Privacy"
+    ],
+    "summary": "파기 실행",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPurgeResultResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/members/{memberId}/unsuspend",
+    "operationId": "unsuspend",
+    "tags": [
+      "Admin Report"
+    ],
+    "summary": "이용 정지 해제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "memberId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMemberSuspensionResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/members/{memberId}/suspend",
+    "operationId": "suspend",
+    "tags": [
+      "Admin Report"
+    ],
+    "summary": "회원 이용 정지",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SuspendRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [
+      {
+        "name": "memberId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMemberSuspensionResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/members/me",
+    "operationId": "getMyProfile",
+    "tags": [
+      "Member"
+    ],
+    "summary": "내 정보 조회",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMyProfileResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/members/me",
+    "operationId": "updateMyProfile",
+    "tags": [
+      "Member"
+    ],
+    "summary": "내 정보 수정",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/UpdateProfileRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMyProfileResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/members/me/password",
+    "operationId": "changePassword",
+    "tags": [
+      "Member"
+    ],
+    "summary": "비밀번호 변경",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteAccounts.kt"
+    ],
+    "requestBody": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ChangePasswordRequest"
+          }
+        }
+      },
+      "required": true
+    },
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/system/ping",
+    "operationId": "ping",
+    "tags": [
+      "System"
+    ],
+    "summary": "서버 연결 확인",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/System.kt"
+    ],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPingResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/spaces",
+    "operationId": "search",
+    "tags": [
+      "Space"
+    ],
+    "summary": "공간 검색",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "region",
+        "in": "query",
+        "description": "서비스 지역",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "서비스 지역",
+          "enum": [
+            "JEONGWANG",
+            "GEOBUKSEOM",
+            "BAEGOT"
+          ],
+          "example": "JEONGWANG"
+        },
+        "example": "JEONGWANG"
+      },
+      {
+        "name": "activityType",
+        "in": "query",
+        "description": "하고 싶은 활동",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "하고 싶은 활동",
+          "enum": [
+            "POPUP_STORE",
+            "EXHIBITION",
+            "EXPERIENCE",
+            "CLASS",
+            "MEETING"
+          ],
+          "example": "POPUP_STORE"
+        },
+        "example": "POPUP_STORE"
+      },
+      {
+        "name": "purpose",
+        "in": "query",
+        "description": "이용 목적 — 목적에 맞는 상권 테마의 공간만",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "이용 목적 — 목적에 맞는 상권 테마의 공간만",
+          "enum": [
+            "SALES",
+            "PROMOTION",
+            "MARKET_TEST",
+            "PORTFOLIO",
+            "COMMUNITY"
+          ],
+          "example": "PROMOTION"
+        },
+        "example": "PROMOTION"
+      },
+      {
+        "name": "startDate",
+        "in": "query",
+        "description": "이용 시작일 yyyy-MM-dd (endDate 와 함께)",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date",
+          "description": "이용 시작일 yyyy-MM-dd (endDate 와 함께)",
+          "example": "2026-10-24"
+        },
+        "example": "2026-10-24"
+      },
+      {
+        "name": "endDate",
+        "in": "query",
+        "description": "이용 종료일 yyyy-MM-dd — 기간의 모든 날짜가 비어 있는 공간만",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date",
+          "description": "이용 종료일 yyyy-MM-dd — 기간의 모든 날짜가 비어 있는 공간만",
+          "example": "2026-10-25"
+        },
+        "example": "2026-10-25"
+      },
+      {
+        "name": "minPrice",
+        "in": "query",
+        "description": "1일 이용료 하한(원)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "description": "1일 이용료 하한(원)",
+          "example": 30000,
+          "minimum": 0
+        },
+        "example": 30000
+      },
+      {
+        "name": "maxPrice",
+        "in": "query",
+        "description": "1일 이용료 상한(원) — 예산",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "description": "1일 이용료 상한(원) — 예산",
+          "example": 80000,
+          "minimum": 0
+        },
+        "example": 80000
+      },
+      {
+        "name": "facilities",
+        "in": "query",
+        "description": "꼭 있어야 하는 시설 (모두 갖춘 공간만)",
+        "required": false,
+        "schema": {
+          "type": "array",
+          "description": "꼭 있어야 하는 시설 (모두 갖춘 공간만)",
+          "items": {
+            "type": "string",
+            "description": "꼭 있어야 하는 시설 (모두 갖춘 공간만)",
+            "enum": [
+              "WIFI",
+              "ELECTRICITY",
+              "WATER",
+              "RESTROOM",
+              "AIR_CONDITIONER",
+              "HEATING",
+              "PARKING",
+              "TABLE_CHAIR",
+              "DISPLAY_SHELF",
+              "SINK",
+              "SIGNBOARD"
+            ]
+          },
+          "uniqueItems": true
+        }
+      },
+      {
+        "name": "keyword",
+        "in": "query",
+        "description": "공간 이름 · 주소 검색어",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "공간 이름 · 주소 검색어",
+          "example": "정왕역",
+          "maxLength": 50,
+          "minLength": 0
+        },
+        "example": "정왕역"
+      },
+      {
+        "name": "sort",
+        "in": "query",
+        "description": "정렬 (기본 LATEST)",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "정렬 (기본 LATEST)",
+          "enum": [
+            "LATEST",
+            "PRICE_ASC",
+            "PRICE_DESC",
+            "AREA_DESC",
+            "POPULAR",
+            "RATING"
+          ],
+          "example": "PRICE_ASC"
+        },
+        "example": "PRICE_ASC"
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseSpaceSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/spaces/{spaceId}",
+    "operationId": "getSpace",
+    "tags": [
+      "Space"
+    ],
+    "summary": "공간 상세",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultSpaceDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/spaces/{spaceId}/reviews",
+    "operationId": "getSpaceReviews",
+    "tags": [
+      "Review"
+    ],
+    "summary": "공간 후기 목록",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseReviewResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/spaces/recommendations",
+    "operationId": "recommend",
+    "tags": [
+      "Space"
+    ],
+    "summary": "공간 추천",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "purpose",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "SALES",
+            "PROMOTION",
+            "MARKET_TEST",
+            "PORTFOLIO",
+            "COMMUNITY"
+          ]
+        }
+      },
+      {
+        "name": "activityType",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "POPUP_STORE",
+            "EXHIBITION",
+            "EXPERIENCE",
+            "CLASS",
+            "MEETING"
+          ]
+        }
+      },
+      {
+        "name": "startDate",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      {
+        "name": "endDate",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 10,
+          "maximum": 20,
+          "minimum": 1
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultListRecommendationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/spaces/map",
+    "operationId": "getMarkers",
+    "tags": [
+      "Space"
+    ],
+    "summary": "지도 마커",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "swLat",
+        "in": "query",
+        "description": "남서쪽 위도",
+        "required": true,
+        "schema": {
+          "type": "number",
+          "format": "double",
+          "description": "남서쪽 위도",
+          "example": 37.3,
+          "maximum": 90.0,
+          "minimum": -90.0
+        },
+        "example": 37.3
+      },
+      {
+        "name": "swLng",
+        "in": "query",
+        "description": "남서쪽 경도",
+        "required": true,
+        "schema": {
+          "type": "number",
+          "format": "double",
+          "description": "남서쪽 경도",
+          "example": 126.65,
+          "maximum": 180.0,
+          "minimum": -180.0
+        },
+        "example": 126.65
+      },
+      {
+        "name": "neLat",
+        "in": "query",
+        "description": "북동쪽 위도",
+        "required": true,
+        "schema": {
+          "type": "number",
+          "format": "double",
+          "description": "북동쪽 위도",
+          "example": 37.4,
+          "maximum": 90.0,
+          "minimum": -90.0
+        },
+        "example": 37.4
+      },
+      {
+        "name": "neLng",
+        "in": "query",
+        "description": "북동쪽 경도",
+        "required": true,
+        "schema": {
+          "type": "number",
+          "format": "double",
+          "description": "북동쪽 경도",
+          "example": 126.8,
+          "maximum": 180.0,
+          "minimum": -180.0
+        },
+        "example": 126.8
+      },
+      {
+        "name": "activityType",
+        "in": "query",
+        "description": "하고 싶은 활동 (선택)",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "하고 싶은 활동 (선택)",
+          "enum": [
+            "POPUP_STORE",
+            "EXHIBITION",
+            "EXPERIENCE",
+            "CLASS",
+            "MEETING"
+          ],
+          "example": "POPUP_STORE"
+        },
+        "example": "POPUP_STORE"
+      },
+      {
+        "name": "maxPrice",
+        "in": "query",
+        "description": "1일 이용료 상한(원, 선택)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "description": "1일 이용료 상한(원, 선택)",
+          "example": 80000,
+          "minimum": 0
+        },
+        "example": 80000
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultSpaceMapResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/provider/applications",
+    "operationId": "getReceivedApplications",
+    "tags": [
+      "Provider Application"
+    ],
+    "summary": "받은 신청 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "PENDING",
+            "APPROVED",
+            "REJECTED",
+            "CANCELLED",
+            "CLOSED"
+          ]
+        }
+      },
+      {
+        "name": "spaceId",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseApplicationSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/options",
+    "operationId": "getOptions",
+    "tags": [
+      "Option"
+    ],
+    "summary": "선택지 조회",
+    "security": [],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/Options.kt"
+    ],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultOptionsResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/members/me/reviews",
+    "operationId": "getMyReviews",
+    "tags": [
+      "Review"
+    ],
+    "summary": "내가 쓴 후기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReviews.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseReviewResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/members/me/favorites",
+    "operationId": "getMyFavorites",
+    "tags": [
+      "Favorite"
+    ],
+    "summary": "내 찜 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteSpaces.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseSpaceSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/conversations",
+    "operationId": "getMyConversations",
+    "tags": [
+      "Conversation"
+    ],
+    "summary": "내 대화 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseConversationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/conversations/unread-count",
+    "operationId": "getUnreadCount",
+    "tags": [
+      "Conversation"
+    ],
+    "summary": "안 읽은 메시지 수",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt"
+    ],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultUnreadCountResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/applications/{applicationId}",
+    "operationId": "getApplication",
+    "tags": [
+      "Application"
+    ],
+    "summary": "신청 상세",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultApplicationResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/statistics/monthly",
+    "operationId": "getMonthlyStatistics",
+    "tags": [
+      "Admin Privacy"
+    ],
+    "summary": "월별 이용 통계",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "from",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultMonthlyStatisticsResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/spaces",
+    "operationId": "getSpaces",
+    "tags": [
+      "Admin Space"
+    ],
+    "summary": "공간 목록 (검수 대기 · 전체 현황)",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "PENDING_REVIEW",
+            "REVISION_REQUESTED",
+            "ON_HOLD",
+            "PUBLISHED",
+            "PAUSED",
+            "HIDDEN"
+          ]
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseAdminSpaceSummaryResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/spaces/{spaceId}",
+    "operationId": "getSpace_1",
+    "tags": [
+      "Admin Space"
+    ],
+    "summary": "검수 상세",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultAdminSpaceDetailResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports",
+    "operationId": "getReports",
+    "tags": [
+      "Admin Report"
+    ],
+    "summary": "신고 목록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "PENDING",
+            "RESOLVED",
+            "DISMISSED"
+          ]
+        }
+      },
+      {
+        "name": "targetType",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "SPACE",
+            "POST",
+            "COMMENT",
+            "MEMBER"
+          ]
+        }
+      },
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponseAdminReportResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/{reportId}",
+    "operationId": "getReport",
+    "tags": [
+      "Admin Report"
+    ],
+    "summary": "신고 상세",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "reportId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultAdminReportResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/privacy/purge-preview",
+    "operationId": "preview",
+    "tags": [
+      "Admin Privacy"
+    ],
+    "summary": "파기 미리보기",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPurgePreviewResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/privacy/purge-logs",
+    "operationId": "getLogs",
+    "tags": [
+      "Admin Privacy"
+    ],
+    "summary": "파기 실행 기록",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "page",
+        "in": "query",
+        "description": "페이지 번호 (0부터)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0,
+          "description": "페이지 번호 (0부터)",
+          "example": 0,
+          "minimum": 0
+        },
+        "example": 0
+      },
+      {
+        "name": "size",
+        "in": "query",
+        "description": "페이지 크기 (1~100)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int32",
+          "default": 20,
+          "description": "페이지 크기 (1~100)",
+          "example": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "example": 20
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultPageResponsePurgeResultResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/dashboard",
+    "operationId": "getDashboard",
+    "tags": [
+      "Admin Dashboard"
+    ],
+    "summary": "대시보드 수치",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "outside-android-admin-web",
+    "scope": "inventory-only; admin web, no Android implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultDashboardResponse"
+            }
+          }
+        }
+      }
+    },
+    "status": "admin web excluded"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/provider/spaces/{spaceId}/proofs/{proofId}",
+    "operationId": "deleteProof",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "권한 증빙 삭제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "proofId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/provider/spaces/{spaceId}/photos/{photoId}",
+    "operationId": "deletePhoto",
+    "tags": [
+      "Provider Space"
+    ],
+    "summary": "사진 삭제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "provider",
+    "scope": "provider UI/repository/client implementation",
+    "sourceFiles": [],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "spaceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "photoId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "provider-owned"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/community/comments/{commentId}",
+    "operationId": "deleteComment",
+    "tags": [
+      "Community"
+    ],
+    "summary": "댓글 삭제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteCommunity.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "commentId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/applications/{applicationId}/activity-photos/{photoId}",
+    "operationId": "delete_2",
+    "tags": [
+      "Activity Photo"
+    ],
+    "summary": "활동 사진 삭제",
+    "security": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "owner": "common",
+    "scope": "shared mobile client/contracts; auth/common UI only, no Kim Yeji user UI edits",
+    "sourceFiles": [
+      "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt"
+    ],
+    "requestBody": null,
+    "parameters": [
+      {
+        "name": "applicationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      {
+        "name": "photoId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    ],
+    "responses": {
+      "200": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResultVoid"
+            }
+          }
+        }
+      }
+    },
+    "status": "client present; tests and UI limits in common-mapping.md"
+  }
+]

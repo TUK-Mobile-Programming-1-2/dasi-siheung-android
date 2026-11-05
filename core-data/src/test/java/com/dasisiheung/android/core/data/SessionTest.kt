@@ -41,7 +41,7 @@ class SessionTest {
         override fun close() = server.close()
     }
     companion object {
-        private fun old() = SessionTokens("Bearer", "old", "previous")
+        private fun old() = SessionTokens("Bearer", "old", "previous", 1, "USER")
         private fun token(access: String, refresh: String) = TokenResponse("Bearer", access, 1, refresh, 1, MemberSummary(1, "x@example.com", "n", "USER"))
         private fun failure(status: Int): Response<Envelope<TokenResponse>> = Response.error(status, "{}".toResponseBody("application/json".toMediaType()))
     }
@@ -57,11 +57,26 @@ class SessionTest {
                 if (header == "Bearer old") { if (oldCalls.incrementAndGet() == 2) both.complete(Unit); release.await(); return unauthorized() }
                 return ApiResult.Success("ok", 200)
             }
-            val a = async { repo.readWithRefresh(::read) }; val b = async { repo.readWithRefresh(::read) }
+            val a = async { repo.readWithRefresh(call = ::read) }; val b = async { repo.readWithRefresh(call = ::read) }
             both.await(); release.complete(Unit); f.refreshEntered.await(); runCurrent(); assertEquals(1, f.refreshCount.get())
             f.refreshRelease.complete(Unit)
             assertTrue(a.await() is ApiResult.Success); assertTrue(b.await() is ApiResult.Success)
             assertEquals(2, headers.count { it == "Bearer old" }); assertEquals(2, headers.count { it == "Bearer new" }); assertEquals(1, f.refreshCount.get())
+        }
+    }
+    @Test fun readPreconditionIsCheckedInsideTheLock() = runTest {
+        Fixture().use { f ->
+            val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+            val store = object : MemoryStore() {
+                override suspend fun read(): SessionTokens? { entered.complete(Unit); release.await(); return super.read() }
+            }
+            val repo = SessionRepository(store, f.api)
+            val holder = async { repo.current() }; entered.await() // holds the lock
+            var holds = true; var sent = 0
+            val read = async { repo.readWithRefresh({ holds }) { sent++; ApiResult.Success("ok", 200) } }
+            runCurrent(); holds = false; release.complete(Unit)
+            assertEquals(401, (read.await() as ApiResult.Failure).status); assertEquals(0, sent)
+            holder.await()
         }
     }
     @Test fun loginInstallInvalidatesReadOfPreviousAccount() = runTest {
@@ -147,6 +162,33 @@ class SessionTest {
             val read = async { repo.readWithRefresh<String> { calls++; entered.complete(Unit); release.await(); unauthorized() } }
             entered.await(); assertTrue(repo.logout() is ApiResult.Success); release.complete(Unit)
             assertEquals(401, (read.await() as ApiResult.Failure).status); assertEquals(1, calls); assertEquals(0, f.refreshCount.get()); assertNull(store.value)
+        }
+    }
+    @Test fun normalReadRefreshAnsweringForAnotherIdentityClearsRevokesAndIsNotReplayed() = runTest {
+        Fixture().use { f ->
+            f.refreshRelease.complete(Unit)
+            val cases = listOf(
+                old() to MemberSummary(2, "x@example.com", "n", "USER"),
+                old() to MemberSummary(1, "x@example.com", "n", "PROVIDER"),
+                old() to MemberSummary(1, "x@example.com", "n", "ADMIN"),
+                SessionTokens("Bearer", "old", "previous", 1, "ADMIN") to MemberSummary(1, "x@example.com", "n", "ADMIN"),
+                SessionTokens("Bearer", "old", "previous") to MemberSummary(1, "x@example.com", "n", "USER"),
+            )
+            for ((tokens, member) in cases) {
+                f.revoked.clear(); f.refreshResponse = Response.success(Envelope(true, TokenResponse("Bearer", "new", 1, "rotated", 1, member)))
+                val store = MemoryStore(tokens); val repo = SessionRepository(store, f.api); var calls = 0
+                assertEquals("$member", 401, (repo.readWithRefresh<String> { calls++; unauthorized() } as ApiResult.Failure).status)
+                assertNull("$member", store.value); assertEquals("$member", 1, calls); assertEquals("$member", listOf("rotated"), f.revoked)
+            }
+        }
+    }
+    @Test fun failedClearStillRevokesTheRefusedToken() = runTest {
+        Fixture().use { f ->
+            val store = object : MemoryStore() { override suspend fun replace(tokens: SessionTokens?) { throw java.io.IOException("disk") } }
+            f.refreshRelease.complete(Unit)
+            f.refreshResponse = Response.success(Envelope(true, TokenResponse("Bearer", "new", 1, "rotated", 1, MemberSummary(2, "x@example.com", "n", "USER"))))
+            assertTrue(runCatching { SessionRepository(store, f.api).readWithRefresh<String> { unauthorized() } }.exceptionOrNull() is java.io.IOException)
+            assertEquals(listOf("rotated"), f.revoked)
         }
     }
     @Test fun lateLoginCannotRestoreAfterLogout() = runTest {

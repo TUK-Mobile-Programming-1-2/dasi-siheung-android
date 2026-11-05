@@ -23,7 +23,9 @@ class OptionsTest {
             val repository = OptionsRepository(api) { now }
             val body = """{"success":true,"data":{"signupRoles":[],"regions":[{"code":"R","label":"Region"}],"activityTypes":[],"facilities":[],"buildingUses":[],"commercialThemes":[],"usePurposes":[]}}"""
             server.enqueue(MockResponse.Builder().body(body).build())
-            assertEquals("R", (repository.get() as ApiResult.Success).data?.regions?.first()?.code)
+            val legacy = (repository.get() as ApiResult.Success).data!!
+            assertEquals("R", legacy.regions.single().code)
+            assertTrue(legacy.proofTypes.isEmpty()); assertTrue(legacy.reportReasons.isEmpty()); assertTrue(legacy.photoPhases.isEmpty())
             repository.get(); assertEquals(1, server.requestCount)
             now = 3_600_000
             server.enqueue(MockResponse.Builder().code(503).body("unavailable").build())

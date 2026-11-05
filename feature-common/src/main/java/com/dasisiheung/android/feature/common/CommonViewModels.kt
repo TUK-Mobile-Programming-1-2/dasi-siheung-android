@@ -1,0 +1,587 @@
+package com.dasisiheung.android.feature.common
+
+import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dasisiheung.android.core.data.ThemeMode
+import com.dasisiheung.android.core.data.ThemeModeRepository
+import com.dasisiheung.android.core.data.common.AccountRepository
+import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.AuthenticatedSession
+import com.dasisiheung.android.core.data.common.BlockedUser
+import com.dasisiheung.android.core.data.common.ChatMessage
+import com.dasisiheung.android.core.data.common.ChatRepository
+import com.dasisiheung.android.core.data.common.Conversation
+import com.dasisiheung.android.core.data.common.Faq
+import com.dasisiheung.android.core.data.common.FieldErrorException
+import com.dasisiheung.android.core.data.common.MyReport
+import com.dasisiheung.android.core.data.common.Notice
+import com.dasisiheung.android.core.data.common.NotificationSettings
+import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
+import com.dasisiheung.android.core.data.common.PhotoRecordRepository
+import com.dasisiheung.android.core.data.common.ReportTarget
+import com.dasisiheung.android.core.data.common.SupportRepository
+import com.dasisiheung.android.core.data.common.SignOutOutcome
+import com.dasisiheung.android.core.data.common.WithdrawResult
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+
+/** 목록 불러오기 상태. 300ms 안에 오면 스켈레톤 없이 바로 그린다(깜빡임 방지). */
+sealed interface LoadState<out T> {
+    data object Pending : LoadState<Nothing>
+    data object Skeleton : LoadState<Nothing>
+    data class Loaded<T>(val data: T) : LoadState<T>
+    data object Failed : LoadState<Nothing>
+}
+
+internal const val SKELETON_DELAY_MS = 300L
+
+/** [block]을 불러오며 300ms가 지나도 끝나지 않으면 Skeleton으로 바꾼다. */
+internal fun <T> CoroutineScope.loadInto(target: MutableStateFlow<LoadState<T>>, block: suspend () -> T) {
+    target.value = LoadState.Pending
+    val skeleton = launch {
+        delay(SKELETON_DELAY_MS)
+        if (target.value == LoadState.Pending) target.value = LoadState.Skeleton
+    }
+    launch {
+        target.value = try {
+            LoadState.Loaded(block())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            LoadState.Failed
+        }
+        skeleton.cancel()
+    }
+}
+
+// ── COM-05 마이 ─────────────────────────────────────────────
+
+@HiltViewModel
+class MyViewModel @Inject constructor(account: AccountRepository) : ViewModel() {
+    val profile = account.profile
+    init { viewModelScope.launch { account.refresh() } }
+}
+
+// ── COM-06 채팅 목록 ────────────────────────────────────────
+
+enum class ChatFilter(val label: String) { ALL("전체"), PROVIDER("제공자"), CREATOR("창작자") }
+
+@HiltViewModel
+class ChatListViewModel @Inject constructor(private val chat: ChatRepository, session: AuthenticatedSession) : ViewModel() {
+    val role = session.role
+    private val _state = MutableStateFlow<LoadState<List<Conversation>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<Conversation>>> = _state.asStateFlow()
+    private val _filter = MutableStateFlow(ChatFilter.ALL)
+    val filter: StateFlow<ChatFilter> = _filter.asStateFlow()
+
+    init { reload() }
+
+    fun reload() = viewModelScope.loadInto(_state) { chat.conversations() }
+    fun setFilter(f: ChatFilter) { _filter.value = f }
+}
+
+internal fun List<Conversation>.filteredBy(f: ChatFilter) = when (f) {
+    ChatFilter.ALL -> this
+    ChatFilter.PROVIDER -> filter { it.counterpartRole == AccountRole.PROVIDER }
+    ChatFilter.CREATOR -> filter { it.counterpartRole == AccountRole.CREATOR }
+}
+
+/** 안읽음 배지: 99 초과 시 '99+'. */
+internal fun unreadLabel(count: Int) = if (count > 99) "99+" else count.toString()
+
+// ── COM-06 1:1 대화방 ───────────────────────────────────────
+
+const val CHAT_POLL_MS = 4000L
+
+@HiltViewModel
+class ChatRoomViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val chat: ChatRepository,
+    session: AuthenticatedSession,
+) : ViewModel() {
+    val conversationId: String = savedStateHandle[CommonRoutes.ARG_ID] ?: ""
+    val role = session.role
+
+    private val _conversation = MutableStateFlow<Conversation?>(null)
+    val conversation: StateFlow<Conversation?> = _conversation.asStateFlow()
+
+    private val _messages = MutableStateFlow<LoadState<List<ChatMessage>>>(LoadState.Pending)
+    val messages: StateFlow<LoadState<List<ChatMessage>>> = _messages.asStateFlow()
+
+    private val _input = MutableStateFlow("")
+    val input: StateFlow<String> = _input.asStateFlow()
+
+    private val _sending = MutableStateFlow(false)
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+    fun consumeError() { _error.value = null }
+
+    init {
+        loadConversation()
+        loadMessages()
+    }
+
+    fun loadConversation() {
+        if (conversationId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                _conversation.value = chat.conversation(conversationId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+    }
+
+    fun loadMessages() {
+        if (conversationId.isBlank()) return
+        viewModelScope.loadInto(_messages) {
+            val list = chat.messages(conversationId)
+            markReadIfPossible(list)
+            list
+        }
+    }
+
+    suspend fun pollNewMessages() {
+        if (conversationId.isBlank()) return
+        val current = (_messages.value as? LoadState.Loaded)?.data ?: return
+        val lastId = current.lastOrNull()?.id?.toLongOrNull()
+        try {
+            val fresh = chat.messages(conversationId, after = lastId)
+            if (fresh.isNotEmpty()) {
+                val known = current.map { it.id }.toSet()
+                val added = fresh.filter { it.id !in known }
+                if (added.isNotEmpty()) {
+                    val updated = current + added
+                    _messages.value = LoadState.Loaded(updated)
+                    markReadIfPossible(updated)
+                }
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+    }
+
+    fun onInput(v: String) { _input.value = v.take(1000) }
+
+    fun send() {
+        val text = _input.value.trim()
+        if (text.isEmpty() || _sending.value || conversationId.isBlank()) return
+        _input.value = ""
+        _sending.value = true
+        viewModelScope.launch {
+            try {
+                val msg = chat.sendMessage(conversationId, text)
+                val current = (_messages.value as? LoadState.Loaded)?.data ?: emptyList()
+                val updated = if (current.none { it.id == msg.id }) current + msg else current
+                _messages.value = LoadState.Loaded(updated)
+                markReadIfPossible(updated)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _input.value = text
+                _error.value = "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            } finally {
+                _sending.value = false
+            }
+        }
+    }
+
+    private fun markReadIfPossible(messages: List<ChatMessage>) {
+        val lastId = messages.lastOrNull()?.id?.toLongOrNull() ?: return
+        viewModelScope.launch {
+            try {
+                chat.markRead(conversationId, lastId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+    }
+}
+
+// ── COM-08 설정 ─────────────────────────────────────────────
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val account: AccountRepository,
+    private val notifications: NotificationSettingsRepository,
+    private val themeModes: ThemeModeRepository,
+    @param:ApplicationContext private val context: Context,
+) : ViewModel() {
+    val profile = account.profile
+    val settings = notifications.settings
+    val themeMode = themeModes.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+
+    private val _cacheBytes = MutableStateFlow(0L)
+    val cacheBytes: StateFlow<Long> = _cacheBytes.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    init { refreshCache() }
+
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { themeModes.setThemeMode(mode) }
+
+    private val _message = MutableStateFlow<String?>(null)
+    /** One-shot user message (e.g. a notification change that was not saved). */
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun consumeMessage() { _message.value = null }
+
+    fun update(transform: (NotificationSettings) -> NotificationSettings) = viewModelScope.launch {
+        applyNotificationUpdate(notifications, transform)?.let { _message.value = it }
+    }
+
+    fun refreshCache() = viewModelScope.launch {
+        _cacheBytes.value = withContext(Dispatchers.IO) { context.cacheDir.walkBottomUp().filter(File::isFile).sumOf(File::length) }
+    }
+
+    /** 이미지·지도 임시 파일 삭제. */
+    fun clearCache(onDone: () -> Unit) = viewModelScope.launch {
+        withContext(Dispatchers.IO) { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+        refreshCache().join()
+        onDone()
+    }
+
+    /** [onSignedOut] runs only after the credentials were really cleared; [onUnavailable] otherwise (no fake logout). */
+    fun logout(onSignedOut: () -> Unit, onUnavailable: () -> Unit) = viewModelScope.launch {
+        _busy.value = true
+        val outcome = signOutThen(account, onSignedOut)
+        _busy.value = false
+        if (outcome is SignOutOutcome.Unavailable) onUnavailable() // a stale request neither navigates nor complains
+    }
+}
+
+internal fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024 -> "%.1fMB".format(bytes / 1024.0 / 1024.0)
+    bytes >= 1024 -> "%.0fKB".format(bytes / 1024.0)
+    else -> "${bytes}B"
+}
+
+// ── COM-02 계정 정보 ────────────────────────────────────────
+
+sealed interface AccountUiEvent {
+    data object PasswordChanged : AccountUiEvent
+    data object WithdrawBlocked : AccountUiEvent
+    data object WithdrawWrongPassword : AccountUiEvent
+    /** The server did not confirm a withdrawal. */
+    data object WithdrawUnavailable : AccountUiEvent
+    data object Withdrawn : AccountUiEvent
+}
+
+@HiltViewModel
+class AccountViewModel @Inject constructor(private val account: AccountRepository) : ViewModel() {
+    val profile = account.profile
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    private val _passwordError = MutableStateFlow<String?>(null)
+    val passwordError: StateFlow<String?> = _passwordError.asStateFlow()
+    private val _event = MutableStateFlow<AccountUiEvent?>(null)
+    val event: StateFlow<AccountUiEvent?> = _event.asStateFlow()
+
+    fun clearPasswordError() { _passwordError.value = null }
+    fun consumeEvent() { _event.value = null }
+
+    fun changePassword(current: String, new: String) = viewModelScope.launch {
+        if (_busy.value) return@launch
+        _busy.value = true
+        try {
+            account.changePassword(current, new)
+            _event.value = AccountUiEvent.PasswordChanged
+        } catch (e: FieldErrorException) {
+            _passwordError.value = e.message
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _passwordError.value = "비밀번호를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요."
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    fun withdraw(password: String) = viewModelScope.launch {
+        if (_busy.value) return@launch
+        _busy.value = true
+        try {
+            val result = try { account.withdraw(password) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            _event.value = withdrawEvent(result)
+        } finally {
+            _busy.value = false
+        }
+    }
+}
+
+// ── SET-01 프로필 관리 ──────────────────────────────────────
+
+@HiltViewModel
+class ProfileViewModel @Inject constructor(private val account: AccountRepository) : ViewModel() {
+    val profile = account.profile
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** [onSaved] only after a real save; [onFailed] otherwise. A cancelled save reports neither and still clears busy. */
+    fun save(nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit) = viewModelScope.launch {
+        _busy.value = true
+        val ok = try {
+            attempt { account.updateProfile(nickname.trim(), intro.trim()) }.isSuccess
+        } finally {
+            _busy.value = false
+        }
+        if (ok) onSaved() else onFailed()
+    }
+}
+
+// ── SET-02 휴대폰 번호 변경 ─────────────────────────────────
+
+internal const val PHONE_CODE_FAILED = "인증번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요"
+
+data class PhoneChangeState(
+    val phone: String = "",
+    val code: String = "",
+    val codeSent: Boolean = false,
+    val busy: Boolean = false,
+    val error: String? = null,
+) {
+    val canSubmit get() = codeSent && code.length == 6 && !busy
+
+    override fun toString() = "PhoneChangeState(codeSent=$codeSent, busy=$busy)"
+}
+
+@HiltViewModel
+class PhoneChangeViewModel @Inject constructor(private val account: AccountRepository) : ViewModel() {
+    val profile = account.profile
+    private val _state = MutableStateFlow(PhoneChangeState())
+    val state: StateFlow<PhoneChangeState> = _state.asStateFlow()
+
+    fun onPhone(v: String) = _state.update { it.copy(phone = v.filter(Char::isDigit).take(11), error = null) }
+    fun onCode(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(6), error = null) }
+
+    fun requestCode(onSent: (resend: Boolean) -> Unit) = viewModelScope.launch {
+        val resend = _state.value.codeSent
+        _state.update { it.copy(busy = true, error = null) }
+        val ok = try {
+            attempt { account.requestPhoneCode(_state.value.phone) }.isSuccess
+        } finally {
+            _state.update { it.copy(busy = false) } // also on cancellation
+        }
+        if (ok) {
+            _state.update { it.copy(codeSent = true) }
+            onSent(resend)
+        } else {
+            // A failed request keeps the previous code state (an earlier code stays valid) and says so.
+            _state.update { it.copy(error = PHONE_CODE_FAILED) }
+        }
+    }
+
+    fun submit(onDone: () -> Unit) = viewModelScope.launch {
+        _state.update { it.copy(busy = true) }
+        try {
+            account.changePhone(_state.value.phone, _state.value.code)
+            _state.update { it.copy(busy = false) }
+            onDone()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _state.update { it.copy(busy = false, error = e.message ?: "번호를 바꾸지 못했어요") }
+        }
+    }
+}
+
+// ── SET-03 방해금지 시간 ────────────────────────────────────
+
+@HiltViewModel
+class DndViewModel @Inject constructor(private val notifications: NotificationSettingsRepository) : ViewModel() {
+    val settings = notifications.settings
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun consumeMessage() { _message.value = null }
+
+    fun update(transform: (NotificationSettings) -> NotificationSettings) = viewModelScope.launch {
+        applyNotificationUpdate(notifications, transform)?.let { _message.value = it }
+    }
+}
+
+// ── SET-04~08 고객 지원·개인정보 ────────────────────────────
+
+@HiltViewModel
+class NoticesViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
+    private val _state = MutableStateFlow<LoadState<List<Notice>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<Notice>>> = _state.asStateFlow()
+    init { viewModelScope.loadInto(_state) { support.notices() } }
+}
+
+/** Opens one notice; the list is not reloaded for it. Keeps the list's state shape, so the detail screen can show "gone". */
+@HiltViewModel
+class NoticeDetailViewModel @Inject constructor(private val support: SupportRepository, savedStateHandle: SavedStateHandle) : ViewModel() {
+    private val _state = MutableStateFlow<LoadState<List<Notice>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<Notice>>> = _state.asStateFlow()
+    init {
+        val id = savedStateHandle.get<String>(CommonRoutes.ARG_ID).orEmpty()
+        viewModelScope.loadInto(_state) { listOfNotNull(support.notice(id)) }
+    }
+}
+
+@HiltViewModel
+class FaqViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
+    private val _state = MutableStateFlow<LoadState<List<Faq>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<Faq>>> = _state.asStateFlow()
+    init { viewModelScope.loadInto(_state) { support.faqs() } }
+}
+
+@HiltViewModel
+class MyReportsViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
+    private val _state = MutableStateFlow<LoadState<List<MyReport>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<MyReport>>> = _state.asStateFlow()
+    init { viewModelScope.loadInto(_state) { support.myReports() } }
+}
+
+@HiltViewModel
+class BlockedUsersViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
+    private val _state = MutableStateFlow<LoadState<List<BlockedUser>>>(LoadState.Pending)
+    val state: StateFlow<LoadState<List<BlockedUser>>> = _state.asStateFlow()
+    init { reload() }
+    private fun reload() = viewModelScope.loadInto(_state) { support.blockedUsers() }
+    fun unblock(id: String) = viewModelScope.launch {
+        attempt { support.unblock(id) }
+        reload()
+    }
+}
+
+@HiltViewModel
+class InquiryViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    fun send(type: String, content: String, photoCount: Int, onSent: () -> Unit, onFailed: () -> Unit) = viewModelScope.launch {
+        _busy.value = true
+        val ok = try {
+            attempt { support.sendInquiry(type, content.trim(), photoCount) }.isSuccess
+        } finally {
+            _busy.value = false
+        }
+        if (ok) onSent() else onFailed()
+    }
+}
+
+// ── COM-07 통합 신고 센터 ───────────────────────────────────
+
+enum class ReportPhase { Editing, Sending, Done, Failed }
+
+data class ReportState(
+    val reasonIndex: Int = 0,
+    val detail: String = "",
+    val phase: ReportPhase = ReportPhase.Editing,
+    /** False when the repository offers no reason to pick (pending backend): nothing can be submitted. */
+    val reasonsAvailable: Boolean = true,
+) {
+    val canSubmit get() = reasonsAvailable && detail.isNotBlank() && phase == ReportPhase.Editing
+}
+
+const val REPORT_DETAIL_MAX = 1000
+
+@HiltViewModel
+class ReportViewModel @Inject constructor(
+    private val support: SupportRepository,
+    savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+    val target = ReportTarget(
+        kind = savedStateHandle.get<String>(CommonRoutes.ARG_KIND) ?: "space",
+        id = savedStateHandle.get<String>(CommonRoutes.ARG_ID) ?: "",
+        title = savedStateHandle.get<String>(CommonRoutes.ARG_TITLE) ?: "",
+    )
+    val reasons = support.reportReasons(target.kind)
+    private val _state = MutableStateFlow(ReportState(reasonsAvailable = reasons.isNotEmpty()))
+    val state: StateFlow<ReportState> = _state.asStateFlow()
+
+    fun selectReason(i: Int) = _state.update { it.copy(reasonIndex = i) }
+    fun onDetail(v: String) = _state.update { it.copy(detail = v.take(REPORT_DETAIL_MAX)) }
+
+    fun submit() = viewModelScope.launch {
+        val s = _state.value
+        if (s.phase == ReportPhase.Sending) return@launch // a second tap before recomposition would end on a false 409 failure
+        val reason = reasons.getOrNull(s.reasonIndex)
+        if (reason == null) { // never fall back to the first reason (or index an empty list)
+            _state.update { it.copy(phase = ReportPhase.Failed) }
+            return@launch
+        }
+        _state.update { it.copy(phase = ReportPhase.Sending) }
+        val ok = try {
+            attempt { support.report(target, reason.code, s.detail.trim()) }.isSuccess
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(phase = ReportPhase.Editing) } // cancelled: back to editing, not "sent" or "failed"
+            throw e
+        }
+        _state.update { it.copy(phase = if (ok) ReportPhase.Done else ReportPhase.Failed) }
+    }
+
+    /** 실패 화면의 '내용 확인': 입력한 내용은 그대로 두고 작성 화면으로 돌아간다. */
+    fun backToEditing() = _state.update { it.copy(phase = ReportPhase.Editing) }
+}
+
+// ── COM-04 전후 사진 기록 ───────────────────────────────────
+
+enum class PhotoPhase { Editing, Saving, Saved, Failed }
+
+const val PHOTO_MAX = 10
+
+data class PhotoRecordState(
+    val tab: Int = 0,
+    val before: List<String> = emptyList(),
+    val after: List<String> = emptyList(),
+    val phase: PhotoPhase = PhotoPhase.Editing,
+) {
+    val current get() = if (tab == 0) before else after
+}
+
+@HiltViewModel
+class PhotoRecordViewModel @Inject constructor(
+    private val photos: PhotoRecordRepository,
+    savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+    private val applicationId = savedStateHandle.get<String>(CommonRoutes.ARG_ID) ?: ""
+    private val _state = MutableStateFlow(PhotoRecordState())
+    val state: StateFlow<PhotoRecordState> = _state.asStateFlow()
+
+    fun selectTab(i: Int) = _state.update { it.copy(tab = i) }
+
+    fun add(uris: List<String>) = _state.update {
+        if (it.phase == PhotoPhase.Saving) it
+        else if (it.tab == 0) it.copy(before = (it.before + uris).distinct().take(PHOTO_MAX))
+        else it.copy(after = (it.after + uris).distinct().take(PHOTO_MAX))
+    }
+
+    fun remove(uri: String) = _state.update {
+        if (it.phase == PhotoPhase.Saving) it
+        else if (it.tab == 0) it.copy(before = it.before - uri) else it.copy(after = it.after - uri)
+    }
+
+    /** A phase that arrived leaves the state at once, so "다시 올리기" only sends what is still missing. */
+    fun save() = viewModelScope.launch {
+        val batch = _state.value
+        if (batch.phase == PhotoPhase.Saving || (batch.before.isEmpty() && batch.after.isEmpty())) return@launch
+        _state.update { it.copy(phase = PhotoPhase.Saving) }
+        val ok = try {
+            attempt {
+                batch.before.takeIf { it.isNotEmpty() }?.let { photos.upload(applicationId, ActivityPhotoPhase.BEFORE, it); _state.update { s -> s.copy(before = emptyList()) } }
+                batch.after.takeIf { it.isNotEmpty() }?.let { photos.upload(applicationId, ActivityPhotoPhase.AFTER, it); _state.update { s -> s.copy(after = emptyList()) } }
+            }.isSuccess
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(phase = PhotoPhase.Editing) }
+            throw e
+        }
+        _state.update { it.copy(phase = if (ok) PhotoPhase.Saved else PhotoPhase.Failed) }
+    }
+
+    fun backToEditing() = _state.update { it.copy(phase = PhotoPhase.Editing) }
+}

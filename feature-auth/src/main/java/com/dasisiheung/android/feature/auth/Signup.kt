@@ -96,6 +96,8 @@ data class SignupState(
     val confirm: String = "",
     val submitting: Boolean = false,
     val message: String? = null,
+    /** The bound repository is the labelled debug fake: nothing is really created. */
+    val demo: Boolean = false,
 ) {
     val termsOk get() = Term.entries.filter { it.required }.all { it in agreed }
     val allAgreed get() = agreed.size == Term.entries.size
@@ -123,6 +125,7 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
             email = handle.get<String>(KEY_EMAIL).orEmpty(),
             name = handle.get<String>(KEY_NAME).orEmpty(),
             phone = handle.get<String>(KEY_PHONE).orEmpty(),
+            demo = auth.isDemo,
         )
     }
     private fun edit(f: (SignupState) -> SignupState) {
@@ -160,9 +163,12 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
             catch (e: CancellationException) { edit { it.copy(submitting = false) }; throw e }
             catch (e: Exception) { edit { it.copy(submitting = false, message = GENERIC_ERROR) }; return@launch }
             edit {
-                // A labelled preview, never a successful server signup or an authenticated session.
-                if (result is AuthResult.Unavailable) it.copy(step = SignupStep.Done, submitting = false, password = "", confirm = "")
-                else it.copy(submitting = false, message = GENERIC_ERROR)
+                when (result) {
+                    // Unavailable is the labelled debug preview, never a successful signup. Neither case signs in.
+                    AuthResult.Success, AuthResult.Unavailable -> it.copy(step = SignupStep.Done, submitting = false, password = "", confirm = "")
+                    is AuthResult.Failed -> it.copy(submitting = false, message = result.userMessage())
+                    else -> it.copy(submitting = false, message = GENERIC_ERROR)
+                }
             }
         }
     }
@@ -174,12 +180,17 @@ private const val KEY_NAME = "signup_name"
 private const val KEY_PHONE = "signup_phone"
 
 @Composable
-fun SignupRoute(role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
+fun SignupRoute(
+    role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit,
+    /** Host-provided viewer for a term's real document; null keeps the built-in "not available yet" dialog. */
+    onViewTerm: ((Term) -> Unit)? = null,
+    vm: SignupViewModel = hiltViewModel(),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val back = { if (!vm.back()) { if (s.step == SignupStep.Done) onFinished() else onExit() } }
     androidx.activity.compose.BackHandler(onBack = back)
     when (s.step) {
-        SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, vm::view, onChangeRole, vm::next)
+        SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, { t -> if (t != null && onViewTerm != null) onViewTerm(t) else vm.view(t) }, onChangeRole, vm::next)
         SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone) { vm.submit(role) }
         SignupStep.Done -> DoneStep(s, role, onFinished)
     }
@@ -317,8 +328,8 @@ private fun TermsStep(
 private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) -> Unit, onPassword: (String) -> Unit, onConfirm: (String) -> Unit, onName: (String) -> Unit, onPhone: (String) -> Unit, onSubmit: () -> Unit) {
     val c = Ds.colors
     SignupScaffold(SignupStep.Account, onBack, bottom = {
-        DsFakeDataBanner(DEMO_AUTH_NOTICE)
-        DsPrimaryButton("가입 정보 확인", onSubmit, enabled = s.canSubmit, loading = s.submitting)
+        if (s.demo) DsFakeDataBanner(DEMO_AUTH_NOTICE)
+        DsPrimaryButton(if (s.demo) "가입 정보 확인" else "가입하기", onSubmit, enabled = s.canSubmit, loading = s.submitting)
     }) {
         Text("계정 정보를\n입력해 주세요", style = DsType.display, color = c.text)
         Spacer(Modifier.height(16.dp))
@@ -359,10 +370,10 @@ private fun DoneStep(s: SignupState, role: UserRole, onFinished: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.size(80.dp).clip(CircleShape).background(c.pointTint), Alignment.Center) { Icon(R.drawable.signup_ic_party, 36, c.point) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("가입 정보 확인", style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() })
-                Text("실제 가입은 서버 연결 후 가능해요.", style = DsType.body, color = c.textSub)
+                Text(if (s.demo) "가입 정보 확인" else "가입이 완료되었어요", style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() })
+                Text(if (s.demo) "실제 가입은 서버 연결 후 가능해요." else "가입한 이메일로 로그인해 주세요.", style = DsType.body, color = c.textSub)
             }
-            DsFakeDataBanner("개발용 화면이에요 · 서버 연결 전이라 실제 계정은 만들어지지 않았어요")
+            if (s.demo) DsFakeDataBanner("개발용 화면이에요 · 서버 연결 전이라 실제 계정은 만들어지지 않았어요")
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SummaryRow("이메일", s.email)

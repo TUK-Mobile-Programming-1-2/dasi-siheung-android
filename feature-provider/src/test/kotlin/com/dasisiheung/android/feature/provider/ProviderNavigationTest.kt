@@ -53,24 +53,24 @@ class ProviderNavigationTest {
         val approveGate = CompletableDeferred<Unit>()
         val inner = FakeProviderRepository(0)
         val repo = object : ProviderRepository by inner {
-            override suspend fun approve(id: String): List<SpaceRequest> { approveGate.await(); return inner.approve(id) }
+            override suspend fun approve(id: String): SpaceRequest { approveGate.await(); return inner.approve(id) }
         }
         val vm = ProviderViewModel(repo); advanceUntilIdle()
         // Off-Requests and submitting calls must not overwrite the top screen or the remembered filter.
-        vm.selectRequestTab(RequestStatus.Confirmed)
+        vm.selectRequestTab(RequestStatus.Approved)
         assertEquals(listOf(ProviderScreen.Home), vm.state.value.stack)
         vm.selectTab(ProviderTab.Requests)
         assertEquals(ProviderScreen.Requests(RequestStatus.Pending), vm.state.value.screen)
 
-        vm.selectRequestTab(RequestStatus.Confirmed)
+        vm.selectRequestTab(RequestStatus.Approved)
         vm.selectTab(ProviderTab.MySpace); vm.selectTab(ProviderTab.Requests)
-        assertEquals(ProviderScreen.Requests(RequestStatus.Confirmed), vm.state.value.screen)
+        assertEquals(ProviderScreen.Requests(RequestStatus.Approved), vm.state.value.screen)
 
         vm.selectRequestTab(RequestStatus.Pending); vm.open(ProviderScreen.Review("r1"))
-        vm.selectRequestTab(RequestStatus.AutoCancelled)
+        vm.selectRequestTab(RequestStatus.Closed)
         assertEquals(listOf(ProviderScreen.Requests(RequestStatus.Pending), ProviderScreen.Review("r1")), vm.state.value.stack)
         vm.askApprove(); vm.confirmApprove(); runCurrent()
-        vm.selectRequestTab(RequestStatus.AutoCancelled)
+        vm.selectRequestTab(RequestStatus.Closed)
         approveGate.complete(Unit); advanceUntilIdle()
         assertEquals(listOf(ProviderScreen.Requests(RequestStatus.Pending)), vm.state.value.stack)
     }
@@ -134,12 +134,12 @@ class ProviderNavigationTest {
     @Test fun requestsFilterSurvivesSavedStateRecreation() = runTest(dispatcher) {
         val saved = SavedStateHandle()
         val vm = ProviderViewModel(FakeProviderRepository(0), saved); advanceUntilIdle()
-        vm.selectTab(ProviderTab.Requests); vm.selectRequestTab(RequestStatus.Confirmed); advanceUntilIdle()
-        assertEquals(listOf(ProviderScreen.Requests(RequestStatus.Confirmed)), ProviderViewModel(FakeProviderRepository(0), snapshot(saved)).state.value.stack)
+        vm.selectTab(ProviderTab.Requests); vm.selectRequestTab(RequestStatus.Approved); advanceUntilIdle()
+        assertEquals(listOf(ProviderScreen.Requests(RequestStatus.Approved)), ProviderViewModel(FakeProviderRepository(0), snapshot(saved)).state.value.stack)
         vm.selectTab(ProviderTab.MySpace); advanceUntilIdle()
         val restored = ProviderViewModel(FakeProviderRepository(0), snapshot(saved))
         restored.selectTab(ProviderTab.Requests)
-        assertEquals(ProviderScreen.Requests(RequestStatus.Confirmed), restored.state.value.screen)
+        assertEquals(ProviderScreen.Requests(RequestStatus.Approved), restored.state.value.screen)
     }
 
     @Test fun unknownOrMistypedSavedRootFallsBackToMySpace() = runTest(dispatcher) {
@@ -155,7 +155,7 @@ class ProviderNavigationTest {
         val approveGate = CompletableDeferred<Unit>()
         val inner = FakeProviderRepository(0)
         val repo = object : ProviderRepository by inner {
-            override suspend fun approve(id: String): List<SpaceRequest> { approveGate.await(); return inner.approve(id) }
+            override suspend fun approve(id: String): SpaceRequest { approveGate.await(); return inner.approve(id) }
         }
         val vm = ProviderViewModel(repo, attachmentReader = { uri, kind -> readGate.await(); attachmentFixture(kind, uri) })
         advanceUntilIdle()
@@ -201,7 +201,7 @@ class ProviderNavigationTest {
         val approveGate = CompletableDeferred<Unit>()
         val inner = FakeProviderRepository(0)
         val repo = object : ProviderRepository by inner {
-            override suspend fun approve(id: String): List<SpaceRequest> { approveGate.await(); return inner.approve(id) }
+            override suspend fun approve(id: String): SpaceRequest { approveGate.await(); return inner.approve(id) }
         }
         val vm = ProviderViewModel(repo); advanceUntilIdle()
         val opened = mutableListOf<String>()
@@ -216,7 +216,7 @@ class ProviderNavigationTest {
         assertTrue(opened.isEmpty())
 
         vm.openChat("r1", opened::add)
-        assertEquals(listOf("r1"), opened)
+        assertEquals(listOf("101"), opened)
         assertNull(vm.state.value.toast)
         vm.openChat("r1", null)
         assertEquals("채팅 화면은 아직 연결되지 않았어요", vm.state.value.toast)
@@ -226,11 +226,11 @@ class ProviderNavigationTest {
         // Ignored while a confirmation dialog is open or an approval/rejection is in flight.
         vm.askApprove()
         vm.openChat("r1", opened::add); vm.openChat("r1", null)
-        assertEquals(listOf("r1"), opened); assertNull(vm.state.value.toast)
+        assertEquals(listOf("101"), opened); assertNull(vm.state.value.toast)
         vm.confirmApprove(); runCurrent()
         assertTrue(vm.state.value.submitting)
         vm.openChat("r1", opened::add); vm.openChat("r1", null)
-        assertEquals(listOf("r1"), opened); assertNull(vm.state.value.toast)
+        assertEquals(listOf("101"), opened); assertNull(vm.state.value.toast)
         approveGate.complete(Unit); advanceUntilIdle()
     }
 }

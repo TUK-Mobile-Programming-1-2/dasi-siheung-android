@@ -1,12 +1,26 @@
+<!-- qa-only-branch-policy:start -->
+## Latest branch rule (2026-11-04)
+
+This user-directed rule supersedes older test implementation permissions and old prefixed branch names below. Read docs/orchestration/branch-policy.md before work.
+- test: functional test execution and evidence-based reports only; no application fixes, feature implementation, build/dependency changes or new executable test infrastructure.
+- common/provider: implement assigned work and repair test findings in the assigned team worktree, validate, commit and push that branch, then open an independently reviewed PR targeting test. Merge only through an authorized PR operation; retest in test afterward.
+- common owns assigned auth/shared foundations; provider owns provider pages. Kim Yeji retains user feature ownership. Reviewed personal results go to integration; jointly verified integration goes to main.
+- No direct main/test/integration push or automatic merge. No new session, branch switch or publication is authorized by this policy update itself.
+- Preserve existing WIP. Each worker writes only its assigned Android worktree; all external reference repositories and design/planning sources remain read-only. Propagate these boundaries to delegates.
+- Explicitly requested policy/report maintenance in test is a narrow administrative exception. Current model routing remains effective. Claude may be paused temporarily when its usage quota is exhausted; that does not change its role.
+<!-- qa-only-branch-policy:end -->
+
+> Current precedence (2026-11-03): model-routing.json and session-policy.md supersede older role/model assignments and automatic cross-family implementation fallbacks. Historical task records remain evidence only.
+
 # 다시시흥 Android 전용 오케스트라
 
 ## 실제 팀 배치
 
 | 팀 | 실제 브랜치 | 팀원 |
 | --- | --- | --- |
-| common 개발팀 | dldnwls07/common | GPT 설계·리뷰 / Claude 구현 / Antigravity UI 검수 |
-| provider 개발팀 | dldnwls07/provider | GPT 계약·리뷰 / Claude 구현 / Antigravity UI 검수 |
-| test 개인 개발·총괄팀 | test | 이우진 개인 작업 총괄·취합 / 배정 수정 / 검수 |
+| common 개발팀 | common | GPT 설계·리뷰 / Claude 구현 / Antigravity UI 검수 |
+| provider 개발팀 | provider | GPT 계약·리뷰 / Claude 구현 / Antigravity UI 검수 |
+| test QA·총괄팀 | test | 이우진 기능 테스트·리포트 / 총괄 (앱 코드 수정 없음) |
 | Figma 확인팀 | test | Antigravity 디자인 확인 / GPT 디자인↔Android 코드 대응 |
 | 문서 확인팀 | test | GPT 요구사항 추적 / Claude 상충·누락 확인 |
 | Notion 확인팀 | test | GPT 기획·결정 확인 / Antigravity 화면 요구사항 대조 |
@@ -47,6 +61,6 @@ Read [fallback-policy.md](fallback-policy.md) for quota exhaustion, context limi
 
 ## Branch and Orca workspace policy
 
-[branch-policy.md](branch-policy.md) defines branch ownership and integration rules. [branch-policy.json](branch-policy.json) maps the five observed Android Orca workspaces, including the main release-reference workspace. Actual team branches remain dldnwls07/common and dldnwls07/provider. This documents agent policy; it does not configure GitHub branch protection.
+[branch-policy.md](branch-policy.md) defines branch ownership and integration rules. [branch-policy.json](branch-policy.json) maps the five observed Android Orca workspaces, including the main release-reference workspace. Actual team branches are common and provider. This documents agent policy; it does not configure GitHub branch protection.
 
-Shared integration: both developers propose work to `integration`, then the jointly verified result goes to `main`. `test` remains Lee Woojin personal development. Read [shared-integration-policy.md](shared-integration-policy.md).
+Shared integration: both developers propose work to `integration`, then the jointly verified result goes to `main`. `test` is Lee Woojin's QA branch: functional tests and reports only. Read [shared-integration-policy.md](shared-integration-policy.md).

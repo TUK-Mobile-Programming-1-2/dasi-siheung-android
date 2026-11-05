@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.auth
 
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.AuthFailure
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.RoleStore
@@ -73,6 +74,36 @@ class AuthViewModelsTest {
         auth.error = CancellationException(); vm.submit(); runCurrent()
         assertFalse(vm.state.value.submitting); assertNull(vm.state.value.message)
         vm.submit(); runCurrent(); assertEquals(3, auth.calls); assertEquals(UNAVAILABLE_MESSAGE, vm.state.value.message)
+    }
+    private class ResultAuth(private val result: AuthResult, override val isDemo: Boolean = false) : AuthRepository {
+        override suspend fun login(email: String, password: String) = result
+        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String) = result
+    }
+    private fun login(result: AuthResult, demo: Boolean = false) = EmailLoginViewModel(ResultAuth(result, demo), SavedStateHandle()).apply {
+        onEmail("x@example.com"); onPassword("secret123"); submit()
+    }
+    @Test fun successDropsThePasswordAndShowsNoMessage() = runTest(dispatcher) {
+        val vm = login(AuthResult.Success); runCurrent()
+        assertEquals("", vm.state.value.password); assertNull(vm.state.value.message); assertFalse(vm.state.value.submitting)
+    }
+    @Test fun serverFailuresBecomeSpecificMessagesAndAllowRetry() = runTest(dispatcher) {
+        val cases = mapOf(
+            AuthResult.Failed(AuthFailure.INVALID_CREDENTIALS) to "이메일 또는 비밀번호를 확인해 주세요",
+            AuthResult.Failed(AuthFailure.SUSPENDED) to "이용이 정지된 계정이에요",
+            AuthResult.Failed(AuthFailure.UNSUPPORTED_ACCOUNT) to "이 앱에서 사용할 수 없는 계정이에요",
+            AuthResult.Failed(AuthFailure.NETWORK) to "네트워크 연결을 확인하고 다시 시도해 주세요",
+            AuthResult.Failed(AuthFailure.INVALID_INPUT, "서버 사유") to "서버 사유",
+            AuthResult.Failed(AuthFailure.INVALID_INPUT) to "입력한 내용을 확인해 주세요",
+            AuthResult.Failed(AuthFailure.UNKNOWN) to GENERIC_ERROR,
+        )
+        for ((result, message) in cases) {
+            val vm = login(result); runCurrent()
+            assertEquals(message, vm.state.value.message); assertFalse(vm.state.value.submitting); assertEquals("secret123", vm.state.value.password)
+        }
+    }
+    @Test fun onlyTheDebugFakeIsLabelledAsDemo() = runTest(dispatcher) {
+        assertTrue(login(AuthResult.Unavailable, demo = true).state.value.demo)
+        assertFalse(login(AuthResult.Success).state.value.demo)
     }
     @Test fun emailRestoresButPasswordNeverDoes() = runTest(dispatcher) {
         val handle = SavedStateHandle(); val vm = EmailLoginViewModel(FakeAuth(), handle)

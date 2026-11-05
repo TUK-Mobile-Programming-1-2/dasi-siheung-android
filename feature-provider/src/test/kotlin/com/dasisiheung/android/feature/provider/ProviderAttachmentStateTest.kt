@@ -48,8 +48,9 @@ class ProviderAttachmentStateTest {
     }
 
     private fun validDraft() = SpaceDraft(name = "공간", address = "시흥시", area = "40", capacity = "10",
-        equipment = mapOf(Equip.Included to "의자"), pricePerDay = "30000", period = "2026.11",
-        proof = attachmentFixture(AttachmentKind.Proof))
+        equipment = mapOf(Equip.Included to "의자"), pricePerDay = "30000", availableDates = listOf("2026-11-06"),
+        proof = attachmentFixture(AttachmentKind.Proof), description = "소개", latitude = "37.3", longitude = "126.7",
+        buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT")
 
     @Test fun pickerCancellationAndReadFailureLeaveExistingDraftIntact() = runTest(dispatcher) {
         val reader = Reader()
@@ -130,7 +131,7 @@ class ProviderAttachmentStateTest {
         var submits = 0
         val inner = FakeProviderRepository(0)
         val repo = object : ProviderRepository by inner {
-            override suspend fun submit(draft: SpaceDraft): List<Space> { submits++; return inner.submit(draft) }
+            override suspend fun submit(draft: SpaceDraft): String { submits++; return inner.submit(draft) }
         }
         val reader = Reader().apply { error = SecurityException("fixture revoked") }
         val vm = ProviderViewModel(repo, attachmentReader = reader)
@@ -212,5 +213,59 @@ class ProviderAttachmentStateTest {
         assertEquals(AttachmentAccess.LocalSelected, vm.state.value.draft.photos.single().access)
         vm.recheckAttachments(); advanceUntilIdle()
         assertEquals(4, reads) // Explicit retry still re-reads every file.
+    }
+
+    @Test fun previewRefreshTokenChangesOnlyForReselectedOrRecheckedPhotos() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0), attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
+        vm.open(ProviderScreen.Register()); vm.goToStep(3)
+        val a = "content://fixture/a"; val b = "content://fixture/b"
+        vm.selectAttachments(AttachmentKind.Photo, listOf(a)); advanceUntilIdle()
+        val afterA = vm.state.value.previewTokens.getValue(a)
+        vm.selectAttachments(AttachmentKind.Photo, listOf(b)); advanceUntilIdle()
+        vm.selectAttachments(AttachmentKind.Proof, listOf("content://fixture/proof")); advanceUntilIdle()
+        assertEquals("adding another file leaves A's thumbnail alone", afterA, vm.state.value.previewTokens.getValue(a))
+        val beforeReselect = vm.state.value.previewTokens.getValue(b)
+        vm.selectAttachments(AttachmentKind.Photo, listOf(a)); advanceUntilIdle() // equal metadata, maybe new bytes
+        assertTrue(vm.state.value.previewTokens.getValue(a) != afterA)
+        assertEquals(beforeReselect, vm.state.value.previewTokens.getValue(b))
+        val beforeRecheck = vm.state.value.previewTokens
+        vm.recheckAttachments(); advanceUntilIdle()
+        assertTrue(listOf(a, b).all { vm.state.value.previewTokens.getValue(it) != beforeRecheck.getValue(it) })
+        vm.removeAttachment(vm.state.value.draft.photos.first { it.uri == a })
+        assertEquals(setOf(b), vm.state.value.previewTokens.keys)
+    }
+
+    @Test fun proofSelectionRefreshesOnlyAPhotoSharingItsUri() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0), attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
+        vm.open(ProviderScreen.Register()); vm.goToStep(3)
+        val x = "content://fixture/x"; val y = "content://fixture/y"
+        vm.selectAttachments(AttachmentKind.Photo, listOf(x, y)); advanceUntilIdle()
+        val before = vm.state.value.previewTokens
+        vm.selectAttachments(AttachmentKind.Proof, listOf("content://fixture/unrelated")); advanceUntilIdle()
+        assertEquals("unrelated proof leaves every photo token alone", before, vm.state.value.previewTokens)
+        vm.selectAttachments(AttachmentKind.Proof, listOf(x)); advanceUntilIdle() // same JPEG used in both roles
+        assertTrue(vm.state.value.previewTokens.getValue(x) != before.getValue(x))
+        assertEquals(before.getValue(y), vm.state.value.previewTokens.getValue(y))
+        assertEquals(setOf(x, y), vm.state.value.previewTokens.keys)
+    }
+
+    @Test fun previewTokensAreClearedOnlyWhenASubmissionResetsTheDraft() = runTest(dispatcher) {
+        val inner = FakeProviderRepository(0)
+        var fail = true
+        val repo = object : ProviderRepository by inner {
+            override suspend fun submit(draft: SpaceDraft): String { if (fail) error("fixture failure"); return inner.submit(draft) }
+        }
+        val vm = ProviderViewModel(repo, attachmentReader = fixtureAttachmentReader); advanceUntilIdle()
+        vm.open(ProviderScreen.Register(3)); vm.editDraft { validDraft() }
+        vm.selectAttachments(AttachmentKind.Photo, listOf("content://fixture/a")); advanceUntilIdle()
+        vm.saveDraftAndExit(); vm.open(ProviderScreen.Register(4))
+        assertEquals("leaving registration keeps tokens", setOf("content://fixture/a"), vm.state.value.previewTokens.keys)
+        vm.nextStep(); advanceUntilIdle()
+        assertEquals("failed submission keeps tokens", setOf("content://fixture/a"), vm.state.value.previewTokens.keys)
+        fail = false; vm.nextStep(); advanceUntilIdle()
+        assertEquals(listOf(ProviderScreen.Home), vm.state.value.stack)
+        assertEquals(SpaceDraft(), vm.state.value.draft)
+        assertTrue(vm.state.value.previewTokens.isEmpty())
+        vm.open(ProviderScreen.Register()); assertTrue(vm.state.value.previewTokens.isEmpty())
     }
 }

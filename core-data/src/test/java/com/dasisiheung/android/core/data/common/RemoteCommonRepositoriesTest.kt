@@ -1,0 +1,415 @@
+package com.dasisiheung.android.core.data.common
+
+import com.dasisiheung.android.core.data.AuthResult
+import com.dasisiheung.android.core.data.Options
+import com.dasisiheung.android.core.data.OptionsApi
+import com.dasisiheung.android.core.data.ApiResult
+import com.dasisiheung.android.core.data.PageResponse
+import com.dasisiheung.android.core.data.ServerSession
+import com.dasisiheung.android.core.data.SessionStore
+import com.dasisiheung.android.core.data.SessionTokens
+import com.dasisiheung.android.core.data.apiCall
+import com.dasisiheung.android.core.data.backendRetrofit
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
+import com.dasisiheung.android.core.data.remote.ConversationResponse
+import com.dasisiheung.android.core.data.remote.Counterpart
+import com.dasisiheung.android.core.data.remote.RemoteApplications
+import com.dasisiheung.android.core.data.remote.RemoteCommunity
+import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.RemoteReports
+import com.dasisiheung.android.core.data.remote.UploadRejectedException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import retrofit2.create
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+/** Real [ServerSession] and Retrofit against a local MockWebServer with synthetic values: not the live server. */
+class RemoteCommonRepositoriesTest {
+    private class MemoryStore(@Volatile var value: SessionTokens? = null) : SessionStore {
+        override suspend fun read() = value
+        override suspend fun replace(tokens: SessionTokens?) { value = tokens }
+    }
+    private val server = MockWebServer().apply { start() }
+    private val retrofit = backendRetrofit(server.url("/").toString(), OkHttpClient())
+    private val store = MemoryStore(SessionTokens("Bearer", "old-access", "old-refresh", 7, "USER"))
+    private val session = ServerSession(store, retrofit.create(), retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+
+    @After fun tearDown() = server.close()
+
+    private fun respond(code: Int, body: String = """{"success":true}""") = server.enqueue(MockResponse.Builder().code(code).body(body).build())
+    private fun next(): RecordedRequest = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)) { "no request reached the server" }
+    private fun profile(id: Long = 7, name: String = "홍길동") =
+        """{"success":true,"data":{"id":$id,"email":"x@example.com","name":"$name","phone":"01012345678","role":"USER","status":"ACTIVE","createdAt":"2026-10-20T21:00:00"}}"""
+    private fun tokens(access: String = "new-access", refresh: String = "new-refresh") =
+        """{"success":true,"data":{"tokenType":"Bearer","accessToken":"$access","accessTokenExpiresIn":1800,"refreshToken":"$refresh","refreshTokenExpiresIn":1209600,"member":{"id":7,"email":"x@example.com","name":"n","role":"USER"}}}"""
+    private fun error(code: String) = """{"success":false,"error":{"code":"$code","message":"서버 문구"}}"""
+
+    /** Restores the session and consumes its background identity check, so later requests are the test's own. */
+    private fun restored(): ServerSession = runBlocking {
+        respond(200, profile()); session.restore(); session.verification?.join(); next(); session
+    }
+    private fun account(s: ServerSession) = RemoteAccountRepository(s, s, retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+
+    private fun awaitProfile(repo: RemoteAccountRepository, name: String) {
+        val end = System.currentTimeMillis() + 5_000
+        while (repo.profile.value.name != name && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(name, repo.profile.value.name)
+    }
+
+    // ---- account ----
+
+    @Test fun profileComesFromTheServerAndShowsNoFullPhone() {
+        val s = restored()
+        respond(200, profile())
+        val repo = account(s)
+        awaitProfile(repo, "홍길동")
+        assertEquals("/api/v1/members/me", next().target)
+        val shown = repo.profile.value
+        assertEquals(AccountRole.CREATOR, shown.role); assertEquals("x@example.com", shown.loginId)
+        assertEquals("010-****-5678", shown.maskedPhone); assertEquals("2026.10.20", shown.joinedAt)
+        assertEquals("", shown.intro) // the server has no intro: not invented
+    }
+
+    @Test fun profileNeverOutlivesItsIdentity() {
+        val s = restored()
+        respond(200, profile())
+        val repo = account(s)
+        awaitProfile(repo, "홍길동"); next()
+        respond(200) // logout
+        assertEquals(SignOutOutcome.Done, runBlocking { s.signOut() })
+        assertEquals("", repo.profile.value.name); assertNull(repo.profile.value.role)
+    }
+
+    @Test fun anOfflineStartRecoversOnRefresh() {
+        val s = restored()
+        respond(503, "down")
+        val repo = account(s)
+        val end = System.currentTimeMillis() + 5_000
+        while (server.requestCount < 2 && System.currentTimeMillis() < end) Thread.sleep(10)
+        next(); assertEquals("", repo.profile.value.name)
+        respond(200, profile(name = "돌아옴"))
+        runBlocking { repo.refresh() }
+        assertEquals("돌아옴", repo.profile.value.name)
+    }
+
+    @Test fun changePasswordSendsOnceAndShowsTheServerReasonInTheField() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        respond(200)
+        runBlocking { repo.changePassword("old12345", "new12345") }
+        val request = next()
+        assertEquals("PATCH", request.method); assertEquals("/api/v1/members/me/password", request.target)
+        assertEquals("""{"currentPassword":"old12345","newPassword":"new12345"}""", request.body?.utf8())
+        assertEquals("Bearer old-access", request.headers["Authorization"])
+
+        for ((code, field) in listOf("PASSWORD_MISMATCH" to "currentPassword", "SAME_AS_CURRENT_PASSWORD" to "newPassword")) {
+            respond(400, error(code))
+            val e = assertThrows(FieldErrorException::class.java) { runBlocking { repo.changePassword("a", "b") } }
+            assertEquals(field, e.field); assertEquals("서버 문구", e.message); next()
+        }
+        respond(400, """{"success":false,"error":{"code":"INVALID_INPUT","fieldErrors":[{"field":"newPassword","reason":"형식"}]}}""")
+        assertEquals("형식", assertThrows(FieldErrorException::class.java) { runBlocking { repo.changePassword("a", "b") } }.message); next()
+        respond(500, "oops")
+        val failure = assertThrows(RemoteCallException::class.java) { runBlocking { repo.changePassword("a", "b") } }
+        assertFalse(failure.message!!.contains("oops")); next()
+    }
+
+    @Test fun anExpiredTokenRenewsButTheMutationIsNotReplayed() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        respond(401, error("EXPIRED_TOKEN")) // the password change
+        respond(401, error("EXPIRED_TOKEN")); respond(200, tokens()); respond(200, profile()) // token renewal: GET me, refresh, GET me
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.changePassword("a", "b") } }
+        val paths = List(4) { next().let { "${it.method} ${it.target}" } }
+        assertEquals(listOf("PATCH /api/v1/members/me/password", "GET /api/v1/members/me", "POST /api/v1/auth/refresh", "GET /api/v1/members/me"), paths)
+        assertEquals("new-refresh", store.value?.refreshToken)
+        assertEquals(6, server.requestCount) // restore 1 + load 1 + these 4: nothing else was sent
+    }
+
+    @Test fun aReadIsReplayedOnceAfterRenewal() {
+        val s = restored()
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        respond(401, error("EXPIRED_TOKEN")); respond(200, tokens())
+        respond(200, """{"success":true,"data":{"content":[],"page":0,"size":100,"totalElements":0,"totalPages":0,"hasNext":false}}""")
+        assertEquals(emptyList<Conversation>(), runBlocking { chat.conversations() })
+        assertEquals("Bearer old-access", next().headers["Authorization"])
+        assertEquals("/api/v1/auth/refresh", next().target)
+        assertEquals("Bearer new-access", next().headers["Authorization"])
+    }
+
+    @Test fun withdrawSendsThePasswordOnceThenEndsTheSession() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        respond(200); respond(200) // withdraw, then logout
+        assertEquals(WithdrawResult.Accepted, runBlocking { repo.withdraw("pw123456") })
+        val request = next()
+        assertEquals("POST", request.method); assertEquals("/api/v1/members/me/withdraw", request.target); assertEquals("""{"password":"pw123456"}""", request.body?.utf8())
+        assertEquals("/api/v1/auth/logout", next().target)
+        assertNull(store.value); assertNull(s.role.value); assertFalse(s.snapshot.value.expired)
+    }
+
+    @Test fun aRefusedWithdrawKeepsTheSession() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        respond(400, error("PASSWORD_MISMATCH"))
+        assertEquals(WithdrawResult.WrongPassword, runBlocking { repo.withdraw("wrong") })
+        next()
+        respond(503, "down")
+        assertEquals(WithdrawResult.Unavailable, runBlocking { repo.withdraw("pw123456") })
+        next()
+        assertEquals(AccountRole.CREATOR, s.role.value); assertNotNull(store.value)
+    }
+
+    @Test fun noServerContractMeansARefusalNotAFakeSuccess() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        val before = server.requestCount
+        assertThrows(PendingBackendException::class.java) { runBlocking { repo.updateProfile("n", "i") } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { repo.requestPhoneCode("01012345678") } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { repo.changePhone("01012345678", "123456") } }
+        val support = support(s)
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.faqs() } } // "no reports yet" would be false, not empty
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.myReports() } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.blockedUsers() } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.sendInquiry("계정", "x", 0) } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.unblock("1") } }
+        assertEquals(before, server.requestCount)
+    }
+
+    // ---- chat ----
+
+    @Test fun conversationsMapWithoutInventingARole() {
+        val today = LocalDate.of(2026, 11, 5)
+        val mapped = ConversationResponse(6, spaceTitle = "공간", counterpart = Counterpart(2, "상대", "ADMIN"), lastMessagePreview = "안녕", lastMessageAt = "2026-11-05T10:35:00", unreadCount = 3).toConversation(today)
+        assertEquals("6", mapped.id); assertEquals("상대", mapped.title); assertEquals("안녕", mapped.lastMessage); assertEquals("10:35", mapped.time); assertEquals(3, mapped.unread); assertEquals("공간", mapped.context)
+        assertNull(mapped.counterpartRole)
+        assertEquals(AccountRole.PROVIDER, ConversationResponse(1, counterpart = Counterpart(2, "p", "PROVIDER")).toConversation(today).counterpartRole)
+        assertEquals("", ConversationResponse(1).toConversation(today).time)
+        assertEquals("10.10", shortTime("2026-10-10T09:00:00+09:00", today))
+    }
+
+    @Test fun aFailedListIsAFailureNotAnEmptyList() {
+        val s = restored()
+        respond(403, error("FORBIDDEN"))
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create()))
+        assertEquals(403, assertThrows(RemoteCallException::class.java) { runBlocking { chat.conversations() } }.failure.status)
+    }
+
+    @Test fun conversationListReadsEveryPageWithTheSameIdentity() {
+        val s = restored()
+        for (page in 0..1) respond(200, """{"success":true,"data":{"content":[{"id":${page + 1}}],"page":$page,"size":100,"totalElements":2,"totalPages":2,"hasNext":${page == 0}}}""")
+        val list = runBlocking { RemoteChatRepository(s, RemoteConversations(retrofit.create())).conversations() }
+        assertEquals(listOf("1", "2"), list.map { it.id })
+        for (page in 0..1) {
+            val request = next()
+            assertEquals("/api/v1/conversations?page=$page&size=100", request.target)
+            assertEquals("Bearer old-access", request.headers["Authorization"])
+        }
+    }
+
+    @Test fun messagesReadsFromApiAndMapsToChatMessage() {
+        val s = restored()
+        respond(200, """{"success":true,"data":[{"id":42,"conversationId":7,"senderId":10,"senderName":"상대방","mine":false,"content":"안녕하세요","createdAt":"2026-11-05T12:00:00+09:00"}]}""")
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val list = runBlocking { chat.messages("7") }
+        assertEquals(1, list.size)
+        assertEquals("42", list.first().id)
+        assertEquals("안녕하세요", list.first().content)
+        assertEquals("상대방", list.first().senderName)
+        assertFalse(list.first().mine)
+        assertEquals("/api/v1/conversations/7/messages", next().target)
+    }
+
+    @Test fun sendMessagePostsContent() {
+        val s = restored()
+        respond(200, """{"success":true,"data":{"id":43,"conversationId":7,"mine":true,"content":"반갑습니다","createdAt":"2026-11-05T12:01:00+09:00"}}""")
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val msg = runBlocking { chat.sendMessage("7", "반갑습니다") }
+        assertEquals("43", msg.id)
+        assertTrue(msg.mine)
+        assertEquals("반갑습니다", msg.content)
+        val req = next()
+        assertEquals("/api/v1/conversations/7/messages", req.target)
+        assertEquals("POST", req.method)
+        assertTrue(req.body?.utf8()?.contains("반갑습니다") == true)
+    }
+
+    @Test fun incompleteOrRepeatedPagesNeverBecomeACompleteList() {
+        assertThrows(RemoteCallException::class.java) {
+            runBlocking { completeList(maxPages = 2) { q -> ApiResult.Success(PageResponse(listOf(q.page), q.page, 100, 300, 3, true), 200) } }
+        }
+        assertThrows(RemoteCallException::class.java) {
+            runBlocking { completeList<Int> { ApiResult.Success(PageResponse(emptyList(), 1, 100, 0, 0, false), 200) } }
+        }
+        assertThrows(RemoteCallException::class.java) {
+            runBlocking { completeList<Int> { ApiResult.Failure(ApiResult.Kind.NETWORK) } }
+        }
+    }
+
+    // ---- support ----
+
+    private fun support(s: ServerSession) = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()))
+
+    @Test fun reportSendsServerCodesAndChatCannotSubmit() {
+        val s = restored()
+        val support = support(s)
+        assertEquals(listOf("FRAUD", "FALSE_INFORMATION", "ABUSIVE", "SPAM", "INAPPROPRIATE", "OTHER"), support.reportReasons("space").map { it.code })
+        assertEquals(emptyList<ReportReason>(), support.reportReasons("chat"))
+        respond(201, """{"success":true,"data":{"id":1,"status":"PENDING"}}""")
+        runBlocking { support.report(ReportTarget("user", "12", "t"), "SPAM", "내용") }
+        val request = next()
+        assertEquals("/api/v1/reports", request.target); assertEquals("Bearer old-access", request.headers["Authorization"])
+        assertTrue(request.headers["Content-Type"]!!.startsWith("multipart/form-data"))
+        val sent = request.body!!.utf8()
+        for ((name, value) in listOf("targetType" to "MEMBER", "targetId" to "12", "reason" to "SPAM", "detail" to "내용")) {
+            assertTrue(name, Regex("""name="$name"\r\n(?:[^\r\n]+\r\n)*\r\n$value\r\n""").containsMatchIn(sent))
+        }
+        val count = server.requestCount
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.report(ReportTarget("chat", "12", "t"), "SPAM", "d") } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.report(ReportTarget("space", "not-a-number", "t"), "SPAM", "d") } }
+        assertEquals(count, server.requestCount)
+        respond(409, error("DUPLICATE_REPORT"))
+        assertThrows(RemoteCallException::class.java) { runBlocking { support.report(ReportTarget("space", "1", "t"), "SPAM", "d") } }
+    }
+
+    @Test fun noticesListHasNoBodiesAndOneOpenFetchesItsBody() {
+        val s = restored(); val support = support(s); val base = server.requestCount
+        respond(200, """{"success":true,"data":{"content":[{"id":2,"category":"NOTICE","title":"점검","createdAt":"2026-10-20T09:00:00"}],"page":0,"size":100,"totalElements":1,"totalPages":1,"hasNext":false}}""")
+        val list = runBlocking { support.notices() }
+        assertEquals("/api/v1/community/posts?category=NOTICE&page=0&size=100", next().target)
+        assertEquals(Notice("2", "공지", "점검", "2026.10.20", emptyList()), list.single())
+        assertEquals(base + 1, server.requestCount) // listing never opens a post: an open raises its view count
+
+        respond(200, """{"success":true,"data":{"id":2,"category":"NOTICE","title":"점검","content":"첫 줄\n\n둘째 줄","createdAt":"2026-10-20T09:00:00"}}""")
+        assertEquals(listOf("첫 줄", "둘째 줄"), runBlocking { support.notice("2") }?.body)
+        assertNull(next().headers["Authorization"])
+
+        respond(200, """{"success":true,"data":{"id":3,"category":"QUESTION","title":"질문"}}""")
+        assertNull(runBlocking { support.notice("3") }); next() // another category is not a notice
+        respond(404, error("POST_NOT_FOUND"))
+        assertNull(runBlocking { support.notice("4") }); next()
+        assertNull(runBlocking { support.notice("abc") })
+        respond(503, "down")
+        assertThrows(RemoteCallException::class.java) { runBlocking { support.notice("5") } }
+    }
+
+    // ---- photos ----
+
+    @Test fun photosUploadOncePerCallAndRejectedFilesSendNothing() {
+        val s = restored()
+        val applications = RemoteApplications(retrofit.create(), retrofit.create())
+        val repo = RemotePhotoRecordRepository(s, applications) { uri ->
+            if (uri == "gif") throw UploadRejectedException("unsupported file type")
+            "x".toRequestBody("image/jpeg".toMediaType())
+        }
+        respond(201, """{"success":true,"data":[]}""")
+        runBlocking { repo.upload("3", ActivityPhotoPhase.AFTER, listOf("a", "b")) }
+        assertEquals("/api/v1/applications/3/activity-photos?phase=AFTER", next().target)
+        val count = server.requestCount
+        assertThrows(UploadRejectedException::class.java) { runBlocking { repo.upload("3", ActivityPhotoPhase.AFTER, listOf("a", "gif")) } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { repo.upload("not-a-number", ActivityPhotoPhase.AFTER, listOf("a")) } }
+        assertEquals(count, server.requestCount)
+        respond(409, error("ACTIVITY_PHOTO_NOT_ALLOWED"))
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.upload("3", ActivityPhotoPhase.AFTER, listOf("a")) } }
+    }
+
+    // ---- review fixes ----
+
+    @Test fun aRetryAfterAWithdrawalWhoseReplyWasLostEndsTheSession() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        respond(404, error("MEMBER_NOT_FOUND")); respond(200) // the account is already gone, then logout
+        assertEquals(WithdrawResult.Accepted, runBlocking { repo.withdraw("pw123456") })
+        assertNull(store.value); assertNull(s.role.value)
+        assertTrue(s.snapshot.value.withdrawn); assertFalse(s.snapshot.value.expired)
+    }
+
+    @Test fun anotherNotFoundDoesNotEndTheSession() {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        respond(404, error("RESOURCE_NOT_FOUND"))
+        assertEquals(WithdrawResult.Unavailable, runBlocking { repo.withdraw("pw123456") })
+        assertNotNull(store.value); assertEquals(AccountRole.CREATOR, s.role.value)
+    }
+
+    @Test fun leavingTheScreenDuringAWithdrawalStillEndsTheSession() = runBlocking {
+        val s = restored()
+        respond(200, profile()); val repo = account(s); awaitProfile(repo, "홍길동"); next()
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(300, TimeUnit.MILLISECONDS).body("""{"success":true}""").build()); respond(200)
+        val job = launch(Dispatchers.IO) { repo.withdraw("pw123456") }
+        assertEquals("/api/v1/members/me/withdraw", next().target)
+        job.cancel(); job.join()
+        assertNull(store.value); assertNull(s.role.value); assertTrue(s.snapshot.value.withdrawn)
+    }
+
+    @Test fun uploadUsesTheIdentityThatAskedEvenIfAnotherLogsInDuringFileLookup() {
+        val s = restored()
+        val applications = RemoteApplications(retrofit.create(), retrofit.create())
+        val caller = Thread.currentThread()
+        var lookupThread: Thread? = null
+        val repo = RemotePhotoRecordRepository(s, applications) {
+            lookupThread = Thread.currentThread()
+            runBlocking { respond(200); s.signOut(); respond(200, tokens()); assertEquals(AuthResult.Success, s.login("b@example.com", "pw123456")) }
+            "x".toRequestBody("image/jpeg".toMediaType())
+        }
+        val failure = assertThrows(RemoteCallException::class.java) { runBlocking { repo.upload("3", ActivityPhotoPhase.AFTER, listOf("a")) } }
+        assertEquals(401, failure.failure.status)
+        assertNotSame(caller, lookupThread) // resolver queries stay off the caller's thread
+        val targets = List(server.requestCount - 1) { next().target }
+        assertFalse(targets.toString(), targets.any { it.contains("activity-photos") })
+    }
+
+    @Test fun aConversationMovedBetweenPagesIsListedOnce() {
+        val s = restored()
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        respond(200, """{"success":true,"data":{"content":[{"id":1},{"id":2}],"page":0,"size":100,"totalElements":3,"totalPages":2,"hasNext":true}}""")
+        respond(200, """{"success":true,"data":{"content":[{"id":2},{"id":3}],"page":1,"size":100,"totalElements":3,"totalPages":2,"hasNext":false}}""")
+        assertEquals(listOf("1", "2", "3"), runBlocking { chat.conversations() }.map { it.id })
+    }
+
+    @Test fun aConversationPrintsNoMessageOrName() {
+        val printed = ConversationResponse(6, spaceTitle = "공간명", counterpart = Counterpart(2, "홍길동", "USER"), lastMessagePreview = "비밀").toConversation(LocalDate.of(2026, 11, 5)).toString()
+        listOf("비밀", "홍길동", "공간명").forEach { assertFalse(it, printed.contains(it)) }
+    }
+
+    @Test fun maskingNeverShowsAShortOrMissingNumber() {
+        assertEquals("", maskPhone(null)); assertEquals("", maskPhone("0101")); assertEquals("010-****-5678", maskPhone("01012345678"))
+    }
+
+    @Test fun optionsDecodeAllTwentyLists() {
+        val groups = listOf(
+            "signupRoles", "regions", "activityTypes", "facilities", "buildingUses", "commercialThemes", "usePurposes",
+            "proofTypes", "spaceStatuses", "reviewDecisions", "spaceSorts", "applicationStatuses", "negotiationStatuses",
+            "offerSides", "photoPhases", "postCategories", "reportTargetTypes", "reportReasons", "reportStatuses", "reportActions",
+        )
+        val data = groups.joinToString(",") { "\"$it\":[{\"code\":\"code-$it\",\"label\":\"label-$it\"}]" }
+        respond(200, "{\"success\":true,\"data\":{$data}}")
+        val api: OptionsApi = retrofit.create()
+        val options: Options = (runBlocking { apiCall { api.options() } } as ApiResult.Success).data!!
+        val decoded = listOf(
+            options.signupRoles, options.regions, options.activityTypes, options.facilities, options.buildingUses,
+            options.commercialThemes, options.usePurposes, options.proofTypes, options.spaceStatuses, options.reviewDecisions,
+            options.spaceSorts, options.applicationStatuses, options.negotiationStatuses, options.offerSides, options.photoPhases,
+            options.postCategories, options.reportTargetTypes, options.reportReasons, options.reportStatuses, options.reportActions,
+        )
+        groups.zip(decoded).forEach { (name, choices) ->
+            assertEquals("code-$name", choices.single().code)
+            assertEquals("label-$name", choices.single().label)
+        }
+        val request = next()
+        assertEquals("/api/v1/options", request.target)
+        assertNull(request.headers["Authorization"])
+    }
+}

@@ -1,0 +1,41 @@
+{
+  "common": {
+    "sameBytes": {
+      "model-routing.json": true,
+      "model-matrix.md": true,
+      "session-policy.md": true,
+      "teams.json": true,
+      "fallback-policy.md": true,
+      "fallback-policy.json": true,
+      "README.md": true,
+      "rebalancing-2026-11-03/model-inventory.json": true
+    },
+    "allMatched": true,
+    "localAgentsHasLatestRule": true,
+    "trackedDeleted": [],
+    "reportExists": true,
+    "applicationCodeChanged": false
+  },
+  "provider": {
+    "sameBytes": {
+      "model-routing.json": true,
+      "model-matrix.md": true,
+      "session-policy.md": true,
+      "teams.json": true,
+      "fallback-policy.md": true,
+      "fallback-policy.json": true,
+      "README.md": true,
+      "rebalancing-2026-11-03/model-inventory.json": true
+    },
+    "allMatched": true,
+    "localAgentsHasLatestRule": true,
+    "trackedDeleted": [],
+    "reportExists": true,
+    "applicationCodeChanged": false
+  },
+  "test": {
+    "cleanedEntries": 18,
+    "operationalTemplatePresent": true,
+    "commitPush": false
+  }
+}

@@ -1,0 +1,92 @@
+package com.dasisiheung.android.feature.provider
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsType
+
+/** Functional extension using existing tokens; no Figma parity claim for the new inbox/reply screens. */
+@Composable
+private fun ReviewsHeader(title: String, busy: Boolean, vm: ProviderViewModel) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { vm.back() }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("뒤로") }
+        Text(title, style = DsType.heading, color = Ds.colors.text, modifier = Modifier.semantics { heading() })
+    }
+}
+
+@Composable
+internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel) {
+    val c = Ds.colors
+    Column(Modifier.fillMaxSize()) {
+        ReviewsHeader("받은 후기", state.submitting, vm)
+        if (!state.serverBacked) Text("기기 안의 모의 후기", color = c.textSub, style = DsType.captionMedium, modifier = Modifier.padding(16.dp))
+        when {
+            state.reviewsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
+            state.reviewsError != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(state.reviewsError, color = c.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                TextButton(onClick = vm::loadReviews) { Text("다시 불러오기") }
+            }
+            else -> {
+                TextButton(onClick = vm::loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
+                if (state.reviews.isEmpty()) Text("아직 받은 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.reviews, key = { it.id }) { review ->
+                        Column(Modifier.fillMaxWidth().background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(review.spaceTitle, style = DsType.heading, color = c.text)
+                            Text(review.reviewerName, color = c.textSub)
+                            Text(review.rating?.takeIf { it in 1..5 }?.let { "평점 $it / 5" } ?: "평점 정보 없음", color = c.textSub)
+                            Text(review.content, color = c.text)
+                            review.reply?.let { Text("내 답글\n$it", color = c.textSub) }
+                            TextButton(onClick = { vm.openReply(review.id) }) { Text(if (review.reply == null) "답글 쓰기" else "답글 수정") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProviderReplyScreen(state: ProviderUiState, id: String, vm: ProviderViewModel) {
+    val c = Ds.colors
+    val review = state.reviews.firstOrNull { it.id == id }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+        ReviewsHeader("후기 답글", state.submitting, vm)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (review == null) {
+                Text("후기를 다시 불러와 주세요", color = c.text)
+            } else {
+                Text(review.spaceTitle, style = DsType.heading, color = c.text)
+                Text(review.content, color = c.textSub)
+                if (!state.serverBacked) Text("기기 안에서만 모의 저장해요", color = c.textSub)
+                OutlinedTextField(
+                    value = state.replyText, onValueChange = vm::editReply,
+                    enabled = !state.submitting && !state.replyOutcomeUnknown,
+                    label = { Text("답글") }, supportingText = { Text("${state.replyText.length} / $MAX_REVIEW_REPLY") },
+                    isError = state.replyError != null, modifier = Modifier.fillMaxWidth(), minLines = 4,
+                )
+                state.replyError?.let { Text(it, color = c.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                if (state.replyOutcomeUnknown) {
+                    Button(onClick = vm::refreshReviewsAfterReply) { Text("목록에서 결과 확인") }
+                } else {
+                    Button(onClick = vm::sendReply, enabled = !state.submitting, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (state.submitting) "저장 중…" else "답글 저장")
+                    }
+                }
+            }
+        }
+    }
+}

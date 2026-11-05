@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +45,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.DemoAccounts
 import com.dasisiheung.android.core.data.UserRole
 import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
@@ -89,7 +91,7 @@ private fun Headline(title: String, sub: String) {
     }
 }
 
-/** Always visible on login screens while auth is a local fake (no server, no session). */
+/** Visible on login screens while auth is the local debug fake (no server, no session). */
 const val DEMO_AUTH_NOTICE = "개발용 화면이에요 · 실제 인증 서버와 연결되어 있지 않아요"
 
 // ---- COM-00 첫 실행 · 이용 유형 선택 (802:12876 / provider selected 812:2488) ----
@@ -229,9 +231,9 @@ fun PhoneLoginScreen(
 }
 
 @Composable
-fun EmailLoginRoute(onSignup: () -> Unit, vm: EmailLoginViewModel = hiltViewModel()) {
+fun EmailLoginRoute(onSignup: () -> Unit, sessionExpired: Boolean = false, accountWithdrawn: Boolean = false, vm: EmailLoginViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup)
+    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup, sessionExpired, accountWithdrawn)
 }
 
 @Composable
@@ -241,17 +243,78 @@ fun EmailLoginScreen(
     onPassword: (String) -> Unit,
     onSubmit: () -> Unit,
     onSignup: () -> Unit,
+    sessionExpired: Boolean = false,
+    accountWithdrawn: Boolean = false,
 ) {
+    val selectedDemo = DemoAccounts.findByEmail(s.email)
     AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit) }) {
         Headline("이메일로 로그인", "이메일과 비밀번호를 입력해 주세요")
+        DemoAccountSelector(
+            currentEmail = s.email,
+            onSelect = { email, pwd ->
+                onEmail(email)
+                onPassword(pwd)
+            },
+            submitting = s.submitting,
+        )
         DsTextField("이메일", s.email, onEmail, error = s.emailError, enabled = !s.submitting,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         DsTextField("비밀번호", s.password, onPassword, error = s.passwordError, enabled = !s.submitting,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
-        s.message?.let { DsFakeDataBanner(it) }
+        selectedDemo?.let { demo ->
+            Text(
+                "선택된 시연 계정: ${demo.name} (${demo.description})",
+                style = DsType.caption,
+                color = Ds.colors.pointText,
+            )
+        }
+        (s.message ?: ACCOUNT_WITHDRAWN_MESSAGE.takeIf { accountWithdrawn } ?: SESSION_EXPIRED_MESSAGE.takeIf { sessionExpired })?.let { DsFakeDataBanner(it) }
         Spacer(Modifier.weight(1f))
-        DsFakeDataBanner(DEMO_AUTH_NOTICE)
+        if (s.demo) DsFakeDataBanner(DEMO_AUTH_NOTICE)
         SignupLink(onSignup)
+    }
+}
+
+@Composable
+private fun DemoAccountSelector(
+    currentEmail: String,
+    onSelect: (email: String, password: String) -> Unit,
+    submitting: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "시연 계정 빠른 선택 (TEST_ACCOUNTS.md)",
+            style = DsType.caption.copy(fontWeight = FontWeight.Medium),
+            color = Ds.colors.textSub,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            DemoAccounts.ALL.forEach { account ->
+                val isSelected = account.email.equals(currentEmail.trim(), ignoreCase = true)
+                val roleTag = if (account.role == UserRole.PROVIDER) "제공자" else "이용자"
+                val shape = RoundedCornerShape(DsRadius.pill)
+                Box(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (isSelected) Ds.colors.pointTint else Ds.colors.surfaceRaised)
+                        .border(if (isSelected) 1.5.dp else 1.dp, if (isSelected) Ds.colors.point else Ds.colors.line, shape)
+                        .clickable(enabled = !submitting) {
+                            onSelect(account.email, DemoAccounts.DEFAULT_PASSWORD)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        "${account.name} ($roleTag)",
+                        style = DsType.caption.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                        color = if (isSelected) Ds.colors.pointText else Ds.colors.text,
+                    )
+                }
+            }
+        }
     }
 }
 

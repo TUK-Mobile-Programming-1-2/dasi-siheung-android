@@ -60,10 +60,17 @@ class SystemRepository @Inject constructor(private val api: SystemApi) {
 private val json = Json { ignoreUnknownKeys = true }
 
 // Finite timeouts so a hung server cannot leave a request pending forever.
-private val http = OkHttpClient.Builder()
+internal val http = OkHttpClient.Builder()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(10, TimeUnit.SECONDS)
     .callTimeout(15, TimeUnit.SECONDS)
+    .build()
+
+/** For multipart only: [http]'s 15 seconds cannot carry large parts, but the call stays bounded. Provisional: not measured against the live server. */
+internal val uploadHttp = http.newBuilder()
+    .writeTimeout(60, TimeUnit.SECONDS)
+    .readTimeout(60, TimeUnit.SECONDS)
+    .callTimeout(120, TimeUnit.SECONDS)
     .build()
 
 fun systemApi(baseUrl: String, client: OkHttpClient = http): SystemApi = Retrofit.Builder()

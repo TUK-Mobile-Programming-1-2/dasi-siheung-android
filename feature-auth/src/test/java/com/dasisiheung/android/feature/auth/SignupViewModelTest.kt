@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.auth
 
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.AuthFailure
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.RoleStore
@@ -20,7 +21,7 @@ class SignupViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     @Before fun setup() { Dispatchers.setMain(dispatcher) }
     @After fun teardown() { Dispatchers.resetMain() }
-    private class FakeAuth : AuthRepository {
+    private open class FakeAuth : AuthRepository {
         var calls = 0; var gate: CompletableDeferred<Unit>? = null; var error: Exception? = null
         var submitted: List<String>? = null; var role: UserRole? = null
         override suspend fun login(email: String, password: String) = AuthResult.Unavailable
@@ -59,6 +60,16 @@ class SignupViewModelTest {
         vm.submit(UserRole.CREATOR); runCurrent(); assertEquals(SignupStep.Account, vm.state.value.step); assertEquals(GENERIC_ERROR, vm.state.value.message); assertFalse(vm.state.value.submitting)
         auth.error = CancellationException(); vm.submit(UserRole.CREATOR); runCurrent(); assertNull(vm.state.value.message); assertFalse(vm.state.value.submitting)
         vm.submit(UserRole.CREATOR); runCurrent(); assertEquals(SignupStep.Done, vm.state.value.step); assertEquals(3, auth.calls)
+    }
+    @Test fun realSuccessCompletesWithoutPasswordsAndFailureStaysOnTheForm() = runTest(dispatcher) {
+        fun with(result: AuthResult) = account(object : FakeAuth() {
+            override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String) = result
+        })
+        val done = with(AuthResult.Success); done.submit(UserRole.CREATOR); runCurrent()
+        assertEquals(SignupStep.Done, done.state.value.step); assertEquals("", done.state.value.password); assertFalse(done.state.value.demo)
+        val taken = with(AuthResult.Failed(AuthFailure.DUPLICATE_EMAIL)); taken.submit(UserRole.CREATOR); runCurrent()
+        assertEquals(SignupStep.Account, taken.state.value.step); assertEquals("이미 가입된 이메일이에요", taken.state.value.message)
+        assertEquals("hello123", taken.state.value.password); assertFalse(taken.state.value.submitting)
     }
     @Test fun restoreRetainsOnlyNonsecretFieldsAndNeverCompletesSignup() = runTest(dispatcher) {
         val handle = SavedStateHandle(); account(handle = handle)
