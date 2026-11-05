@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +60,8 @@ import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
+import com.dasisiheung.android.core.ui.DsImage
+import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.DsTextField
@@ -84,6 +87,8 @@ data class ChatRoomActions(
     val onBack: () -> Unit,
     val onReport: (roomId: String, title: String) -> Unit,
     val onAgreementApplied: (applicationId: String, agreement: PriceAgreement) -> Unit,
+    /** 대화방 위쪽 공간 배너를 누르면 그 공간의 상세로 간다. */
+    val onOpenSpace: (spaceId: String) -> Unit = {},
 )
 
 /** 대화방 위에 뜨는 시트·확인창. */
@@ -160,12 +165,15 @@ internal fun ChatRoomContent(
             when (room) {
                 is LoadState.Loaded -> {
                     val data = room.data
+                    // 이 대화가 어느 공간에 대한 것인지 보이고, 누르면 공간 상세로 간다.
+                    data.spaceId?.let { id -> SpaceBanner(data.spaceTitle, data.spaceThumbnailUrl, onClick = { actions.onOpenSpace(id) }) }
                     // 합의안은 승인 전(검토 중) 신청에만 반영할 수 있다. 취소·확정된 신청이면 띠를 숨긴다.
                     val editable = application == null || application.status == ApplicationStatus.REVIEWING
                     if (data.agreement != null && data.applicationId != null && editable) AgreementBand(data.agreement!!, onAccept)
                     Messages(data, Modifier.weight(1f))
                     Composer(
                         input, onInput, onSend, blocked,
+                        canPropose = data.negotiable,
                         onPropose = { overlay = ChatOverlay.Proposal },
                     )
                 }
@@ -279,9 +287,31 @@ private fun Bubble(m: ChatMessage) {
     }
 }
 
+/** 대화방 위쪽 '이 공간에 대한 대화' 배너: 대표 사진 + 공간 이름 + 공간 보기. */
+@Composable
+private fun SpaceBanner(title: String, thumbnailUrl: String?, onClick: () -> Unit) {
+    val c = Ds.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = DsSpace.gutter, vertical = 8.dp)
+            .clip(RoundedCornerShape(DsRadius.sm)).background(c.surface)
+            .dsClickable(onClickLabel = "공간 상세 보기", onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DsImage(thumbnailUrl, Modifier.size(40.dp), corner = 8.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("이 공간에 대한 대화", style = DsType.caption, color = c.textSub)
+            Text(title, style = DsType.labelBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("공간 보기", style = DsType.captionStrong, color = c.pointText)
+        DsIcon(UiR.drawable.ic_chevron_right, tint = c.textSub, size = 16.dp)
+    }
+}
+
 /** 입력줄: 가격 제안(+) · 메시지 입력 · 보내기. 차단한 뒤에는 막힌다. */
 @Composable
-private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Unit, blocked: Boolean, onPropose: () -> Unit) {
+private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Unit, blocked: Boolean, canPropose: Boolean = true, onPropose: () -> Unit) {
     val c = Ds.colors
     val canSend = input.isNotBlank() && !blocked
     DsDivider()
@@ -290,10 +320,13 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        DsIconButton(
-            UiR.drawable.ic_plus, contentDescription = "가격 제안", onClick = { if (!blocked) onPropose() },
-            tint = if (blocked) c.inactive else c.text, iconSize = 22.dp,
-        )
+        // 가격 협의를 받지 않는 공간이면 가격 제안(+)을 두지 않는다.
+        if (canPropose) {
+            DsIconButton(
+                UiR.drawable.ic_plus, contentDescription = "가격 제안", onClick = { if (!blocked) onPropose() },
+                tint = if (blocked) c.inactive else c.text, iconSize = 22.dp,
+            )
+        }
         Box(
             Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape).background(c.surface).padding(horizontal = 16.dp, vertical = 11.dp),
             contentAlignment = Alignment.CenterStart,

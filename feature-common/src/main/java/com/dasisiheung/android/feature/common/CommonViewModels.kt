@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.common
 
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.tryOrNull
 import com.dasisiheung.android.core.data.loadInto
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
@@ -59,6 +60,21 @@ class ChatListViewModel @Inject constructor(private val chat: ChatRepository) : 
     init { reload() }
 
     fun reload() = viewModelScope.loadInto(_state) { chat.conversations() }
+
+    /**
+     * 화면을 가리지 않고 조용히 다시 불러온다. 대화방에서 돌아왔을 때와 목록을 보는 동안 주기적으로 불러서
+     * 마지막 메시지·안읽음 숫자가 바로 바뀌게 한다. 실패하면 지금 목록을 그대로 둔다.
+     */
+    fun refresh() = viewModelScope.launch {
+        val list = tryOrNull { chat.conversations() } ?: return@launch
+        _state.value = LoadState.Loaded(list)
+    }
+
+    /** 대화방을 여는 순간 그 대화의 안읽음 표시를 먼저 지운다(서버 읽음 처리는 대화방이 한다). */
+    fun markRead(id: String) = _state.update { s ->
+        if (s is LoadState.Loaded) LoadState.Loaded(s.data.map { if (it.id == id) it.copy(unread = 0) else it }) else s
+    }
+
     fun setFilter(f: ChatFilter) { _filter.value = f }
 }
 
@@ -190,6 +206,14 @@ class ProfileViewModel @Inject constructor(private val account: AccountRepositor
     val profile = account.profile
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** 사진 선택기에서 고른 사진을 프로필 사진으로 저장한다. 실패하면 false. */
+    fun setPhoto(uri: String, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+        _busy.value = true
+        val ok = runCatching { account.setProfilePhoto(uri) }.isSuccess
+        _busy.value = false
+        onDone(ok)
+    }
 
     fun save(nickname: String, intro: String, onSaved: () -> Unit) = viewModelScope.launch {
         _busy.value = true

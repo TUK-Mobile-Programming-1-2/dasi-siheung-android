@@ -43,7 +43,7 @@ class RemoteMappingTest {
             """{"id":7,"region":"BAEGOT","title":"배곧 상가","description":null,"rules":"퇴실 전 청소\n원상복구","address":"시흥시 배곧4로 1",
                "buildingName":null,"latitude":37.38,"longitude":126.73,"areaSqm":33.5,"dailyPrice":30000,
                "facilities":["WIFI","PARKING","UNKNOWN_NEW"],"activityTypes":["POPUP_STORE","MEETING"],
-               "availableDates":["2026-11-10"],"photos":[{"id":2,"url":"b.jpg","sortOrder":1},{"id":1,"url":"a.jpg","sortOrder":0}],
+               "availableDates":["2026-11-10"],"photos":[{"id":2,"url":"https://abc.supabase.co/b.jpg","sortOrder":1},{"id":1,"url":"https://abc.supabase.co/a.jpg","sortOrder":0}],
                "provider":{"id":3,"name":"제공자"},"favoriteCount":2,"reviewCount":1,"ratingAverage":4.5,"favorited":true,"futureField":123}""",
         )
         val space = dto.toSpace()
@@ -52,10 +52,11 @@ class RemoteMappingTest {
         assertEquals(listOf(ActivityType.POPUP, ActivityType.MEETUP), space.activities)
         assertEquals(30_000, space.pricePerUnit)
         assertEquals(34, space.areaM2) // 33.5 반올림
-        assertEquals(0, space.capacity) // 서버에 수용 인원이 없다
+        assertEquals(0, space.capacity) // 서버가 수용 인원을 정하지 않으면 null → 0(정보 없음)
+        assertTrue(space.negotiable) // 값이 없으면 협의 가능(서버 기본값 true)
         assertEquals(2, space.facilities.size) // 모르는 시설 코드는 건너뛴다
-        assertEquals(listOf("a.jpg", "b.jpg"), space.photoUrls) // sortOrder 순
-        assertEquals("a.jpg", space.thumbnailUrl)
+        assertEquals(listOf("https://abc.supabase.co/a.jpg", "https://abc.supabase.co/b.jpg"), space.photoUrls) // sortOrder 순
+        assertEquals("https://abc.supabase.co/a.jpg", space.thumbnailUrl)
         assertEquals(listOf("퇴실 전 청소", "원상복구"), space.rules)
         assertEquals("space-7", space.host.conversationId)
     }
@@ -93,7 +94,41 @@ class RemoteMappingTest {
         assertEquals(50_000, app.proposedPrice)
         assertEquals("정비 예정", app.rejectReason)
         assertEquals("2026.11.05", app.appliedAt)
-        assertEquals("space-5", app.conversationId)
+        assertEquals("application-12", app.conversationId) // 서버가 대화 번호를 안 주면 신청 번호로 가리킨다
+    }
+
+    @Test
+    fun `신청에 대화 번호가 있으면 그 번호를 쓴다`() {
+        val app = decode<ApplicationDto>(
+            """{"id":12,"status":"PENDING","space":{"id":5,"title":"공방"},"startDate":"2026-12-01","endDate":"2026-12-03","conversationId":77}""",
+        ).toApplication()
+        assertEquals("77", app.conversationId)
+        val summary = decode<ApplicationSummaryDto>(
+            """{"id":13,"status":"PENDING","spaceId":5,"startDate":"2026-12-01","endDate":"2026-12-03","conversationId":null}""",
+        ).toApplication()
+        assertEquals("application-13", summary.conversationId)
+    }
+
+    @Test
+    fun `공간의 수용 인원과 협의 가능 여부를 읽는다`() {
+        val summary = decode<SpaceSummaryDto>("""{"id":1,"title":"a","maxCapacity":30,"priceNegotiable":false}""").toSpace()
+        assertEquals(30, summary.capacity)
+        assertFalse(summary.negotiable)
+        val unset = decode<SpaceSummaryDto>("""{"id":2,"title":"b","maxCapacity":null,"priceNegotiable":true}""").toSpace()
+        assertEquals(0, unset.capacity)
+        assertTrue(unset.negotiable)
+    }
+
+    @Test
+    fun `공간 상세의 비품은 이름과 수량으로 보이고 시설이 뒤에 붙는다`() {
+        val space = decode<SpaceDetailDto>(
+            """{"id":7,"title":"a","facilities":["WIFI"],"equipment":[{"name":"빔 프로젝터","quantity":2},{"name":"의자","quantity":10}],
+               "maxCapacity":15,"priceNegotiable":false}""",
+        ).toSpace()
+        assertEquals(listOf("빔 프로젝터", "의자", "와이파이"), space.equipment.map { it.name })
+        assertEquals("2개", space.equipment.first().note)
+        assertEquals(15, space.capacity)
+        assertFalse(space.negotiable)
     }
 
     @Test
@@ -121,6 +156,20 @@ class RemoteMappingTest {
         assertEquals("공지", PostCategory.NOTICE.label)
         // 모르는 새 분류가 와도 글이 사라지지 않는다.
         assertEquals(PostCategory.LOCAL_NEWS, CommunityCategoryMap.fromServer("SOMETHING_NEW"))
+    }
+
+    @Test
+    fun `사진 주소는 전체 주소면 그대로, 경로만 오면 서버 주소를 붙인다`() {
+        ImageUrls.baseUrl = "https://api.example.com"
+        try {
+            assertEquals("https://abc.supabase.co/a.jpg", ImageUrls.resolve("https://abc.supabase.co/a.jpg"))
+            assertEquals("https://api.example.com/files/a.jpg", ImageUrls.resolve("/files/a.jpg"))
+            assertEquals("https://api.example.com/files/a.jpg", ImageUrls.resolve("files/a.jpg"))
+            assertNull(ImageUrls.resolve(null))
+            assertNull(ImageUrls.resolve("  "))
+        } finally {
+            ImageUrls.baseUrl = ""
+        }
     }
 
     @Test

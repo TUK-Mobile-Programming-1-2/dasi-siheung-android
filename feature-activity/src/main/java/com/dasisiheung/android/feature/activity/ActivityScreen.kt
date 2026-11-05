@@ -424,8 +424,8 @@ private fun FavoriteRow(space: Space, editing: Boolean, selected: Boolean, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // thumb: 사진을 받기 전 자리(color/surface). 비공개면 흐리게.
-        Box(Modifier.size(96.dp).alpha(if (space.paused) 0.5f else 1f).clip(RoundedCornerShape(DsRadius.sm)).background(c.surface))
+        // thumb: 서버 사진(없으면 '이미지 없음'). 비공개면 흐리게.
+        SpaceThumb(space.thumbnailUrl, Modifier.size(96.dp).alpha(if (space.paused) 0.5f else 1f), corner = DsRadius.sm)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(space.name, style = DsType.heading, color = if (space.paused) c.textSub else c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (space.paused) {

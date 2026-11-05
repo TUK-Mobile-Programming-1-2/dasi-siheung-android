@@ -74,6 +74,9 @@ data class PostDetailActions(
 /** 내 글 ⋯ 메뉴에서 뜨는 것: POST 내 게시글 메뉴(하단 시트) → POST 게시글 삭제 확인(가운데 확인창). */
 enum class DetailOverlay { Menu, DeleteConfirm }
 
+/** 서버 기준 댓글 최대 글자 수. */
+private const val COMMENT_MAX = 1_000
+
 /**
  * COMM-02 커뮤니티 글 상세 (+ 댓글 등록 후, 내 게시글 상세, POST 내 게시글 메뉴, POST 게시글 삭제 확인).
  * 하단 댓글 입력창이 있어 탭바를 숨긴다.
@@ -86,7 +89,7 @@ fun PostDetailScreen(actions: PostDetailActions, viewModel: PostDetailViewModel 
     var input by rememberSaveable { mutableStateOf("") }
     PostDetailContent(
         state = state, input = input, sending = sending, deleting = deleting, actions = actions,
-        onInput = { input = it },
+        onInput = { input = it.take(COMMENT_MAX) }, // 서버 기준 댓글은 최대 1000자(openapi3.yaml)
         onSend = { viewModel.sendComment(input) { input = "" } },
         onDelete = { viewModel.delete(actions.onDeleted) },
         onReload = { viewModel.reload() },

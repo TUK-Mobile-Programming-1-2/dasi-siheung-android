@@ -14,7 +14,8 @@ object ReviewRules {
     /** 이용 완료 후 후기를 쓸 수 있는 날 수. */
     const val WINDOW_DAYS = 14L
     const val MIN_LENGTH = 10
-    const val MAX_LENGTH = 2_000
+    /** 서버 기준: 후기는 최대 1000자(openapi3.yaml). */
+    const val MAX_LENGTH = 1_000
     const val PHOTO_MAX = 5
 }
 

@@ -105,7 +105,9 @@ class RemoteSpaceRepository(
                     ApiCall.call {
                         api.spaces(
                             region = r?.toApi(), activityType = a?.toApi(), minPrice = minPrice, maxPrice = maxPrice,
-                            facilities = facilities.ifEmpty { null }, keyword = filter.keyword.trim().ifEmpty { null },
+                            facilities = facilities.ifEmpty { null }, keyword = filter.keyword.trim().take(50).ifEmpty { null },
+                            headcount = filter.headcount?.coerceIn(1, 500),
+                            negotiableOnly = true.takeIf { QuickTag.NEGOTIABLE in filter.quickTags || filter.budget == BudgetPreset.NEGOTIABLE },
                             sort = serverSort, page = page, size = pageSize,
                         )
                     }
@@ -238,26 +240,30 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
         val end = checkNotNull(d.end) { "end" }
         val spaceId = d.spaceId.toLong()
         // 신청 화면의 '활동 분류·목적'은 자유 입력이다. 그 안의 활동 이름을 찾고, 없으면 공간이 허용하는 첫 활동을 쓴다.
+        val space = ApiCall.call { api.space(spaceId) }
         val type = ActivityType.entries.firstOrNull { d.purpose.contains(it.label) }?.toApi()
-            ?: ApiCall.call { api.space(spaceId) }.activityTypes.firstOrNull()
+            ?: space.activityTypes.firstOrNull()
             ?: "POPUP_STORE"
+        // 가격 협의를 받지 않는 공간은 정가로만 신청한다(제안 금액을 보내면 409 PRICE_NEGOTIATION_NOT_ALLOWED).
+        val negotiable = space.priceNegotiable
         val plan = buildString {
             append(d.plan.ifBlank { d.purpose })
             if (d.visitors.isNotBlank()) append("\n예상 방문객: ${d.visitors.trim()}")
-        }
-        val offer = d.price.toIntOrNull()?.takeIf { it > 0 }
+            if (!negotiable && d.equipment.isNotBlank()) append("\n필요 비품: ${d.equipment.trim()}")
+        }.take(2_000) // 서버 기준 활동 계획 최대 2000자
+        val offer = d.price.toIntOrNull()?.takeIf { it > 0 && negotiable }
         val dto = ApiCall.call {
             api.apply(
                 ApplicationRequest(
                     spaceId = spaceId,
                     activityType = type,
-                    activityTitle = d.purpose.ifBlank { "이용 신청" },
+                    activityTitle = d.purpose.ifBlank { "이용 신청" }.take(60),
                     plan = plan,
                     headcount = d.people,
                     startDate = start.toString(),
                     endDate = end.toString(),
                     offerAmount = offer,
-                    offerMessage = d.equipment.takeIf { it.isNotBlank() }?.let { "필요 비품: ${it.trim()}" },
+                    offerMessage = d.equipment.takeIf { it.isNotBlank() && offer != null }?.let { "필요 비품: ${it.trim()}" },
                 ),
             )
         }
@@ -305,7 +311,7 @@ class RemoteInboxRepository : InboxRepository {
  * 1:1 대화방. 대화방 번호는 대화를 열어야 알 수 있어서, 공간 상세·신청에서는 "space-공간번호"로 가리키고
  * 여기서 처음 열 때 서버에 대화를 만든다(이미 있으면 그 대화). 대화 목록에서는 실제 번호가 온다.
  */
-class RemoteChatRoomRepository(private val api: DasiApi) : ChatRoomRepository {
+class RemoteChatRoomRepository(private val api: DasiApi, private val badge: UnreadBadge) : ChatRoomRepository {
     private val conversations = HashMap<String, ConversationDto>()
     private val applicationIds = HashMap<Long, Long>()
 
@@ -313,6 +319,9 @@ class RemoteChatRoomRepository(private val api: DasiApi) : ChatRoomRepository {
         conversations[ref]?.let { return it }
         val conv = if (ref.startsWith("space-")) {
             ApiCall.call { api.openConversation(ref.removePrefix("space-").toLong()) }
+        } else if (ref.startsWith("application-")) {
+            // 신청에 아직 대화가 없으면 신청에서 바로 연다(이미 있으면 그 대화).
+            ApiCall.call { api.openApplicationConversation(ref.removePrefix("application-").toLong()) }
         } else {
             ApiCall.call { api.conversations(size = SERVER_PAGE_MAX) }.content.firstOrNull { it.id.toString() == ref }
                 ?: throw ApiException(404, null, "대화를 찾지 못했어요.")
@@ -330,7 +339,10 @@ class RemoteChatRoomRepository(private val api: DasiApi) : ChatRoomRepository {
             val last = it.offers.lastOrNull { o -> o.proposerSide == "PROVIDER" }
             PriceAgreement(it.pendingOfferAmount!!, last?.message?.takeIf { m -> m.isNotBlank() } ?: "제공자가 가격을 제안했어요.", last?.message.orEmpty())
         }
+        // 읽음 처리 직후 하단 탭 배지를 서버 값으로 맞춘다.
         messages.lastOrNull()?.let { last -> runCatching { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } } }
+        badge.refresh()
+        val negotiable = runCatching { ApiCall.call { api.space(conv.spaceId) }.priceNegotiable }.getOrDefault(true)
         return ChatRoom(
             id = id,
             title = conv.counterpart?.name?.takeIf { it.isNotBlank() } ?: conv.spaceTitle,
@@ -338,6 +350,10 @@ class RemoteChatRoomRepository(private val api: DasiApi) : ChatRoomRepository {
             applicationId = app?.id?.toString(),
             agreement = agreement,
             messages = messages.map { it.toChatMessage() },
+            negotiable = negotiable,
+            spaceId = conv.spaceId.takeIf { it != 0L }?.toString(),
+            spaceTitle = conv.spaceTitle,
+            spaceThumbnailUrl = ImageUrls.resolve(conv.spaceThumbnailUrl),
         )
     }
 
@@ -357,7 +373,10 @@ class RemoteChatRoomRepository(private val api: DasiApi) : ChatRoomRepository {
     override suspend fun newMessages(roomId: String, afterMessageId: String?): List<ChatMessage> {
         val conv = resolve(roomId)
         val list = ApiCall.call { api.messages(conv.id, after = afterMessageId?.toLongOrNull()) }
-        list.lastOrNull()?.let { last -> runCatching { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } } }
+        list.lastOrNull()?.let { last ->
+            runCatching { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } }
+            badge.refresh()
+        }
         return list.map { it.toChatMessage() }
     }
 

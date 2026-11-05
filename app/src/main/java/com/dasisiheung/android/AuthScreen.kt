@@ -1,6 +1,7 @@
 package com.dasisiheung.android
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,15 @@ internal fun AuthScreen(auth: AuthRepository, role: AccountRole?) {
     // 칸별 오류(칸 이름 → 이유). 서버가 알려 준 것과 앱이 먼저 확인한 것을 같이 담는다.
     var fieldErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
+    // 회원가입 중 뒤로가기는 앱을 닫지 않고 로그인 화면으로 돌아간다(가입 요청 중에는 막는다).
+    BackHandler(enabled = signup) {
+        if (!busy) {
+            signup = false
+            error = null
+            fieldErrors = emptyMap()
+        }
+    }
+
     val serverRole = if (role == AccountRole.PROVIDER) "PROVIDER" else "USER"
     val canSubmit = !busy && email.isNotBlank() && password.isNotEmpty() && (!signup || (name.isNotBlank() && phone.isNotBlank()))
 
@@ -81,8 +91,9 @@ internal fun AuthScreen(auth: AuthRepository, role: AccountRole?) {
                 Log.w("Auth", "${if (signup) "signup" else "login"} 실패: HTTP ${e.httpStatus} ${e.code} ${e.message} ${e.fieldErrors}")
                 // 서버 칸 이름(email·password·name·phone)을 그대로 칸 아래에 보인다.
                 val byField = e.fieldErrors.mapNotNull { f -> f.field?.let { it to friendly(it, f.reason) } }.toMap()
-                fieldErrors = byField
-                error = if (byField.isEmpty()) e.message else null
+                // 이미 가입된 이메일(DUPLICATE_EMAIL)은 이메일 칸 아래에 보인다.
+                fieldErrors = if (e.code == "DUPLICATE_EMAIL") byField + ("email" to "이미 가입된 이메일이에요. 로그인해 주세요.") else byField
+                error = if (fieldErrors.isEmpty()) e.message else null
             } catch (e: Exception) {
                 Log.w("Auth", "${if (signup) "signup" else "login"} 연결 실패", e)
                 error = "서버에 연결하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요."
@@ -105,7 +116,7 @@ internal fun AuthScreen(auth: AuthRepository, role: AccountRole?) {
             )
             Spacer(Modifier.height(DsSpace.sm))
             DsTextField(
-                email, { email = it; error = null; fieldErrors = fieldErrors - "email" }, label = "이메일", placeholder = "example@email.com",
+                email, { email = it.take(254); error = null; fieldErrors = fieldErrors - "email" }, label = "이메일", placeholder = "example@email.com",
                 helper = fieldErrors["email"], isError = "email" in fieldErrors,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy,
             )
@@ -119,7 +130,7 @@ internal fun AuthScreen(auth: AuthRepository, role: AccountRole?) {
             )
             if (signup) {
                 DsTextField(
-                    name, { name = it.take(20); error = null; fieldErrors = fieldErrors - "name" }, label = "이름", placeholder = "이름",
+                    name, { name = it.take(30); error = null; fieldErrors = fieldErrors - "name" }, label = "이름", placeholder = "이름",
                     helper = fieldErrors["name"], isError = "name" in fieldErrors, enabled = !busy,
                 )
                 DsTextField(
@@ -138,7 +149,7 @@ internal fun AuthScreen(auth: AuthRepository, role: AccountRole?) {
             DsButton(if (busy) "잠시만요…" else if (signup) "가입하고 시작하기" else "로그인", onClick = ::submit, enabled = canSubmit)
             DsButton(
                 if (signup) "이미 계정이 있어요" else "처음이에요, 회원가입",
-                onClick = { signup = !signup; error = null },
+                onClick = { signup = !signup; error = null; fieldErrors = emptyMap() },
                 style = DsButtonStyle.Ghost, enabled = !busy,
             )
         }

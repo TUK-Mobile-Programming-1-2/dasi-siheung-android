@@ -176,11 +176,12 @@ internal fun SpaceCardLarge(space: Space, favorite: Boolean, onFavorite: () -> U
 internal fun SpaceListCard(space: Space, favorite: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) {
     val c = Ds.colors
     Column(Modifier.fillMaxWidth().dsClickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().height(204.dp).clip(RoundedCornerShape(DsRadius.card)).background(c.surface)) {
+        SpacePhoto(space.thumbnailUrl, Modifier.fillMaxWidth().height(204.dp), corner = DsRadius.card) {
             if (space.availableToday) {
-                Text("오늘 예약 가능", style = DsType.captionStrong, color = c.text, modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 14.dp))
+                // 사진 위에서도 읽히도록 흰 알약에 올린다.
+                Pill("오늘 예약 가능", PillTone.Raised, Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 14.dp))
             }
-            FavButton(favorite, onFavorite, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp), onPhoto = false)
+            FavButton(favorite, onFavorite, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text("${space.region.label} · ${space.areaM2}㎡${space.capacitySuffix}", style = DsType.caption, color = c.textSub)

@@ -34,6 +34,11 @@ class FakeAccountRepository : AccountRepository {
         state.update { it.copy(nickname = nickname, intro = intro) }
     }
 
+    override suspend fun setProfilePhoto(uri: String) {
+        delay(FAKE_LATENCY)
+        state.update { it.copy(photoUrl = uri) }
+    }
+
     override suspend fun requestPhoneCode(phone: String) = delay(FAKE_LATENCY)
 
     override suspend fun changePhone(phone: String, code: String) {

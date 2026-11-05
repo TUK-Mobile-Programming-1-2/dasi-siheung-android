@@ -78,8 +78,9 @@ data class PostDraft(
 
     companion object {
         const val TITLE_MIN = 2
-        const val TITLE_MAX = 50
-        const val BODY_MAX = 2_000
+        /** 서버 기준(openapi3.yaml): 제목 최대 100자, 본문 최대 5000자. */
+        const val TITLE_MAX = 100
+        const val BODY_MAX = 5_000
         const val PHOTO_MAX = 5
     }
 }

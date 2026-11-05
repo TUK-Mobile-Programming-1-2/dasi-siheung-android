@@ -1,12 +1,26 @@
 package com.dasisiheung.android
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -39,6 +53,7 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomNavigation
 import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.core.data.explore.SpaceFilter
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 import com.dasisiheung.android.feature.activity.ActivityNavigator
 import com.dasisiheung.android.feature.activity.ActivityRoutes
 import com.dasisiheung.android.feature.activity.ActivityTab
@@ -62,6 +77,9 @@ private object PendingRoutes {
     const val LOGIN = "login"
 }
 
+/** 화면이 옆으로 밀리는 거리: 화면 너비의 1/8. */
+private const val SLIDE_DIVISOR = 8
+
 private val creatorTabs = mapOf(
     CreatorNavItem.Home to ExploreRoutes.HOME,
     CreatorNavItem.Community to CommunityRoutes.FEED,
@@ -76,10 +94,22 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var auth: AuthRepository
     @Inject lateinit var activityTabSelector: ActivityTabSelector
     @Inject lateinit var searchConditions: SearchConditions
+    @Inject lateinit var unreadBadge: UnreadBadge
+
+    /** 채팅 알림을 눌러 들어왔을 때 열 대화 번호. 열고 나면 비운다. */
+    private val pendingConversation = MutableStateFlow<String?>(null)
+
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)?.let { pendingConversation.value = it }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)?.let { pendingConversation.value = it }
         setContent {
             val mode by themeModeRepository.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
             val dark = when (mode) {
@@ -96,8 +126,15 @@ class MainActivity : ComponentActivity() {
             DasiTheme(darkTheme = dark) {
                 // 저장된 로그인 정보를 읽는 동안(수십 ms)은 빈 화면. 읽고 나면 홈 또는 로그인으로 시작한다.
                 val session by auth.session.collectAsStateWithLifecycle()
+                // 로그인하면 채팅 알림을 받을 수 있게 알림 권한을 한 번 묻는다(Android 13 이상).
+                LaunchedEffect(session is SessionState.LoggedIn) {
+                    if (session is SessionState.LoggedIn && Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                val pending by pendingConversation.collectAsStateWithLifecycle()
                 if (session is SessionState.Unknown) Box(Modifier.fillMaxSize().background(Ds.colors.bg))
-                else CreatorApp(auth, session, activityTabSelector, searchConditions)
+                else CreatorApp(auth, session, activityTabSelector, searchConditions, pending, onPendingOpened = { pendingConversation.value = null }, unreadBadge = unreadBadge)
             }
         }
     }
@@ -109,6 +146,9 @@ private fun CreatorApp(
     session: SessionState,
     activityTabSelector: ActivityTabSelector,
     searchConditions: SearchConditions,
+    pendingConversation: String?,
+    onPendingOpened: () -> Unit,
+    unreadBadge: UnreadBadge,
 ) {
     val nav = rememberNavController()
     // 시작 화면은 처음 한 번만 정한다. 이후 로그인·로그아웃은 아래 LaunchedEffect가 화면을 옮긴다.
@@ -119,6 +159,13 @@ private fun CreatorApp(
         if (session is SessionState.LoggedOut && !onLogin) nav.toLogin(null)
         if (session is SessionState.LoggedIn && onLogin) nav.navigate(ExploreRoutes.HOME) { popUpTo(0) { inclusive = true } }
     }
+    // 채팅 알림을 눌러 들어왔으면 로그인된 상태에서 그 대화방을 연다.
+    LaunchedEffect(pendingConversation, session) {
+        if (pendingConversation != null && session is SessionState.LoggedIn) {
+            nav.navigate(ExploreRoutes.chat(pendingConversation))
+            onPendingOpened()
+        }
+    }
     // 내 활동 탭으로 가면서 그 안의 탭(신청 내역·찜한 공간·내 후기)을 고른다.
     val openActivityTab: (ActivityTab) -> Unit = { tab ->
         activityTabSelector.select(tab)
@@ -128,8 +175,31 @@ private fun CreatorApp(
     val route = entry?.destination?.route
     // 홈 탭 안의 탐색 목록·지도도 탭바를 보이고 '홈'을 고른 상태로 둔다.
     val selectedTab = if (route in ExploreRoutes.tabRoutes) CreatorNavItem.Home else creatorTabs.entries.firstOrNull { it.value == route }?.key
-    // 화면 전환 280ms(디졸브), 애니메이션 줄이기가 켜져 있으면 0ms.
-    val transition = if (rememberReduceMotion()) 0 else 280
+    // 화면 전환 300ms, 애니메이션 줄이기가 켜져 있으면 0ms.
+    val reduceMotion = rememberReduceMotion()
+    val transition = if (reduceMotion) 0 else 300
+    // 하단 탭끼리 오갈 때는 옆으로 밀지 않고 페이드만, 그 밖의 화면 이동은 옆으로 살짝 밀리며 페이드한다.
+    val tabRoutes = remember { creatorTabs.values.toSet() + ExploreRoutes.tabRoutes }
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
+        initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
+    // 앞으로 열 때: 새 화면은 오른쪽에서 살짝 들어오고, 이전 화면은 왼쪽으로 살짝 밀리며 사라진다.
+    val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        if (isTabSwitch() || reduceMotion) fadeIn(tween(transition))
+        else fadeIn(tween(transition)) + slideInHorizontally(tween(transition, easing = FastOutSlowInEasing)) { it / SLIDE_DIVISOR }
+    }
+    val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        if (isTabSwitch() || reduceMotion) fadeOut(tween(transition))
+        else fadeOut(tween(transition)) + slideOutHorizontally(tween(transition, easing = FastOutSlowInEasing)) { -it / SLIDE_DIVISOR }
+    }
+    // 뒤로 갈 때(버튼·제스처 모두): 이전 화면은 왼쪽에서 돌아오고, 지금 화면은 오른쪽으로 밀려 나간다. 화면이 줄어들지 않는다.
+    val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        if (isTabSwitch() || reduceMotion) fadeIn(tween(transition))
+        else fadeIn(tween(transition)) + slideInHorizontally(tween(transition, easing = FastOutSlowInEasing)) { -it / SLIDE_DIVISOR }
+    }
+    val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        if (isTabSwitch() || reduceMotion) fadeOut(tween(transition))
+        else fadeOut(tween(transition)) + slideOutHorizontally(tween(transition, easing = FastOutSlowInEasing)) { it / SLIDE_DIVISOR }
+    }
 
     Scaffold(
         containerColor = Ds.colors.bg,
@@ -137,7 +207,11 @@ private fun CreatorApp(
         // 탭 루트에서만 탭바를 보인다. 하위 화면·하단 CTA 화면은 탭바를 숨긴다.
         bottomBar = {
             if (selectedTab != null) {
-                DsBottomNavigation(CreatorNavItem.entries, selectedTab, onSelected = { nav.switchTab(creatorTabs.getValue(it)) })
+                val unread by unreadBadge.count.collectAsStateWithLifecycle()
+                DsBottomNavigation(
+                    CreatorNavItem.entries, selectedTab, onSelected = { nav.switchTab(creatorTabs.getValue(it)) },
+                    badges = mapOf(CreatorNavItem.Chat to unread),
+                )
             }
         },
     ) { padding ->
@@ -145,8 +219,13 @@ private fun CreatorApp(
             navController = nav,
             startDestination = startDestination,
             modifier = Modifier.padding(padding),
-            enterTransition = { fadeIn(tween(transition)) },
-            exitTransition = { fadeOut(tween(transition)) },
+            enterTransition = enter,
+            exitTransition = exit,
+            popEnterTransition = popEnter,
+            popExitTransition = popExit,
+            // 뒤로가기 제스처를 끌 때도 같은 전환을 쓴다(기본값은 화면이 0.9배로 줄어드는 효과).
+            predictivePopEnterTransition = { popEnter() },
+            predictivePopExitTransition = { popExit() },
         ) {
             commonGraph(
                 nav,

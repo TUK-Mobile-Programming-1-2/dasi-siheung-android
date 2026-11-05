@@ -43,6 +43,8 @@ data class SpaceFilter(
     val maxPrice: Int = DEFAULT_MAX_PRICE,
     val facilities: Set<Facility> = emptySet(),
     val quickTags: Set<QuickTag> = emptySet(),
+    /** 홈 검색 블록에서 고른 운영 인원. 정하면 그 인원을 수용할 수 있는 공간만 본다(서버 1~500). */
+    val headcount: Int? = null,
 ) {
     /** '필터 n'에 보이는 숫자: 필터 화면에서 고른 조건 수. */
     val count: Int get() = regions.size + activities.size + (if (budget != null) 1 else 0) + facilities.size
@@ -223,4 +225,10 @@ data class ChatRoom(
     val applicationId: String?,
     val agreement: PriceAgreement?,
     val messages: List<ChatMessage>,
+    /** 공간이 가격 협의를 받는지. false면 가격 제안 버튼을 막는다(서버: 409 PRICE_NEGOTIATION_NOT_ALLOWED). */
+    val negotiable: Boolean = true,
+    /** 대화 중인 공간. 대화방 위쪽 배너에서 공간 상세로 바로 간다. 모르면 null(배너를 숨긴다). */
+    val spaceId: String? = null,
+    val spaceTitle: String = "",
+    val spaceThumbnailUrl: String? = null,
 )

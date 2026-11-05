@@ -83,9 +83,10 @@ internal fun ApplyDateContent(
 ) {
     val c = Ds.colors
     var picking by rememberSaveable { mutableStateOf(initialPicker) }
-    // 수용 인원 정보가 없으면(0) 인원 제한 없이 고를 수 있게 넉넉히 둔다.
+    // 수용 인원 정보가 없으면(0) 서버가 허용하는 최대(200명)까지 고를 수 있게 한다.
     val knownCapacity = space?.capacity?.takeIf { it > 0 }
-    val capacity = knownCapacity ?: 100
+    // 서버 기준 예상 운영 인원은 1~200명이다(openapi3.yaml).
+    val capacity = (knownCapacity ?: 200).coerceAtMost(200)
     DsSubScreen(
         title = "이용 신청",
         onBack = onBack,
@@ -160,8 +161,9 @@ internal fun ApplyFormContent(
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
-    val errors = if (showErrors) formErrors(draft) else emptyMap()
-    val complete = formErrors(draft).isEmpty()
+    val negotiable = space?.negotiable != false
+    val errors = if (showErrors) formErrors(draft, negotiable) else emptyMap()
+    val complete = formErrors(draft, negotiable).isEmpty()
     DsSubScreen(
         title = "신청서 작성",
         onBack = onBack,
@@ -200,22 +202,33 @@ internal fun ApplyFormContent(
         Spacer(Modifier.height(20.dp))
         DsTextField(
             draft.plan, { v -> onChange { it.copy(plan = v.take(PLAN_MAX)) } },
-            label = "활동 계획서 (최대 5,000자)", placeholder = "어떤 활동을 하는지, 공간을 어떻게 쓰는지 적어 주세요",
+            label = "활동 계획서 (최대 2,000자)", placeholder = "어떤 활동을 하는지, 공간을 어떻게 쓰는지 적어 주세요",
             singleLine = false, minHeight = 124.dp,
-            isError = "plan" in errors, helper = errors["plan"] ?: "${draft.plan.length} / 5,000자",
+            isError = "plan" in errors, helper = errors["plan"] ?: "${draft.plan.length} / 2,000자",
         )
         Spacer(Modifier.height(20.dp))
-        // 희망 대관료: 숫자 키보드 + 천 단위 콤마(VisualTransformation).
         val total = space?.pricePerUnit?.times(draft.days)
-        val price = draft.price.toIntOrNull()
-        DsTextField(
-            draft.price, { v -> onChange { it.copy(price = v.filter(Char::isDigit).trimStart('0').take(9)) } },
-            label = "희망 대관료 (${draft.days}일 전체)", placeholder = "금액을 적어 주세요",
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            visualTransformation = WonVisualTransformation,
-            isError = "price" in errors,
-            helper = errors["price"] ?: priceHint(total, price, draft.days),
-        )
+        if (negotiable) {
+            // 희망 대관료: 숫자 키보드 + 천 단위 콤마(VisualTransformation).
+            val price = draft.price.toIntOrNull()
+            DsTextField(
+                draft.price, { v -> onChange { it.copy(price = v.filter(Char::isDigit).trimStart('0').take(9)) } },
+                label = "희망 대관료 (${draft.days}일 전체)", placeholder = "금액을 적어 주세요",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = WonVisualTransformation,
+                isError = "price" in errors,
+                helper = errors["price"] ?: priceHint(total, price, draft.days),
+            )
+        } else {
+            // 가격 협의 불가: 정가로만 신청한다.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("정가로만 신청할 수 있어요", style = DsType.labelBold, color = c.text)
+                Text(
+                    total?.let { "${draft.days}일 합계 ${formatWon(it)} · 제공자가 가격 제안을 받지 않아요" } ?: "제공자가 가격 제안을 받지 않아요",
+                    style = DsType.caption, color = c.textSub,
+                )
+            }
+        }
         Spacer(Modifier.height(20.dp))
         DsTextField(draft.equipment, { v -> onChange { it.copy(equipment = v.take(100)) } }, label = "추가 비품", placeholder = "필요한 비품이 없으면 '없음'")
         Spacer(Modifier.height(20.dp))
@@ -291,7 +304,11 @@ internal fun ApplyConfirmContent(
             KeyValueRow("활동 계획", draft.plan.lineSequence().firstOrNull().orEmpty().take(24))
             KeyValueRow("추가 비품", draft.equipment.ifBlank { "없음" })
             DsDivider()
-            KeyValueRow("제안 금액", draft.price.toIntOrNull()?.let(::formatWon) ?: "-", strong = true)
+            if (space?.negotiable == false) {
+                KeyValueRow("신청 금액(정가)", space.pricePerUnit?.let { formatWon(it * draft.days) } ?: "가격 문의", strong = true)
+            } else {
+                KeyValueRow("제안 금액", draft.price.toIntOrNull()?.let(::formatWon) ?: "-", strong = true)
+            }
         }
         Spacer(Modifier.height(20.dp))
         InfoNote("겹치는 기간의 다른 신청이 먼저 승인되면 이 신청은 자동으로 취소될 수 있어요.")

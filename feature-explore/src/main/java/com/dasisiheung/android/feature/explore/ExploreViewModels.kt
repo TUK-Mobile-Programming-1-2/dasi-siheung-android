@@ -102,7 +102,11 @@ class HomeViewModel @Inject constructor(
     }
 
     fun setDates(start: LocalDate, end: LocalDate) { conditions.dates.value = start to end }
-    fun setPeople(n: Int) { conditions.people.value = n }
+    /** 고른 인원은 검색 조건(수용 인원)으로도 쓴다. */
+    fun setPeople(n: Int) {
+        conditions.people.value = n
+        conditions.filter.update { it.copy(headcount = n) }
+    }
 
     /** 찜을 켜고 끈다. 켜졌으면 [onAdded](TOAST 찜 추가). */
     fun toggleFavorite(id: String, onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
@@ -204,7 +208,7 @@ class FilterViewModel @Inject constructor(
     }
 
     /** 초기화(USR-01-FILTER 필터 초기화). 검색어는 남긴다. */
-    fun reset() = update { SpaceFilter(keyword = it.keyword) }
+    fun reset() = update { SpaceFilter(keyword = it.keyword, headcount = it.headcount) }
 
     fun apply() { conditions.filter.value = _draft.value }
 
@@ -340,7 +344,8 @@ class InboxViewModel @Inject constructor(private val inbox: InboxRepository) : V
 enum class SubmitPhase { Editing, Sending, Failed }
 
 /** 활동 계획서 최대 글자 수. */
-const val PLAN_MAX = 5_000
+/** 서버 기준: 활동 계획은 최대 2000자(openapi3.yaml). */
+const val PLAN_MAX = 2_000
 
 /**
  * 신청 3단계가 함께 쓴다. 작성 중 내용은 [ApplicationRepository.draft]에 있어 단계를 오가도 남는다.
@@ -373,7 +378,7 @@ class ApplyViewModel @Inject constructor(
 
     /** APP-02 '다음': 필수 항목이 비면 오류를 켜고 false. */
     fun validateForm(): Boolean {
-        val ok = draft.value?.let { formErrors(it).isEmpty() } == true
+        val ok = draft.value?.let { formErrors(it, _space.value?.negotiable != false).isEmpty() } == true
         _showErrors.value = !ok
         return ok
     }
@@ -392,11 +397,12 @@ class ApplyViewModel @Inject constructor(
 }
 
 /** 신청서 필수 항목 오류. 키는 항목 이름. */
-internal fun formErrors(d: ApplicationDraft): Map<String, String> = buildMap {
+internal fun formErrors(d: ApplicationDraft, negotiable: Boolean = true): Map<String, String> = buildMap {
     if (!d.noticeChecked) put("notice", "안내를 확인해 주세요")
     if (d.purpose.isBlank()) put("purpose", "활동 분류와 목적을 적어 주세요")
     if (d.plan.isBlank()) put("plan", "활동 계획서를 적어 주세요")
-    if (d.price.isBlank()) put("price", "희망 대관료를 적어 주세요")
+    // 가격 협의를 받지 않는 공간은 정가로만 신청하므로 희망 대관료를 받지 않는다.
+    if (negotiable && d.price.isBlank()) put("price", "희망 대관료를 적어 주세요")
 }
 
 // ── USR-05 신청 상태 · CANCEL ───────────────────────────────

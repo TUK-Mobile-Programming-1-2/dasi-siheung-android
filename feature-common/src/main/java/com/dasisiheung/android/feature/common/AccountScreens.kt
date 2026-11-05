@@ -19,6 +19,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -156,12 +159,12 @@ internal fun AccountInfoContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         Spacer(Modifier.height(16.dp))
-        // 비밀번호 규칙(8~20자 영문·숫자·특수문자)은 서버가 검사하고 결과(fieldErrors)를 그대로 보여 준다.
+        // 비밀번호 규칙(영문·숫자 포함 8~64자)은 서버가 검사하고 결과(fieldErrors)를 그대로 보여 준다.
         DsTextField(
             value = new,
-            onValueChange = { new = it.take(20); onClearPasswordError() },
+            onValueChange = { new = it.take(64); onClearPasswordError() },
             label = "새 비밀번호",
-            placeholder = "8~20자 영문·숫자·특수문자",
+            placeholder = "영문·숫자 포함 8~64자",
             helper = pwError ?: "아이디와 다른 비밀번호를 써 주세요",
             isError = pwError != null,
             visualTransformation = PasswordVisualTransformation(),
@@ -209,14 +212,20 @@ internal fun AccountInfoContent(
 
 /** SET-01 프로필 관리. 닉네임은 30일에 한 번 바꿀 수 있다. */
 @Composable
-fun ProfileScreen(onBack: () -> Unit, onPickPhoto: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    var photoFailed by rememberSaveable { mutableStateOf(false) }
+    // 시스템 사진 선택기를 쓰므로 저장소 권한이 필요 없다.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.setPhoto(uri.toString()) { ok -> photoFailed = !ok }
+    }
     ProfileContent(
         profile = profile,
         busy = busy,
         onBack = onBack,
-        onPickPhoto = onPickPhoto,
+        onPickPhoto = { photoFailed = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        photoFailed = photoFailed,
         onSave = { nickname, intro, onSaved -> viewModel.save(nickname, intro, onSaved) },
     )
 }
@@ -229,6 +238,7 @@ internal fun ProfileContent(
     onBack: () -> Unit,
     onPickPhoto: () -> Unit,
     onSave: (nickname: String, intro: String, onSaved: () -> Unit) -> Unit,
+    photoFailed: Boolean = false,
 ) {
     var nickname by rememberSaveable(profile.nickname) { mutableStateOf(profile.nickname) }
     var intro by rememberSaveable(profile.intro) { mutableStateOf(profile.intro) }
@@ -243,7 +253,7 @@ internal fun ProfileContent(
         },
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            DsAvatar(profile.name.take(1), size = 96.dp, gradient = false)
+            DsAvatar(profile.name.take(1), size = 96.dp, gradient = false, photoUrl = profile.photoUrl)
             Text(
                 "사진 변경",
                 style = DsType.labelBold,
@@ -251,6 +261,7 @@ internal fun ProfileContent(
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).dsClickable(onClick = onPickPhoto)
                     .padding(horizontal = 12.dp, vertical = 15.dp),
             )
+            if (photoFailed) Text("사진을 저장하지 못했어요. 다른 사진으로 다시 시도해 주세요.", style = DsType.caption, color = Ds.colors.danger)
         }
         DsTextField(nickname, { nickname = it.take(20) }, label = "닉네임", helper = "닉네임은 30일에 한 번 바꿀 수 있어요")
         Spacer(Modifier.height(16.dp))

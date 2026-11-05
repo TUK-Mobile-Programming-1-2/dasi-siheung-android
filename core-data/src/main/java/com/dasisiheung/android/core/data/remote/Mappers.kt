@@ -134,6 +134,7 @@ private fun spaceBase(
     id: Long, title: String, region: String?, address: String, thumbnailUrl: String?, dailyPrice: Int, areaSqm: Double,
     theme: String?, activityTypes: List<String>, lat: Double, lng: Double, rating: Double, reviewCount: Int,
     facilities: Set<Facility>, photos: List<String>, host: SpaceHost, rules: List<String>, equipment: List<Equipment>,
+    maxCapacity: Int?, priceNegotiable: Boolean,
 ): Space {
     val r = region.toRegion()
     val (mapX, mapY) = mapPosition(lat, lng)
@@ -144,10 +145,10 @@ private fun spaceBase(
         region = r,
         activities = activityTypes.mapNotNull { it.toActivityType() },
         areaM2 = areaSqm.roundToInt(),
-        capacity = 0, // 서버에 수용 인원이 없다(0 = 정보 없음)
+        capacity = maxCapacity ?: 0, // 서버가 정하지 않은 공간은 null(0 = 정보 없음)
         pricePerUnit = dailyPrice.takeIf { it > 0 },
         priceUnit = "일",
-        negotiable = true, // 서버: 신청자·제공자 모두 가격 제안(역제안)을 보낼 수 있다
+        negotiable = priceNegotiable, // false면 정가로만 신청할 수 있고 가격 제안은 409 PRICE_NEGOTIATION_NOT_ALLOWED
         rating = rating,
         reviewCount = reviewCount,
         highlights = listOfNotNull(theme.themeLabel()),
@@ -172,9 +173,14 @@ private fun spaceBase(
 /** 대화방은 공간마다 하나다. 대화방 번호는 대화를 열어야 알 수 있어, 우선 공간 번호로 가리키고 [RemoteChatRoomRepository]가 연다. */
 fun spaceConversationRef(spaceId: Long): String = "space-$spaceId"
 
+/** 신청에서 대화를 가리킨다. 서버가 대화 번호를 주면 그 번호를, 아직 없으면(null) 신청 번호로 가리켰다가 처음 열 때 만든다. */
+fun applicationConversationRef(applicationId: Long, conversationId: Long?): String =
+    conversationId?.toString() ?: "application-$applicationId"
+
 fun SpaceSummaryDto.toSpace(): Space = spaceBase(
     id, title, region, address, thumbnailUrl, dailyPrice, areaSqm, commercialTheme, activityTypes, latitude, longitude,
     ratingAverage, reviewCount, emptySet(), emptyList(), SpaceHost("", "", spaceConversationRef(id)), emptyList(), emptyList(),
+    maxCapacity, priceNegotiable,
 )
 
 fun SpaceDetailDto.toSpace(): Space {
@@ -185,7 +191,10 @@ fun SpaceDetailDto.toSpace(): Space {
         ratingAverage, reviewCount, facilitySet, photos.sortedBy { it.sortOrder }.map { it.url },
         SpaceHost(provider?.name.orEmpty().ifBlank { "공간 제공자" }, "", spaceConversationRef(id)),
         rules.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() },
-        facilitySet.map { Equipment(it.label, "", EquipmentStatus.INCLUDED) },
+        // 제공자가 적은 비품(이름·수량)을 먼저, 그다음 보유 시설을 '포함'으로 보인다.
+        equipment.map { Equipment(it.name, "${it.quantity}개", EquipmentStatus.INCLUDED) } +
+            facilitySet.map { Equipment(it.label, "", EquipmentStatus.INCLUDED) },
+        maxCapacity, priceNegotiable,
     )
 }
 
@@ -242,7 +251,7 @@ fun ApplicationDto.toApplication(): Application {
         proposedPrice = pendingOfferAmount ?: totalPrice,
         appliedAt = createdAt.dotDate(),
         status = status,
-        conversationId = s?.id?.let { spaceConversationRef(it) }.orEmpty(),
+        conversationId = applicationConversationRef(id, conversationId),
         finalPrice = totalPrice.takeIf { agreed },
         rejectReason = statusReason.takeIf { status == ApplicationStatus.REJECTED },
         conflictAt = decidedAt.dotDate().takeIf { status == ApplicationStatus.AUTO_CLOSED && it.isNotEmpty() },
@@ -270,7 +279,7 @@ fun ApplicationSummaryDto.toApplication(): Application {
         proposedPrice = totalPrice,
         appliedAt = createdAt.dotDate(),
         status = status,
-        conversationId = spaceConversationRef(spaceId),
+        conversationId = applicationConversationRef(id, conversationId),
         finalPrice = totalPrice.takeIf { agreed },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
         thumbnailUrl = ImageUrls.resolve(thumbnailUrl),

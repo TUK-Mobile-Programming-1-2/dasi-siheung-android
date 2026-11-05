@@ -5,6 +5,7 @@ import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
 import com.dasisiheung.android.core.data.loadInto
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.data.common.FakeAccountRepository
 import com.dasisiheung.android.core.data.common.FakePhotoRecordRepository
@@ -58,6 +59,46 @@ class CommonViewModelsTest {
     @Test fun `안읽음 배지는 99 초과 시 99+`() {
         assertEquals("99", unreadLabel(99))
         assertEquals("99+", unreadLabel(100))
+    }
+
+    /** 서버가 돌려주는 대화 목록을 테스트에서 바꿀 수 있는 가짜 저장소. */
+    private class MutableChats(var list: List<Conversation>) : ChatRepository {
+        override suspend fun conversations() = list
+    }
+
+    private fun conv(id: String, last: String, unread: Int) =
+        Conversation(id, "제공자", last, "10:00", unread, AccountRole.PROVIDER, "공간", "", 0L to 0L)
+
+    @Test fun `채팅 목록은 새로고침하면 마지막 메시지와 안읽음 숫자가 바뀐다`() = runTest(dispatcher) {
+        val chats = MutableChats(listOf(conv("1", "예전 메시지", 2)))
+        val vm = ChatListViewModel(chats)
+        advanceUntilIdle()
+        assertEquals(LoadState.Loaded(listOf(conv("1", "예전 메시지", 2))), vm.state.value)
+
+        chats.list = listOf(conv("1", "방금 보낸 메시지", 0))
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(LoadState.Loaded(listOf(conv("1", "방금 보낸 메시지", 0))), vm.state.value)
+    }
+
+    @Test fun `새로고침이 실패해도 지금 목록은 그대로 둔다`() = runTest(dispatcher) {
+        val chats = MutableChats(listOf(conv("1", "메시지", 1)))
+        val vm = ChatListViewModel(object : ChatRepository {
+            var calls = 0
+            override suspend fun conversations(): List<Conversation> = if (calls++ == 0) chats.list else error("network")
+        })
+        advanceUntilIdle()
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(LoadState.Loaded(listOf(conv("1", "메시지", 1))), vm.state.value)
+    }
+
+    @Test fun `대화방을 열면 그 대화의 안읽음 표시가 바로 사라진다`() = runTest(dispatcher) {
+        val vm = ChatListViewModel(MutableChats(listOf(conv("1", "a", 3), conv("2", "b", 5))))
+        advanceUntilIdle()
+        vm.markRead("1")
+        val list = (vm.state.value as LoadState.Loaded).data
+        assertEquals(listOf(0, 5), list.map { it.unread })
     }
 
     @Test fun `채팅 필터는 상대 유형으로 거른다`() {

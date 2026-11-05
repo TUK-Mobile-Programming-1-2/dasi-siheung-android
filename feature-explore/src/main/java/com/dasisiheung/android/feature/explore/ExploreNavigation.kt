@@ -191,6 +191,7 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
                 onAgreementApplied = { appId, agreement ->
                     nav.navigate(ExploreRoutes.done(DoneKind.PriceAgreed, appId, agreementSummary(agreement.price, agreement.condition)))
                 },
+                onOpenSpace = { nav.navigate(ExploreRoutes.space(it)) },
             ),
         )
     }

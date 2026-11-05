@@ -14,6 +14,8 @@ data class MyProfile(
     val maskedPhone: String,
     /** 확정된 예약이 있으면 탈퇴할 수 없다. */
     val hasConfirmedReservation: Boolean,
+    /** 프로필 사진. 서버에 프로필 사진 API가 없어 이 기기에만 저장된 파일 주소다. 없으면 이름 첫 글자를 보인다. */
+    val photoUrl: String? = null,
 )
 
 /** 설정 > 알림. 서버에 저장하고 방해금지 시간도 서버가 지킨다. 시각은 0~24시. */

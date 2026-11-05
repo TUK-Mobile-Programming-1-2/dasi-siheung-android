@@ -171,7 +171,8 @@ private fun WriteForm(draft: PostDraft, onChange: ((PostDraft) -> PostDraft) -> 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("게시글 분류 (필수)", style = DsType.label, color = c.text)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PostCategory.entries.forEach { cat ->
+                // 공지는 관리자만 쓸 수 있다(서버: NOTICE_ADMIN_ONLY, openapi3.yaml).
+                PostCategory.entries.filter { it != PostCategory.NOTICE }.forEach { cat ->
                     DsChip(cat.label, draft.category == cat, { onChange { it.copy(category = cat) } })
                 }
             }

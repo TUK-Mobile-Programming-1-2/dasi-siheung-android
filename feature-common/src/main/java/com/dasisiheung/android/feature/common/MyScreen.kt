@@ -119,7 +119,7 @@ private fun ProfileHeader(profile: MyProfile, onAccountInfo: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DsAvatar(profile.name.take(1), size = 60.dp)
+        DsAvatar(profile.name.take(1), size = 60.dp, photoUrl = profile.photoUrl)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(profile.name, style = DsType.headingL, color = c.text)

@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 interface AccountRepository {
     val profile: StateFlow<MyProfile>
     suspend fun updateProfile(nickname: String, intro: String)
+    /** 프로필 사진을 바꾼다. [uri]는 사진 선택기가 준 주소. 서버 API가 없어 이 기기에만 저장한다. */
+    suspend fun setProfilePhoto(uri: String)
     suspend fun requestPhoneCode(phone: String)
     suspend fun changePhone(phone: String, code: String)
     /** 서버 검증 실패는 [FieldErrorException]으로 던진다. */

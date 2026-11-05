@@ -24,6 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +57,9 @@ import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.R as UiR
 
+/** 대화 목록을 보는 동안 새로고침하는 간격. */
+private const val CHAT_LIST_POLL_MS = 5_000L
+
 /**
  * COM-06 1:1 대화 목록 (+ CONV 불러오는 중, COM-06 대화 없음).
  * 창작자·제공자가 같은 목록 화면을 쓴다. 대화방(USR-06·HST-06)은 각 기능 모듈이 연다.
@@ -65,12 +73,23 @@ fun ChatListScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    // 화면이 보이는 동안: 들어올 때(대화방에서 돌아올 때 포함) 바로, 그 뒤로는 몇 초마다 조용히 새로고침한다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.refresh()
+            while (true) {
+                delay(CHAT_LIST_POLL_MS)
+                viewModel.refresh()
+            }
+        }
+    }
     ChatListContent(
         state = state,
         filter = filter,
         onFilter = viewModel::setFilter,
         onReload = { viewModel.reload() },
-        onOpenConversation = onOpenConversation,
+        onOpenConversation = { id -> viewModel.markRead(id); onOpenConversation(id) },
         onSearch = onSearch,
         onBrowseSpaces = onBrowseSpaces,
     )

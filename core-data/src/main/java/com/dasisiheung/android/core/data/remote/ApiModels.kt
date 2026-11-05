@@ -83,6 +83,8 @@ data class SpaceSummaryDto(
     val activityTypes: List<String> = emptyList(),
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
+    val maxCapacity: Int? = null,
+    val priceNegotiable: Boolean = true,
     val favoriteCount: Int = 0,
     val reviewCount: Int = 0,
     val ratingAverage: Double = 0.0,
@@ -90,6 +92,9 @@ data class SpaceSummaryDto(
 
 @Serializable data class SpacePhotoDto(val id: Long = 0, val url: String = "", val sortOrder: Int = 0)
 @Serializable data class ProviderProfileDto(val id: Long, val name: String = "")
+
+/** 제공자가 빌려주는 비품 한 줄(이름, 수량 1~999). */
+@Serializable data class EquipmentDto(val name: String = "", val quantity: Int = 1)
 
 @Serializable
 data class SpaceDetailDto(
@@ -111,6 +116,9 @@ data class SpaceDetailDto(
     val activityTypes: List<String> = emptyList(),
     val availableDates: List<String> = emptyList(),
     val photos: List<SpacePhotoDto> = emptyList(),
+    val equipment: List<EquipmentDto> = emptyList(),
+    val maxCapacity: Int? = null,
+    val priceNegotiable: Boolean = true,
     val provider: ProviderProfileDto? = null,
     val favoriteCount: Int = 0,
     val reviewCount: Int = 0,
@@ -182,6 +190,8 @@ data class ApplicationDto(
     val listTotalPrice: Int = 0,
     val totalPrice: Int = 0,
     val negotiationStatus: String = "NONE",
+    /** 신청자 ↔ 제공자 1:1 대화 번호. 아직 없으면 null(POST /applications/{id}/conversation 으로 연다). */
+    val conversationId: Long? = null,
     val pendingOfferAmount: Int? = null,
     val offers: List<PriceOfferDto> = emptyList(),
     val createdAt: String? = null,
@@ -202,6 +212,7 @@ data class ApplicationSummaryDto(
     val endDate: String,
     val totalPrice: Int = 0,
     val negotiationStatus: String = "NONE",
+    val conversationId: Long? = null,
     val createdAt: String? = null,
 )
 

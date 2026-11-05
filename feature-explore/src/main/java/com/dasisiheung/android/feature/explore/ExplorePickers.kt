@@ -42,12 +42,16 @@ import com.dasisiheung.android.core.ui.R as UiR
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 
 /*
  * 날짜·인원 고르기. 홈 검색 블록, 공간 상세 '변경', APP-01 이용 날짜·인원 선택이 함께 쓴다.
  * Figma 구현 메모: 날짜는 Material DateRangePicker, 예약 확정일은 선택 불가 + 회색 처리.
  * 정의서: 예약 달력은 이번 달과 다음 달 두 달만 보여 준다.
  */
+
+/** 한 번에 신청할 수 있는 최대 이용 일수(서버 기준). */
+internal const val MAX_RENTAL_DAYS = 30L
 
 private fun LocalDate.toMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
@@ -100,12 +104,15 @@ internal fun DateRangeDialog(
     )
     val startMillis = state.selectedStartDateMillis
     val endMillis = state.selectedEndDateMillis
+    // 서버 기준: 한 번에 신청할 수 있는 기간은 최대 30일이다(openapi3.yaml).
+    val tooLong = startMillis != null && endMillis != null &&
+        ChronoUnit.DAYS.between(startMillis.toLocalDate(), endMillis.toLocalDate()) + 1 > MAX_RENTAL_DAYS
     DatePickerDialog(
         onDismissRequest = onDismiss,
         colors = colors,
         confirmButton = {
             TextButton(
-                enabled = startMillis != null && endMillis != null,
+                enabled = startMillis != null && endMillis != null && !tooLong,
                 onClick = { onConfirm(startMillis!!.toLocalDate(), endMillis!!.toLocalDate()) },
             ) { Text("확인", style = DsType.labelBold, color = c.pointText) }
         },
@@ -115,7 +122,13 @@ internal fun DateRangeDialog(
             state = state,
             colors = colors,
             showModeToggle = false,
-            title = { Text("이용 날짜", style = DsType.labelBold, color = c.textSub, modifier = Modifier.padding(start = 24.dp, top = 16.dp)) },
+            title = {
+                Text(
+                    if (tooLong) "최대 ${MAX_RENTAL_DAYS}일까지 고를 수 있어요" else "이용 날짜",
+                    style = DsType.labelBold, color = if (tooLong) c.danger else c.textSub,
+                    modifier = Modifier.padding(start = 24.dp, top = 16.dp),
+                )
+            },
             modifier = Modifier.height(480.dp),
         )
     }

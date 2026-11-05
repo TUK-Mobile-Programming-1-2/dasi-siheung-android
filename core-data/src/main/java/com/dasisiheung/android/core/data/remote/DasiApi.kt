@@ -37,6 +37,8 @@ interface DasiApi {
         @Query("maxPrice") maxPrice: Int? = null,
         @Query("facilities") facilities: List<String>? = null,
         @Query("keyword") keyword: String? = null,
+        @Query("headcount") headcount: Int? = null,
+        @Query("negotiableOnly") negotiableOnly: Boolean? = null,
         @Query("sort") sort: String? = null,
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20,
@@ -66,6 +68,7 @@ interface DasiApi {
     @POST("api/v1/applications/{id}/cancel") suspend fun cancelApplication(@Path("id") id: Long, @Body body: CancelApplicationRequest): ApiResult<ApplicationDto>
     @POST("api/v1/applications/{id}/offers") suspend fun offer(@Path("id") id: Long, @Body body: PriceOfferRequest): ApiResult<ApplicationDto>
     @POST("api/v1/applications/{id}/offers/accept") suspend fun acceptOffer(@Path("id") id: Long): ApiResult<ApplicationDto>
+    @POST("api/v1/applications/{id}/conversation") suspend fun openApplicationConversation(@Path("id") id: Long): ApiResult<ConversationDto>
     @GET("api/v1/applications/{id}/activity-photos") suspend fun activityPhotos(@Path("id") id: Long): ApiResult<List<ActivityPhotoDto>>
 
     // ───── 후기 ─────

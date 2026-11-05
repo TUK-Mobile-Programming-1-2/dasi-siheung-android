@@ -438,18 +438,28 @@ fun DsHeroIcon(@DrawableRes icon: Int, tint: Color, background: Color, modifier:
     }
 }
 
-/** 이름 첫 글자 아바타(마이·프로필). */
+/** 이름 첫 글자 아바타(마이·프로필). [photoUrl]이 있으면 사진을 보인다. */
 @Composable
-fun DsAvatar(initial: String, size: Dp, modifier: Modifier = Modifier, gradient: Boolean = true) {
+fun DsAvatar(initial: String, size: Dp, modifier: Modifier = Modifier, gradient: Boolean = true, photoUrl: String? = null) {
     val c = Ds.colors
     // 마이 아바타는 Figma에서 #FFB27A → color/point 그라데이션이다(토큰 없음).
     val bg = if (gradient) Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFB27A), c.point)))
     else Modifier.background(c.pointTint)
     Box(modifier.size(size).clip(CircleShape).then(bg), contentAlignment = Alignment.Center) {
-        Text(
-            initial,
-            style = if (size >= 80.dp) DsType.displayL else DsType.titleL,
-            color = if (gradient) c.onMedia else c.pointText,
-        )
+        if (photoUrl.isNullOrBlank()) {
+            Text(
+                initial,
+                style = if (size >= 80.dp) DsType.displayL else DsType.titleL,
+                color = if (gradient) c.onMedia else c.pointText,
+            )
+        } else {
+            // 프로필 사진이 있으면 이름 첫 글자 대신 사진을 둥글게 채운다.
+            coil3.compose.AsyncImage(
+                model = photoUrl,
+                contentDescription = "프로필 사진",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(size),
+            )
+        }
     }
 }
