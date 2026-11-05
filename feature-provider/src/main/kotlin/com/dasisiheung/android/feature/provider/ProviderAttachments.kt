@@ -24,7 +24,10 @@ data class LocalAttachment(
     val sizeBytes: Long,
     val kind: AttachmentKind,
     val access: AttachmentAccess = AttachmentAccess.LocalSelected,
-) : Serializable
+) : Serializable {
+    // The uri and file name identify a personal document.
+    override fun toString() = "LocalAttachment(kind=$kind, access=$access)"
+}
 
 class LocalAttachmentException(message: String) : Exception(message)
 

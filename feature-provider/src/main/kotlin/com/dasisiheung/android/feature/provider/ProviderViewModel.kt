@@ -45,6 +45,9 @@ data class ProviderUiState(
     val reviewPlanFailed: Boolean = false,
     val registrationAvailable: Boolean = true,
 ) {
+    // Plan, reject reason, error texts and the lists' contents are not printed; the lists redact themselves.
+    override fun toString() = "ProviderUiState(loading=$loading, screen=$screen, spaces=${spaces.size}, requests=${requests.size})"
+
     val screen get() = stack.last()
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
     /** Root tab owning the stack; the bottom bar shows only on that root, never over registration/review flows. */
