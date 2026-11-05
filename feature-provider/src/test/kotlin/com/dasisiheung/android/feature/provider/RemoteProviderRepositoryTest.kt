@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.ServerSession
 import com.dasisiheung.android.core.data.SessionStore
 import com.dasisiheung.android.core.data.SessionTokens
@@ -17,8 +18,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -67,6 +70,7 @@ class RemoteProviderRepositoryTest {
     private val session = ServerSession(store, retrofit.create(), retrofit.create())
     private val remote = providerRemote(server.url("/").toString())
     private val main: ExecutorCoroutineDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val viewModels = ArrayList<ProviderViewModel>()
 
     private fun script(key: String, code: Int, body: String) {
         scripts.getOrPut(key) { ConcurrentLinkedQueue() } += MockResponse.Builder().code(code).body(body).build()
@@ -102,13 +106,20 @@ class RemoteProviderRepositoryTest {
     }
     @After fun tearDown() {
         holds.values.forEach { it.countDown() }
+        // A real executor can still deliver a read or collect session state after an assertion.
+        // Finish those scopes before replacing Dispatchers.Main for the next test.
+        runBlocking(main) {
+            val jobs = viewModels.mapNotNull { it.viewModelScope.coroutineContext[Job] }
+            jobs.forEach { it.cancel() }
+            jobs.joinAll()
+        }
         Dispatchers.resetMain(); main.close(); server.close()
     }
 
     private fun load(spaces: String = page(spaceJson(1)), requests: String = page(summaryJson(5))) {
         script(spacesKey, 200, spaces); script(requestsKey, 200, requests)
     }
-    private fun vm() = ProviderViewModel(repo, SavedStateHandle())
+    private fun vm() = ProviderViewModel(repo, SavedStateHandle()).also { viewModels += it }
     private fun ProviderViewModel.await(condition: (ProviderUiState) -> Boolean) =
         runBlocking { withTimeout(5_000) { state.first(condition) } }
     private fun ProviderViewModel.loaded() = await { !it.loading && it.error == null }
