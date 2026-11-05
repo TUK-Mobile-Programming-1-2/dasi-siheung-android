@@ -1,9 +1,5 @@
 package com.dasisiheung.android.feature.common
 
-import android.content.res.Configuration
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.tooling.preview.Preview
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.BlockedUser
 import com.dasisiheung.android.core.data.common.Conversation
@@ -14,29 +10,11 @@ import com.dasisiheung.android.core.data.common.Notice
 import com.dasisiheung.android.core.data.common.ReportReason
 import com.dasisiheung.android.core.data.common.ReportStatus
 import com.dasisiheung.android.core.data.common.ReportTarget
-import com.dasisiheung.android.core.ui.DasiTheme
 
 /*
  * Compose @Preview 전용 예시 데이터. 앱 실행 중에는 쓰지 않는다.
  * 문구는 core-data의 Fake*Repository(Figma 시안 예시)와 맞춰 둔다.
  */
-
-/**
- * 화면 하나를 라이트·다크 두 장으로 그린다. 크기는 피그마 프레임(360×780)과 같다.
- * 피그마 '02 공통' 페이지의 모든 화면이 Light/Dark 한 쌍이라 Preview도 항상 둘 다 본다.
- */
-@Preview(name = "Light", group = "Light", showBackground = true, widthDp = 360, heightDp = 780)
-@Preview(
-    name = "Dark", group = "Dark", showBackground = true, widthDp = 360, heightDp = 780,
-    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
-)
-internal annotation class LightDarkPreview
-
-/** Preview를 앱과 같은 테마(색·글꼴)로 감싼다. 라이트·다크는 [LightDarkPreview]의 uiMode를 따른다. */
-@Composable
-internal fun PreviewTheme(content: @Composable () -> Unit) {
-    DasiTheme(darkTheme = isSystemInDarkTheme(), content = content)
-}
 
 internal val previewProfile = MyProfile(
     name = "홍길동",

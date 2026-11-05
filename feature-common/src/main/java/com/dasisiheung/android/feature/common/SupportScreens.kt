@@ -1,5 +1,12 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsSubmittingOverlay
+import com.dasisiheung.android.core.ui.LightDarkPreview
+import com.dasisiheung.android.core.ui.PreviewTheme
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -98,10 +105,10 @@ fun BlockedUsersScreen(onBack: () -> Unit, viewModel: BlockedUsersViewModel = hi
 /** [BlockedUsersScreen]의 UI. */
 @Composable
 internal fun BlockedUsersContent(state: LoadState<List<BlockedUser>>, onBack: () -> Unit, onUnblock: (String) -> Unit) {
-    SubScreen(title = "차단한 사용자", onBack = onBack, scroll = false) {
+    DsSubScreen(title = "차단한 사용자", onBack = onBack, scroll = false) {
         val s = state
         if (s is LoadState.Loaded && s.data.isEmpty()) {
-            StatusBody(
+            DsStatusBody(
                 icon = UiR.drawable.ic_block,
                 tint = Ds.colors.textSub,
                 background = Ds.colors.surface,
@@ -136,7 +143,7 @@ fun NoticesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: Notic
 /** [NoticesScreen]의 UI. */
 @Composable
 internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    SubScreen(title = "공지사항", onBack = onBack) {
+    DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state) { list ->
             list.forEach { n ->
@@ -167,7 +174,7 @@ fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticesV
 /** [NoticeDetailScreen]의 UI. */
 @Composable
 internal fun NoticeDetailContent(noticeId: String, state: LoadState<List<Notice>>, onBack: () -> Unit) {
-    SubScreen(title = "공지사항", onBack = onBack) {
+    DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state) { list ->
             val n: Notice? = list.firstOrNull { it.id == noticeId }
@@ -204,7 +211,7 @@ fun FaqScreen(onBack: () -> Unit, viewModel: FaqViewModel = hiltViewModel()) {
 @Composable
 internal fun FaqContent(state: LoadState<List<Faq>>, onBack: () -> Unit, initialExpanded: Int = 0) {
     var expanded by rememberSaveable { mutableIntStateOf(initialExpanded) }
-    SubScreen(title = "자주 묻는 질문", onBack = onBack) {
+    DsSubScreen(title = "자주 묻는 질문", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state) { list ->
             list.forEachIndexed { i, faq ->
@@ -274,9 +281,9 @@ internal fun InquiryContent(
     var type by rememberSaveable { mutableStateOf(InquiryTypes.first()) }
     var content by rememberSaveable { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
-    val toast = rememberToastState(initialToast)
+    val toast = rememberDsToastState(initialToast)
 
-    SubScreen(
+    DsSubScreen(
         title = "1:1 문의",
         onBack = onBack,
         toast = toast,
@@ -331,7 +338,7 @@ internal fun InquiryContent(
         Spacer(Modifier.height(16.dp))
         Text("평일 10:00~18:00에 순서대로 답변해요. 답변이 오면 알림으로 알려 드려요.", style = DsType.caption, color = Ds.colors.textSub)
     }
-    SubmittingOverlay(busy)
+    DsSubmittingOverlay(busy)
 }
 
 /** 점선 테두리 추가 칸(사진 추가). */
@@ -369,7 +376,7 @@ fun MyReportsScreen(onBack: () -> Unit, viewModel: MyReportsViewModel = hiltView
 /** [MyReportsScreen]의 UI. */
 @Composable
 internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit) {
-    SubScreen(title = "내 신고 내역", onBack = onBack) {
+    DsSubScreen(title = "내 신고 내역", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state) { list ->
             if (list.isEmpty()) Text("신고한 내역이 없어요.", style = DsType.body, color = Ds.colors.textSub)
@@ -418,7 +425,7 @@ enum class CommonDoc(val route: String, val title: String, val effective: String
 
 @Composable
 fun DocumentScreen(doc: CommonDoc, onBack: () -> Unit) {
-    SubScreen(title = doc.title, onBack = onBack) {
+    DsSubScreen(title = doc.title, onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         Text("시행일 ${doc.effective}", style = DsType.caption, color = Ds.colors.textSub)
         doc.sections.forEach { (h, body) ->
@@ -450,7 +457,7 @@ private val libraries = listOf(
 
 @Composable
 fun LicensesScreen(onBack: () -> Unit, onOpen: (LicenseKind) -> Unit) {
-    SubScreen(title = "오픈소스 라이선스", onBack = onBack) {
+    DsSubScreen(title = "오픈소스 라이선스", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         libraries.forEach { (name, kind) -> DsListRow(name, subtitle = kind.title, onClick = { onOpen(kind) }) }
     }
@@ -459,7 +466,7 @@ fun LicensesScreen(onBack: () -> Unit, onOpen: (LicenseKind) -> Unit) {
 @Composable
 fun LicenseDetailScreen(kind: LicenseKind, onBack: () -> Unit) {
     val context = LocalContext.current
-    SubScreen(title = kind.title, onBack = onBack) {
+    DsSubScreen(title = kind.title, onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         Text(kind.intro, style = DsType.body, color = Ds.colors.text)
         Spacer(Modifier.height(16.dp))

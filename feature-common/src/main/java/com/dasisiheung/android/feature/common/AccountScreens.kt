@@ -1,5 +1,11 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsStatusScreen
+import com.dasisiheung.android.core.ui.DsStatusTone
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsSubmittingOverlay
+import com.dasisiheung.android.core.ui.LightDarkPreview
+import com.dasisiheung.android.core.ui.PreviewTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,10 +104,10 @@ internal fun AccountInfoContent(
 
     when (event) {
         AccountUiEvent.PasswordChanged -> {
-            StatusScreen(
+            DsStatusScreen(
                 topTitle = "비밀번호 변경",
                 icon = UiR.drawable.ic_check,
-                tone = StatusTone.Positive,
+                tone = DsStatusTone.Positive,
                 title = "비밀번호를 바꿨어요",
                 message = "다음 로그인부터 새 비밀번호를 써 주세요.",
                 primaryLabel = "계정 정보로",
@@ -111,10 +117,10 @@ internal fun AccountInfoContent(
             return
         }
         AccountUiEvent.Withdrawn -> {
-            StatusScreen(
+            DsStatusScreen(
                 topTitle = "회원 탈퇴",
                 icon = UiR.drawable.ic_check,
-                tone = StatusTone.Positive,
+                tone = DsStatusTone.Positive,
                 title = "탈퇴 신청을 받았어요",
                 message = "계정 정보는 개인정보 처리방침에 따라\n30일 보관 후 파기돼요.",
                 primaryLabel = "시작 화면으로",
@@ -126,7 +132,7 @@ internal fun AccountInfoContent(
         else -> Unit
     }
 
-    SubScreen(title = "계정 정보", onBack = onBack) {
+    DsSubScreen(title = "계정 정보", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         DsInfoBox {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +204,7 @@ internal fun AccountInfoContent(
             onDismiss = onConsumeEvent,
         )
     }
-    SubmittingOverlay(busy)
+    DsSubmittingOverlay(busy)
 }
 
 /** SET-01 프로필 관리. 닉네임은 30일에 한 번 바꿀 수 있다. */
@@ -228,7 +234,7 @@ internal fun ProfileContent(
     var intro by rememberSaveable(profile.intro) { mutableStateOf(profile.intro) }
     val toast = rememberDsToastState()
 
-    SubScreen(
+    DsSubScreen(
         title = "프로필 관리",
         onBack = onBack,
         toast = toast,
@@ -280,9 +286,9 @@ internal fun PhoneChangeContent(
     onSubmit: () -> Unit,
     initialToast: String? = null,
 ) {
-    val toast = rememberToastState(initialToast)
+    val toast = rememberDsToastState(initialToast)
 
-    SubScreen(
+    DsSubScreen(
         title = "휴대폰 번호 변경",
         onBack = onBack,
         toast = toast,
@@ -340,7 +346,7 @@ internal fun DndContent(
     // "start"(시작 시간) 또는 "end"(종료 시간) 선택 시트를 연다.
     var picking by rememberSaveable { mutableStateOf(initialPicking) }
 
-    SubScreen(title = "방해금지 시간", onBack = onBack) {
+    DsSubScreen(title = "방해금지 시간", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         DsListRow(
             "방해금지 사용",

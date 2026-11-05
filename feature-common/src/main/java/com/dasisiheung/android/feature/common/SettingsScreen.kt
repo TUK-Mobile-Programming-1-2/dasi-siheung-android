@@ -1,5 +1,10 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsSubmittingOverlay
+import com.dasisiheung.android.core.ui.LightDarkPreview
+import com.dasisiheung.android.core.ui.PreviewTheme
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -110,10 +115,10 @@ internal fun SettingsContent(
 ) {
     val cache = cacheBytes
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
-    val toast = rememberToastState(initialToast)
+    val toast = rememberDsToastState(initialToast)
     val other = if (profile.role == AccountRole.CREATOR) AccountRole.PROVIDER else AccountRole.CREATOR
 
-    SubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
+    DsSubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
         Spacer(Modifier.height(16.dp))
         Group("계정") {
             DsListRow("프로필 관리", subtitle = "사진·닉네임·소개", onClick = actions.onProfile)
@@ -204,7 +209,7 @@ internal fun SettingsContent(
             onDismiss = { dialog = null },
         )
     }
-    SubmittingOverlay(busy)
+    DsSubmittingOverlay(busy)
 }
 
 internal const val DIALOG_LOGOUT = "logout"
