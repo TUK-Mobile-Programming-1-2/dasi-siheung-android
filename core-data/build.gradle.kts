@@ -11,6 +11,11 @@ plugins {
 // Defaults to the Cloudtype backend; -PdasiApiBaseUrl overrides it.
 val releaseApiBaseUrl = providers.gradleProperty("dasiApiBaseUrl")
     .getOrElse("https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app/")
+// Debug defaults to the emulator host; -PdasiDebugApiBaseUrl=<https base URL ending in /> points a device build at a real server.
+val debugApiBaseUrl = providers.gradleProperty("dasiDebugApiBaseUrl").getOrElse("http://10.0.2.2:8080/")
+require(debugApiBaseUrl.endsWith("/") && debugApiBaseUrl.none { it == '\"' || it == '\\' || it.isISOControl() }) {
+    "dasiDebugApiBaseUrl must end in / and contain no quotes, backslashes or control characters."
+}
 val releaseApiUri = runCatching { URI(releaseApiBaseUrl) }.getOrNull()
 require(releaseApiUri != null && releaseApiUri.scheme == "https" &&
     !releaseApiUri.host.isNullOrBlank() && releaseApiUri.rawUserInfo == null &&
@@ -26,7 +31,7 @@ android {
     buildFeatures { buildConfig = true }
     buildTypes {
         // Emulator reaches the host machine's local backend at 10.0.2.2.
-        debug { buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/\"") }
+        debug { buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"") }
         release { buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"") }
     }
 }
