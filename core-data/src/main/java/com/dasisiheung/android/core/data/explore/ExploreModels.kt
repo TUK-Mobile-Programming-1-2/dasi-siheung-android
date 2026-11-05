@@ -89,6 +89,8 @@ data class Space(
     val markerLabel: String,
     /** 대관 단위(일). 공간 상세 '대관 단위'에 보인다. */
     val rentUnitDays: Int = 1,
+    /** 제공자가 공개를 잠시 멈춘 공간. 탐색에는 안 보이고, 찜한 공간(ACT-03)에는 '지금은 비공개예요'로 남는다. */
+    val paused: Boolean = false,
 )
 
 /** 목록 한 페이지. 정의서 로딩 정책: 20개씩, 끝에서 3개 남으면 다음 페이지. */
@@ -166,6 +168,11 @@ data class Application(
     /** 자동 마감(USR-05 자동 마감) 때: 겹친 다른 신청이 확정된 날, 남아 있는 예약 가능 날짜. */
     val conflictAt: String? = null,
     val remainingDates: List<LocalDate> = emptyList(),
+    /**
+     * 제공자가 이용 완료를 누른 날. 정의서: 이때 후기 요청이 가고 14일 기한이 시작된다.
+     * 없으면 이용 마지막 날([end])로 본다.
+     */
+    val completedAt: LocalDate? = null,
 ) {
     val days: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 }

@@ -70,6 +70,15 @@ val FakeSpaces: List<Space> = listOf(
     ),
 )
 
+/**
+ * 제공자가 공개를 잠시 멈춘 공간(05 ACT-03 '정왕역 창고형 팝업터'). 탐색 목록에는 나오지 않고
+ * 이미 찜한 사람의 찜한 공간에만 '지금은 비공개예요'로 남는다.
+ */
+val FakePausedSpace: Space = FakeSpaces[3].copy(
+    id = "s99", name = "정왕역 창고형 팝업터", activities = listOf(ActivityType.POPUP, ActivityType.EXHIBIT),
+    areaM2 = 95, capacity = 30, pricePerUnit = 35_000, highlights = emptyList(), emoji = "📦", paused = true,
+)
+
 /** 지역·분류를 섞어 목록을 24곳으로 늘린다(지연 로딩 예시). */
 private val allSpaces: List<Space> = FakeSpaces + (1..18).map { i ->
     val base = FakeSpaces[i % FakeSpaces.size]
@@ -89,6 +98,7 @@ private val booked: Set<LocalDate> = listOf(7, 8, 14, 15, 21).map { LocalDate.of
     listOf(12, 13, 24, 25).map { LocalDate.of(2026, 12, it) }.toSet()
 
 private fun Space.matches(f: SpaceFilter): Boolean {
+    if (paused) return false
     val k = f.keyword.trim()
     if (k.isNotEmpty() && !name.contains(k) && activities.none { it.label.contains(k) } && !region.label.contains(k)) return false
     if (f.regions.isNotEmpty() && region !in f.regions) return false
@@ -106,7 +116,8 @@ private fun Space.matches(f: SpaceFilter): Boolean {
 }
 
 class FakeSpaceRepository : SpaceRepository {
-    private val favs = MutableStateFlow(setOf<String>())
+    /** 넣은 순서를 지키는 Set(마지막이 가장 최근에 찜한 공간). 처음 값은 Figma ACT-03 예시다. */
+    private val favs = MutableStateFlow<Set<String>>(linkedSetOf("s99", "s2", "s1"))
     override val favorites: StateFlow<Set<String>> = favs.asStateFlow()
     private val recent = MutableStateFlow(listOf("팝업", "공방"))
     override val recentSearches: StateFlow<List<String>> = recent.asStateFlow()
@@ -128,7 +139,7 @@ class FakeSpaceRepository : SpaceRepository {
 
     override suspend fun space(id: String): Space? {
         delay(FAKE_LATENCY)
-        return allSpaces.firstOrNull { it.id == id }
+        return allSpaces.firstOrNull { it.id == id } ?: FakePausedSpace.takeIf { it.id == id }
     }
 
     override suspend fun popular(): List<Space> {
@@ -236,6 +247,19 @@ val FakeApplications: List<Application> = listOf(
     Application("a5", "20261016-01", "s1", "배곧 아브뉴프랑 팝업A", "🏬", 0xFFF7D9C2 to 0xFFE7A47C, "팝업 판매 · 공예품",
         LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 3), 20, 80_000, "2026.10.16 10:20", ApplicationStatus.AUTO_CLOSED, "c1",
         conflictAt = "2026.10.18", remainingDates = listOf(LocalDate.of(2026, 11, 1))),
+    // 05 내 활동: 어제 이용 완료 처리돼 후기를 쓸 수 있는 신청(ACT-01 '후기 작성 · 13일 남음'). 날짜는 오늘 기준이다.
+    Application("a6", "20260930-02", "s2", "정왕역 인근 공방 갤러리", "🎨", 0xFFD7E8DA to 0xFF93BFA0, "체험 클래스 · 원데이 클래스",
+        LocalDate.now().minusDays(2), LocalDate.now().minusDays(2), 8, 40_000, "2026.09.30", ApplicationStatus.COMPLETED, "c3",
+        finalPrice = 40_000, completedAt = LocalDate.now().minusDays(1)),
+    // 05 내 활동: 후기를 이미 쓴 이용(ACT-04 '정왕역 인근 공방 갤러리' 후기).
+    Application("a7", "20261005-01", "s2", "정왕역 인근 공방 갤러리", "🎨", 0xFFD7E8DA to 0xFF93BFA0, "체험 클래스 · 원데이 클래스",
+        LocalDate.of(2026, 10, 10), LocalDate.of(2026, 10, 10), 6, 40_000, "2026.10.05", ApplicationStatus.COMPLETED, "c3",
+        finalPrice = 40_000, completedAt = LocalDate.of(2026, 10, 11)),
+)
+
+/** 내 신청 내역 정렬: 할 일이 남은 신청(검토 중·확정)을 위로, 끝난 신청을 아래로. */
+private val MY_APPLICATION_ORDER = listOf(
+    ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED,
 )
 
 class FakeApplicationRepository(
@@ -281,6 +305,13 @@ class FakeApplicationRepository(
     override suspend fun application(id: String): Application? {
         delay(FAKE_LATENCY)
         return apps.value[id]
+    }
+
+    override suspend fun myApplications(): List<Application> {
+        delay(FAKE_LATENCY)
+        return apps.value.values
+            .filter { it.status != ApplicationStatus.REJECTED && it.status != ApplicationStatus.CANCELED }
+            .sortedWith(compareBy<Application> { MY_APPLICATION_ORDER.indexOf(it.status) }.thenByDescending { it.appliedAt })
     }
 
     override suspend fun cancelApplication(id: String) {

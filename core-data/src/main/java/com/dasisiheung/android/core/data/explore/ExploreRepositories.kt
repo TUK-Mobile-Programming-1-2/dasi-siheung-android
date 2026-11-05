@@ -50,6 +50,11 @@ interface ApplicationRepository {
     /** 신청서를 보낸다. 실패하면 예외를 던지고 작성 중 내용은 그대로 남는다. */
     suspend fun submit(): Application
     suspend fun application(id: String): Application?
+    /**
+     * 내 신청 내역(05 ACT-01). 거절·취소된 신청은 뺀다
+     * (정의서 보류 항목: 거절 처리 방식이 정해질 때까지 모의 구현은 거절한 신청을 목록에서 뺀다).
+     */
+    suspend fun myApplications(): List<Application>
     /** 승인 전 신청 취소. 정의서: 승인 전에는 언제든 취소할 수 있고 제공자에게 알림이 간다. */
     suspend fun cancelApplication(id: String)
     /** 확정된 예약 취소. 이용 3일 전이 지났으면 [CancelResult.NEEDS_NEGOTIATION]. */

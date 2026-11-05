@@ -122,6 +122,28 @@ fun DsTopBar(
     }
 }
 
+/**
+ * v3/TopBar Type=Home(제목 + 알림). 높이 56, 직각, 제목 v3/Title. 내 활동처럼 탭 루트 화면 위에 쓴다.
+ * 상태바 인셋을 스스로 처리한다.
+ */
+@Composable
+fun DsTopBarHome(
+    title: String,
+    onNotifications: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(start = DsSpace.gutter, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = DsType.title, color = Ds.colors.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DsIconButton(R.drawable.ic_bell, contentDescription = "알림", onClick = onNotifications)
+        }
+    }
+}
+
 /** 탭 루트 화면 머리(마이·채팅). 제목 v3/Display + 오른쪽 아이콘 버튼. */
 @Composable
 fun DsTabHeader(
@@ -202,12 +224,21 @@ fun DsChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
     }
 }
 
-/** 설정 > 화면 모드처럼 하나만 고르는 세그먼트. 트랙 color/surface, 높이 48. */
+/**
+ * 설정 > 화면 모드처럼 하나만 고르는 세그먼트. 트랙 color/surface, 높이 48.
+ * 회색 면 위에 놓일 때(04 글쓰기 거래 정보)는 [track]을 color/surface-raised로 바꾼다.
+ */
 @Composable
-fun DsSegmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun DsSegmented(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    track: Color = Ds.colors.surface,
+) {
     val c = Ds.colors
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(4.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(track).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
