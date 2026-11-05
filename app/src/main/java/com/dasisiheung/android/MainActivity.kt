@@ -209,7 +209,15 @@ private fun CreatorApp(
             if (selectedTab != null) {
                 val unread by unreadBadge.count.collectAsStateWithLifecycle()
                 DsBottomNavigation(
-                    CreatorNavItem.entries, selectedTab, onSelected = { nav.switchTab(creatorTabs.getValue(it)) },
+                    CreatorNavItem.entries, selectedTab,
+                    onSelected = { tab ->
+                        // 이미 홈 탭(탐색 목록·지도)에 있는데 홈을 또 누르면 메인 홈('어떤 공간을 찾고 있나요?')으로 돌아간다.
+                        if (tab == selectedTab) {
+                            if (tab == CreatorNavItem.Home && route != ExploreRoutes.HOME) nav.goToMainHome()
+                        } else {
+                            nav.switchTab(creatorTabs.getValue(tab))
+                        }
+                    },
                     badges = mapOf(CreatorNavItem.Chat to unread),
                 )
             }
@@ -288,6 +296,11 @@ private fun CreatorApp(
             }
         }
     }
+}
+
+/** 홈 탭 안의 탐색 목록·지도를 닫고 메인 홈으로 돌아간다. 뒤로 스택에 홈이 없으면 홈을 새로 연다. */
+private fun NavHostController.goToMainHome() {
+    if (!popBackStack(ExploreRoutes.HOME, inclusive = false)) navigate(ExploreRoutes.HOME) { launchSingleTop = true }
 }
 
 /** 탭 전환: 탭별 스택·스크롤 위치를 저장하고 복원한다(일반적인 Android 동작). */
