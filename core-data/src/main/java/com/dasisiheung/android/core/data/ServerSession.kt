@@ -66,10 +66,12 @@ class ServerSession(
     /** A refresh for the same member is not a new identity: [SessionSnapshot.scope] advances only when the identity changes. */
     private fun publish(tokens: SessionTokens?) {
         val role = tokens?.role?.toAccountRole()
-        val sameMember = tokens?.memberId == memberId
+        val sameMember = tokens?.memberId != null && tokens.memberId == memberId
+        val expired = !signingOut
+        if (tokens == null) signingOut = false // consumed inside the clear's lock: the revocation that follows runs outside it
         state.update { current ->
             when {
-                tokens == null -> if (current.role == null) current else SessionSnapshot(null, current.scope + 1, expired = !signingOut)
+                tokens == null -> if (current.role == null) current else SessionSnapshot(null, current.scope + 1, expired = expired)
                 sameMember && role == current.role -> current
                 else -> SessionSnapshot(role, current.scope + 1)
             }
@@ -175,9 +177,8 @@ class ServerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            signingOut = false // the clear failed, so publish never consumed it
             SignOutOutcome.Unavailable("secure session store failed")
-        } finally {
-            signingOut = false
         }
     }
 

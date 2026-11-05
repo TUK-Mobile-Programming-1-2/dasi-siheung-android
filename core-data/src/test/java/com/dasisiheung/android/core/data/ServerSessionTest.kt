@@ -205,6 +205,36 @@ class ServerSessionTest {
             next(); assertEquals("/api/v1/auth/logout", next().url.encodedPath)
         }
     }
+    /** The refused response's refresh token is revoked and its access token is never used. */
+    private suspend fun assertRefreshRefused(tokens: SessionTokens, response: String, expired: Boolean = true) {
+        val memory = MemoryStore(tokens)
+        val restored = ServerSession(memory, retrofit.create(), retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+        respond(401, error("EXPIRED_TOKEN")); respond(200, response); respond(200, """{"success":true}""")
+        restored.restore(); restored.verification?.join()
+        next(); assertEquals("/api/v1/auth/refresh", next().url.encodedPath)
+        val revoke = next()
+        assertEquals("/api/v1/auth/logout", revoke.url.encodedPath); assertEquals("""{"refreshToken":"r1"}""", revoke.body?.utf8())
+        assertNull(memory.value); assertNull(restored.role.value); assertEquals(expired, restored.snapshot.value.expired)
+    }
+    @Test fun roleChangedOnRefreshEndsTheSession() = runTest { assertRefreshRefused(stored(), tokenJson(role = "PROVIDER")) }
+    @Test fun memberChangedOnRefreshEndsTheSession() = runTest { assertRefreshRefused(stored(), tokenJson(id = 8)) }
+    @Test fun unsupportedRoleOnRefreshEndsTheSession() = runTest {
+        assertRefreshRefused(stored(), tokenJson(role = "ADMIN"))
+        assertRefreshRefused(stored(), tokenJson(role = "SOMETHING_NEW"))
+        assertRefreshRefused(stored("ADMIN"), tokenJson(role = "ADMIN"), expired = false) // it matches, but has no mobile host
+    }
+    @Test fun storedTokensWithoutAnIdentityCannotRefreshIntoASession() = runTest {
+        assertRefreshRefused(SessionTokens("Bearer", "old-access", "old-refresh"), tokenJson(), expired = false)
+        assertRefreshRefused(SessionTokens("Bearer", "old-access", "old-refresh", null, "USER"), tokenJson())
+        assertRefreshRefused(SessionTokens("Bearer", "old-access", "old-refresh", 7, null), tokenJson(), expired = false)
+    }
+    @Test fun twoMissingMemberIdsAreNotTheSameMember() = runTest {
+        store.value = SessionTokens("Bearer", "old-access", "old-refresh")
+        respond(200, profileJson()); respond(200, """{"success":true}""")
+        restoreAndVerify()
+        assertEquals(SessionSnapshot(null, 1), session.snapshot.value)
+        assertNull(store.value); next(); assertEquals("""{"refreshToken":"old-refresh"}""", next().body?.utf8())
+    }
     @Test fun lateVerificationCannotEndANewerIdentity() = runTest {
         store.value = stored()
         val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
@@ -264,6 +294,33 @@ class ServerSessionTest {
         assertEquals(listOf("old-refresh"), revoked); assertNull(other.role.value)
     }
 
+    @Test fun expiryWhileASignOutIsOnTheWireIsStillAnExpiry() = runTest {
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+        val delegate = retrofit.create<RemoteAuthApi>()
+        val api = object : RemoteAuthApi by delegate {
+            override suspend fun logout(request: RefreshTokenRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>> {
+                entered.complete(Unit); release.await(); return Response.success(Envelope(true))
+            }
+        }
+        val raced = ServerSession(store, api, retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+        respond(200, tokenJson()); raced.login("x@example.com", "p")
+        val signOut = launch { raced.signOut() }; entered.await()
+        respond(200, tokenJson(id = 9, refresh = "r2")); assertEquals(AuthResult.Success, raced.login("y@example.com", "p"))
+        respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
+        raced.restore(); raced.verification?.join()
+        val expired = raced.snapshot.value.expired
+        release.complete(Unit); signOut.join() // before asserting: a failure must not leave the sign-out suspended forever
+        assertNull(store.value); assertTrue(expired)
+    }
+    @Test fun expiryAfterAFailedSignOutIsStillAnExpiry() = runTest {
+        signedIn(); store.failWrites = true
+        assertTrue(session.signOut() is SignOutOutcome.Unavailable)
+        store.failWrites = false
+        respond(401, error("EXPIRED_TOKEN")); respond(401, error("INVALID_REFRESH_TOKEN"))
+        restoreAndVerify()
+        assertNull(store.value); assertTrue(session.snapshot.value.expired)
+    }
+
     // ---- authenticated calls ----
 
     private suspend fun signedInProvider(): SessionSnapshot {
@@ -313,6 +370,24 @@ class ServerSessionTest {
         val second = signedInProvider(); respond(200, """{"success":true}""")
         val ok = session.mutateOnce(second) { session.signOut(); ApiResult.Success("old account", 200) }
         assertEquals(401, (ok as ApiResult.Failure).status) // a success for a gone identity is dropped too
+    }
+
+    /** [followUp]: a mutation's 401 is only reported, so the refresh comes from the /members/me call that follows it. */
+    private suspend fun assertRefreshRefusedDuring(followUp: Boolean = false, call: suspend (SessionSnapshot, suspend (String) -> ApiResult<Unit>) -> ApiResult<Unit>) {
+        val origin = signedInProvider()
+        if (followUp) respond(401, error("EXPIRED_TOKEN"))
+        respond(200, tokenJson(role = "USER", access = "a2", refresh = "r2")); respond(200, """{"success":true}""")
+        var sent = 0
+        assertEquals(401, (call(origin) { sent++; ApiResult.Failure(ApiResult.Kind.SERVER, 401) } as ApiResult.Failure).status)
+        if (followUp) next()
+        assertEquals("/api/v1/auth/refresh", next().url.encodedPath); assertEquals("""{"refreshToken":"r2"}""", next().body?.utf8())
+        assertEquals(1, sent); assertNull(store.value); assertNull(session.role.value); assertTrue(session.snapshot.value.expired)
+    }
+    @Test fun aReadWhoseRefreshChangesTheRoleEndsTheSessionWithoutReplay() = runTest {
+        assertRefreshRefusedDuring { origin, call -> session.read(origin, call) }
+    }
+    @Test fun aMutationWhoseRefreshChangesTheRoleEndsTheSessionWithoutReplay() = runTest {
+        assertRefreshRefusedDuring(followUp = true) { origin, call -> session.mutateOnce(origin, call) }
     }
 
     // ---- secrets ----
