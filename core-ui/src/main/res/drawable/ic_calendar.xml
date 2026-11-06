@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/calendar (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:pathData="M4 3.33333H12C13.1046 3.33333 14 4.22876 14 5.33333V12C14 13.1046 13.1046 14 12 14H4C2.89543 14 2 13.1046 2 12V5.33333C2 4.22876 2.89543 3.33333 4 3.33333Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.33333"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10.6667 2V4.66667M5.33333 2V4.66667M2 6.66667H14"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.33333"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -1,3 +1,12 @@
+*.iml
+.gradle
+/local.properties
+.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
 # Secrets and machine-specific environment (keep sanitized templates)
 .env
 .env.*
@@ -6,6 +15,11 @@
 !.env.sample
 !.env.template
 local.properties
+
+# Kotlin 2.x 빌드 캐시
+.kotlin/
+
+# 앱 서명 키
 secrets.properties
 keystore.properties
 signing.properties
@@ -24,7 +38,6 @@ credentials.json
 
 # Android / Gradle / Kotlin generated output
 .gradle/
-.kotlin/
 **/build/
 .externalNativeBuild/
 .cxx/
@@ -40,10 +53,9 @@ replay_pid*
 # Keep Gradle Wrapper JARs and version catalogs under version control.
 
 # Local IDE and operating-system state
-.idea/
-*.iml
+
 .vscode/
-.DS_Store
+
 ._*
 Thumbs.db
 Desktop.ini

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/chat (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="18"
+    android:viewportHeight="18">
+    <path
+        android:pathData="M15.75 9C15.7444 10.0215 15.478 11.0247 14.9762 11.9144C14.4743 12.8042 13.7536 13.5511 12.8824 14.0844C12.0111 14.6177 11.0181 14.9197 9.99741 14.9618C8.97675 15.0039 7.96224 14.7847 7.05 14.325L3 15L3.825 11.7C3.46696 10.1186 3.75177 8.45983 4.61678 7.08847C5.48179 5.71711 6.85615 4.74554 8.4375 4.3875C10.0189 4.02946 11.6777 4.31427 13.049 5.17928C14.4204 6.04429 15.392 7.41865 15.75 9Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

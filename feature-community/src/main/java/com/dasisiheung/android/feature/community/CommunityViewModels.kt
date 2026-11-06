@@ -1,0 +1,241 @@
+package com.dasisiheung.android.feature.community
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.community.CommunityRepository
+import com.dasisiheung.android.core.data.community.FeedFilter
+import com.dasisiheung.android.core.data.community.Post
+import com.dasisiheung.android.core.data.community.PostCategory
+import com.dasisiheung.android.core.data.community.PostDetail
+import com.dasisiheung.android.core.data.community.PostDraft
+import com.dasisiheung.android.core.data.explore.Region
+import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
+import com.dasisiheung.android.core.data.loadInto
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/*
+ * 04 커뮤니티 ViewModel 모음. 화면(…Content)은 여기서 만든 상태만 받아 그린다.
+ */
+
+// ── COMM-01 동네생활 피드 ───────────────────────────────────
+
+data class FeedState(
+    val first: LoadState<Unit> = LoadState.Pending,
+    val items: List<Post> = emptyList(),
+    val hasMore: Boolean = false,
+    /** 다음 글을 불러오는 중이면 목록 끝에 '다음 게시글을 불러오는 중…'. */
+    val loadingMore: Boolean = false,
+    /** 다음 글 불러오기에 실패하면 목록 끝에 '다시 시도' 버튼. */
+    val moreFailed: Boolean = false,
+)
+
+@HiltViewModel
+class FeedViewModel @Inject constructor(private val repo: CommunityRepository) : ViewModel() {
+    private val _filter = MutableStateFlow(FeedFilter())
+    val filter: StateFlow<FeedFilter> = _filter.asStateFlow()
+    private val _state = MutableStateFlow(FeedState())
+    val state: StateFlow<FeedState> = _state.asStateFlow()
+    val neighborhood: String = repo.neighborhood
+
+    private var page = 0
+    private var job: Job? = null
+
+    init {
+        reload()
+        // 글을 올리거나 지운 뒤 피드로 돌아오면 새로 불러온다.
+        viewModelScope.launch { repo.revision.drop(1).collect { reload() } }
+    }
+
+    /** 분류 칩. 분류를 바꾸면 거래 방식 하위 필터는 '전체'로 돌아간다. */
+    fun selectCategory(category: PostCategory?) {
+        if (_filter.value.category == category) return
+        _filter.update { it.copy(category = category) }
+        reload()
+    }
+
+    /** 거래·대여 안의 하위 필터(전체·양도·대여·구함). */
+    /** 헤더 동네 고르기(생활권). null이면 전체. */
+    fun selectRegion(region: Region?) {
+        if (_filter.value.region == region) return
+        _filter.update { it.copy(region = region) }
+        reload()
+    }
+
+    /** 제목·본문 검색. 빈 검색어면 검색을 풀고 전체 피드로 돌아간다. */
+    fun search(keyword: String) {
+        val k = keyword.trim().take(50)
+        if (_filter.value.keyword == k) return
+        _filter.update { it.copy(keyword = k) }
+        reload()
+    }
+
+    fun reload() {
+        job?.cancel()
+        page = 0
+        val f = _filter.value
+        _state.update { it.copy(first = LoadState.Pending, loadingMore = false, moreFailed = false) }
+        job = viewModelScope.launch {
+            // 정의서 로딩 정책: 300ms 안에 오면 스켈레톤 없이 바로 그린다(깜빡임 방지).
+            val skeleton = launch {
+                delay(SKELETON_DELAY_MS)
+                _state.update { if (it.first == LoadState.Pending) it.copy(first = LoadState.Skeleton) else it }
+            }
+            try {
+                val p = repo.feed(f, 0)
+                _state.update { it.copy(first = LoadState.Loaded(Unit), items = p.items, hasMore = p.hasMore) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.update { it.copy(first = LoadState.Failed) }
+            }
+            skeleton.cancel()
+        }
+    }
+
+    /** 목록 끝에 닿으면 부른다(페이징). 실패하면 '다시 시도' 버튼이 뜨고, 그 버튼도 이 함수를 부른다. */
+    fun loadMore() {
+        val s = _state.value
+        if (s.first !is LoadState.Loaded || !s.hasMore || s.loadingMore) return
+        _state.update { it.copy(loadingMore = true, moreFailed = false) }
+        val f = _filter.value
+        job = viewModelScope.launch {
+            try {
+                val p = repo.feed(f, page + 1)
+                page++
+                _state.update { it.copy(items = it.items + p.items, hasMore = p.hasMore, loadingMore = false) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.update { it.copy(loadingMore = false, moreFailed = true) }
+            }
+        }
+    }
+}
+
+// ── COMM-02 글 상세(내 글 포함) ─────────────────────────────
+
+@HiltViewModel
+class PostDetailViewModel @Inject constructor(
+    savedState: SavedStateHandle,
+    private val repo: CommunityRepository,
+) : ViewModel() {
+    private val id: String = checkNotNull(savedState[CommunityRoutes.ARG_ID])
+    private val _state = MutableStateFlow<LoadState<PostDetail>>(LoadState.Pending)
+    val state: StateFlow<LoadState<PostDetail>> = _state.asStateFlow()
+    private val _sending = MutableStateFlow(false)
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+    private val _deleting = MutableStateFlow(false)
+    val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+
+    init {
+        reload()
+        // 내 글을 고치고 돌아오면 스켈레톤 없이 새 내용으로 바꾼다. 지운 글이면 그대로 둔다(곧 화면을 떠난다).
+        viewModelScope.launch {
+            repo.revision.drop(1).collect {
+                if (_state.value is LoadState.Loaded) runCatching { repo.post(id) }.getOrNull()?.let { _state.value = LoadState.Loaded(it) }
+            }
+        }
+    }
+
+    fun reload() = viewModelScope.loadInto(_state) { checkNotNull(repo.post(id)) { "not found" } }
+
+    /** 댓글 등록(COMM-02 댓글 등록 후). 성공하면 [onSent]로 입력창을 비운다. */
+    fun sendComment(text: String, onSent: () -> Unit) {
+        val detail = (_state.value as? LoadState.Loaded)?.data ?: return
+        if (text.isBlank() || _sending.value) return
+        _sending.value = true
+        viewModelScope.launch {
+            runCatching { repo.addComment(id, text.trim()) }.onSuccess { c ->
+                _state.value = LoadState.Loaded(
+                    detail.copy(post = detail.post.copy(commentCount = detail.post.commentCount + 1), comments = detail.comments + c),
+                )
+                onSent()
+            }
+            _sending.value = false
+        }
+    }
+
+    /** 내 글 삭제(POST 게시글 삭제 확인 → 삭제). */
+    fun delete(onDeleted: () -> Unit) {
+        if (_deleting.value) return
+        _deleting.value = true
+        viewModelScope.launch {
+            runCatching { repo.delete(id) }.onSuccess { onDeleted() }
+            _deleting.value = false
+        }
+    }
+}
+
+// ── COMM-03 글쓰기·수정 ─────────────────────────────────────
+
+/** 글쓰기 제출 단계: 쓰는 중 → 올리는 중 → (실패하면) POST 게시글 등록 실패. 성공하면 완료 화면으로 넘어간다. */
+enum class SubmitPhase { Editing, Submitting, Failed }
+
+@HiltViewModel
+class WriteViewModel @Inject constructor(
+    savedState: SavedStateHandle,
+    private val repo: CommunityRepository,
+) : ViewModel() {
+    private val editId: String? = savedState.get<String>(CommunityRoutes.ARG_ID)?.takeIf { it.isNotEmpty() }
+    private val startCategory: PostCategory? =
+        PostCategory.entries.firstOrNull { it.name == savedState.get<String>(CommunityRoutes.ARG_CATEGORY) }
+
+    private val _draft = MutableStateFlow(PostDraft(category = startCategory ?: PostCategory.LOCAL_NEWS, editingId = editId))
+    val draft: StateFlow<PostDraft> = _draft.asStateFlow()
+    private val _phase = MutableStateFlow(SubmitPhase.Editing)
+    val phase: StateFlow<SubmitPhase> = _phase.asStateFlow()
+
+    /** 수정이면 불러온 원래 글. 바뀐 게 없으면 뒤로 갈 때 확인창을 띄우지 않는다. */
+    private var original: PostDraft? = null
+    val isEdit: Boolean get() = editId != null
+
+    init {
+        if (editId != null) viewModelScope.launch {
+            repo.post(editId)?.post?.let { p ->
+                val d = PostDraft(
+                    category = p.category, title = p.title, body = p.body,
+                    photos = List(p.photoCount) { i -> "existing://${p.id}/$i" }, editingId = p.id,
+                )
+                original = d
+                _draft.value = d
+            }
+        }
+    }
+
+    fun update(transform: (PostDraft) -> PostDraft) = _draft.update { d ->
+        transform(d).let { n ->
+            n.copy(
+                title = n.title.take(PostDraft.TITLE_MAX),
+                body = n.body.take(PostDraft.BODY_MAX),
+                photos = n.photos.take(PostDraft.PHOTO_MAX),
+            )
+        }
+    }
+
+    /** 뒤로 갈 때 '작성을 그만둘까요?'를 물을지. */
+    val needsLeaveConfirm: Boolean
+        get() = if (isEdit) _draft.value != original else !_draft.value.isEmpty
+
+    fun submit(onDone: (postId: String) -> Unit) {
+        if (!_draft.value.isComplete || _phase.value == SubmitPhase.Submitting) return
+        _phase.value = SubmitPhase.Submitting
+        viewModelScope.launch {
+            runCatching { repo.submit(_draft.value) }
+                .onSuccess { _phase.value = SubmitPhase.Editing; onDone(it.id) }
+                .onFailure { _phase.value = SubmitPhase.Failed }
+        }
+    }
+
+    /** POST 게시글 등록 실패 > 작성 내용 확인: 쓰던 화면으로 돌아간다(내용은 그대로). */
+    fun backToEditing() { _phase.value = SubmitPhase.Editing }
+}
