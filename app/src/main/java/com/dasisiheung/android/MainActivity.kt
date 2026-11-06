@@ -65,6 +65,17 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var session: AuthenticatedSession
     @Inject lateinit var auth: AuthRepository
     @Inject lateinit var providerRepositories: ProviderRepositories
+    @Inject lateinit var activityTabSelector: com.dasisiheung.android.feature.activity.ActivityTabSelector
+    @Inject lateinit var searchConditions: com.dasisiheung.android.feature.explore.SearchConditions
+    @Inject lateinit var unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge
+
+    /** 채팅 알림으로 들어온 대화방 id. 열고 나면 비운다. */
+    private var pendingConversation by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        pendingConversation = intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+    }
 
     /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
     private fun rememberRole(role: AccountRole?) {
@@ -75,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
         setContent {
             // Loading until a read succeeds; Unavailable after 3 s without one (audit S1). "다시 시도" bumps the attempt,
             // which creates a fresh holder and re-subscribes the read.
@@ -102,7 +114,9 @@ class MainActivity : ComponentActivity() {
                     when {
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
-                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish) }
+                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish) { toLogin ->
+                            CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge)
+                        } }
                         else -> when (val s = startup) {
                             StartupRole.Loading -> Unit
                             StartupRole.Unavailable -> StartupErrorScreen(onRetry = { attempt++ })
@@ -128,8 +142,9 @@ internal object Routes {
  * ponytail: no tab bar or USR-01 yet (owned by other modules); they replace the toast when they join this graph.
  */
 @Composable
-private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit) {
+private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
     if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit)
+    if (identity.role == AccountRole.CREATOR) return creator(toLogin)
     val nav = rememberNavController()
     val context = LocalContext.current
     val pending = { Toast.makeText(context, "아직 준비 중인 화면이에요", Toast.LENGTH_SHORT).show() }
