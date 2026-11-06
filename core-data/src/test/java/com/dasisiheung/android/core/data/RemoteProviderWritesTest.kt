@@ -175,16 +175,30 @@ class RemoteProviderWritesTest {
         assertEquals(1L, StreamingFileBody(upload("a", "image/png", ByteArray(1))).contentLength())
     }
 
-    /** The server may have applied it: the same POST must not go out again on its own. */
+    /**
+     * The server has the whole POST and the connection dies before any answer, so it may have been applied: the same POST
+     * must not go out again on its own. OkHttp only replays on a connection that already carried traffic, hence the warm-up.
+     * The server records a request before its response-start effect closes the socket, so the count cannot lag the failure.
+     */
     @Test fun writeClientDoesNotReplayAfterALostConnection() = runBlocking {
-        val noReplay = RemoteProviderSpaceWrites(
+        val writes = RemoteProviderSpaceWrites(
             backendRetrofit(server.url("/").toString(), providerWriteHttp).create(),
             backendRetrofit(server.url("/").toString(), providerUploadHttp).create(),
         )
-        server.enqueue(MockResponse.Builder().onRequestBody(SocketEffect.CloseSocket()).build())
+        server.enqueue(json(200, spaceJson))
+        assertTrue(writes.pause(auth, 7) is ApiResult.Success)
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
         server.enqueue(json(201, spaceJson))
-        assertEquals(ApiResult.Kind.NETWORK, (noReplay.register(auth, writeBody) as ApiResult.Failure).kind)
-        assertEquals(1, server.requestCount)
+        val result = writes.register(auth, writeBody)
+        assertEquals("warm-up plus exactly one POST", 2, server.requestCount)
+        assertEquals(ApiResult.Kind.NETWORK, (result as ApiResult.Failure).kind)
+        val warmUp = taken()
+        val lost = taken()
+        assertEquals("the POST must ride the connection a replay would need", warmUp.connectionIndex, lost.connectionIndex)
+        assertEquals("POST", lost.method); assertEquals("/api/v1/provider/spaces", lost.target)
+        assertNull(lost.failure)
+        assertEquals(Json.encodeToString(SpaceWriteRequest.serializer(), writeBody), lost.bodyText())
+        assertEquals("the queued success must still be unused", 201, (writes.pause(auth, 7) as ApiResult.Success).status)
     }
 
     @Test fun uploadClientAllowsALongCallButStaysFinite() {
