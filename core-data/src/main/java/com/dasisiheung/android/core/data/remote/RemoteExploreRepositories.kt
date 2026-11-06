@@ -256,7 +256,7 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
             api.apply(
                 ApplicationRequest(
                     spaceId = spaceId,
-                    activityType = type,
+                    activityType = com.dasisiheung.android.core.data.remote.ActivityType.valueOf(type),
                     activityTitle = d.purpose.ifBlank { "이용 신청" }.take(60),
                     plan = plan,
                     headcount = d.people,

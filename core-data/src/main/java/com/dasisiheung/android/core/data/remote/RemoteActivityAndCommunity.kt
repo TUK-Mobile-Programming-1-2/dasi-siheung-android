@@ -141,7 +141,7 @@ class RemoteCommunityRepository(
     /** 서버 글은 분류·제목·내용만 담는다. 거래 방식·가격·사진·동네는 보내지 않는다. */
     override suspend fun submit(draft: PostDraft): Post {
         val category = checkNotNull(draft.category) { "category" }
-        val body = PostRequest(CommunityCategoryMap.toServer(category), draft.title.trim(), draft.body.trim())
+        val body = PostRequest(com.dasisiheung.android.core.data.remote.PostCategory.valueOf(CommunityCategoryMap.toServer(category)), draft.title.trim(), draft.body.trim())
         val dto = draft.editingId?.let { id -> ApiCall.call { api.editPost(id.toLong(), body) } }
             ?: ApiCall.call { api.writePost(body) }
         _revision.update { it + 1 }

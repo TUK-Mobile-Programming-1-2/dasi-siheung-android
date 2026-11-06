@@ -146,7 +146,6 @@ data class ReviewDto(
     val updatedAt: String? = null,
 )
 
-@Serializable data class ReviewRequest(val rating: Int, val content: String)
 
 // ───── 이용 신청 ─────
 
@@ -216,21 +215,6 @@ data class ApplicationSummaryDto(
     val createdAt: String? = null,
 )
 
-@Serializable
-data class ApplicationRequest(
-    val spaceId: Long,
-    val activityType: String,
-    val activityTitle: String,
-    val plan: String,
-    val headcount: Int,
-    val startDate: String,
-    val endDate: String,
-    val offerAmount: Int? = null,
-    val offerMessage: String? = null,
-)
-
-@Serializable data class PriceOfferRequest(val amount: Int, val message: String? = null)
-@Serializable data class CancelApplicationRequest(val reason: String? = null)
 
 @Serializable
 data class ActivityPhotoDto(
@@ -270,8 +254,6 @@ data class MessageDto(
     val createdAt: String? = null,
 )
 
-@Serializable data class MessageRequest(val content: String)
-@Serializable data class ReadRequest(val lastMessageId: Long)
 @Serializable data class UnreadCountDto(val count: Long = 0)
 
 // ───── 커뮤니티 ─────
@@ -303,7 +285,6 @@ data class PostDetailDto(
     val updatedAt: String? = null,
 )
 
-@Serializable data class PostRequest(val category: String, val title: String, val content: String)
 
 @Serializable
 data class CommentDto(
@@ -314,7 +295,6 @@ data class CommentDto(
     val createdAt: String? = null,
 )
 
-@Serializable data class CommentRequest(val content: String)
 
 // ───── 신고 ─────
 

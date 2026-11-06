@@ -64,7 +64,7 @@ import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsStatusBody
-import com.dasisiheung.android.core.ui.DsTextField
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
@@ -364,7 +364,7 @@ private fun ProposalSheet(initialPrice: Int?, application: Application?, onDismi
     var price by rememberSaveable { mutableStateOf(initialPrice?.toString().orEmpty()) }
     var note by rememberSaveable { mutableStateOf("") }
     DsBottomSheet(onDismiss = onDismiss, title = "가격 제안") {
-        DsTextField(
+        DsInputField(
             price, { v -> price = v.filter(Char::isDigit).trimStart('0').take(9) },
             label = application?.let { "제안 금액 (${it.days}일 전체)" } ?: "제안 금액",
             placeholder = "금액을 적어 주세요",
@@ -372,7 +372,7 @@ private fun ProposalSheet(initialPrice: Int?, application: Application?, onDismi
             visualTransformation = WonVisualTransformation,
         )
         Spacer(Modifier.height(12.dp))
-        DsTextField(note, { note = it.take(100) }, label = "포함 조건", placeholder = "예: 빔 프로젝터 무료 사용, 퇴실 시 원상복구 사진")
+        DsInputField(note, { note = it.take(100) }, label = "포함 조건", placeholder = "예: 빔 프로젝터 무료 사용, 퇴실 시 원상복구 사진")
         if (application != null) {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {

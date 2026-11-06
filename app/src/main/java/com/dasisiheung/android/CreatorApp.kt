@@ -33,7 +33,7 @@ import com.dasisiheung.android.core.data.ThemeMode
 import com.dasisiheung.android.core.data.ThemeModeRepository
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.explore.SpaceFilter
-import com.dasisiheung.android.core.data.api.UnreadBadge
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 import com.dasisiheung.android.core.ui.CreatorNavItem
 import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds

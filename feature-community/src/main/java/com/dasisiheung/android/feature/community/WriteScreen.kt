@@ -52,12 +52,12 @@ import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsRadius
-import com.dasisiheung.android.core.ui.DsSegmented
+import com.dasisiheung.android.core.ui.DsPillSegmented
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsSubmittingOverlay
-import com.dasisiheung.android.core.ui.DsTextField
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
@@ -179,7 +179,7 @@ private fun WriteForm(draft: PostDraft, onChange: ((PostDraft) -> PostDraft) -> 
         }
         // 제목 + 글자 수
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DsTextField(
+            DsInputField(
                 value = draft.title, onValueChange = { v -> onChange { it.copy(title = v) } },
                 label = "제목", placeholder = "제목을 입력해 주세요 (${PostDraft.TITLE_MIN}자 이상)",
             )
@@ -187,7 +187,7 @@ private fun WriteForm(draft: PostDraft, onChange: ((PostDraft) -> PostDraft) -> 
         }
         // 내용 + 글자 수
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DsTextField(
+            DsInputField(
                 value = draft.body, onValueChange = { v -> onChange { it.copy(body = v) } },
                 label = "내용", placeholder = "동네 창작자·제공자와 나누고 싶은 소식을 적어 주세요.",
                 singleLine = false, minHeight = 120.dp,

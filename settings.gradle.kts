@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "dasi-siheung-android"
-include(":app", ":core-ui", ":core-data", ":feature-auth", ":feature-common", ":feature-provider")
+include(":app", ":core-ui", ":core-data", ":feature-auth", ":feature-common", ":feature-provider", ":feature-activity", ":feature-community", ":feature-explore")
 // Reviewed provider source assembled locally; shared integration/main remain unchanged.

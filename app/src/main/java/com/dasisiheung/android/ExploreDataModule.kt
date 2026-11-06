@@ -4,21 +4,20 @@ import android.content.Context
 import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.auth.AuthRepository as TabAuthRepository
 import com.dasisiheung.android.core.data.auth.TokenStore
-import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ChatRoomRepository
 import com.dasisiheung.android.core.data.explore.InboxRepository
 import com.dasisiheung.android.core.data.explore.SpaceRepository
-import com.dasisiheung.android.core.data.api.ApiClient
-import com.dasisiheung.android.core.data.api.DasiApi
-import com.dasisiheung.android.core.data.api.RemoteApplicationRepository
-import com.dasisiheung.android.core.data.api.RemoteChatRoomRepository
-import com.dasisiheung.android.core.data.api.RemoteCommunityRepository
-import com.dasisiheung.android.core.data.api.RemoteInboxRepository
-import com.dasisiheung.android.core.data.api.RemoteReviewRepository
-import com.dasisiheung.android.core.data.api.RemoteSpaceRepository
-import com.dasisiheung.android.core.data.api.UnreadBadge
+import com.dasisiheung.android.core.data.remote.ApiClient
+import com.dasisiheung.android.core.data.remote.DasiApi
+import com.dasisiheung.android.core.data.remote.RemoteApplicationRepository
+import com.dasisiheung.android.core.data.remote.RemoteChatRoomRepository
+import com.dasisiheung.android.core.data.remote.RemoteCommunityRepository
+import com.dasisiheung.android.core.data.remote.RemoteInboxRepository
+import com.dasisiheung.android.core.data.remote.RemoteReviewRepository
+import com.dasisiheung.android.core.data.remote.RemoteSpaceRepository
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,9 +34,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object ExploreDataModule {
-    @Provides @Singleton fun tokenStore(@ApplicationContext context: Context) = TokenStore.forApp(context)
+    @Provides @Singleton fun tokenStore(@ApplicationContext context: Context) = TokenStore(context)
     @Provides @Singleton fun dasiApi(tokenStore: TokenStore): DasiApi = ApiClient.create(com.dasisiheung.android.core.data.BuildConfig.API_BASE_URL.trimEnd('/'), tokenStore)
-    @Provides @Singleton fun tabAuth(session: AuthenticatedSession, tokenStore: TokenStore) = TabAuthRepository(session, tokenStore)
+    @Provides @Singleton fun tabAuth(api: DasiApi, tokenStore: TokenStore) = TabAuthRepository(api, tokenStore)
     @Provides @Singleton fun unreadBadge(api: DasiApi) = UnreadBadge(api)
 
     // 03 탐색·신청

@@ -57,7 +57,7 @@ import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsSubmittingOverlay
-import com.dasisiheung.android.core.ui.DsTextField
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
@@ -175,7 +175,7 @@ internal fun WriteReviewContent(s: WriteReviewState, actions: WriteReviewActions
                 Spacer(Modifier.height(20.dp))
                 RatingPicker(d.rating, h.onRating)
                 Spacer(Modifier.height(20.dp))
-                DsTextField(
+                DsInputField(
                     value = d.text,
                     onValueChange = h.onText,
                     label = "후기 (필수)",

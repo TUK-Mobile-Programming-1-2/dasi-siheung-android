@@ -55,7 +55,7 @@ import com.dasisiheung.android.core.ui.DsChip
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsSubScreen
-import com.dasisiheung.android.core.ui.DsTextField
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -135,7 +135,7 @@ private fun FilterGroup(title: String, hint: String? = null, chips: @Composable 
 /** 금액 입력. 숫자만 받고 천 단위 콤마·'원'은 보이는 글자에만 붙인다. */
 @Composable
 private fun PriceField(label: String, value: Int, modifier: Modifier, onValue: (Int) -> Unit) {
-    DsTextField(
+    DsInputField(
         value = value.toString(),
         onValueChange = { s -> onValue(s.filter(Char::isDigit).take(7).toIntOrNull() ?: 0) },
         label = label,

@@ -54,18 +54,9 @@ import com.dasisiheung.android.feature.common.CommonRoutes
 import com.dasisiheung.android.feature.common.commonGraph
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.hilt.android.AndroidEntryPoint
-import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
-
-@HiltAndroidApp
-class DasiApp : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        if (BuildConfig.KAKAO_NATIVE_APP_KEY.isNotEmpty()) KakaoMapSdk.init(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
-    }
-}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {

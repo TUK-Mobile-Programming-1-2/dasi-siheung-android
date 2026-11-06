@@ -116,27 +116,27 @@ internal fun AuthScreen(auth: AuthRepository, role: AccountRole?) {
             )
             Spacer(Modifier.height(DsSpace.sm))
             DsTextField(
-                email, { email = it.take(254); error = null; fieldErrors = fieldErrors - "email" }, label = "이메일", placeholder = "example@email.com",
-                helper = fieldErrors["email"], isError = "email" in fieldErrors,
+                label = "이메일", value = email, onValueChange = { email = it.take(254); error = null; fieldErrors = fieldErrors - "email" }, placeholder = "example@email.com",
+                error = fieldErrors["email"],
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy,
             )
             DsTextField(
-                password, { password = it; error = null; fieldErrors = fieldErrors - "password" }, label = "비밀번호",
+                label = "비밀번호", value = password, onValueChange = { password = it; error = null; fieldErrors = fieldErrors - "password" },
                 placeholder = if (signup) "영문과 숫자를 포함해 8자 이상" else "비밀번호",
-                helper = fieldErrors["password"] ?: if (signup) "영문과 숫자를 포함해 8~64자" else null,
-                isError = "password" in fieldErrors,
+                helper = if (signup) "영문과 숫자를 포함해 8~64자" else null,
+                error = fieldErrors["password"],
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy,
             )
             if (signup) {
                 DsTextField(
-                    name, { name = it.take(30); error = null; fieldErrors = fieldErrors - "name" }, label = "이름", placeholder = "이름",
-                    helper = fieldErrors["name"], isError = "name" in fieldErrors, enabled = !busy,
+                    label = "이름", value = name, onValueChange = { name = it.take(30); error = null; fieldErrors = fieldErrors - "name" }, placeholder = "이름",
+                    error = fieldErrors["name"], enabled = !busy,
                 )
                 DsTextField(
-                    phone, { phone = it.filter(Char::isDigit).take(11); error = null; fieldErrors = fieldErrors - "phone" },
-                    label = "휴대폰 번호", placeholder = "01012345678",
-                    helper = fieldErrors["phone"], isError = "phone" in fieldErrors,
+                    label = "휴대폰 번호", value = phone, onValueChange = { phone = it.filter(Char::isDigit).take(11); error = null; fieldErrors = fieldErrors - "phone" },
+                    placeholder = "01012345678",
+                    error = fieldErrors["phone"],
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), enabled = !busy,
                 )
                 Text(

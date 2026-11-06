@@ -44,7 +44,7 @@ import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsSubScreen
-import com.dasisiheung.android.core.ui.DsTextField
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
@@ -190,17 +190,17 @@ internal fun ApplyFormContent(
         Spacer(Modifier.height(20.dp))
         SpaceBox("신청 공간 · 등록가 ${space?.pricePerUnit?.let { formatWon(it) + "/" + space.priceUnit } ?: "가격 문의"}", space?.name.orEmpty())
         Spacer(Modifier.height(20.dp))
-        DsTextField(
+        DsInputField(
             value = if (draft.start != null && draft.end != null) formatApplyRange(draft.start!!, draft.end!!) else "",
             onValueChange = {}, label = "이용 희망 기간", enabled = false,
         )
         Spacer(Modifier.height(20.dp))
-        DsTextField(draft.purpose, { v -> onChange { it.copy(purpose = v.take(40)) } }, label = "활동 분류·목적", placeholder = "예: 팝업 판매 · 공예품",
+        DsInputField(draft.purpose, { v -> onChange { it.copy(purpose = v.take(40)) } }, label = "활동 분류·목적", placeholder = "예: 팝업 판매 · 공예품",
             isError = "purpose" in errors, helper = errors["purpose"])
         Spacer(Modifier.height(20.dp))
-        DsTextField(draft.visitors, { v -> onChange { it.copy(visitors = v.take(40)) } }, label = "예상 방문 인원", placeholder = "예: 하루 평균 50명")
+        DsInputField(draft.visitors, { v -> onChange { it.copy(visitors = v.take(40)) } }, label = "예상 방문 인원", placeholder = "예: 하루 평균 50명")
         Spacer(Modifier.height(20.dp))
-        DsTextField(
+        DsInputField(
             draft.plan, { v -> onChange { it.copy(plan = v.take(PLAN_MAX)) } },
             label = "활동 계획서 (최대 2,000자)", placeholder = "어떤 활동을 하는지, 공간을 어떻게 쓰는지 적어 주세요",
             singleLine = false, minHeight = 124.dp,
@@ -211,7 +211,7 @@ internal fun ApplyFormContent(
         if (negotiable) {
             // 희망 대관료: 숫자 키보드 + 천 단위 콤마(VisualTransformation).
             val price = draft.price.toIntOrNull()
-            DsTextField(
+            DsInputField(
                 draft.price, { v -> onChange { it.copy(price = v.filter(Char::isDigit).trimStart('0').take(9)) } },
                 label = "희망 대관료 (${draft.days}일 전체)", placeholder = "금액을 적어 주세요",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -230,7 +230,7 @@ internal fun ApplyFormContent(
             }
         }
         Spacer(Modifier.height(20.dp))
-        DsTextField(draft.equipment, { v -> onChange { it.copy(equipment = v.take(100)) } }, label = "추가 비품", placeholder = "필요한 비품이 없으면 '없음'")
+        DsInputField(draft.equipment, { v -> onChange { it.copy(equipment = v.take(100)) } }, label = "추가 비품", placeholder = "필요한 비품이 없으면 '없음'")
         Spacer(Modifier.height(20.dp))
         if (complete) Text("✓ 필수 항목을 모두 입력했어요", style = DsType.caption, color = c.text)
         Spacer(Modifier.height(16.dp))
