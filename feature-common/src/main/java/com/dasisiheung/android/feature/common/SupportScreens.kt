@@ -70,7 +70,7 @@ import com.dasisiheung.android.core.ui.R as UiR
 
 /** 목록 상태 공통 처리: 스켈레톤·실패·내용. */
 @Composable
-private fun <T> LoadContent(state: LoadState<T>, content: @Composable (T) -> Unit) {
+private fun <T> LoadContent(state: LoadState<T>, onRetry: (() -> Unit)? = null, content: @Composable (T) -> Unit) {
     when (state) {
         LoadState.Pending -> Unit
         LoadState.Skeleton -> Column(Modifier.padding(vertical = 16.dp).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -82,7 +82,10 @@ private fun <T> LoadContent(state: LoadState<T>, content: @Composable (T) -> Uni
                 }
             }
         }
-        LoadState.Failed -> Text("불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", style = DsType.body, color = Ds.colors.textSub, modifier = Modifier.padding(vertical = 24.dp))
+        LoadState.Failed -> Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", style = DsType.body, color = Ds.colors.textSub)
+            if (onRetry != null) DsButton("다시 시도", onRetry, style = DsButtonStyle.Secondary)
+        }
         is LoadState.Loaded -> content(state.data)
     }
 }
@@ -364,15 +367,15 @@ internal fun DashedAddTile(icon: Int, label: String, size: Int, onClick: () -> U
 @Composable
 fun MyReportsScreen(onBack: () -> Unit, viewModel: MyReportsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MyReportsContent(state = state, onBack = onBack)
+    MyReportsContent(state = state, onBack = onBack, onRetry = viewModel::reload)
 }
 
 /** [MyReportsScreen]의 UI. */
 @Composable
-internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit) {
+internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit, onRetry: (() -> Unit)? = null) {
     SubScreen(title = "내 신고 내역", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
-        LoadContent(state) { list ->
+        LoadContent(state, onRetry) { list ->
             if (list.isEmpty()) Text("신고한 내역이 없어요.", style = DsType.body, color = Ds.colors.textSub)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 list.forEach { r ->
@@ -384,7 +387,7 @@ internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Un
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${r.date} 신고", style = DsType.caption, color = Ds.colors.textSub, modifier = Modifier.weight(1f))
-                            DsBadge(r.status.label)
+                            if (r.status.label.isNotEmpty()) DsBadge(r.status.label) // an unrecognised server status shows no badge rather than a wrong one
                         }
                         Text(r.title, style = DsType.headingL, color = Ds.colors.text)
                         Text(r.result, style = DsType.body, color = Ds.colors.textSub)
