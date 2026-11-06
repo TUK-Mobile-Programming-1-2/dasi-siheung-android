@@ -1,0 +1,48 @@
+{
+  "repo": "vxcontrol/pentagi",
+  "commit": "cffed9485aa1cca70762cd08a57ac62a80406258",
+  "sourceUrl": "https://github.com/vxcontrol/pentagi/tree/cffed9485aa1cca70762cd08a57ac62a80406258",
+  "status": "deployment-files-staged-not-running",
+  "files": [
+    {
+      "path": "upstream/README.md",
+      "sha256": "b184808b1e84df1dc806e3a4216f84f70dc0330a122d757bae342cde71268147",
+      "bytes": 254513
+    },
+    {
+      "path": "upstream/LICENSE",
+      "sha256": "8faba2b47ad7f593df409ac0c145bb55421edd45b72324df868d2178d5c617c7",
+      "bytes": 1080
+    },
+    {
+      "path": "upstream/NOTICE",
+      "sha256": "0427eee069bdc669839539492ba3ed301f2e501058ddbdadaf5aaafd5444025f",
+      "bytes": 485
+    },
+    {
+      "path": "upstream/EULA.md",
+      "sha256": "41c2cd00a72bc057aeb193841482ffef892e0e70bdd2c70aa671338c6aa02985",
+      "bytes": 12042
+    },
+    {
+      "path": "upstream/docker-compose.yml",
+      "sha256": "b7d4eb6a4ee4b607e41874e2121352bd46068156376b9b4b38fedfbc9c946305",
+      "bytes": 13742
+    },
+    {
+      "path": "upstream/.env.example",
+      "sha256": "fd9b4897868d1a0e2d88fbeac2fece94b9d95335f6e5cdea06157172cca75b54",
+      "bytes": 21524
+    },
+    {
+      "path": "upstream/examples/guides/installation_configuration.md",
+      "sha256": "4acf1e4086732abe60a7066f3eb790d2825c79059e868316056c600b3238854b",
+      "bytes": 8819
+    },
+    {
+      "path": "upstream/examples/guides/worker_node.md",
+      "sha256": "1dff54841247b4b083b2aea323368537e2c88275117eb1dcb55aafd86ba818e7",
+      "bytes": 43374
+    }
+  ]
+}

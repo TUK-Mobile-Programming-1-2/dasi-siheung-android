@@ -1,0 +1,5 @@
+# Space registration choices
+
+User authorized new fields beyond current Figma. Common owns data contract and tests; provider owns draft/UI/presentation/tests. Host app wiring remains coordinator-owned and must be verified separately. No server create API is authorized or assumed.
+
+BOUNDARY: Write and run development commands only inside your own assigned Android worktree and assigned files. Other Android worktrees and backend/web/infra/docs repositories and pinned backend snapshots are read/search only: no writes/deletion/Git mutations/fetch/build/test/install/generators/services. Organization parent/global settings and Figma/Notion/Google Docs are read-only. No symlink escape, secrets exposure, user features, new agents/sessions/worktrees/branches, commits/push/PR/merge/deploy. Preserve all WIP and one writer per file. Read AGENTS.md, model guide, shared skills, and canonical frontend guide. Use relevant Android skills. Record file lease before edits and exact passed/failed/unrun checks in own report. All caches/temp/build output must stay in own worktree. No live mutations or invented endpoint. Backend options are source-confirmed but deployment-unverified.

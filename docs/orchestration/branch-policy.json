@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "policy": "docs/orchestration/branch-policy.md",
+  "observedAt": "2026-11-04",
+  "enforcement": "agent-instructions-only",
+  "worktrees": [
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "path": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android",
+      "branch": "refs/heads/test",
+      "displayName": "test"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/common",
+      "branch": "refs/heads/common",
+      "displayName": "common"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/integration",
+      "branch": "refs/heads/integration",
+      "displayName": "integration"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/main",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/main",
+      "branch": "refs/heads/main",
+      "displayName": "main"
+    },
+    {
+      "id": "4107ba0f-bf11-4066-ad5d-1ebda184bf2d::/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+      "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+      "branch": "refs/heads/provider",
+      "displayName": "provider"
+    }
+  ],
+  "readOnlyBranch": "main",
+  "teamBranches": {
+    "test": "test",
+    "common": "common",
+    "provider": "provider"
+  },
+  "confirmationTeamsWorktree": "test",
+  "excludedFeatureBranch": "user",
+  "directPushToMainOrTest": false,
+  "automaticMerge": false,
+  "forcePush": false,
+  "createDevelop": false,
+  "remoteProtectionConfigured": false,
+  "orcaGeneratedUnusedBranch": "dldnwls07/main",
+  "unusedBranchNote": "Created by Orca naming convention; main worktree was switched to actual main. Preserved because arbitrary branch deletion is prohibited.",
+  "personalDevelopmentBranch": null,
+  "personalDevelopmentOwner": "Lee Woojin",
+  "sharedIntegrationBranch": "integration",
+  "sharedIntegrationPolicy": "docs/orchestration/shared-integration-policy.md",
+  "releaseFlow": [
+    "common/provider reviewed PR",
+    "test functional QA",
+    "integration joint acceptance",
+    "main reviewed release"
+  ],
+  "directPushToMainTestOrIntegration": false,
+  "initialIntegrationSetupPublicationAllowed": false,
+  "effectivePolicy": "2026-11-04",
+  "personalAcceptanceBranch": "test",
+  "testAllowedWork": [
+    "functional-test-execution",
+    "evidence-based-test-reports"
+  ],
+  "testApplicationImplementation": false,
+  "fixBranches": [
+    "common",
+    "provider"
+  ],
+  "fixDeliveryFlow": [
+    "team-branch-fix",
+    "validation",
+    "commit",
+    "push-team-branch",
+    "independent-review-PR-to-test",
+    "authorized-PR-merge",
+    "test-retest"
+  ],
+  "testDocumentsDelivery": "docs-only-pr-to-test",
+  "debugHostOwner": "common",
+  "recordedDirectPushExceptions": [
+    {
+      "commit": "459cb43",
+      "date": "2026-11-04",
+      "decision": "kept, not reverted; not a precedent"
+    }
+  ]
+}

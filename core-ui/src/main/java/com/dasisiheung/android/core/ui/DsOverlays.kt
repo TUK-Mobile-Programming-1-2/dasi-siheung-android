@@ -60,6 +60,8 @@ fun DsDialog(
     onDismiss: () -> Unit,
     dismissLabel: String? = "취소",
     destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    content: (@Composable () -> Unit)? = null,
 ) {
     val scrimAlpha = Ds.colors.scrim.alpha
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -72,12 +74,16 @@ fun DsDialog(
             Text(title, style = DsType.titleL, color = Ds.colors.text)
             Spacer(Modifier.height(8.dp))
             Text(message, style = DsType.body, color = Ds.colors.textSub)
+            if (content != null) {
+                Spacer(Modifier.height(16.dp))
+                content()
+            }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (dismissLabel != null) {
                     DsButton(dismissLabel, onDismiss, Modifier.weight(1f), style = DsButtonStyle.Secondary)
                 }
-                DsButton(confirmLabel, onConfirm, Modifier.weight(1f), destructive = destructive)
+                DsButton(confirmLabel, onConfirm, Modifier.weight(1f), enabled = confirmEnabled, destructive = destructive)
             }
         }
     }
@@ -86,7 +92,7 @@ fun DsDialog(
 /** 하단 시트(시간 선택 등). 바탕 color/surface-raised, 모서리 radius/card, 스크림 color/scrim. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DsBottomSheet(onDismiss: () -> Unit, title: String?, content: @Composable ColumnScope.() -> Unit) {
+fun DsBottomSheet(onDismiss: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -95,11 +101,8 @@ fun DsBottomSheet(onDismiss: () -> Unit, title: String?, content: @Composable Co
         shape = RoundedCornerShape(topStart = DsRadius.card, topEnd = DsRadius.card),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = DsSpace.gutter).padding(bottom = 24.dp)) {
-            // 제목이 없는 시트(CHAT 대화 메뉴)는 바로 내용부터 그린다.
-            if (title != null) {
-                Text(title, style = DsType.titleL, color = Ds.colors.text)
-                Spacer(Modifier.height(16.dp))
-            }
+            Text(title, style = DsType.titleL, color = Ds.colors.text)
+            Spacer(Modifier.height(16.dp))
             content()
         }
     }
@@ -121,9 +124,8 @@ class DsToastState {
     internal fun clear() { message = null }
 }
 
-/** 토스트 상태. [initialMessage]가 있으면 처음부터 띄운다(Preview에서 토스트가 뜬 화면을 보기 위함). */
 @Composable
-fun rememberDsToastState(initialMessage: String? = null) = remember { DsToastState().apply { initialMessage?.let(::show) } }
+fun rememberDsToastState() = remember { DsToastState() }
 
 /**
  * 화면 아래 토스트 카드. 배경 color/toast-bg, 테두리 color/toast-line, 그림자 검정 12%(y 6, blur 20).

@@ -1,7 +1,5 @@
 package com.dasisiheung.android.feature.common
 
-import com.dasisiheung.android.core.ui.LightDarkPreview
-import com.dasisiheung.android.core.ui.PreviewTheme
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +46,8 @@ fun MyScreen(
     onFaq: () -> Unit,
     onInquiry: () -> Unit,
     onApplications: () -> Unit,
-    onFavorites: () -> Unit,
-    onReviews: () -> Unit,
+    onFavorites: (() -> Unit)?,
+    onReviews: (() -> Unit)?,
     onChats: () -> Unit,
     viewModel: MyViewModel = hiltViewModel(),
 ) {
@@ -80,8 +78,8 @@ internal fun MyContent(
     onFaq: () -> Unit,
     onInquiry: () -> Unit,
     onApplications: () -> Unit,
-    onFavorites: () -> Unit,
-    onReviews: () -> Unit,
+    onFavorites: (() -> Unit)?,
+    onReviews: (() -> Unit)?,
     onChats: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
@@ -94,10 +92,14 @@ internal fun MyContent(
                 Modifier.fillMaxWidth().padding(horizontal = DsSpace.gutter),
                 horizontalArrangement = Arrangement.spacedBy(DsSpace.sm),
             ) {
-                QuickTile(UiR.drawable.ic_doc, "신청 내역", onApplications, Modifier.weight(1f))
-                QuickTile(UiR.drawable.ic_heart, "찜한 공간", onFavorites, Modifier.weight(1f))
-                QuickTile(UiR.drawable.ic_star, "내 후기", onReviews, Modifier.weight(1f))
-                QuickTile(UiR.drawable.ic_chat, "채팅", onChats, Modifier.weight(1f))
+                quickTiles(profile.role, hasFavorites = onFavorites != null, hasReviews = onReviews != null).forEach { tile ->
+                    when (tile.kind) {
+                        QuickTileKind.Applications -> QuickTile(UiR.drawable.ic_doc, tile.label, onApplications, Modifier.weight(1f))
+                        QuickTileKind.Favorites -> QuickTile(UiR.drawable.ic_heart, tile.label, onFavorites ?: {}, Modifier.weight(1f))
+                        QuickTileKind.Reviews -> QuickTile(UiR.drawable.ic_star, tile.label, onReviews ?: {}, Modifier.weight(1f))
+                        QuickTileKind.Chats -> QuickTile(UiR.drawable.ic_chat, tile.label, onChats, Modifier.weight(1f))
+                    }
+                }
             }
             Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(8.dp).background(Ds.colors.surface))
             Column(Modifier.padding(top = 4.dp)) {
@@ -119,12 +121,14 @@ private fun ProfileHeader(profile: MyProfile, onAccountInfo: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DsAvatar(profile.name.take(1), size = 60.dp, photoUrl = profile.photoUrl)
+        DsAvatar(profile.name.take(1), size = 60.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(profile.name, style = DsType.headingL, color = c.text)
-                Box(Modifier.clip(CircleShape).background(c.pointTint).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text(profile.role.label, style = DsType.captionBold, color = c.pointText)
+                profile.role?.let { role ->
+                    Box(Modifier.clip(CircleShape).background(c.pointTint).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Text(role.label, style = DsType.captionBold, color = c.pointText)
+                    }
                 }
             }
             Text("${profile.region} · 가입일 ${profile.joinedAt}", style = DsType.caption, color = c.textSub)

@@ -1,0 +1,68 @@
+{
+  "26": {
+    "baseRefName": "test",
+    "baseRefOid": "df59f231c43a62dadf6162a6c1ceb03cd3ec5087",
+    "headRefName": "common",
+    "headRefOid": "dcd4727b780b978f5fa7667dfe5a39ea1c43135e",
+    "mergeStateStatus": "UNSTABLE",
+    "mergeable": "MERGEABLE",
+    "number": 26,
+    "reviews": [],
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-11-05T06:01:34Z",
+        "conclusion": "FAILURE",
+        "detailsUrl": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android/actions/runs/41977211685/job/127078780578",
+        "name": "단위 테스트 · 린트 · APK 빌드",
+        "startedAt": "2026-11-05T05:57:21Z",
+        "status": "COMPLETED",
+        "workflowName": "Android CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-11-05T06:03:42Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android/actions/runs/41977205166/job/127078724877",
+        "name": "단위 테스트 · 린트 · APK 빌드",
+        "startedAt": "2026-11-05T05:57:10Z",
+        "status": "COMPLETED",
+        "workflowName": "Android CI"
+      }
+    ],
+    "title": "feat(common): 라이브 Swagger 공통 API 46개 매핑과 릴리스 공통 화면 연결"
+  },
+  "27": {
+    "baseRefName": "test",
+    "baseRefOid": "df59f231c43a62dadf6162a6c1ceb03cd3ec5087",
+    "headRefName": "provider",
+    "headRefOid": "b0da8d420d4997b1676ffe973f196076df2a9f8e",
+    "mergeStateStatus": "UNSTABLE",
+    "mergeable": "MERGEABLE",
+    "number": 27,
+    "reviews": [],
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "0001-01-01T00:00:00Z",
+        "conclusion": "",
+        "detailsUrl": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android/actions/runs/41980905744/job/127090526512",
+        "name": "단위 테스트 · 린트 · APK 빌드",
+        "startedAt": "2026-11-05T06:30:50Z",
+        "status": "IN_PROGRESS",
+        "workflowName": "Android CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "0001-01-01T00:00:00Z",
+        "conclusion": "",
+        "detailsUrl": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android/actions/runs/41980899113/job/127090506693",
+        "name": "단위 테스트 · 린트 · APK 빌드",
+        "startedAt": "2026-11-05T06:30:47Z",
+        "status": "IN_PROGRESS",
+        "workflowName": "Android CI"
+      }
+    ],
+    "title": "feat(provider): Swagger 제공자 연결 및 받은 후기·채팅 ID 경계"
+  }
+}

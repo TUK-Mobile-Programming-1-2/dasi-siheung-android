@@ -1,0 +1,295 @@
+package com.dasisiheung.android.core.data.common
+
+import android.content.ContentResolver
+import com.dasisiheung.android.core.data.ApiResult
+import com.dasisiheung.android.core.data.AuthorizedCalls
+import com.dasisiheung.android.core.data.ChangePasswordRequest
+import com.dasisiheung.android.core.data.MEMBER_NOT_FOUND
+import com.dasisiheung.android.core.data.PageQuery
+import com.dasisiheung.android.core.data.PageResponse
+import com.dasisiheung.android.core.data.RemoteMemberApi
+import com.dasisiheung.android.core.data.WithdrawRequest
+import com.dasisiheung.android.core.data.apiCall
+import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_MAX_BYTES
+import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
+import com.dasisiheung.android.core.data.remote.ConversationResponse
+import com.dasisiheung.android.core.data.remote.MessageResponse
+import com.dasisiheung.android.core.data.remote.PostCategory
+import com.dasisiheung.android.core.data.remote.RemoteApplications
+import com.dasisiheung.android.core.data.remote.RemoteCommunity
+import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.RemoteReports
+import com.dasisiheung.android.core.data.remote.ReportReasonCode
+import com.dasisiheung.android.core.data.remote.ReportRequest
+import com.dasisiheung.android.core.data.remote.ReportTargetType
+import com.dasisiheung.android.core.data.remote.contentUriBody
+import com.dasisiheung.android.core.data.toAccountRole
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.RequestBody
+import java.time.LocalDate
+import java.time.ZoneId
+
+/*
+ * Release bindings of the 02 common repositories. What the server has no endpoint for stays pending and refuses,
+ * exactly like Pending*Repository: nothing is faked and nothing is claimed as saved.
+ */
+
+/** A server call failed. Holds no body or personal text; a screen shows its own message. */
+class RemoteCallException(val failure: ApiResult.Failure) : Exception("remote call failed: ${failure.kind} ${failure.status}")
+
+private fun <T> ApiResult<T>.dataOrThrow(): T = when (this) {
+    is ApiResult.Failure -> throw RemoteCallException(this)
+    is ApiResult.Success -> data ?: throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, status))
+}
+
+private fun ApiResult<*>.throwIfFailed() { if (this is ApiResult.Failure) throw RemoteCallException(this) }
+
+private fun AuthorizedCalls.identity(): SessionSnapshot = snapshot.value.also { if (it.role == null) throw StaleSessionException() }
+
+/** Existing lists have no paging controls. Read every page, or fail visibly instead of silently truncating it. */
+internal suspend fun <T> completeList(maxPages: Int = 50, fetch: suspend (PageQuery) -> ApiResult<PageResponse<T>>): List<T> {
+    val items = mutableListOf<T>()
+    for (page in 0 until maxPages) {
+        val result = fetch(PageQuery(page, 100)).dataOrThrow()
+        if (result.page != page) throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
+        items += result.content
+        if (!result.hasNext) return items
+    }
+    throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
+}
+
+private fun String.date() = take(10).replace('-', '.')
+
+/** "010-****-4321", the shape the screens show. Only the last four digits ever reach the UI. */
+internal fun maskPhone(phone: String?): String = if (phone == null || phone.length < 8) "" else "${phone.take(3)}-****-${phone.takeLast(4)}"
+
+class RemoteAccountRepository(
+    private val session: AuthenticatedSession,
+    private val calls: AuthorizedCalls,
+    private val members: RemoteMemberApi,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) : AccountRepository {
+    private class Loaded(val scope: Long, val profile: MyProfile)
+    private val loaded = MutableStateFlow<Loaded?>(null)
+
+    // A profile only shows for the identity it was fetched for, also in the instant before a reload starts.
+    override val profile: StateFlow<MyProfile> = combineState(session.snapshot, loaded) { snap, l ->
+        if (l?.scope == snap.scope) l.profile else blankProfile(snap.role)
+    }
+
+    init { scope.launch { session.snapshot.collectLatest { load(it) } } }
+
+    override suspend fun refresh() = load(session.snapshot.value)
+
+    private suspend fun load(origin: SessionSnapshot) {
+        val role = origin.role ?: return
+        val me = try {
+            (calls.read(origin) { auth -> apiCall { members.me(auth) } } as? ApiResult.Success)?.data
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // the session store refused: the screens stay blank until the next refresh
+        } ?: return
+        if (session.snapshot.value != origin) return
+        // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
+        loaded.value = Loaded(origin.scope, MyProfile(
+            name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
+            joinedAt = me.createdAt.date(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false,
+        ))
+    }
+
+    /** SET-01 edits nickname and intro; the server only has name and phone. */
+    override suspend fun updateProfile(nickname: String, intro: String) = throw PendingBackendException()
+    /** SET-02 is built around an OTP; the server has no OTP endpoint. */
+    override suspend fun requestPhoneCode(phone: String) = throw PendingBackendException()
+    override suspend fun changePhone(phone: String, code: String) = throw PendingBackendException()
+
+    /** The server then revokes every refresh token, this device's too: the session ends as "expired" when the access token does. */
+    override suspend fun changePassword(current: String, new: String) {
+        val result = calls.mutateOnce(calls.identity()) { auth -> apiCall { members.password(auth, ChangePasswordRequest(current, new)) } }
+        if (result !is ApiResult.Failure) return
+        val message = result.error?.message
+        throw when (result.error?.code) {
+            "PASSWORD_MISMATCH" -> FieldErrorException("currentPassword", message ?: "현재 비밀번호가 일치하지 않아요")
+            "SAME_AS_CURRENT_PASSWORD" -> FieldErrorException("newPassword", message ?: "현재 비밀번호와 다른 비밀번호를 써 주세요")
+            "INVALID_INPUT" -> result.error.fieldErrors?.firstOrNull()?.let { FieldErrorException(it.field.orEmpty(), it.reason.orEmpty()) } ?: RemoteCallException(result)
+            else -> RemoteCallException(result)
+        }
+    }
+
+    /** Survives the screen leaving: once the server has the request, only this code can end the session. The call timeout bounds it. */
+    override suspend fun withdraw(password: String): WithdrawResult = withContext(NonCancellable) {
+        val origin = calls.identity()
+        val result = calls.mutateOnce(origin) { auth -> apiCall { members.withdraw(auth, WithdrawRequest(password)) } }
+        if (result is ApiResult.Failure) when (result.error?.code) {
+            "PASSWORD_MISMATCH" -> return@withContext WithdrawResult.WrongPassword
+            MEMBER_NOT_FOUND -> Unit // an earlier attempt whose reply was lost already removed the account
+            else -> return@withContext WithdrawResult.Unavailable
+        }
+        // Server confirmation is final. End the local identity even if disk deletion fails; never touch a replacement account.
+        if (session.endAfterWithdrawal(origin) == SignOutOutcome.Stale) throw StaleSessionException()
+        WithdrawResult.Accepted
+    }
+
+    override suspend fun logout(): SignOutOutcome = session.signOut()
+}
+
+class RemoteChatRepository(
+    private val calls: AuthorizedCalls,
+    private val conversations: RemoteConversations,
+    private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
+) : ChatRepository {
+    override suspend fun conversations(): List<Conversation> {
+        val origin = calls.identity()
+        // A new message can move a conversation between page reads, and the list screen keys its rows by id.
+        return completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
+            .distinctBy { it.id }.map { it.toConversation(today()) }
+    }
+
+    override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
+
+    override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<ChatMessage> {
+        val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
+        val origin = calls.identity()
+        val list = calls.read(origin) { auth -> conversations.messages(auth, id, after, before, size) }.dataOrThrow()
+        return list.map { it.toChatMessage(today()) }
+    }
+
+    override suspend fun sendMessage(conversationId: String, content: String): ChatMessage {
+        val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
+        val origin = calls.identity()
+        val msg = calls.mutateOnce(origin) { auth -> conversations.send(auth, id, content) }.dataOrThrow()
+        return msg.toChatMessage(today())
+    }
+
+    override suspend fun markRead(conversationId: String, lastMessageId: Long) {
+        val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
+        val origin = calls.identity()
+        calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
+    }
+
+    override suspend fun openForApplication(applicationId: String): Conversation {
+        val origin = calls.identity()
+        val res = calls.mutateOnce(origin) { auth -> conversations.openForApplication(auth, applicationId) }.dataOrThrow()
+        return res.toConversation(today())
+    }
+
+    override suspend fun openForSpace(spaceId: Long): Conversation {
+        val origin = calls.identity()
+        val res = calls.mutateOnce(origin) { auth -> conversations.open(auth, spaceId) }.dataOrThrow()
+        return res.toConversation(today())
+    }
+}
+
+internal fun MessageResponse.toChatMessage(today: LocalDate) = ChatMessage(
+    id = id.toString(),
+    conversationId = (conversationId ?: 0L).toString(),
+    senderId = senderId,
+    senderName = senderName,
+    mine = mine ?: false,
+    content = content.orEmpty(),
+    time = createdAt?.let { shortTime(it, today) }.orEmpty(),
+)
+
+private val SEOUL = ZoneId.of("Asia/Seoul")
+
+internal fun ConversationResponse.toConversation(today: LocalDate) = Conversation(
+    id = id.toString(),
+    title = counterpart?.name ?: spaceTitle.orEmpty(),
+    lastMessage = lastMessagePreview.orEmpty(),
+    time = lastMessageAt?.let { shortTime(it, today) }.orEmpty(),
+    unread = (unreadCount ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+    counterpartRole = counterpart?.role?.toAccountRole(),
+    context = spaceTitle.orEmpty(),
+    emoji = "💬",
+    placeholder = 0xFFE5E7EB to 0xFFC9CDD3,
+)
+
+/** The server's Seoul wall clock as text, with or without an offset: "10:35" today, otherwise "10.10". Nothing is converted. */
+internal fun shortTime(raw: String, today: LocalDate): String =
+    if (raw.startsWith(today.toString())) raw.drop(11).take(5) else raw.drop(5).take(5).replace('-', '.')
+
+/** Notices and reports exist on the server. FAQ, inquiry, my reports and blocking do not: those stay pending. */
+class RemoteSupportRepository(
+    private val calls: AuthorizedCalls,
+    private val reports: RemoteReports,
+    private val community: RemoteCommunity,
+) : SupportRepository by PendingSupportRepository() {
+    // Bodies come from notice(id), which raises the view count once per open.
+    override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
+        .distinctBy { it.id }.map { Notice(it.id.toString(), NOTICE_TAG, it.title.orEmpty(), it.createdAt?.date().orEmpty(), emptyList()) }
+
+    override suspend fun notice(id: String): Notice? {
+        val postId = id.toLongOrNull() ?: return null
+        val result = community.post(postId)
+        if (result is ApiResult.Failure && result.status == 404) return null
+        val post = result.dataOrThrow()
+        if (post.category != PostCategory.NOTICE.name) return null // the route id must not open another category's post as a notice
+        return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.date().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
+    }
+
+    // No endpoint: refusing shows "could not load". An empty list would claim "you have no reports" right after one was sent.
+    override suspend fun faqs(): List<Faq> = throw PendingBackendException()
+    override suspend fun myReports(): List<MyReport> = throw PendingBackendException()
+    override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
+
+    /** Chat has no target type on the server: with no reasons the screen cannot submit. */
+    override fun reportReasons(kind: String): List<ReportReason> = if (kind.toTargetType() == null) emptyList() else REPORT_REASONS
+
+    override suspend fun report(target: ReportTarget, reason: String, detail: String) {
+        val request = ReportRequest(
+            targetType = target.kind.toTargetType() ?: throw PendingBackendException(),
+            targetId = target.id.toLongOrNull() ?: throw PendingBackendException(),
+            reason = ReportReasonCode.valueOf(reason),
+            detail = detail.ifBlank { null },
+        )
+        calls.mutateOnce(calls.identity()) { auth -> reports.report(auth, request) }.throwIfFailed()
+    }
+
+    private fun String.toTargetType() = when (this) {
+        "space" -> ReportTargetType.SPACE
+        "post" -> ReportTargetType.POST
+        "comment" -> ReportTargetType.COMMENT
+        "user" -> ReportTargetType.MEMBER
+        else -> null
+    }
+
+    private companion object {
+        const val NOTICE_TAG = "공지"
+        /** Labels from GET /api/v1/options (reportReasons, read 2026-11-05). reportReasons() is synchronous, so they are not fetched. */
+        val REPORT_REASONS = listOf(
+            ReportReason("사기 · 권한 없는 공간", "", ReportReasonCode.FRAUD.name),
+            ReportReason("허위 정보", "", ReportReasonCode.FALSE_INFORMATION.name),
+            ReportReason("욕설 · 비방", "", ReportReasonCode.ABUSIVE.name),
+            ReportReason("광고 · 도배", "", ReportReasonCode.SPAM.name),
+            ReportReason("부적절한 내용", "", ReportReasonCode.INAPPROPRIATE.name),
+            ReportReason("기타", "", ReportReasonCode.OTHER.name),
+        )
+    }
+}
+
+class RemotePhotoRecordRepository internal constructor(
+    private val calls: AuthorizedCalls,
+    private val applications: RemoteApplications,
+    private val body: (String) -> RequestBody,
+) : PhotoRecordRepository {
+    constructor(calls: AuthorizedCalls, applications: RemoteApplications, resolver: ContentResolver) :
+        this(calls, applications, { contentUriBody(resolver, it, ACTIVITY_PHOTO_TYPES, ACTIVITY_PHOTO_MAX_BYTES) })
+
+    override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+        val id = applicationId.toLongOrNull() ?: throw PendingBackendException()
+        val origin = calls.identity() // before anything suspends: the lookup may outlast this identity
+        val files = withContext(Dispatchers.IO) { uris.map(body) } // resolver queries: callers are on the main thread
+        calls.mutateOnce(origin) { auth -> applications.uploadPhotos(auth, id, phase, files) }.throwIfFailed()
+    }
+}

@@ -1,5 +1,6 @@
 package com.dasisiheung.android.core.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -160,6 +161,7 @@ object DsSpace {
 object DsRadius {
     val sm = 14.dp
     val card = 18.dp
+    val field = 10.dp // kept from the pre-integration common theme
     val pill = 999.dp
 }
 
@@ -184,12 +186,14 @@ object DsType {
     val subhead = style(15, 22, FontWeight.Bold)
     val body = style(14, 22, FontWeight.Normal, tight = true)
     val bodyStrong = style(14, 22, FontWeight.Medium, tight = true)
+    val bodyMedium = bodyStrong // name used by feature-auth / feature-provider
     val bodyBold = style(14, 22, FontWeight.Bold)
     val label = style(13, 18, FontWeight.Medium, tight = true)
     val labelRegular = style(13, 18, FontWeight.Normal, tight = true)
     val labelBold = style(13, 18, FontWeight.Bold)
     val caption = style(12, 16, FontWeight.Normal, tight = true)
     val captionStrong = style(12, 16, FontWeight.Medium, tight = true)
+    val captionMedium = captionStrong // name used by feature-auth / feature-provider
     val captionBold = style(12, 16, FontWeight.Bold)
 }
 
@@ -201,7 +205,7 @@ object Ds {
 
 /** 화면 모드(시스템·라이트·다크)는 호출하는 쪽에서 [darkTheme]로 풀어서 넘긴다. */
 @Composable
-fun DasiTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+fun DasiTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val c = if (darkTheme) DarkDsColors else LightDsColors
     val scheme = (if (darkTheme) darkColorScheme() else lightColorScheme()).copy(
         primary = c.point,

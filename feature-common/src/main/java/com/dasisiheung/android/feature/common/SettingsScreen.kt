@@ -1,10 +1,5 @@
 package com.dasisiheung.android.feature.common
 
-import com.dasisiheung.android.core.ui.DsSubScreen
-import com.dasisiheung.android.core.ui.DsSubmittingOverlay
-import com.dasisiheung.android.core.ui.LightDarkPreview
-import com.dasisiheung.android.core.ui.PreviewTheme
-import com.dasisiheung.android.core.ui.rememberDsToastState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -33,7 +28,7 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsListRow
 import com.dasisiheung.android.core.ui.DsSectionLabel
-import com.dasisiheung.android.core.ui.DsSegmented
+import com.dasisiheung.android.core.ui.DsPillSegmented
 import com.dasisiheung.android.core.ui.DsSwitch
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
@@ -81,6 +76,7 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val cache by viewModel.cacheBytes.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val notice by viewModel.message.collectAsStateWithLifecycle()
     SettingsContent(
         actions = actions,
         appVersion = appVersion,
@@ -92,7 +88,9 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
         onUpdate = { transform -> viewModel.update(transform) },
         onThemeMode = { mode -> viewModel.setThemeMode(mode) },
         onClearCache = { onDone -> viewModel.clearCache(onDone) },
-        onLogout = { onDone -> viewModel.logout(onDone) },
+        onLogout = { onDone, onUnavailable -> viewModel.logout(onDone, onUnavailable) },
+        notice = notice,
+        onNoticeShown = viewModel::consumeMessage,
     )
 }
 
@@ -109,22 +107,26 @@ internal fun SettingsContent(
     onUpdate: ((NotificationSettings) -> NotificationSettings) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onClearCache: (onDone: () -> Unit) -> Unit,
-    onLogout: (onDone: () -> Unit) -> Unit,
+    onLogout: (onDone: () -> Unit, onUnavailable: () -> Unit) -> Unit,
     initialDialog: String? = null,
     initialToast: String? = null,
+    notice: String? = null,
+    onNoticeShown: () -> Unit = {},
 ) {
     val cache = cacheBytes
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
-    val toast = rememberDsToastState(initialToast)
-    val other = if (profile.role == AccountRole.CREATOR) AccountRole.PROVIDER else AccountRole.CREATOR
+    val toast = rememberToastState(initialToast)
+    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it); onNoticeShown() } }
+    val other = switchTarget(profile.role)
+    val logoutUnavailable = { toast.show("지금은 로그아웃할 수 없어요. 잠시 뒤 다시 시도해 주세요") }
 
-    DsSubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
+    SubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
         Spacer(Modifier.height(16.dp))
         Group("계정") {
             DsListRow("프로필 관리", subtitle = "사진·닉네임·소개", onClick = actions.onProfile)
             DsListRow("계정 정보", subtitle = "로그인 계정·비밀번호", onClick = actions.onAccountInfo)
             DsListRow("휴대폰 번호", value = profile.maskedPhone, onClick = actions.onPhone)
-            DsListRow(
+            if (other != null) DsListRow(
                 "계정 전환",
                 subtitle = if (other == AccountRole.PROVIDER) "공간 제공자 계정으로 로그인해요" else "창작자 계정으로 로그인해요",
                 divider = false,
@@ -147,7 +149,7 @@ internal fun SettingsContent(
             )
         }
         Group("앱 설정") {
-            DsSegmented(
+            DsPillSegmented(
                 options = themeOptions.map { it.second },
                 selectedIndex = themeOptions.indexOfFirst { it.first == themeMode },
                 onSelect = { onThemeMode(themeOptions[it].first) },
@@ -159,7 +161,7 @@ internal fun SettingsContent(
                 subtitle = "이미지·지도 임시 파일",
                 value = formatBytes(cache),
                 divider = false,
-                onClick = { dialog = DIALOG_CACHE },
+                onClick = { onClearCache { toast.show("캐시 데이터를 삭제했어요") } },
             )
         }
         Group("개인정보·보안") {
@@ -195,34 +197,25 @@ internal fun SettingsContent(
     when (dialog) {
         DIALOG_LOGOUT -> DsDialog(
             title = "로그아웃할까요?",
-            message = "이 기기에서 로그아웃돼요. 다시 쓰려면 휴대폰 인증이나 아이디로 로그인해야 해요.",
+            message = "이 기기에서 로그아웃돼요. 다시 쓰려면 이메일과 비밀번호로 로그인해야 해요.",
             confirmLabel = "로그아웃",
-            onConfirm = { dialog = null; onLogout(actions.onLoggedOut) },
+            onConfirm = { dialog = null; onLogout(actions.onLoggedOut, logoutUnavailable) },
             onDismiss = { dialog = null },
         )
-        DIALOG_CACHE -> DsDialog(
-            title = "캐시 데이터를 삭제할까요?",
-            message = "저장된 이미지·임시 파일 ${formatBytes(cache)}가 지워져요. 로그인 정보와 내 데이터는 그대로예요.",
-            confirmLabel = "삭제",
-            destructive = true,
-            onConfirm = { dialog = null; onClearCache { toast.show("캐시 데이터를 삭제했어요") } },
-            onDismiss = { dialog = null },
-        )
-        DIALOG_SWITCH -> DsDialog(
+        DIALOG_SWITCH -> if (other != null) DsDialog(
             title = if (other == AccountRole.PROVIDER) "공간 제공자 계정으로 전환할까요?" else "창작자 계정으로 전환할까요?",
             message = "지금 계정에서 로그아웃되고 ${if (other == AccountRole.PROVIDER) "공간 제공자" else "창작자"} 로그인 화면으로 이동해요. " +
                 "${other.label} 계정이 없으면 바로 가입할 수 있어요.",
             confirmLabel = "전환하기",
-            onConfirm = { dialog = null; onLogout { actions.onSwitchAccount(other) } },
+            onConfirm = { dialog = null; onLogout({ actions.onSwitchAccount(other) }, logoutUnavailable) },
             onDismiss = { dialog = null },
         )
     }
-    DsSubmittingOverlay(busy)
+    SubmittingOverlay(busy)
 }
 
 internal const val DIALOG_LOGOUT = "logout"
 internal const val DIALOG_SWITCH = "switch"
-internal const val DIALOG_CACHE = "cache"
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
@@ -268,7 +261,7 @@ private fun SettingsPreview(
         onUpdate = {},
         onThemeMode = {},
         onClearCache = {},
-        onLogout = {},
+        onLogout = { _, _ -> },
         initialDialog = initialDialog,
         initialToast = initialToast,
     )
@@ -298,11 +291,6 @@ private fun SettingsLogoutDialogPreview() = SettingsPreview(initialDialog = DIAL
 @LightDarkPreview
 @Composable
 private fun SettingsSwitchDialogPreview() = SettingsPreview(initialDialog = DIALOG_SWITCH)
-
-/** [SETTINGS 캐시 삭제 확인] */
-@LightDarkPreview
-@Composable
-private fun SettingsCacheDialogPreview() = SettingsPreview(initialDialog = DIALOG_CACHE)
 
 /** [TOAST 캐시 삭제] */
 @LightDarkPreview

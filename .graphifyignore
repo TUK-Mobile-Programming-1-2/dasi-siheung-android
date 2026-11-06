@@ -1,0 +1,17 @@
+# Index Android application source only; never traverse reference repositories.
+.cache/
+.references/
+.agents/
+.claude/
+.codex/
+.git/
+.gradle/
+**/build/
+tools/
+docs/
+gradle/
+graphify-out/
+.env*
+local.properties
+*.jks
+*.keystore

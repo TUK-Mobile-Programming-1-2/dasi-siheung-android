@@ -1,10 +1,5 @@
 package com.dasisiheung.android.feature.common
 
-import com.dasisiheung.android.core.ui.DsImage
-import com.dasisiheung.android.core.data.LoadState
-import com.dasisiheung.android.core.ui.DsStatusBody
-import com.dasisiheung.android.core.ui.LightDarkPreview
-import com.dasisiheung.android.core.ui.PreviewTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,16 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import com.dasisiheung.android.core.ui.DsSearchBar
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
@@ -62,9 +48,6 @@ import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.R as UiR
 
-/** 대화 목록을 보는 동안 새로고침하는 간격. */
-private const val CHAT_LIST_POLL_MS = 5_000L
-
 /**
  * COM-06 1:1 대화 목록 (+ CONV 불러오는 중, COM-06 대화 없음).
  * 창작자·제공자가 같은 목록 화면을 쓴다. 대화방(USR-06·HST-06)은 각 기능 모듈이 연다.
@@ -72,28 +55,21 @@ private const val CHAT_LIST_POLL_MS = 5_000L
 @Composable
 fun ChatListScreen(
     onOpenConversation: (String) -> Unit,
+    onSearch: () -> Unit,
     onBrowseSpaces: () -> Unit,
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
-    // 화면이 보이는 동안: 들어올 때(대화방에서 돌아올 때 포함) 바로, 그 뒤로는 몇 초마다 조용히 새로고침한다.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, viewModel) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.refresh()
-            while (true) {
-                delay(CHAT_LIST_POLL_MS)
-                viewModel.refresh()
-            }
-        }
-    }
+    val role by viewModel.role.collectAsStateWithLifecycle()
     ChatListContent(
+        role = role,
         state = state,
         filter = filter,
         onFilter = viewModel::setFilter,
         onReload = { viewModel.reload() },
-        onOpenConversation = { id -> viewModel.markRead(id); onOpenConversation(id) },
+        onOpenConversation = onOpenConversation,
+        onSearch = onSearch,
         onBrowseSpaces = onBrowseSpaces,
     )
 }
@@ -101,29 +77,18 @@ fun ChatListScreen(
 /** [ChatListScreen]의 UI. 불러오기 상태([state])와 필터만 받는다. */
 @Composable
 internal fun ChatListContent(
+    role: AccountRole?,
     state: LoadState<List<Conversation>>,
     filter: ChatFilter,
     onFilter: (ChatFilter) -> Unit,
     onReload: () -> Unit,
     onOpenConversation: (String) -> Unit,
+    onSearch: () -> Unit,
     onBrowseSpaces: () -> Unit,
 ) {
-    // 검색: 대화 상대·공간 이름·마지막 메시지에서 찾는다. 불러온 목록 안에서 바로 걸러 보인다.
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
-        if (searching) {
-            DsSearchBar(
-                value = query,
-                onValueChange = { query = it },
-                onSearch = {},
-                onClose = { searching = false; query = "" },
-                placeholder = "상대 이름·공간·메시지 검색",
-            )
-        } else {
-            DsTabHeader("채팅") {
-                DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = { searching = true }, iconSize = 22.dp)
-            }
+        DsTabHeader("채팅") {
+            DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = onSearch, iconSize = 22.dp)
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = DsSpace.gutter).padding(bottom = 8.dp),
@@ -144,21 +109,10 @@ internal fun ChatListContent(
                 onAction = onReload,
             )
             is LoadState.Loaded -> {
-                val list = s.data.filteredBy(filter).matching(query)
-                if (list.isEmpty() && query.isNotBlank()) {
-                    EmptyChats(
-                        title = "'${query.trim()}' 검색 결과가 없어요",
-                        message = "상대 이름, 공간 이름, 메시지 내용으로\n찾을 수 있어요.",
-                        action = "검색어 지우기",
-                        onAction = { query = "" },
-                    )
-                } else if (list.isEmpty()) {
-                    EmptyChats(
-                        title = "아직 대화가 없어요",
-                        message = "공간 상세에서 제공자에게 문의하면\n여기에서 대화를 이어갈 수 있어요.",
-                        action = "공간 둘러보기",
-                        onAction = onBrowseSpaces,
-                    )
+                val list = s.data.filteredBy(filter)
+                if (list.isEmpty()) {
+                    val text = emptyChatText(role)
+                    EmptyChats(title = text.title, message = text.message, action = text.action, onAction = onBrowseSpaces)
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(list, key = { it.id }) { ConversationRow(it, onClick = { onOpenConversation(it.id) }) }
@@ -179,7 +133,13 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        DsImage(conv.thumbnailUrl, Modifier.size(52.dp), corner = 16.dp)
+        // 사진 자리(placeholder). 실제 데이터는 공간 대표 사진을 Coil로 지연 로딩한다.
+        Box(
+            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(listOf(Color(conv.placeholder.first), Color(conv.placeholder.second))))
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) { Text(conv.emoji, fontSize = 20.sp, color = c.onMediaSub) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(conv.title, style = DsType.labelBold, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -203,8 +163,10 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.clip(CircleShape).background(c.surface).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    Text(conv.counterpartRole.label, style = DsType.captionStrong, color = c.toastSub)
+                conv.counterpartRole?.let { role ->
+                    Box(Modifier.clip(CircleShape).background(c.surface).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        Text(role.label, style = DsType.captionStrong, color = c.toastSub)
+                    }
                 }
                 Text(conv.context, style = DsType.caption, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -213,15 +175,15 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyChats(title: String, message: String, action: String, onAction: () -> Unit) {
-    DsStatusBody(
+private fun EmptyChats(title: String, message: String, action: String?, onAction: () -> Unit) {
+    StatusBody(
         icon = UiR.drawable.ic_nav_chat,
         tint = Ds.colors.point,
         background = Ds.colors.pointTint,
         title = title,
         message = message,
         modifier = Modifier.fillMaxSize().padding(horizontal = DsSpace.gutter),
-        action = { DsButton(action, onAction, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Secondary) },
+        action = action?.let { label -> { DsButton(label, onAction, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Secondary) } },
     )
 }
 
@@ -230,7 +192,7 @@ private fun EmptyChats(title: String, message: String, action: String, onAction:
 
 @Composable
 private fun ChatListPreview(state: LoadState<List<Conversation>>, filter: ChatFilter = ChatFilter.ALL) = PreviewTheme {
-    ChatListContent(state, filter, onFilter = {}, onReload = {}, onOpenConversation = {}, onBrowseSpaces = {})
+    ChatListContent(AccountRole.CREATOR, state, filter, onFilter = {}, onReload = {}, onOpenConversation = {}, onSearch = {}, onBrowseSpaces = {})
 }
 
 /** [COM-06 채팅 목록] */

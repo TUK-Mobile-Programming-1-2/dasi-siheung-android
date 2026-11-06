@@ -1,0 +1,29 @@
+{
+  "tests": {
+    "tests": 56,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "lint_errors": 0,
+  "lint_warnings": 6,
+  "build": "SUCCESS",
+  "runtime": "unverified: emulator disappeared after isolated QA package installation",
+  "backend_main": "e7d90be67a62c8dfff39aab7a0a0017a1d609e75",
+  "backend_open_prs": [
+    {
+      "baseRefName": "main",
+      "headRefName": "dependabot/gradle/gradle-wrapper-8.14.6",
+      "number": 10,
+      "title": "build(deps): bump gradle-wrapper from 8.14.3 to 8.14.6",
+      "url": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend/pull/10"
+    },
+    {
+      "baseRefName": "main",
+      "headRefName": "dependabot/gradle/test-6c19bb4b66",
+      "number": 9,
+      "title": "build(deps): bump com.epages.restdocs-api-spec from 0.19.4 to 0.19.5 in the test group across 1 directory",
+      "url": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend/pull/9"
+    }
+  ]
+}

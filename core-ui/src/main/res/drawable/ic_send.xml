@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Figma icon/send (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<!-- Figma icon/send (03 탐색·신청 및 1:1 대화). 색은 Icon(tint=)로 토큰을 입힌다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="20dp"
     android:height="20dp"

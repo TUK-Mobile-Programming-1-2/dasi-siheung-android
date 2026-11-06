@@ -1,20 +1,22 @@
 package com.dasisiheung.android.core.data.common
 
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import kotlinx.coroutines.flow.StateFlow
 
 /** 마이·계정 정보·프로필·휴대폰 번호(02 공통). 서버: GET·PATCH /api/v1/members/me 등. */
 interface AccountRepository {
     val profile: StateFlow<MyProfile>
+    /** Fetches the profile again if it comes from a server; screens call this on opening, so an offline start recovers. */
+    suspend fun refresh() {}
     suspend fun updateProfile(nickname: String, intro: String)
-    /** 프로필 사진을 바꾼다. [uri]는 사진 선택기가 준 주소. 서버 API가 없어 이 기기에만 저장한다. */
-    suspend fun setProfilePhoto(uri: String)
     suspend fun requestPhoneCode(phone: String)
     suspend fun changePhone(phone: String, code: String)
     /** 서버 검증 실패는 [FieldErrorException]으로 던진다. */
     suspend fun changePassword(current: String, new: String)
-    /** 서버가 비밀번호를 한 번 더 확인한다. 틀리면 [FieldErrorException]. */
+    /** [password] is the current one: the server asks for it to confirm. Never stored. */
     suspend fun withdraw(password: String): WithdrawResult
-    suspend fun logout()
+    /** [SignOutOutcome.Done] only when the credentials were really cleared; otherwise [SignOutOutcome.Unavailable]. */
+    suspend fun logout(): SignOutOutcome
 }
 
 interface NotificationSettingsRepository {
@@ -25,14 +27,28 @@ interface NotificationSettingsRepository {
 interface ChatRepository {
     /** 1:1 대화 목록(COM-06). */
     suspend fun conversations(): List<Conversation>
+    suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
+    /** 대화 메시지 목록. */
+    suspend fun messages(conversationId: String, after: Long? = null, before: Long? = null, size: Int? = null): List<ChatMessage>
+    /** 메시지 전송. */
+    suspend fun sendMessage(conversationId: String, content: String): ChatMessage
+    /** 읽음 처리. */
+    suspend fun markRead(conversationId: String, lastMessageId: Long)
+    /** 신청에 묶인 대화방 열기 또는 반환. */
+    suspend fun openForApplication(applicationId: String): Conversation
+    /** 공간에 묶인 대화방 열기 또는 반환. */
+    suspend fun openForSpace(spaceId: Long): Conversation
 }
 
 /** 공지·FAQ·1:1 문의·신고·차단(설정 하위 화면과 통합 신고 센터). */
 interface SupportRepository {
     suspend fun notices(): List<Notice>
+    /** One notice with its body, or null if it does not exist. */
+    suspend fun notice(id: String): Notice? = notices().firstOrNull { it.id == id }
     suspend fun faqs(): List<Faq>
     suspend fun sendInquiry(type: String, content: String, photoCount: Int)
     fun reportReasons(kind: String): List<ReportReason>
+    /** [reason] is [ReportReason.code]. */
     suspend fun report(target: ReportTarget, reason: String, detail: String)
     suspend fun myReports(): List<MyReport>
     suspend fun blockedUsers(): List<BlockedUser>
@@ -41,5 +57,6 @@ interface SupportRepository {
 
 /** 전후 사진 기록(COM-04). */
 interface PhotoRecordRepository {
-    suspend fun save(applicationId: String, beforeCount: Int, afterCount: Int)
+    /** Uploads one phase in one request; [uris] are picked content URIs. It either all arrives or the call fails. */
+    suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>)
 }

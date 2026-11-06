@@ -1,0 +1,66 @@
+{
+  "date": "2026-11-03",
+  "worktree": "common",
+  "baseRevision": "652a90d6a5f506c86255c6ab0dd8662a1bde2c7f",
+  "canonicalRoot": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android/docs/orchestration",
+  "canonicalReadOnly": true,
+  "files": [
+    {
+      "file": "model-routing.json",
+      "canonicalSha256": "7e068f77cb1b7e2a11209aa4e2d397c7926e4b46920a4f51905878cd2fe1c018",
+      "localSha256": "7e068f77cb1b7e2a11209aa4e2d397c7926e4b46920a4f51905878cd2fe1c018",
+      "match": true
+    },
+    {
+      "file": "model-matrix.md",
+      "canonicalSha256": "98975ee8fe7cd17c752928863b28426a7b83a16d860fb8f4082244a72dcd004a",
+      "localSha256": "98975ee8fe7cd17c752928863b28426a7b83a16d860fb8f4082244a72dcd004a",
+      "match": true
+    },
+    {
+      "file": "session-policy.md",
+      "canonicalSha256": "98975ee8fe7cd17c752928863b28426a7b83a16d860fb8f4082244a72dcd004a",
+      "localSha256": "98975ee8fe7cd17c752928863b28426a7b83a16d860fb8f4082244a72dcd004a",
+      "match": true
+    },
+    {
+      "file": "teams.json",
+      "canonicalSha256": "9ec3f0932224bb1f7345bf9b5106baa86fd13b293d02c092c710edde6070810a",
+      "localSha256": "9ec3f0932224bb1f7345bf9b5106baa86fd13b293d02c092c710edde6070810a",
+      "match": true
+    },
+    {
+      "file": "fallback-policy.md",
+      "canonicalSha256": "7c0b4fd510f6134a207e0416db6efa9bad983d66010dc382fc75a73c60f7ef00",
+      "localSha256": "7c0b4fd510f6134a207e0416db6efa9bad983d66010dc382fc75a73c60f7ef00",
+      "match": true
+    },
+    {
+      "file": "fallback-policy.json",
+      "canonicalSha256": "0d2540bdf6da2c8d20e3d12ef57b2423b5b334dd60c0a5b9f2d47b02329119ee",
+      "localSha256": "0d2540bdf6da2c8d20e3d12ef57b2423b5b334dd60c0a5b9f2d47b02329119ee",
+      "match": true
+    },
+    {
+      "file": "README.md",
+      "canonicalSha256": "cd5abfdbbd8ab76a37c5483e44a208d9014aa2227f6408a40f33b8e3d83dd3a8",
+      "localSha256": "cd5abfdbbd8ab76a37c5483e44a208d9014aa2227f6408a40f33b8e3d83dd3a8",
+      "match": true
+    },
+    {
+      "file": "rebalancing-2026-11-03/model-inventory.json",
+      "canonicalSha256": "022bb234da621d7a607764b13c01d03fdb9698b038f3183085def45be8b8c146",
+      "localSha256": "022bb234da621d7a607764b13c01d03fdb9698b038f3183085def45be8b8c146",
+      "match": true
+    }
+  ],
+  "allMatch": true,
+  "note": "model-matrix.md and session-policy.md are byte-identical in canonical; both kept as synced.",
+  "agentsMd": "appended marked section model-rebalance-2026-11-03; earlier ownership/boundary sections unchanged",
+  "checks": {
+    "jsonParse": "passed (4 JSON files)",
+    "localLinks": "passed (README.md relative links)",
+    "build": "not applicable: docs/policy only"
+  },
+  "commit": "none"
+}

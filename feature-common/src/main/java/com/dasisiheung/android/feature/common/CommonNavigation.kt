@@ -1,6 +1,8 @@
 package com.dasisiheung.android.feature.common
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
@@ -12,6 +14,7 @@ import com.dasisiheung.android.core.data.common.AccountRole
 object CommonRoutes {
     const val MY = "common/my"
     const val CHAT_LIST = "common/chats"
+    const val CONVERSATION = "common/chats/{id}"
     const val SETTINGS = "common/settings"
     const val ACCOUNT = "common/account?withdraw={withdraw}"
     const val PROFILE = "common/profile"
@@ -23,7 +26,6 @@ object CommonRoutes {
     const val FAQ = "common/faq"
     const val INQUIRY = "common/inquiry"
     const val MY_REPORTS = "common/reports"
-    const val MY_REPORT = "common/reports/{id}"
     const val DOC = "common/doc/{doc}"
     const val LICENSES = "common/licenses"
     const val LICENSE = "common/licenses/{kind}"
@@ -38,8 +40,8 @@ object CommonRoutes {
     internal const val ARG_TITLE = "title"
 
     fun account(withdraw: Boolean = false) = "common/account?withdraw=$withdraw"
+    fun conversation(id: String) = "common/chats/${Uri.encode(id)}"
     fun notice(id: String) = "common/notices/$id"
-    fun myReport(id: String) = "common/reports/${Uri.encode(id)}"
     fun doc(doc: CommonDoc) = "common/doc/${doc.route}"
     fun license(kind: LicenseKind) = "common/licenses/${kind.route}"
 
@@ -51,20 +53,37 @@ object CommonRoutes {
         "common/photo/${Uri.encode(applicationId)}?space=${Uri.encode(space)}&period=${Uri.encode(period)}"
 }
 
+/** [CommonRoutes.report]의 대상 종류. 신고 화면이 사유 목록을 고르는 기준이다. */
+object ReportKinds {
+    const val SPACE = "space"
+    const val POST = "post"
+    const val CHAT = "chat"
+    const val USER = "user"
+}
+
+/** 다른 화면(공간 상세·대화방·글 상세)의 "신고하기"가 통합 신고 센터를 여는 단 하나의 입구. */
+fun NavController.openReport(kind: String, id: String, title: String) = navigate(CommonRoutes.report(kind, id, title))
+
 /**
  * 02 공통 밖으로 나가는 길. 다른 모듈(홈·내 활동·대화방·로그인)은 호스트가 연결한다.
  */
 data class CommonNavigator(
     val openApplications: () -> Unit,
-    val openFavorites: () -> Unit,
-    val openReviews: () -> Unit,
     val openChatTab: () -> Unit,
-    val openConversation: (String) -> Unit,
     val browseSpaces: () -> Unit,
-    val openApplicationDetail: (String) -> Unit,
-    /** 로그아웃·탈퇴·세션 만료 뒤 로그인 화면으로. [role]이 있으면 그 유형의 로그인 화면(계정 전환). */
+    /**
+     * 로그아웃·탈퇴·세션 만료 뒤 로그인 화면으로. [role]이 있으면 그 유형의 로그인 화면(계정 전환).
+     * 자격 증명이 실제로 지워진 뒤(또는 만료 안내 화면에서)만 불린다. 인증 성공을 만들어 내지 않는다.
+     */
     val toLogin: (role: AccountRole?) -> Unit,
     val appVersion: String,
+    /** 창작자 전용. null이면 마이 타일을 숨긴다(제공자 호스트는 null). */
+    val openFavorites: (() -> Unit)? = null,
+    val openReviews: (() -> Unit)? = null,
+    /** 대화방은 아직 호스트가 없을 수 있다. null이면 "아직 연결되지 않았어요"를 보여 주고 이동하지 않는다. */
+    val openConversation: ((String) -> Unit)? = null,
+    val openChatSearch: (() -> Unit)? = null,
+    val openApplicationDetail: ((String) -> Unit)? = null,
 )
 
 /** 02 공통 화면 전체를 그래프에 넣는다. 창작자·제공자 호스트가 같이 쓴다. */
@@ -86,7 +105,24 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
         )
     }
     composable(CommonRoutes.CHAT_LIST) {
-        ChatListScreen(onOpenConversation = out.openConversation, onBrowseSpaces = out.browseSpaces)
+        val context = LocalContext.current
+        val notConnected = { what: String -> Toast.makeText(context, "$what 아직 연결되지 않았어요", Toast.LENGTH_SHORT).show() }
+        ChatListScreen(
+            onOpenConversation = out.openConversation ?: { nav.navigate(CommonRoutes.conversation(it)) },
+            onSearch = out.openChatSearch ?: { notConnected("대화 검색은") },
+            onBrowseSpaces = out.browseSpaces,
+        )
+    }
+    composable(
+        CommonRoutes.CONVERSATION,
+        arguments = listOf(navArgument(CommonRoutes.ARG_ID) { type = NavType.StringType }),
+    ) {
+        ChatRoomScreen(
+            actions = ChatRoomActions(
+                onBack = back,
+                onReport = { kind, id, title -> nav.openReport(kind, id, title) },
+            ),
+        )
     }
     composable(CommonRoutes.SETTINGS) {
         SettingsScreen(
@@ -121,7 +157,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
             openWithdrawOnStart = entry.arguments?.getBoolean("withdraw") == true,
         )
     }
-    composable(CommonRoutes.PROFILE) { ProfileScreen(onBack = back) }
+    composable(CommonRoutes.PROFILE) { ProfileScreen(onBack = back, onPickPhoto = {}) }
     composable(CommonRoutes.PHONE) { PhoneChangeScreen(onBack = back, onChanged = back) }
     composable(CommonRoutes.DND) { DndScreen(onBack = back) }
     composable(CommonRoutes.BLOCKED) { BlockedUsersScreen(onBack = back) }
@@ -129,8 +165,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
     composable(CommonRoutes.NOTICE) { entry -> NoticeDetailScreen(entry.arguments?.getString("id").orEmpty(), onBack = back) }
     composable(CommonRoutes.FAQ) { FaqScreen(onBack = back) }
     composable(CommonRoutes.INQUIRY) { InquiryScreen(onBack = back) }
-    composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back, onOpen = { nav.navigate(CommonRoutes.myReport(it)) }) }
-    composable(CommonRoutes.MY_REPORT) { MyReportDetailScreen(onBack = back) }
+    composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back) }
     composable(CommonRoutes.DOC) { entry ->
         val doc = CommonDoc.entries.firstOrNull { it.route == entry.arguments?.getString("doc") } ?: CommonDoc.Terms
         DocumentScreen(doc, onBack = back)
@@ -161,7 +196,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
             spaceName = entry.arguments?.getString("space").orEmpty(),
             period = entry.arguments?.getString("period").orEmpty(),
             onBack = back,
-            onApplicationDetail = { out.openApplicationDetail(id) },
+            onApplicationDetail = out.openApplicationDetail?.let { open -> { open(id) } } ?: {},
         )
     }
     composable(CommonRoutes.SESSION_EXPIRED) { SessionExpiredScreen(onLogin = { out.toLogin(null) }) }

@@ -1,21 +1,28 @@
 package com.dasisiheung.android.feature.common
 
-import com.dasisiheung.android.core.data.LoadState
-import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
-import com.dasisiheung.android.core.data.loadInto
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.common.AccountRepository
+import com.dasisiheung.android.core.data.common.Notice
+import com.dasisiheung.android.core.data.common.PendingAccountRepository
+import com.dasisiheung.android.core.data.common.PendingSupportRepository
+import com.dasisiheung.android.core.data.common.PhotoRecordRepository
+import com.dasisiheung.android.core.data.common.SupportRepository
+import com.dasisiheung.android.core.data.common.WithdrawResult
+import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import com.dasisiheung.android.core.data.common.AccountRole
-import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.data.common.FakeAccountRepository
+import com.dasisiheung.android.core.data.common.FixtureAuthenticatedSession
 import com.dasisiheung.android.core.data.common.FakePhotoRecordRepository
 import com.dasisiheung.android.core.data.common.FakeSupportRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -32,6 +39,46 @@ class CommonViewModelsTest {
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `사진 전송 중 중복 저장과 선택 변경을 막는다`() = runTest(dispatcher) {
+        val release = CompletableDeferred<Unit>()
+        val sent = mutableListOf<List<String>>()
+        val photos = object : PhotoRecordRepository {
+            override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+                sent += uris
+                release.await()
+            }
+        }
+        val vm = PhotoRecordViewModel(photos, SavedStateHandle())
+        vm.save(); runCurrent()
+        assertEquals(PhotoPhase.Editing, vm.state.value.phase)
+        vm.add(listOf("a", "a")); vm.save(); runCurrent()
+        vm.save(); vm.add(listOf("b")); vm.remove("a"); runCurrent()
+        assertEquals(listOf(listOf("a")), sent)
+        assertEquals(listOf("a"), vm.state.value.before)
+        release.complete(Unit); advanceUntilIdle()
+        assertEquals(PhotoPhase.Saved, vm.state.value.phase)
+        assertEquals(emptyList<String>(), vm.state.value.before)
+    }
+
+    @Test fun `계정 변경 요청을 동시에 두 번 보내지 않는다`() = runTest(dispatcher) {
+        val release = CompletableDeferred<Unit>()
+        var changes = 0
+        var withdrawals = 0
+        val account = object : AccountRepository by PendingAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)) {
+            override suspend fun changePassword(current: String, new: String) { changes++; release.await() }
+            override suspend fun withdraw(password: String): WithdrawResult { withdrawals++; return WithdrawResult.WrongPassword }
+        }
+        val vm = AccountViewModel(account)
+        vm.changePassword("old", "new"); runCurrent()
+        vm.changePassword("old", "new"); vm.withdraw("old"); runCurrent()
+        assertEquals(1, changes); assertEquals(0, withdrawals)
+        release.complete(Unit); advanceUntilIdle()
+        vm.consumeEvent()
+        vm.withdraw("old"); advanceUntilIdle()
+        assertEquals(1, withdrawals); assertFalse(vm.busy.value)
+        assertEquals(AccountUiEvent.WithdrawWrongPassword, vm.event.value)
+    }
 
     @Test fun `빠른 응답은 스켈레톤 없이 바로 그린다`() = runTest(dispatcher) {
         val target = MutableStateFlow<LoadState<Int>>(LoadState.Pending)
@@ -61,70 +108,6 @@ class CommonViewModelsTest {
         assertEquals("99+", unreadLabel(100))
     }
 
-    /** 서버가 돌려주는 대화 목록을 테스트에서 바꿀 수 있는 가짜 저장소. */
-    private class MutableChats(var list: List<Conversation>) : ChatRepository {
-        override suspend fun conversations() = list
-    }
-
-    private fun conv(id: String, last: String, unread: Int) =
-        Conversation(id, "제공자", last, "10:00", unread, AccountRole.PROVIDER, "공간", "", 0L to 0L)
-
-    @Test fun `채팅 목록은 새로고침하면 마지막 메시지와 안읽음 숫자가 바뀐다`() = runTest(dispatcher) {
-        val chats = MutableChats(listOf(conv("1", "예전 메시지", 2)))
-        val vm = ChatListViewModel(chats)
-        advanceUntilIdle()
-        assertEquals(LoadState.Loaded(listOf(conv("1", "예전 메시지", 2))), vm.state.value)
-
-        chats.list = listOf(conv("1", "방금 보낸 메시지", 0))
-        vm.refresh()
-        advanceUntilIdle()
-        assertEquals(LoadState.Loaded(listOf(conv("1", "방금 보낸 메시지", 0))), vm.state.value)
-    }
-
-    @Test fun `새로고침이 실패해도 지금 목록은 그대로 둔다`() = runTest(dispatcher) {
-        val chats = MutableChats(listOf(conv("1", "메시지", 1)))
-        val vm = ChatListViewModel(object : ChatRepository {
-            var calls = 0
-            override suspend fun conversations(): List<Conversation> = if (calls++ == 0) chats.list else error("network")
-        })
-        advanceUntilIdle()
-        vm.refresh()
-        advanceUntilIdle()
-        assertEquals(LoadState.Loaded(listOf(conv("1", "메시지", 1))), vm.state.value)
-    }
-
-    @Test fun `대화방을 열면 그 대화의 안읽음 표시가 바로 사라진다`() = runTest(dispatcher) {
-        val vm = ChatListViewModel(MutableChats(listOf(conv("1", "a", 3), conv("2", "b", 5))))
-        advanceUntilIdle()
-        vm.markRead("1")
-        val list = (vm.state.value as LoadState.Loaded).data
-        assertEquals(listOf(0, 5), list.map { it.unread })
-    }
-
-    @Test fun `채팅 검색은 상대 이름 공간 이름 메시지에서 찾고 대소문자를 가리지 않는다`() {
-        val list = listOf(
-            Conversation("1", "홍길동", "프로젝터 가능해요", "10:00", 0, AccountRole.PROVIDER, "배곧 카페 2층", "", 0L to 0L),
-            Conversation("2", "김제공", "안녕하세요", "09:00", 1, AccountRole.PROVIDER, "정왕역 Studio", "", 0L to 0L),
-        )
-        assertEquals(listOf("1"), list.matching("길동").map { it.id })      // 상대 이름
-        assertEquals(listOf("1"), list.matching("카페").map { it.id })      // 공간 이름
-        assertEquals(listOf("1"), list.matching("프로젝터").map { it.id })  // 마지막 메시지
-        assertEquals(listOf("2"), list.matching("studio").map { it.id })   // 대소문자 무시
-        assertEquals(2, list.matching("  ").size)                          // 빈 검색어는 전체
-        assertTrue(list.matching("없는말").isEmpty())
-    }
-
-    @Test fun `내 신고 상세는 누른 신고 한 건을 찾아 보여 준다`() = runTest(dispatcher) {
-        val support = FakeSupportRepository()
-        val vm = MyReportDetailViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "r2")), support)
-        advanceUntilIdle()
-        assertEquals("r2", ((vm.state.value as LoadState.Loaded).data)?.id)
-
-        val missing = MyReportDetailViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "없는번호")), support)
-        advanceUntilIdle()
-        assertEquals(null, (missing.state.value as LoadState.Loaded).data) // 없으면 null → '찾을 수 없어요'
-    }
-
     @Test fun `채팅 필터는 상대 유형으로 거른다`() {
         fun conv(id: String, role: AccountRole) = Conversation(id, "", "", "", 0, role, "", "", 0L to 0L)
         val list = listOf(conv("a", AccountRole.PROVIDER), conv("b", AccountRole.CREATOR))
@@ -152,7 +135,7 @@ class CommonViewModelsTest {
     }
 
     @Test fun `아이디와 같은 비밀번호는 서버 오류 문구를 보여 준다`() = runTest(dispatcher) {
-        val vm = AccountViewModel(FakeAccountRepository())
+        val vm = AccountViewModel(FakeAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)))
         vm.changePassword("old", "creator_siheung")
         advanceUntilIdle()
         assertEquals("아이디와 다른 비밀번호를 써 주세요", vm.passwordError.value)
@@ -162,14 +145,14 @@ class CommonViewModelsTest {
     }
 
     @Test fun `확정 예약이 없으면 탈퇴 접수`() = runTest(dispatcher) {
-        val vm = AccountViewModel(FakeAccountRepository())
-        vm.withdraw("password1!")
+        val vm = AccountViewModel(FakeAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)))
+        vm.withdraw("fixture")
         advanceUntilIdle()
         assertEquals(AccountUiEvent.Withdrawn, vm.event.value)
     }
 
     @Test fun `휴대폰 번호는 숫자만 받고 인증번호 6자리가 있어야 바꿀 수 있다`() = runTest(dispatcher) {
-        val vm = PhoneChangeViewModel(FakeAccountRepository())
+        val vm = PhoneChangeViewModel(FakeAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)))
         vm.onPhone("010-1234-5678")
         assertEquals("01012345678", vm.state.value.phone)
         vm.onCode("12345")
@@ -190,8 +173,97 @@ class CommonViewModelsTest {
         assertEquals(0, vm.state.value.current.size)
     }
 
+    @Test fun `올라간 시점은 다시 보내지 않고 실패한 시점만 다시 올린다`() = runTest(dispatcher) {
+        val sent = mutableListOf<Pair<ActivityPhotoPhase, List<String>>>()
+        var failAfter = true
+        val photos = object : PhotoRecordRepository {
+            override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+                sent += phase to uris
+                if (phase == ActivityPhotoPhase.AFTER && failAfter) throw java.io.IOException("offline")
+            }
+        }
+        val vm = PhotoRecordViewModel(photos, SavedStateHandle())
+        vm.add(listOf("b1")); vm.selectTab(1); vm.add(listOf("a1"))
+        vm.save(); advanceUntilIdle()
+        assertEquals(PhotoPhase.Failed, vm.state.value.phase)
+        assertEquals(emptyList<String>(), vm.state.value.before); assertEquals(listOf("a1"), vm.state.value.after)
+        failAfter = false
+        vm.save(); advanceUntilIdle()
+        assertEquals(PhotoPhase.Saved, vm.state.value.phase)
+        assertEquals(listOf(ActivityPhotoPhase.BEFORE to listOf("b1"), ActivityPhotoPhase.AFTER to listOf("a1"), ActivityPhotoPhase.AFTER to listOf("a1")), sent)
+    }
+
+    @Test fun `틀린 비밀번호는 탈퇴 실패와 구분한다`() = runTest(dispatcher) {
+        val seen = mutableListOf<String>()
+        val account = object : AccountRepository by PendingAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR)) {
+            override suspend fun withdraw(password: String): WithdrawResult { seen += password; return WithdrawResult.WrongPassword }
+        }
+        val vm = AccountViewModel(account)
+        vm.withdraw("pw"); advanceUntilIdle()
+        assertEquals(listOf("pw"), seen); assertEquals(AccountUiEvent.WithdrawWrongPassword, vm.event.value)
+    }
+
+    @Test fun `공지 상세는 그 공지 하나만 연다`() = runTest(dispatcher) {
+        val opened = mutableListOf<String>()
+        val support = object : SupportRepository by PendingSupportRepository() {
+            override suspend fun notice(id: String): Notice? { opened += id; return if (id == "2") Notice("2", "공지", "t", "d", listOf("본문")) else null }
+        }
+        val found = NoticeDetailViewModel(support, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "2"))); advanceUntilIdle()
+        assertEquals(listOf("본문"), (found.state.value as LoadState.Loaded).data.single().body)
+        val gone = NoticeDetailViewModel(support, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "9"))); advanceUntilIdle()
+        assertEquals(emptyList<Notice>(), (gone.state.value as LoadState.Loaded).data)
+        assertEquals(listOf("2", "9"), opened)
+    }
+
+    @Test fun `신고는 보내는 중에 다시 눌러도 한 번만 간다`() = runTest(dispatcher) {
+        var sent = 0
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val support = object : SupportRepository by PendingSupportRepository() {
+            override fun reportReasons(kind: String) = listOf(com.dasisiheung.android.core.data.common.ReportReason("a", ""))
+            override suspend fun report(target: com.dasisiheung.android.core.data.common.ReportTarget, reason: String, detail: String) { sent++; gate.await() }
+        }
+        val vm = ReportViewModel(support, SavedStateHandle())
+        vm.onDetail("내용")
+        vm.submit(); runCurrent(); vm.submit(); runCurrent()
+        gate.complete(Unit); advanceUntilIdle()
+        assertEquals(1, sent); assertEquals(ReportPhase.Done, vm.state.value.phase)
+    }
+
     @Test fun `용량 표기`() {
         assertEquals("24.3MB", formatBytes((24.3 * 1024 * 1024).toLong()))
         assertEquals("512B", formatBytes(512))
+    }
+
+    @Test fun `대화방은 메시지를 불러오고 전송한다`() = runTest(dispatcher) {
+        val messagesList = mutableListOf(
+            com.dasisiheung.android.core.data.common.ChatMessage("1", "c1", 1L, "상대", false, "안녕", "10:00")
+        )
+        var readMarked: Long? = null
+        val chat = object : com.dasisiheung.android.core.data.common.ChatRepository by com.dasisiheung.android.core.data.common.PendingChatRepository() {
+            override suspend fun conversation(id: String) = com.dasisiheung.android.core.data.common.Conversation("c1", "상대방", "안녕", "10:00", 0, AccountRole.PROVIDER, "", "", 0L to 0L)
+            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<com.dasisiheung.android.core.data.common.ChatMessage> {
+                return if (after != null) messagesList.filter { (it.id.toLongOrNull() ?: 0L) > after } else messagesList
+            }
+            override suspend fun sendMessage(conversationId: String, content: String): com.dasisiheung.android.core.data.common.ChatMessage {
+                val m = com.dasisiheung.android.core.data.common.ChatMessage("2", conversationId, 2L, "나", true, content, "10:01")
+                messagesList.add(m)
+                return m
+            }
+            override suspend fun markRead(conversationId: String, lastMessageId: Long) {
+                readMarked = lastMessageId
+            }
+        }
+        val handle = SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "c1"))
+        val vm = ChatRoomViewModel(handle, chat, FixtureAuthenticatedSession(AccountRole.PROVIDER))
+        advanceUntilIdle()
+        assertEquals(1, (vm.messages.value as LoadState.Loaded).data.size)
+        assertEquals(1L, readMarked)
+
+        vm.onInput("반가워요")
+        vm.send()
+        advanceUntilIdle()
+        assertEquals(2, (vm.messages.value as LoadState.Loaded).data.size)
+        assertEquals(2L, readMarked)
+        assertEquals("", vm.input.value)
     }
 }

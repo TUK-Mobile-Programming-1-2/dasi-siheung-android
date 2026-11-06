@@ -1,0 +1,242 @@
+{
+  "repository": "TUK-Mobile-Programming-1-2/dasi-siheung-backend",
+  "repositoryId": 1426974438,
+  "createdAt": "2026-10-20T12:10:57Z",
+  "defaultBranch": "main",
+  "commit": "e7d90be67a62c8dfff39aab7a0a0017a1d609e75",
+  "commitDate": "2026-10-21T15:02:45Z",
+  "sourceUrl": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend",
+  "snapshotPath": "/Users/woojin/orca/projects/Dasi Siheung Org/dasi-siheung-android/.references/backend/e7d90be67a62c8dfff39aab7a0a0017a1d609e75",
+  "access": "read-only reference; never build, test, install, execute or change Git state",
+  "archiveSha256": "cc926c042f7b2aea02d947fc4f95151b826318b3a2cbfe829b949d372195f8f9",
+  "files": [
+    {
+      "path": ".editorconfig",
+      "sha256": "30251f5322f0403967de8b60402728db2eccea4b1575f01877b44530d283d483"
+    },
+    {
+      "path": ".env.example",
+      "sha256": "0c10195bb60aa09bf0329790877010f8ad8d5beee3fddfadb4672367cace89af"
+    },
+    {
+      "path": ".gitattributes",
+      "sha256": "9e65eb255ffd5ed2e3e16106ba85d2ef669cd31c079fd75b01eb4083ecac4978"
+    },
+    {
+      "path": ".github/actions/setup-postgis/action.yml",
+      "sha256": "cffceb4b604cc3d6ded62eabee73151bb76dfe2c6d3980d48b8371722b5cd6e4"
+    },
+    {
+      "path": ".github/dependabot.yml",
+      "sha256": "f37ba61ac9ff8b80bd2fa1d725c108512136bc118a9f171f7e8a0d3127277900"
+    },
+    {
+      "path": ".github/pull_request_template.md",
+      "sha256": "b18fc56e92d94b3d11045f6e3f16ac08818d2beff560fcefcd197eeeb8511224"
+    },
+    {
+      "path": ".github/workflows/cd.yml",
+      "sha256": "2c83abff1be9cbd635fc6f8b01f5b540f68b0f17a0744d45d5ea8a52ff319710"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "26f79f132135d69224eda2ba81bf22204820384bbeb7316c3d84682d8ae1f42c"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "bb7e963823ff35d3f96bb686a8567f43a4fd08f3f58e4e827aebf8387cf11b49"
+    },
+    {
+      "path": "README.md",
+      "sha256": "e13eb3f095f6e1739ce9b3362605a4176b9470ab08f92fb8cd063bfd07357cfa"
+    },
+    {
+      "path": "build.gradle",
+      "sha256": "3438b6b4a1e7bb72e397a35a12d49f732570e5367d46368c28ef79935ab93f7b"
+    },
+    {
+      "path": "gradle.properties",
+      "sha256": "5cea2707eef2ac7340e9958f688f0977c5fad95f3a0de0a13c61129067295b7b"
+    },
+    {
+      "path": "gradle/wrapper/gradle-wrapper.jar",
+      "sha256": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+    },
+    {
+      "path": "gradle/wrapper/gradle-wrapper.properties",
+      "sha256": "7e0821d895908883350587c74476b717016ab416320c44dc82a10def916c6fb5"
+    },
+    {
+      "path": "gradlew",
+      "sha256": "b187b4c52e749f5760afdd6fadc31b2a98ad35fb249bf0dff03b72650f320409"
+    },
+    {
+      "path": "gradlew.bat",
+      "sha256": "1d297e00bd21de3ace22b4d7f2de1f9dfa858883d66bbf7c1ccbecccec8f4f3b"
+    },
+    {
+      "path": "http/http-client.env.json",
+      "sha256": "83b5372ff9a08b4e91ad7ab399e4287207d7df2486523a793d99d534661338b9"
+    },
+    {
+      "path": "http/infra.http",
+      "sha256": "c0cfd4a5cfb639acd540cc9b6e2472636477ddd96baf5f18bce5a7b73800d7f5"
+    },
+    {
+      "path": "http/system.http",
+      "sha256": "9d63bebc696e136e8afb2f55721028927a26454a6a76eb885b42a753419b65d8"
+    },
+    {
+      "path": "lombok.config",
+      "sha256": "798c663327f7c35a1e350379f84b1cf7fe90953121592d835f018ba578d5587e"
+    },
+    {
+      "path": "settings.gradle",
+      "sha256": "48533b01b30eab6387418804613a0c1b5f6f30bcc838e2a5f7a8f0dd263e9b76"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/DasiSiheungApplication.java",
+      "sha256": "4f7bb84cd730471e2efb483dea35a6dfe5ce9870fe564a9f8fa86b571fc08ec8"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/config/ClockConfig.java",
+      "sha256": "1d2ed101a8630ea703f6dd6e668612a8fd32799975ecf07ea1dac53d7ab083d4"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/config/CorsProperties.java",
+      "sha256": "159fba4948fa96324de7bc69b89dbb303cb8324307704075e46dacad2fb8b2e3"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/config/JpaConfig.java",
+      "sha256": "bfca3a2005071b4969818ab9bda2fcc0980e9870432d0b31b209cb6e2f13ee22"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/config/OpenApiConfig.java",
+      "sha256": "fa85b6f6b4be86235bd4c4759f0187bb9f5cd6e364eb70fb3b1d99b326e010c9"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/config/SecurityConfig.java",
+      "sha256": "3b3325d071af1afb950dbe25549a00f318d8b99d88241b6616f476f0903e4b18"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/controller/SystemController.java",
+      "sha256": "521d053439f14b42714cbe9e9e78f3bc63f7f9c0c5766c92d3c74d526d7d55bc"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/dto/common/ApiResult.java",
+      "sha256": "a230f9bb56f4eb1cc8444908d8e9ca0d5dc4f9f373e6880f8fa4c2161ae5d81e"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/dto/common/ErrorResponse.java",
+      "sha256": "0d6ab2a4c85c57c546d90d5bdcfe00f0f3d044613d3d494c58f5b13543318c5e"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/dto/system/PingResponse.java",
+      "sha256": "0b277ace23821e07157ab84fb4850d4043079325055d9ed1e4793966650e81ec"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/entity/BaseTimeEntity.java",
+      "sha256": "a36eb51ea81aa061f7865e0e62d37c6bb699ac3581e5aa8d37dce8b1ea0e0194"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/exception/BusinessException.java",
+      "sha256": "d4b9444364851bbdcddc17080bb5b11e4ee82bea0f29aaf93e66547c7a3e03a1"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/exception/ErrorCode.java",
+      "sha256": "ef5dd5ede3fdab24f9e944e08f7c756f1ba2e3586ad54b1fa161e5fd61297e67"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/exception/GlobalExceptionHandler.java",
+      "sha256": "4621c6b64bdb322d0589a4c4c95c793e26a43b463ffaa5be7c74f6d8b41a4aff"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/repository/package-info.java",
+      "sha256": "c95b18e92d8627ccda664909a125a63d707018b9a104c63a124ca6f80221ba6d"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/security/JsonAccessDeniedHandler.java",
+      "sha256": "c8da910bff2f54fe38cea57baa9ebe8c57ee736505983e69f6799c1c84c22b3e"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/security/JsonAuthenticationEntryPoint.java",
+      "sha256": "907a567e9e8d4474de7d36e23475a73433ab5f7c0304aaead10d680aaf3049df"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/security/SecurityErrorResponseWriter.java",
+      "sha256": "68c2ea52fa705a43357a412b745d375571c11ca50ceabc3ad966d22df4a5850f"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/service/package-info.java",
+      "sha256": "eec1ed3ac64e7cca285ced51c959459b7b344495ffdd409fdd319f627ff67b47"
+    },
+    {
+      "path": "src/main/java/com/dasisiheung/util/GeoPoints.java",
+      "sha256": "03285d87ede54e59a0846a1000b65f61207f9b998f1006ccc5eae840b328004d"
+    },
+    {
+      "path": "src/main/resources/application-local.yml",
+      "sha256": "493d7e5a59af81193277cd9b90cafa5379eec4a71b6b5c4e3748d6294ccfc7c2"
+    },
+    {
+      "path": "src/main/resources/application-prod.yml",
+      "sha256": "711ede3077d3d86c183af04caaca6fdf8efc07e43ad95d823e1d8412bd313afe"
+    },
+    {
+      "path": "src/main/resources/application.yml",
+      "sha256": "865415d8c0c109e08a964d7fd97e6278f474d1c7173b65c759505c3fdab285e4"
+    },
+    {
+      "path": "src/main/resources/db/migration/V1__enable_postgis.sql",
+      "sha256": "815ab936c5e20b7e9eee8d72829930f2e9ff73dce07aa74b6935e8425be36e2a"
+    },
+    {
+      "path": "src/main/resources/static/docs/openapi3.yaml",
+      "sha256": "0dc23e6ee6570065b0cdb1ce0e77315e56f0bea2d817bc30defdc60d664957ea"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/architecture/LayeredArchitectureTest.java",
+      "sha256": "6c4ecd31a114c12c4bc332ffb2a5bd06d51912ce2abfaf750da5f86f8f604b7d"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/controller/SystemControllerTest.java",
+      "sha256": "771b7d79cff0c2d148fb1787d54de72dfa7679547dcad51bab66b3fd34dfec02"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/exception/GlobalExceptionHandlerTest.java",
+      "sha256": "727adfede296fbc12de3c6b3f1d2dce3732d7e70be527887a3072d77cbf785b5"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/integration/PostgisMigrationTest.java",
+      "sha256": "4128a63f38eccbdfa2edbb7dd5c1ab44bd032b9b3a58b161111c7a961480884e"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/integration/SecurityIntegrationTest.java",
+      "sha256": "93b89f4736bbfc4c159ec8e947dbf8b5a67dcec721a0524d01b139d6daae77de"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/support/ApiDocsTest.java",
+      "sha256": "59d1beb2943d3ac885227db8f0a17fce2d2ef452f9e86c6cd7ac6b860a9c553c"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/support/IntegrationTest.java",
+      "sha256": "67544f355bdf9ac7952e29e1178a1f5cbea534a1d747406db0c878c9ce9e6c87"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/support/RestDocsConfig.java",
+      "sha256": "725913ca4921b8bc2204af64abfa40be452a7a9d82a7fcfa5cacd66427cf6cb1"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/support/TestDatabaseCondition.java",
+      "sha256": "b840ff890e253fa14e9c33c5a5bf594e15f7f3313ed7174cce181a4d8dc36e3a"
+    },
+    {
+      "path": "src/test/java/com/dasisiheung/util/GeoPointsTest.java",
+      "sha256": "152542f303e4d6df4128907d008075d7258b35e845bfc41fb1c8eb6f379c5fa3"
+    },
+    {
+      "path": "src/test/resources/application-test.yml",
+      "sha256": "b3b23adc7fc88cfa1d946feff426ba0d2fc2e109356029fa4611c031bdfed963"
+    }
+  ]
+}

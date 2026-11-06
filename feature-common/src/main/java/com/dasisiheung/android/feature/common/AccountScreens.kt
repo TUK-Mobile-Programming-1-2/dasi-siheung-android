@@ -1,11 +1,5 @@
 package com.dasisiheung.android.feature.common
 
-import com.dasisiheung.android.core.ui.DsStatusScreen
-import com.dasisiheung.android.core.ui.DsStatusTone
-import com.dasisiheung.android.core.ui.DsSubScreen
-import com.dasisiheung.android.core.ui.DsSubmittingOverlay
-import com.dasisiheung.android.core.ui.LightDarkPreview
-import com.dasisiheung.android.core.ui.PreviewTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,13 +13,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +42,7 @@ import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSectionLabel
 import com.dasisiheung.android.core.ui.DsSheetOption
 import com.dasisiheung.android.core.ui.DsSwitch
-import com.dasisiheung.android.core.ui.DsTextField
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.rememberDsToastState
@@ -81,7 +73,7 @@ fun AccountInfoScreen(
         onWithdrawn = onWithdrawn,
         onChangePassword = { current, new -> viewModel.changePassword(current, new) },
         onClearPasswordError = viewModel::clearPasswordError,
-        onWithdraw = { password -> viewModel.withdraw(password) },
+        onWithdraw = viewModel::withdraw,
         onConsumeEvent = viewModel::consumeEvent,
     )
 }
@@ -101,16 +93,18 @@ internal fun AccountInfoContent(
     onWithdraw: (password: String) -> Unit,
     onConsumeEvent: () -> Unit,
 ) {
-    var current by rememberSaveable { mutableStateOf("") }
-    var new by rememberSaveable { mutableStateOf("") }
+    // Passwords stay out of saved state: a saved instance Bundle can reach disk.
+    var current by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var withdrawPassword by remember { mutableStateOf("") }
     var confirmWithdraw by rememberSaveable { mutableStateOf(openWithdrawOnStart) }
 
     when (event) {
         AccountUiEvent.PasswordChanged -> {
-            DsStatusScreen(
+            StatusScreen(
                 topTitle = "비밀번호 변경",
                 icon = UiR.drawable.ic_check,
-                tone = DsStatusTone.Positive,
+                tone = StatusTone.Positive,
                 title = "비밀번호를 바꿨어요",
                 message = "다음 로그인부터 새 비밀번호를 써 주세요.",
                 primaryLabel = "계정 정보로",
@@ -120,12 +114,12 @@ internal fun AccountInfoContent(
             return
         }
         AccountUiEvent.Withdrawn -> {
-            DsStatusScreen(
+            StatusScreen(
                 topTitle = "회원 탈퇴",
                 icon = UiR.drawable.ic_check,
-                tone = DsStatusTone.Positive,
-                title = "탈퇴가 완료됐어요",
-                message = "이메일·이름·연락처는 바로 지워졌어요.\n그동안 이용해 주셔서 고마워요.",
+                tone = StatusTone.Positive,
+                title = "탈퇴 신청을 받았어요",
+                message = "탈퇴 신청이 접수됐어요.",
                 primaryLabel = "시작 화면으로",
                 onPrimary = onWithdrawn,
                 onBack = onWithdrawn,
@@ -135,7 +129,7 @@ internal fun AccountInfoContent(
         else -> Unit
     }
 
-    DsSubScreen(title = "계정 정보", onBack = onBack) {
+    SubScreen(title = "계정 정보", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         DsInfoBox {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -143,14 +137,14 @@ internal fun AccountInfoContent(
                     Text("현재 로그인 계정", style = DsType.caption, color = Ds.colors.textSub)
                     Text(profile.loginId, style = DsType.titleL, color = Ds.colors.text)
                 }
-                Text(profile.role.label, style = DsType.labelBold, color = Ds.colors.text)
+                profile.role?.let { Text(it.label, style = DsType.labelBold, color = Ds.colors.text) }
             }
             Spacer(Modifier.height(8.dp))
             Text("가입 번호 ${profile.maskedPhone}", style = DsType.caption, color = Ds.colors.textSub)
         }
         Spacer(Modifier.height(24.dp))
         DsSectionLabel("비밀번호 변경")
-        DsTextField(
+        DsInputField(
             value = current,
             onValueChange = { current = it; onClearPasswordError() },
             label = "현재 비밀번호",
@@ -159,12 +153,12 @@ internal fun AccountInfoContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         Spacer(Modifier.height(16.dp))
-        // 비밀번호 규칙(영문·숫자 포함 8~64자)은 서버가 검사하고 결과(fieldErrors)를 그대로 보여 준다.
-        DsTextField(
+        // 비밀번호 규칙(8~64자, 영문·숫자 포함)은 서버가 검사하고 결과(fieldErrors)를 그대로 보여 준다.
+        DsInputField(
             value = new,
-            onValueChange = { new = it.take(64); onClearPasswordError() },
+            onValueChange = { new = it; onClearPasswordError() },
             label = "새 비밀번호",
-            placeholder = "영문·숫자 포함 8~64자",
+            placeholder = "8~64자, 영문·숫자 포함",
             helper = pwError ?: "아이디와 다른 비밀번호를 써 주세요",
             isError = pwError != null,
             visualTransformation = PasswordVisualTransformation(),
@@ -180,7 +174,7 @@ internal fun AccountInfoContent(
         Spacer(Modifier.height(32.dp))
         DsListRow(
             "회원 탈퇴",
-            subtitle = "개인정보는 바로 지워지고 되돌릴 수 없어요",
+            subtitle = WITHDRAW_ROW_SUBTITLE,
             titleColor = Ds.colors.danger,
             divider = false,
             onClick = { confirmWithdraw = true },
@@ -190,11 +184,41 @@ internal fun AccountInfoContent(
     if (confirmWithdraw) {
         DsDialog(
             title = "탈퇴를 신청할까요?",
-            message = "이메일·이름·연락처가 바로 지워지고 같은 계정으로 다시 로그인할 수 없어요. 탈퇴하려면 위 '현재 비밀번호'를 입력해 주세요. 확정된 예약이 있으면 탈퇴할 수 없어요.",
+            message = WITHDRAW_CONFIRM_MESSAGE,
             confirmLabel = "탈퇴 신청",
             destructive = true,
-            onConfirm = { confirmWithdraw = false; onWithdraw(current) },
-            onDismiss = { confirmWithdraw = false },
+            confirmEnabled = withdrawPassword.isNotEmpty(),
+            onConfirm = { confirmWithdraw = false; onWithdraw(withdrawPassword); withdrawPassword = "" },
+            onDismiss = { confirmWithdraw = false; withdrawPassword = "" },
+        ) {
+            DsInputField(
+                value = withdrawPassword,
+                onValueChange = { withdrawPassword = it },
+                label = "현재 비밀번호",
+                placeholder = "현재 비밀번호",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+        }
+    }
+    if (event == AccountUiEvent.WithdrawWrongPassword) {
+        DsDialog(
+            title = "비밀번호가 맞지 않아요",
+            message = "탈퇴는 처리되지 않았어요. 비밀번호를 확인하고 다시 신청해 주세요.",
+            confirmLabel = "확인",
+            dismissLabel = null,
+            onConfirm = onConsumeEvent,
+            onDismiss = onConsumeEvent,
+        )
+    }
+    if (event == AccountUiEvent.WithdrawUnavailable) {
+        DsDialog(
+            title = "탈퇴를 처리하지 못했어요",
+            message = "서버에서 처리 결과를 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+            confirmLabel = "확인",
+            dismissLabel = null,
+            onConfirm = onConsumeEvent,
+            onDismiss = onConsumeEvent,
         )
     }
     if (event == AccountUiEvent.WithdrawBlocked) {
@@ -207,26 +231,23 @@ internal fun AccountInfoContent(
             onDismiss = onConsumeEvent,
         )
     }
-    DsSubmittingOverlay(busy)
+    SubmittingOverlay(busy)
 }
+
+internal const val WITHDRAW_ROW_SUBTITLE = "확정된 예약이 없을 때 탈퇴할 수 있어요"
+internal const val WITHDRAW_CONFIRM_MESSAGE = "탈퇴하면 이 계정을 더 이상 쓸 수 없어요. 확정된 예약이 있으면 탈퇴할 수 없어요."
 
 /** SET-01 프로필 관리. 닉네임은 30일에 한 번 바꿀 수 있다. */
 @Composable
-fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(onBack: () -> Unit, onPickPhoto: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    var photoFailed by rememberSaveable { mutableStateOf(false) }
-    // 시스템 사진 선택기를 쓰므로 저장소 권한이 필요 없다.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.setPhoto(uri.toString()) { ok -> photoFailed = !ok }
-    }
     ProfileContent(
         profile = profile,
         busy = busy,
         onBack = onBack,
-        onPickPhoto = { photoFailed = false; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        photoFailed = photoFailed,
-        onSave = { nickname, intro, onSaved -> viewModel.save(nickname, intro, onSaved) },
+        onPickPhoto = onPickPhoto,
+        onSave = { nickname, intro, onSaved, onFailed -> viewModel.save(nickname, intro, onSaved, onFailed) },
     )
 }
 
@@ -237,23 +258,22 @@ internal fun ProfileContent(
     busy: Boolean,
     onBack: () -> Unit,
     onPickPhoto: () -> Unit,
-    onSave: (nickname: String, intro: String, onSaved: () -> Unit) -> Unit,
-    photoFailed: Boolean = false,
+    onSave: (nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit) -> Unit,
 ) {
     var nickname by rememberSaveable(profile.nickname) { mutableStateOf(profile.nickname) }
     var intro by rememberSaveable(profile.intro) { mutableStateOf(profile.intro) }
     val toast = rememberDsToastState()
 
-    DsSubScreen(
+    SubScreen(
         title = "프로필 관리",
         onBack = onBack,
         toast = toast,
         bottomBar = {
-            DsButton("저장", enabled = nickname.isNotBlank() && !busy, onClick = { onSave(nickname, intro) { toast.show("프로필을 저장했어요") } })
+            DsButton("저장", enabled = nickname.isNotBlank() && !busy, onClick = { onSave(nickname, intro, { toast.show("프로필을 저장했어요") }, { toast.show("프로필을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요") }) })
         },
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            DsAvatar(profile.name.take(1), size = 96.dp, gradient = false, photoUrl = profile.photoUrl)
+            DsAvatar(profile.name.take(1), size = 96.dp, gradient = false)
             Text(
                 "사진 변경",
                 style = DsType.labelBold,
@@ -261,11 +281,10 @@ internal fun ProfileContent(
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).dsClickable(onClick = onPickPhoto)
                     .padding(horizontal = 12.dp, vertical = 15.dp),
             )
-            if (photoFailed) Text("사진을 저장하지 못했어요. 다른 사진으로 다시 시도해 주세요.", style = DsType.caption, color = Ds.colors.danger)
         }
-        DsTextField(nickname, { nickname = it.take(20) }, label = "닉네임", helper = "닉네임은 30일에 한 번 바꿀 수 있어요")
+        DsInputField(nickname, { nickname = it.take(20) }, label = "닉네임", helper = "닉네임은 30일에 한 번 바꿀 수 있어요")
         Spacer(Modifier.height(16.dp))
-        DsTextField(intro, { intro = it.take(40) }, label = "한 줄 소개", placeholder = "나를 한 줄로 소개해 주세요")
+        DsInputField(intro, { intro = it.take(40) }, label = "한 줄 소개", placeholder = "나를 한 줄로 소개해 주세요")
     }
 }
 
@@ -297,9 +316,9 @@ internal fun PhoneChangeContent(
     onSubmit: () -> Unit,
     initialToast: String? = null,
 ) {
-    val toast = rememberDsToastState(initialToast)
+    val toast = rememberToastState(initialToast)
 
-    DsSubScreen(
+    SubScreen(
         title = "휴대폰 번호 변경",
         onBack = onBack,
         toast = toast,
@@ -311,7 +330,7 @@ internal fun PhoneChangeContent(
             Text(profile.maskedPhone, style = DsType.headingL, color = Ds.colors.text)
         }
         Spacer(Modifier.height(16.dp))
-        DsTextField(
+        DsInputField(
             s.phone, onPhone,
             label = "새 휴대폰 번호",
             placeholder = "숫자만 입력",
@@ -325,7 +344,7 @@ internal fun PhoneChangeContent(
             onClick = { onRequestCode { resend -> toast.show(if (resend) "인증번호를 다시 보냈어요" else "인증번호를 보냈어요") } },
         )
         Spacer(Modifier.height(16.dp))
-        DsTextField(
+        DsInputField(
             s.code, onCode,
             label = "인증번호 6자리",
             placeholder = "인증번호 입력",
@@ -343,7 +362,8 @@ internal fun PhoneChangeContent(
 @Composable
 fun DndScreen(onBack: () -> Unit, viewModel: DndViewModel = hiltViewModel()) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
-    DndContent(s = s, onBack = onBack, onUpdate = { transform -> viewModel.update(transform) })
+    val notice by viewModel.message.collectAsStateWithLifecycle()
+    DndContent(s = s, onBack = onBack, onUpdate = { transform -> viewModel.update(transform) }, notice = notice, onNoticeShown = viewModel::consumeMessage)
 }
 
 /** [DndScreen]의 UI. [onUpdate]는 현재 설정을 바꾸는 변환 함수를 받는다. */
@@ -353,11 +373,15 @@ internal fun DndContent(
     onBack: () -> Unit,
     onUpdate: ((NotificationSettings) -> NotificationSettings) -> Unit,
     initialPicking: String? = null,
+    notice: String? = null,
+    onNoticeShown: () -> Unit = {},
 ) {
+    val toast = rememberToastState()
+    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it); onNoticeShown() } }
     // "start"(시작 시간) 또는 "end"(종료 시간) 선택 시트를 연다.
     var picking by rememberSaveable { mutableStateOf(initialPicking) }
 
-    DsSubScreen(title = "방해금지 시간", onBack = onBack) {
+    SubScreen(title = "방해금지 시간", onBack = onBack, toast = toast) {
         Spacer(Modifier.height(8.dp))
         DsListRow(
             "방해금지 사용",
@@ -448,7 +472,7 @@ private fun WithdrawnPreview() = AccountInfoPreview(event = AccountUiEvent.Withd
 @LightDarkPreview
 @Composable
 private fun ProfileContentPreview() = PreviewTheme {
-    ProfileContent(profile = previewProfile, busy = false, onBack = {}, onPickPhoto = {}, onSave = { _, _, _ -> })
+    ProfileContent(profile = previewProfile, busy = false, onBack = {}, onPickPhoto = {}, onSave = { _, _, _, _ -> })
 }
 
 @Composable

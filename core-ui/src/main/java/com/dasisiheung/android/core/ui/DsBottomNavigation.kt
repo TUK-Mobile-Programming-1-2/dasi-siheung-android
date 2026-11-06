@@ -2,16 +2,12 @@ package com.dasisiheung.android.core.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 
 /** 하단 탭 하나. 창작자·제공자 탭 목록만 바꿔 같은 탭바를 쓴다. */
@@ -49,8 +45,6 @@ fun <T : DsNavItem> DsBottomNavigation(
     selected: T?,
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
-    /** 탭 아이콘 오른쪽 위에 붙는 숫자 배지(예: 채팅의 안읽은 메시지 수). 0이면 보이지 않고, 99를 넘으면 '99+'. */
-    badges: Map<T, Int> = emptyMap(),
 ) {
     val c = Ds.colors
     Column(modifier) {
@@ -61,23 +55,7 @@ fun <T : DsNavItem> DsBottomNavigation(
                 ShortNavigationBarItem(
                     selected = isSelected,
                     onClick = { onSelected(item) },
-                    icon = {
-                        val count = badges[item] ?: 0
-                        if (count > 0) {
-                            val text = if (count > 99) "99+" else count.toString()
-                            BadgedBox(
-                                badge = {
-                                    Badge(
-                                        containerColor = c.point,
-                                        contentColor = c.onPoint,
-                                        modifier = Modifier.semantics { contentDescription = "안읽은 메시지 ${text}개" },
-                                    ) { Text(text, style = DsType.captionBold) }
-                                },
-                            ) { DsIcon(item.icon, tint = if (isSelected) c.text else c.textSub) }
-                        } else {
-                            DsIcon(item.icon, tint = if (isSelected) c.text else c.textSub)
-                        }
-                    },
+                    icon = { DsIcon(item.icon, tint = if (isSelected) c.text else c.textSub) },
                     label = {
                         Text(
                             item.label,

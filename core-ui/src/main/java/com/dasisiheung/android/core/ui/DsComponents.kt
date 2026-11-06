@@ -122,28 +122,6 @@ fun DsTopBar(
     }
 }
 
-/**
- * v3/TopBar Type=Home(제목 + 알림). 높이 56, 직각, 제목 v3/Title. 내 활동처럼 탭 루트 화면 위에 쓴다.
- * 상태바 인셋을 스스로 처리한다.
- */
-@Composable
-fun DsTopBarHome(
-    title: String,
-    onNotifications: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = DsSpace.gutter, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(title, style = DsType.title, color = Ds.colors.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            DsIconButton(R.drawable.ic_bell, contentDescription = "알림", onClick = onNotifications)
-        }
-    }
-}
-
 /** 탭 루트 화면 머리(마이·채팅). 제목 v3/Display + 오른쪽 아이콘 버튼. */
 @Composable
 fun DsTabHeader(
@@ -224,21 +202,12 @@ fun DsChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
     }
 }
 
-/**
- * 설정 > 화면 모드처럼 하나만 고르는 세그먼트. 트랙 color/surface, 높이 48.
- * 회색 면 위에 놓일 때(04 글쓰기 거래 정보)는 [track]을 color/surface-raised로 바꾼다.
- */
+/** 설정 > 화면 모드처럼 하나만 고르는 세그먼트. 트랙 color/surface, 높이 48. */
 @Composable
-fun DsSegmented(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    track: Color = Ds.colors.surface,
-) {
+fun DsPillSegmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Ds.colors
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(track).padding(4.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
@@ -325,7 +294,7 @@ fun DsDivider(modifier: Modifier = Modifier, color: Color = Ds.colors.line) {
 
 /** v3/TextField. 라벨 + 입력란(높이 52, 모서리 14, 테두리 color/line-strong) + 도움말. */
 @Composable
-fun DsTextField(
+fun DsInputField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -438,28 +407,18 @@ fun DsHeroIcon(@DrawableRes icon: Int, tint: Color, background: Color, modifier:
     }
 }
 
-/** 이름 첫 글자 아바타(마이·프로필). [photoUrl]이 있으면 사진을 보인다. */
+/** 이름 첫 글자 아바타(마이·프로필). */
 @Composable
-fun DsAvatar(initial: String, size: Dp, modifier: Modifier = Modifier, gradient: Boolean = true, photoUrl: String? = null) {
+fun DsAvatar(initial: String, size: Dp, modifier: Modifier = Modifier, gradient: Boolean = true) {
     val c = Ds.colors
     // 마이 아바타는 Figma에서 #FFB27A → color/point 그라데이션이다(토큰 없음).
     val bg = if (gradient) Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFB27A), c.point)))
     else Modifier.background(c.pointTint)
     Box(modifier.size(size).clip(CircleShape).then(bg), contentAlignment = Alignment.Center) {
-        if (photoUrl.isNullOrBlank()) {
-            Text(
-                initial,
-                style = if (size >= 80.dp) DsType.displayL else DsType.titleL,
-                color = if (gradient) c.onMedia else c.pointText,
-            )
-        } else {
-            // 프로필 사진이 있으면 이름 첫 글자 대신 사진을 둥글게 채운다.
-            coil3.compose.AsyncImage(
-                model = photoUrl,
-                contentDescription = "프로필 사진",
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.size(size),
-            )
-        }
+        Text(
+            initial,
+            style = if (size >= 80.dp) DsType.displayL else DsType.titleL,
+            color = if (gradient) c.onMedia else c.pointText,
+        )
     }
 }
