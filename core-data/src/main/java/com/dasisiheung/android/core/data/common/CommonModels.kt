@@ -64,9 +64,13 @@ data class Notice(val id: String, val tag: String, val title: String, val date: 
 
 data class Faq(val question: String, val answer: String)
 
-enum class ReportStatus(val label: String) { REVIEWING("검토 중"), DONE("처리 완료") }
+/** [DISMISSED] and [UNKNOWN] come from the server only: an unrecognised status has no label, so no badge claims one. */
+enum class ReportStatus(val label: String) { REVIEWING("검토 중"), DONE("처리 완료"), DISMISSED("기각"), UNKNOWN("") }
 
-data class MyReport(val id: String, val date: String, val title: String, val result: String, val status: ReportStatus)
+/** [title] can name the reported person or a deleted space: it stays out of [toString]. */
+data class MyReport(val id: String, val date: String, val title: String, val result: String, val status: ReportStatus) {
+    override fun toString() = "MyReport(id=$id, status=$status)"
+}
 
 data class BlockedUser(val id: String, val nickname: String, val blockedAt: String)
 

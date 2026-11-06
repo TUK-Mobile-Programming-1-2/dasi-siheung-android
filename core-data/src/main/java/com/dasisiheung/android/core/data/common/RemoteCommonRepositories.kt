@@ -19,6 +19,7 @@ import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
 import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.MyReportResponse
 import com.dasisiheung.android.core.data.remote.RemoteReports
 import com.dasisiheung.android.core.data.remote.ReportReasonCode
 import com.dasisiheung.android.core.data.remote.ReportRequest
@@ -219,7 +220,7 @@ internal fun ConversationResponse.toConversation(today: LocalDate) = Conversatio
 internal fun shortTime(raw: String, today: LocalDate): String =
     if (raw.startsWith(today.toString())) raw.drop(11).take(5) else raw.drop(5).take(5).replace('-', '.')
 
-/** Notices and reports exist on the server. FAQ, inquiry, my reports and blocking do not: those stay pending. */
+/** Notices, reports and my reports exist on the server. FAQ, inquiry and blocking do not: those stay pending. */
 class RemoteSupportRepository(
     private val calls: AuthorizedCalls,
     private val reports: RemoteReports,
@@ -240,8 +241,34 @@ class RemoteSupportRepository(
 
     // No endpoint: refusing shows "could not load". An empty list would claim "you have no reports" right after one was sent.
     override suspend fun faqs(): List<Faq> = throw PendingBackendException()
-    override suspend fun myReports(): List<MyReport> = throw PendingBackendException()
     override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
+
+    /**
+     * The caller's own reports, newest first, read from the server only: nothing is cached or kept locally. A failed page
+     * fails the whole list, because a shortened list would claim "you reported nothing more". An empty list is a real answer.
+     */
+    override suspend fun myReports(): List<MyReport> {
+        val origin = calls.identity()
+        val rows = completeList { query -> calls.read(origin) { auth -> reports.mine(auth, query) } }
+        if (calls.snapshot.value != origin) throw StaleSessionException() // the identity changed while the pages were loading
+        return rows.distinctBy { it.id }.map { it.toMyReport() }
+    }
+
+    /** The server tells the status only, never the action taken, so the line below the title says no more than that. */
+    private fun MyReportResponse.toMyReport(): MyReport {
+        val kind = when (targetType) { "SPACE" -> "공간"; "POST" -> "게시글"; "COMMENT" -> "댓글"; "MEMBER" -> "사용자"; else -> "대상" }
+        val reasonLabel = REPORT_REASONS.firstOrNull { it.code == reason }?.title
+        val (shown, statusText) = when (status) {
+            "PENDING" -> ReportStatus.REVIEWING to "처리를 기다리고 있어요"
+            "RESOLVED" -> ReportStatus.DONE to "조치가 완료됐어요"
+            "DISMISSED" -> ReportStatus.DISMISSED to "검토 결과 기각됐어요"
+            else -> ReportStatus.UNKNOWN to null
+        }
+        return MyReport(
+            id = id.toString(), date = createdAt?.date().orEmpty(), title = "$kind · ${targetSummary ?: "삭제된 대상"}",
+            result = listOfNotNull(reasonLabel, statusText).joinToString(" · "), status = shown,
+        )
+    }
 
     /** Chat has no target type on the server: with no reasons the screen cannot submit. */
     override fun reportReasons(kind: String): List<ReportReason> = if (kind.toTargetType() == null) emptyList() else REPORT_REASONS
