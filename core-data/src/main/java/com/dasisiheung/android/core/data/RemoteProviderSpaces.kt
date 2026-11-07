@@ -59,12 +59,21 @@ data class ProviderSpaceResponse(
     /** Raw JSON number text from the server (e.g. "33.060"); never routed through Double. */
     @Serializable(with = RawNumberSerializer::class) val areaSqm: String? = null,
     val buildingUse: String? = null, val commercialTheme: String? = null, val dailyPrice: Int,
-    val facilities: List<String>, val activityTypes: List<String>, val availableDates: List<String>,
+    val facilities: List<String>, val activityTypes: List<String>,
+    /** Backend #48. Absent on an older server: no limit, no equipment, negotiable, the server's own defaults. */
+    val maxCapacity: Int? = null, val equipment: List<EquipmentItem> = emptyList(), val priceNegotiable: Boolean = true,
+    val availableDates: List<String>,
     val photos: List<SpacePhotoResponse>, val proofs: List<SpaceProofResponse>,
     val createdAt: String? = null, val updatedAt: String? = null,
 ) {
     // Address, coordinates and unit are location data; the proof/photo toStrings are already redacted.
     override fun toString() = "ProviderSpaceResponse(id=$id, status=$status, photos=${photos.size}, proofs=${proofs.size})"
+}
+
+/** Schema EquipmentItem (backend #48): one lent item, in the provider's order. Read and written with the same shape. */
+@Serializable
+data class EquipmentItem(val name: String, val quantity: Int) {
+    override fun toString() = "EquipmentItem(quantity=$quantity)"
 }
 
 private val jsonNumber = Regex("-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?")

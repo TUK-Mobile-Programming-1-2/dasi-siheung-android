@@ -26,6 +26,8 @@ import retrofit2.http.Query
  * Write side of Provider Space, from the frozen /v3/api-docs of 2026-11-05 (sha256 6cfbae5a…). Schema SpaceRequest: the
  * Kotlin name differs only because feature-provider has its own SpaceRequest. A null optional is left out of the JSON,
  * so null [availableDates] on update keeps the server's calendar, as the operation documents.
+ * PUT replaces the whole space (backend #48), so [equipment] and [priceNegotiable] have no default and are always sent;
+ * a null [maxCapacity] is left out, which the server reads as "no limit".
  */
 @Serializable
 data class SpaceWriteRequest(
@@ -35,6 +37,7 @@ data class SpaceWriteRequest(
     @Serializable(with = RawNumberSerializer::class) val areaSqm: String,
     val buildingUse: String, val commercialTheme: String? = null, val dailyPrice: Int,
     val facilities: List<String>, val activityTypes: List<String>, val availableDates: List<String>? = null,
+    val maxCapacity: Int? = null, val equipment: List<EquipmentItem>, val priceNegotiable: Boolean,
 ) {
     // Everything here is user text or location data.
     override fun toString() = "SpaceWriteRequest(redacted)"

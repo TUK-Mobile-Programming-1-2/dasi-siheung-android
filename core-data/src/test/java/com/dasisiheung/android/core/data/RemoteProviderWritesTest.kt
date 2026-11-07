@@ -49,6 +49,7 @@ class RemoteProviderWritesTest {
     private val writeBody = SpaceWriteRequest(
         title = "제목", description = "소개", address = "주소", latitude = 0.0, longitude = -180.0, areaSqm = "33.06",
         buildingUse = "SALES", dailyPrice = 0, facilities = emptyList(), activityTypes = listOf("POPUP_STORE"),
+        equipment = emptyList(), priceNegotiable = true,
     )
 
     @Test fun registerPostsTheSpaceRequestAndReturnsCreated() = runBlocking {
@@ -67,6 +68,33 @@ class RemoteProviderWritesTest {
         assertEquals("SALES", sent.getValue("buildingUse").jsonPrimitive.content)
         assertEquals("2026-11-06", sent.getValue("availableDates").jsonArray.single().jsonPrimitive.content)
         assertTrue(sent.containsKey("facilities")) // an empty list is sent: PUT must be able to clear it
+    }
+
+    /** Backend #48 on the wire: capacity only when set, equipment in order with numeric quantities, negotiation always. */
+    @Test fun capacityEquipmentAndNegotiationGoOutAsTheServerNamesThem() = runBlocking {
+        server.enqueue(json(201, spaceJson)); server.enqueue(json(200, spaceJson))
+        writes.register(auth, writeBody.copy(maxCapacity = 500, priceNegotiable = false,
+            equipment = listOf(EquipmentItem("접이식 테이블", 4), EquipmentItem("의자", 999))))
+        val sent = Json.parseToJsonElement(taken().bodyText()).jsonObject
+        assertEquals("500", sent.getValue("maxCapacity").toString())
+        assertEquals("false", sent.getValue("priceNegotiable").toString())
+        assertEquals("""[{"name":"접이식 테이블","quantity":4},{"name":"의자","quantity":999}]""", sent.getValue("equipment").toString())
+        writes.update(auth, 7, writeBody)
+        val cleared = Json.parseToJsonElement(taken().bodyText()).jsonObject
+        assertFalse(cleared.containsKey("maxCapacity")) // null = no limit, left out
+        assertEquals("[]", cleared.getValue("equipment").toString()) // PUT replaces: an empty list clears it
+        assertEquals("true", cleared.getValue("priceNegotiable").toString())
+    }
+
+    @Test fun providerSpaceReadsCapacityEquipmentAndNegotiationOrTheServerDefaults() = runBlocking {
+        val withFields = spaceJson.replace("\"dailyPrice\":0,", "\"dailyPrice\":0,\"maxCapacity\":10,\"priceNegotiable\":false," +
+            "\"equipment\":[{\"name\":\"의자\",\"quantity\":4}],")
+        server.enqueue(json(200, withFields)); server.enqueue(json(200, spaceJson))
+        val read = (writes.update(auth, 7, writeBody) as ApiResult.Success).data!!
+        assertEquals(10, read.maxCapacity); assertFalse(read.priceNegotiable); assertEquals(listOf(EquipmentItem("의자", 4)), read.equipment)
+        assertFalse(read.equipment.toString().contains("의자")) // names are user text
+        val older = (writes.update(auth, 7, writeBody) as ApiResult.Success).data!!
+        assertNull(older.maxCapacity); assertTrue(older.priceNegotiable); assertTrue(older.equipment.isEmpty())
     }
 
     @Test fun updateLeavesOutUnsetOptionalsSoTheCalendarIsKept() = runBlocking {

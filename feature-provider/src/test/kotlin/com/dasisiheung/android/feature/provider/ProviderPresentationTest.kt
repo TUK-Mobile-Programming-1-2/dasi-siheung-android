@@ -27,14 +27,14 @@ class ProviderPresentationTest {
 
     @Test fun facilitiesAreAnIndependentSetWithNoInventedMaximum() {
         val many = ProviderChoiceState.Content((1..100).map { ProviderChoice("fixture-$it", "시설 $it") })
-        var draft = SpaceDraft(equipment = mapOf(Equip.Extra to "이용 비용"))
+        var draft = SpaceDraft(equipment = listOf(EquipmentRow("이용 비용", "1")))
         many.choices.forEach { draft = draft.withFacility(it.code, true, many) }
         assertEquals(100, draft.facilityCodes.size)
         draft = draft.withFacility("fixture-1", true, many)
         assertEquals(100, draft.facilityCodes.size)
         draft = draft.withFacility("fixture-1", false, ProviderChoiceState.Error("retry"))
         assertEquals(99, draft.facilityCodes.size)
-        assertEquals(mapOf(Equip.Extra to "이용 비용"), draft.equipment)
+        assertEquals(listOf(EquipmentRow("이용 비용", "1")), draft.equipment)
         assertNull(draft.buildingUseCode)
     }
 
@@ -78,7 +78,7 @@ class ProviderPresentationTest {
     @Test fun serializedDraftRestoresCodesAndAttachmentsWithoutPersistingServerLabels() {
         val proof = LocalAttachment("content://fixture/proof", "proof.pdf", "application/pdf", 12, AttachmentKind.Proof)
         val serverLabels = ProviderChoiceState.Content(listOf(ProviderChoice("fixture-use", "fixture-label-never-stored")))
-        val draft = SpaceDraft(proof = proof, equipment = mapOf(Equip.Included to "의자"))
+        val draft = SpaceDraft(proof = proof, equipment = listOf(EquipmentRow("의자", "1")))
             .withBuildingUse("fixture-use", serverLabels)
             .withFacility("fixture-a", true, facilities).withFacility("fixture-b", true, facilities)
         val bytes = ByteArrayOutputStream().apply { ObjectOutputStream(this).use { it.writeObject(draft) } }.toByteArray()
@@ -92,9 +92,29 @@ class ProviderPresentationTest {
         assertFalse(String(bytes, Charsets.ISO_8859_1).contains("fixture-label-never-stored"))
     }
 
+    /** Backend #48 bounds, judged like the server: names stripped, duplicates case-insensitive, order irrelevant to validity. */
+    @Test fun capacityAndEquipmentFollowTheServerLimits() {
+        val base = SpaceDraft("공간", "주소", "10", "", emptyList(), "100", description = "소개", latitude = "0", longitude = "0",
+            buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"))
+        assertNull(base.stepError(0)); assertNull(base.stepError(1)) // all three are optional
+        listOf("1", "500").forEach { assertNull(it, base.copy(capacity = it).stepError(0)) }
+        listOf("0", "501", "abc").forEach { assertEquals(it, "최대 수용 인원은 1~500명으로 입력하거나 비워 두세요", base.copy(capacity = it).stepError(0)) }
+
+        fun rows(vararg r: Pair<String, String>) = base.copy(equipment = r.map { EquipmentRow(it.first, it.second) }).stepError(1)
+        assertNull(rows("a".repeat(MAX_EQUIPMENT_NAME) to "1", " 의자 " to "999"))
+        assertEquals("1번째 비품 이름을 입력하거나 그 줄을 지워 주세요", rows("  " to "1"))
+        assertEquals("비품 이름은 40자까지 쓸 수 있어요", rows("a".repeat(MAX_EQUIPMENT_NAME + 1) to "1"))
+        listOf("", "0", "1000").forEach { assertEquals(it, "2번째 비품 수량을 1~999 사이 숫자로 입력해 주세요", rows("의자" to "1", "책상" to it)) }
+        assertEquals("같은 이름의 비품이 있어요. 수량으로 합쳐 주세요", rows("Table" to "1", " table " to "2"))
+        assertEquals("비품은 20줄까지 적을 수 있어요", base.copy(equipment = (1..21).map { EquipmentRow("비품 $it", "1") }).stepError(1))
+        assertNull(base.copy(equipment = (1..20).map { EquipmentRow("비품 $it", "1") }).stepError(1))
+        // Activities are still checked first.
+        assertEquals("허용 활동을 한 개 이상 선택해 주세요", base.copy(activityCodes = emptySet(), equipment = listOf(EquipmentRow())).stepError(1))
+    }
+
     @Test fun requiredContractFieldsAreValidatedWithoutImplicitDefaults() {
         val proof = LocalAttachment("content://fixture/proof", "proof.pdf", "application/pdf", 12, AttachmentKind.Proof)
-        val draft = SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100", proof = proof, availableDates = listOf("2026-11-06"),
+        val draft = SpaceDraft("공간", "주소", "10", "2", listOf(EquipmentRow("의자", "1")), "100", proof = proof, availableDates = listOf("2026-11-06"),
             description = "소개", latitude = "0", longitude = "0", buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT")
         (0..4).forEach { assertNull(draft.stepError(it)) }
         assertEquals("건축물 용도를 선택해 주세요", draft.copy(buildingUseCode = null).stepError(0))

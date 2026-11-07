@@ -56,11 +56,62 @@ class ProviderReviewsStateTest {
         val vm = ProviderViewModel(repo); advanceUntilIdle()
         vm.openRequest("r1"); runCurrent()
         val sent = mutableListOf<String>()
-        vm.openChat("r1", sent::add)
-        assertTrue(sent.isEmpty()); assertEquals("이 신청의 채팅 연결 정보가 아직 없어요", vm.state.value.toast)
+        // The fixture cannot open a chat on the server, so the request id is still never handed over.
+        vm.openChat("r1", sent::add); runCurrent()
+        assertTrue(sent.isEmpty()); assertEquals("채팅 연결은 아직 준비되지 않았어요", vm.state.value.toast)
         gate.complete(Unit); advanceUntilIdle()
         vm.openChat("r1", sent::add)
         assertEquals(listOf("9007199254740993"), sent)
+    }
+
+    /** Backend #46: with no chat yet the provider opens one, once per tap, and later taps reuse it without a call. */
+    @Test fun missingConversationIsOpenedOnTheServerOnceAndRemembered() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        fake.requests = fake.requests.map { it.copy(conversationId = null) }
+        val opened = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val repo = object : ProviderRepository by fake {
+            override suspend fun openConversation(id: String): String { opened += id; gate.await(); return "77" }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.openRequest("r1"); advanceUntilIdle()
+        val sent = mutableListOf<String>()
+        vm.openChat("r1", sent::add); runCurrent()
+        vm.openChat("r1", sent::add); runCurrent() // a second tap waits for the first
+        assertEquals(listOf("r1"), opened); assertTrue(sent.isEmpty())
+        gate.complete(Unit); advanceUntilIdle()
+        assertEquals(listOf("77"), sent)
+        assertEquals("77", vm.state.value.requests.first { it.id == "r1" }.conversationId)
+        vm.openChat("r1", sent::add); advanceUntilIdle()
+        assertEquals(listOf("r1"), opened); assertEquals(listOf("77", "77"), sent)
+    }
+
+    @Test fun failedChatOpenSaysSoAndNoHostSkipsTheCall() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        fake.requests = fake.requests.map { it.copy(conversationId = null) }
+        var calls = 0
+        val repo = object : ProviderRepository by fake {
+            override suspend fun openConversation(id: String): String { calls++; throw java.io.IOException("offline") }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.openRequest("r1"); advanceUntilIdle()
+        vm.openChat("r1", null); advanceUntilIdle()
+        assertEquals(0, calls); assertEquals("채팅 화면은 아직 연결되지 않았어요", vm.state.value.toast)
+        vm.toastShown()
+        val sent = mutableListOf<String>()
+        vm.openChat("r1", sent::add); advanceUntilIdle()
+        assertEquals(1, calls); assertTrue(sent.isEmpty()); assertEquals("채팅을 열지 못했어요. 다시 시도해 주세요", vm.state.value.toast)
+    }
+
+    @Test fun homeBadgeCountsUnrepliedReviewsAndFollowsReplies() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        val repo = object : ProviderRepository by fake {
+            override suspend fun unrepliedReviewCount() = 3
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        assertEquals(3, vm.state.value.unrepliedReviews)
+        vm.openReviews(); advanceUntilIdle()
+        assertEquals(vm.state.value.reviews.count { it.reply == null }, vm.state.value.unrepliedReviews)
     }
 
     @Test fun wrongRequestDetailCannotInjectAnotherConversation() = runTest(dispatcher) {

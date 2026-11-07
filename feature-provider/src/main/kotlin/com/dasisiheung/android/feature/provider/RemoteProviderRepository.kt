@@ -5,6 +5,7 @@ import com.dasisiheung.android.core.data.ApiResult
 import com.dasisiheung.android.core.data.ApplicationResponse
 import com.dasisiheung.android.core.data.ApplicationSummaryResponse
 import com.dasisiheung.android.core.data.AuthorizedCalls
+import com.dasisiheung.android.core.data.EquipmentItem
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.PageResponse
 import com.dasisiheung.android.core.data.ProviderOfferRequest
@@ -64,6 +65,14 @@ class RemoteProviderRepository(
         if (it.id <= 0) throw IOException("invalid review id")
         ReceivedReview(it.id.toString(), it.spaceTitle ?: "이름 없는 공간", it.reviewerName ?: "이름 없음", it.rating, it.content.orEmpty(), it.reply)
     }.uniqueIds { it.id }
+
+    /** Backend #47 badge: replied=false with size 1, read for its totalElements only. */
+    override suspend fun unrepliedReviewCount(): Int? =
+        read { remote.reviews.list(it, PageQuery(0, 1), replied = false) }.totalElements.takeIf { it >= 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+
+    /** Idempotent on the server (one chat per space and applicant), so a replay after a refreshed 401 is safe. */
+    override suspend fun openConversation(id: String): String =
+        read { remote.applications.conversation(it, id.toLong()) }.id.takeIf { it > 0 }?.toString() ?: throw IOException("invalid conversation id")
 
     override suspend fun approve(id: String): SpaceRequest =
         decide { remote.applications.approve(it, id.toLong()) }.checkedDecision(id, RequestStatus.Approved)
@@ -253,6 +262,8 @@ private fun ProviderSpaceResponse.toDetail() = SpaceDetail(
         area = areaSqm?.let { BigDecimal(it).stripTrailingZeros().toPlainString() }.orEmpty(), pricePerDay = dailyPrice.toString(),
         availableDates = availableDates, facilityCodes = facilities.toSet(), activityCodes = activityTypes.toSet(),
         buildingUseCode = buildingUse, commercialThemeCode = commercialTheme,
+        capacity = maxCapacity?.toString().orEmpty(), equipment = equipment.map { EquipmentRow(it.name, it.quantity.toString()) },
+        negotiable = priceNegotiable,
     ),
     photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
     proofs.map { it.toServerProof() },
@@ -265,6 +276,8 @@ internal fun SpaceDraft.toWrite(sendDates: Boolean) = SpaceWriteRequest(
     latitude = checkNotNull(coordinateOf(latitude, MAX_LATITUDE)), longitude = checkNotNull(coordinateOf(longitude, MAX_LONGITUDE)),
     areaSqm = area, buildingUse = checkNotNull(buildingUseCode), commercialTheme = commercialThemeCode, dailyPrice = pricePerDay.toInt(),
     facilities = facilityCodes.sorted(), activityTypes = activityCodes.sorted(), availableDates = availableDates.takeIf { sendDates },
+    maxCapacity = capacity.takeIf { it.isNotEmpty() }?.toInt(), equipment = equipment.map { EquipmentItem(it.name.trim(), it.quantity.toInt()) },
+    priceNegotiable = negotiable,
 )
 
 private fun LocalAttachment.toUpload(open: (LocalAttachment) -> InputStream) = ProviderUpload(name, mimeType, sizeBytes) { open(this) }
@@ -273,14 +286,24 @@ private val spaceFieldLabels = mapOf(
     "title" to "공간명", "description" to "공간 소개", "rules" to "이용 수칙", "address" to "도로명 주소", "buildingName" to "건물 이름",
     "unitNumber" to "호실", "latitude" to "위도", "longitude" to "경도", "areaSqm" to "전용 면적", "buildingUse" to "건축물 용도",
     "commercialTheme" to "상권 테마", "dailyPrice" to "기본 요금", "facilities" to "보유 시설", "activityTypes" to "허용 활동", "availableDates" to "이용 가능 날짜",
+    "maxCapacity" to "최대 수용 인원", "equipment" to "비품", "equipmentNamesUnique" to "비품", "priceNegotiable" to "가격 협의",
 )
+private val equipmentField = Regex("""equipment\[(\d{1,3})]\.(name|quantity)""")
+
+/** "equipment[1].quantity" names the row as the form numbers it. */
+private fun spaceFieldLabel(field: String?): String {
+    equipmentField.matchEntire(field.orEmpty())?.let { m ->
+        return "${m.groupValues[1].toInt() + 1}번째 비품 ${if (m.groupValues[2] == "name") "이름" else "수량"}"
+    }
+    return spaceFieldLabels[field] ?: "입력값"
+}
 
 /** Plain text for the screen: the field the server named, or its message. */
 private fun ApiError?.refusalText(): String {
     val field = this?.fieldErrors?.firstOrNull()
     val reason = field?.reason
     return when {
-        reason != null -> "${spaceFieldLabels[field.field] ?: "입력값"}: $reason"
+        reason != null -> "${spaceFieldLabel(field.field)}: $reason"
         else -> this?.message ?: "처리할 수 없는 요청이에요"
     }
 }

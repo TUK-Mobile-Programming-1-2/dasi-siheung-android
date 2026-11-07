@@ -50,7 +50,7 @@ class RemoteProviderRepositoryTest {
         override suspend fun read() = value
         override suspend fun replace(tokens: SessionTokens?) { value = tokens }
     }
-    private class Seen(val key: String, val auth: String?, val body: String?)
+    private class Seen(val key: String, val auth: String?, val body: String?, val target: String = "")
 
     private val scripts = ConcurrentHashMap<String, ConcurrentLinkedQueue<MockResponse>>()
     private val holds = ConcurrentHashMap<String, CountDownLatch>()
@@ -59,7 +59,7 @@ class RemoteProviderRepositoryTest {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val key = "${request.method} ${request.url.encodedPath}"
-                seen += Seen(key, request.headers["Authorization"], request.body?.utf8())
+                seen += Seen(key, request.headers["Authorization"], request.body?.utf8(), request.target)
                 holds[key]?.await(10, TimeUnit.SECONDS)
                 return scripts[key]?.poll() ?: MockResponse.Builder().code(599).build()
             }
@@ -323,7 +323,7 @@ class RemoteProviderRepositoryTest {
 
     private fun contractDraft() = SpaceDraft(name = "새 공간", description = "공간 소개", address = "시흥시", latitude = "0", longitude = "-180",
         area = "33.06", pricePerDay = "0", buildingUseCode = "SALES", facilityCodes = setOf("WIFI"), activityCodes = setOf("POPUP_STORE"),
-        capacity = "10", equipment = mapOf(Equip.Extra to "ignored"), availableDates = listOf("2026-11-06", "2026-11-08"))
+        capacity = "10", equipment = listOf(EquipmentRow(" 접이식 테이블 ", "4"), EquipmentRow("빔프로젝터", "1")), negotiable = false, availableDates = listOf("2026-11-06", "2026-11-08"))
 
     @Test fun detailRetainsEditableFieldsAndIrregularDatesWithoutProofLinks() = runBlocking {
         script("GET /api/v1/provider/spaces/1", 200, ok(editableSpace))
@@ -334,14 +334,68 @@ class RemoteProviderRepositoryTest {
         assertFalse("signed links never enter state", "$detail ${detail.draft} ${detail.proofs}".contains("SECRET"))
     }
 
-    @Test fun createMapsRequiredCodesAndDatesWithoutInventingEquipmentOrCapacityFields() = runBlocking {
+    @Test fun createSendsCapacityEquipmentAndNegotiationAsTheServerNamesThem() = runBlocking {
         script("POST /api/v1/provider/spaces", 201, ok(editableSpace))
         assertEquals("1", repo.submit(contractDraft()))
         val body = seen.last().body!!
         for (field in listOf("title", "description", "latitude", "longitude", "areaSqm", "buildingUse", "activityTypes", "availableDates")) assertTrue(field, body.contains("\"$field\""))
-        for (absent in listOf("capacity", "equipment", "negotiable", "region", "period")) assertFalse(absent, body.contains("\"$absent\""))
+        assertTrue(body, body.contains("\"maxCapacity\":10"))
+        // Trimmed names, typed order kept, quantities as numbers.
+        assertTrue(body, body.contains("\"equipment\":[{\"name\":\"접이식 테이블\",\"quantity\":4},{\"name\":\"빔프로젝터\",\"quantity\":1}]"))
+        assertTrue(body, body.contains("\"priceNegotiable\":false"))
+        for (absent in listOf("capacity", "negotiable\"", "region", "period")) assertFalse(absent, body.contains("\"$absent\""))
         assertTrue(body, body.contains("\"areaSqm\":33.06"))
         assertEquals("Bearer a1", seen.last().auth)
+    }
+
+    /** PUT replaces the space: a cleared capacity is left out (no limit), and equipment and negotiation are always sent. */
+    @Test fun updateWithClearedOptionalsStillSendsEquipmentAndNegotiation() = runBlocking {
+        script("PUT /api/v1/provider/spaces/1", 200, ok(editableSpace))
+        repo.update("1", contractDraft().copy(capacity = "", equipment = emptyList(), negotiable = true), sendDates = false)
+        val body = seen.last().body!!
+        assertFalse(body, body.contains("maxCapacity"))
+        assertTrue(body, body.contains("\"equipment\":[]")); assertTrue(body, body.contains("\"priceNegotiable\":true"))
+    }
+
+    /** Editing must not wipe what the server holds: the three fields read back into the draft and go out unchanged. */
+    @Test fun editRoundTripKeepsCapacityEquipmentAndNegotiation() = runBlocking {
+        val held = editableSpace.replace("\"rules\":\"수칙\",", "\"rules\":\"수칙\",\"maxCapacity\":12,\"priceNegotiable\":false," +
+            "\"equipment\":[{\"name\":\"의자\",\"quantity\":10},{\"name\":\"Table\",\"quantity\":2}],")
+        script("GET /api/v1/provider/spaces/1", 200, ok(held))
+        val draft = repo.space("1").draft
+        assertEquals("12", draft.capacity); assertFalse(draft.negotiable)
+        assertEquals(listOf(EquipmentRow("의자", "10"), EquipmentRow("Table", "2")), draft.equipment)
+        assertNull(draft.stepError(0)); assertNull(draft.stepError(1))
+        script("PUT /api/v1/provider/spaces/1", 200, ok(held))
+        repo.update("1", draft, sendDates = false)
+        val body = seen.last().body!!
+        assertTrue(body, body.contains("\"maxCapacity\":12") && body.contains("\"priceNegotiable\":false") &&
+            body.contains("\"equipment\":[{\"name\":\"의자\",\"quantity\":10},{\"name\":\"Table\",\"quantity\":2}]"))
+        // An older server without the fields reads as no limit, no equipment, negotiable.
+        script("GET /api/v1/provider/spaces/1", 200, ok(editableSpace))
+        repo.space("1").draft.let { assertEquals("", it.capacity); assertTrue(it.equipment.isEmpty()); assertTrue(it.negotiable) }
+    }
+
+    @Test fun equipmentRefusalsNameTheRowAndField() {
+        val key = "POST /api/v1/provider/spaces"
+        fun refusal(field: String) = """{"success":false,"error":{"code":"INVALID_INPUT","fieldErrors":[{"field":"$field","reason":"확인해 주세요"}]}}"""
+        listOf("equipment[1].quantity" to "2번째 비품 수량", "equipment[0].name" to "1번째 비품 이름", "equipmentNamesUnique" to "비품",
+            "maxCapacity" to "최대 수용 인원", "priceNegotiable" to "가격 협의", "equipment[99999].name" to "입력값").forEach { (field, label) ->
+            script(key, 400, refusal(field))
+            assertEquals("$label: 확인해 주세요", assertThrows(SpaceRefusedException::class.java) { runBlocking { repo.submit(contractDraft()) } }.message)
+        }
+    }
+
+    @Test fun conversationIsOpenedFromTheApplicationAndBadgeReadsOneUnrepliedPage() = runBlocking {
+        script("POST /api/v1/applications/5/conversation", 200, ok("""{"id":9007199254740993,"unreadCount":0}"""))
+        assertEquals("9007199254740993", repo.openConversation("5"))
+        script("POST /api/v1/applications/5/conversation", 200, ok("""{"id":0}"""))
+        assertThrows(IOException::class.java) { runBlocking { repo.openConversation("5") } }
+        script("POST /api/v1/applications/5/conversation", 403, refused("NOT_APPLICATION_PARTICIPANT", "no"))
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.openConversation("5") } }
+        script("GET /api/v1/provider/reviews", 200, ok("""{"content":[],"page":0,"size":1,"totalElements":4,"totalPages":4,"hasNext":true}"""))
+        assertEquals(4, repo.unrepliedReviewCount())
+        assertEquals("/api/v1/provider/reviews?replied=false&page=0&size=1", seen.last().target)
     }
 
     @Test fun createValidationRefusalNamesTheFieldButAnEmptySuccessIsUnknown() {
