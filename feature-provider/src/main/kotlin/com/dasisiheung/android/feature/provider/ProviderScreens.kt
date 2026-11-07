@@ -445,8 +445,12 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
             Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
             Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("승인 전 확인", style = DsType.heading, color = c.text)
-                // The offer screens are not connected yet, so this is the end of the road in the app for now.
-                if (r.negotiating) Text("가격 협의가 끝나야 승인할 수 있어요. 앱의 가격 협의 화면은 아직 준비 중이에요", style = LabelBold, color = c.warning)
+                when (r.negotiation) {
+                    Negotiation.Settled -> Unit
+                    Negotiation.WaitingForProvider -> OfferSection(state, c, vm)
+                    Negotiation.WaitingForApplicant -> Text("보낸 제안에 신청자의 답을 기다리고 있어요. 답이 오면 승인할 수 있어요", style = LabelBold, color = c.warning)
+                    Negotiation.Unknown -> Text("가격 협의 상태를 확인하지 못해 승인할 수 없어요", style = LabelBold, color = c.warning)
+                }
                 if (blockedBy != null) Text("${blockedBy.applicant} 님의 확정 예약(${blockedBy.period()})과 겹쳐 승인할 수 없어요", style = LabelBold, color = c.danger)
                 else if (conflicts.isEmpty()) Text("겹치는 신청이 없어요", style = DsType.caption, color = c.success)
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.pointTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -502,7 +506,51 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
             confirmButton = { TextButton(vm::confirmReject, enabled = !state.submitting) { Text("거절하기", color = c.danger) } },
             dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
         )
+        ReviewConfirm.AcceptOffer -> state.offerToAnswer?.pendingAmount?.let { pending ->
+            AlertDialog(
+                onDismissRequest = vm::cancelConfirm,
+                title = { Text("${won.format(pending)}원으로 합의할까요?") },
+                text = { Text("합의해도 예약은 아직 확정되지 않아요. 합의 후 승인해 주세요.") },
+                confirmButton = { TextButton(vm::confirmAcceptOffer, enabled = !state.submitting) { Text("제안 수락", color = c.pointText) } },
+                dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+            )
+        }
+        ReviewConfirm.CounterOffer -> AlertDialog(
+            onDismissRequest = vm::cancelConfirm,
+            title = { Text("역제안을 보낼까요?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DsTextField("제안 금액 (기간 합계)", state.offerAmount, vm::editOfferAmount, enabled = !state.submitting, error = state.offerError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = NumberUnitTransformation("원", grouped = true),
+                        helper = state.offerToAnswer?.listTotal?.let { "정가 합계 ${won.format(it)}원 이하" })
+                    DsTextField("한마디 (선택)", state.offerMessage, vm::editOfferMessage, enabled = !state.submitting, error = state.offerMessageError,
+                        helper = "${state.offerMessage.trim().length} / $MAX_OFFER_MESSAGE")
+                }
+            },
+            confirmButton = { TextButton(vm::confirmCounterOffer, enabled = !state.submitting) { Text("보내기", color = c.pointText) } },
+            dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+        )
         null -> Unit
+    }
+}
+
+/** It is the provider's turn. Layout is provisional: no Figma node was checked for it. */
+@Composable
+private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewModel) {
+    val offer = state.offerToAnswer
+    val pending = offer?.pendingAmount
+    Text("신청자가 가격을 제안했어요. 합의해야 승인할 수 있어요", style = LabelBold, color = c.warning)
+    when {
+        pending != null -> KV("제안 금액", "${won.format(pending)}원", c)
+        state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("제안 금액을 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
+        }
+        else -> Text("제안 금액을 불러오고 있어요", style = DsType.caption, color = c.textSub)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), border = c.line, enabled = !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
+        Btn("제안 수락", c.point, c.onPoint, Modifier.weight(1f), enabled = !state.submitting && pending != null) { vm.askAcceptOffer() }
     }
 }
 
