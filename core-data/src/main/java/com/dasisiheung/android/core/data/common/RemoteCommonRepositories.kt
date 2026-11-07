@@ -76,6 +76,10 @@ internal suspend fun <T> completeList(maxPages: Int = 50, fetch: suspend (PageQu
 private fun String.date() = take(10).replace('-', '.')
 
 /** "010-****-4321", the shape the screens show. Only the last four digits ever reach the UI. */
+/** Only an absolute http(s) address reaches the image loader: a bare path, file: or content: could make it read a local resource. */
+internal fun webImageUrl(raw: String?): String? =
+    raw?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+
 internal fun maskPhone(phone: String?): String = if (phone == null || phone.length < 8) "" else "${phone.take(3)}-****-${phone.takeLast(4)}"
 
 class RemoteAccountRepository internal constructor(
@@ -124,7 +128,7 @@ class RemoteAccountRepository internal constructor(
         // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
         loaded.value = Loaded(origin.scope, MyProfile(
             name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
-            joinedAt = me.createdAt.date(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = me.profileImageUrl,
+            joinedAt = me.createdAt.date(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
         ))
     }
 
@@ -239,7 +243,7 @@ private val SEOUL = ZoneId.of("Asia/Seoul")
 internal fun ConversationResponse.toConversation(today: LocalDate) = Conversation(
     id = id.toString(),
     title = counterpart?.name ?: spaceTitle.orEmpty(),
-    counterpartPhotoUrl = counterpart?.profileImageUrl,
+    counterpartPhotoUrl = webImageUrl(counterpart?.profileImageUrl),
     lastMessage = lastMessagePreview.orEmpty(),
     time = lastMessageAt?.let { shortTime(it, today) }.orEmpty(),
     unread = (unreadCount ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
