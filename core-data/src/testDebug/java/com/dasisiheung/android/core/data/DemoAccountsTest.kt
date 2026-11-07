@@ -10,13 +10,20 @@ import java.util.concurrent.TimeUnit
 
 class DemoAccountsTest {
 
-    /** Demo credentials live in debug source sets only. Back in a main source set, they would ship in the release APK. */
+    /** Demo credentials live in debug source sets only. In any source set a release build compiles, they would ship in the APK. */
     @Test
-    fun demoAccountsStayOutOfMainSources() {
-        val roots = listOf(File("src/main"), File("../feature-auth/src/main"))
-        roots.forEach { assertTrue("run from the core-data module: ${it.path}", it.isDirectory) }
-        val leaks = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("DemoAccounts") }.toList() }
-        assertEquals(emptyList<File>(), leaks)
+    fun demoDataStaysOutOfReleaseSources() {
+        val roots = listOf("app", "core-data", "core-ui", "feature-auth", "feature-common", "feature-provider").flatMap { module ->
+            assertTrue("run from the core-data module: $module", File("../$module/src/main").isDirectory)
+            listOf(File("../$module/src/main"), File("../$module/src/release"))
+        }
+        // The release stub's DemoAccountSelector and DemoAccountSummary are empty functions and match none of these.
+        val forbidden = listOf("DemoAccounts", "DemoAccount(", "DEFAULT_PASSWORD", "demo.dasisiheung.com", DemoAccounts.DEFAULT_PASSWORD) + DemoAccounts.ALL.map { it.name }
+        val leaks = roots.flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java", "xml") }
+                .filter { file -> file.readText().let { text -> forbidden.any(text::contains) } }.toList()
+        }
+        assertEquals(emptyList<File>(), leaks) // paths only: never print the matched value
     }
 
     @Test

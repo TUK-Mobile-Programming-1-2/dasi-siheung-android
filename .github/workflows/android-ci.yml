@@ -41,6 +41,10 @@ jobs:
       - name: 디버그 APK 빌드 (Assemble Debug APK)
         run: ./gradlew :app:assembleDebug
 
+      # debug와 release 소스셋이 따로 있는 코드는 release 컴파일로만 어긋남을 잡는다.
+      - name: release 빌드
+        run: ./gradlew :app:assembleRelease
+
       - name: 테스트 결과 리포트 아티팩트 업로드
         if: always()
         uses: actions/upload-artifact@v4
