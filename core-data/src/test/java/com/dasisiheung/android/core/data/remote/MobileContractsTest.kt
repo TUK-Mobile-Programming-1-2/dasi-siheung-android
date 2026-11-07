@@ -184,12 +184,20 @@ class MobileContractsTest {
 
     // ---- decoding against the spec's schemas ----
 
+    /** Backend #48 sends equipment as an array; an empty one, or none from an older server, is an empty list. */
+    @Test fun spaceDetailEquipmentIsAnArrayEvenWhenEmpty() {
+        val empty = exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":5,"equipment":[],"priceNegotiable":true}}""") { spaces.detail(5) }!!
+        assertEquals(emptyList<EquipmentItem>(), empty.equipment)
+        val absent = exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":5}}""") { spaces.detail(5) }!!
+        assertEquals(emptyList<EquipmentItem>(), absent.equipment)
+    }
+
     @Test fun fullResponsesKeepNullsUnknownCodesRawNumbersAndTimes() {
-        val detail = exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":9007199254740993,"region":"FUTURE_REGION","title":"공간","areaSqm":33.060,"capacity":20,"negotiable":true,"equipment":"요약","includedEquipment":"의자","equipmentExtraCost":"빔","selfPrepareEquipment":"노트북","unavailableEquipment":"주차","buildingUse":"FUTURE","dailyPrice":50000,
+        val detail = exchange("GET", "/api/v1/spaces/5", null, null, """{"success":true,"data":{"id":9007199254740993,"region":"FUTURE_REGION","title":"공간","areaSqm":33.060,"capacity":20,"negotiable":true,"equipment":[{"name":"접이식 테이블","quantity":4},{"name":"의자","quantity":12}],"buildingUse":"FUTURE","dailyPrice":50000,
             "facilities":["WIFI","FUTURE"],"activityTypes":["CLASS"],"availableDates":["2026-12-01"],"photos":[{"id":1,"url":"u","sortOrder":0}],"provider":{"id":2,"name":"n"},"favoriteCount":1,"reviewCount":0,"ratingAverage":null,"favorited":false,"brandNew":1}}""") { spaces.detail(5) }!!
         assertEquals(9007199254740993L, detail.id); assertEquals("FUTURE_REGION", detail.region); assertEquals("33.060", detail.areaSqm)
-        assertEquals(20, detail.maxCapacity); assertEquals(true, detail.priceNegotiable); assertEquals("요약", detail.equipment)
-        assertEquals("의자", detail.equipmentIncluded); assertEquals("빔", detail.equipmentExtraCost); assertEquals("노트북", detail.equipmentSelfPrepare); assertEquals("주차", detail.equipmentUnavailable)
+        assertEquals(20, detail.maxCapacity); assertEquals(true, detail.priceNegotiable)
+        assertEquals(listOf(EquipmentItem("접이식 테이블", 4), EquipmentItem("의자", 12)), detail.equipment) // the provider's order is kept
         assertNull(detail.ratingAverage); assertEquals(listOf("WIFI", "FUTURE"), detail.facilities); assertNull(detail.description)
 
         val application = exchange("GET", "/api/v1/applications/3", auth, null, """{"success":true,"data":{"id":3,"status":"FUTURE","space":{"id":5,"thumbnailUrl":null},"applicant":{"id":6,"name":"n"},
@@ -215,7 +223,7 @@ class MobileContractsTest {
         val printed = listOf(
             ActivityPhotoResponse(1, url = "https://signed", uploaderName = "홍길동"), MessageResponse(1, content = "비밀", senderName = "홍길동"),
             ConversationResponse(1, lastMessagePreview = "비밀", counterpart = Counterpart(2, "홍길동")), ReviewResponse(1, content = "비밀", reviewerName = "홍길동"),
-            SpaceDetailResponse(1, address = "주소", latitude = 37.5, equipment = "비품비밀", equipmentIncluded = "포함비밀"), ApplicationResponse(1, plan = "비밀", applicant = ApplicantInfo(2, "홍길동")),
+            SpaceDetailResponse(1, address = "주소", latitude = 37.5, equipment = listOf(EquipmentItem("비품비밀", 1))), ApplicationResponse(1, plan = "비밀", applicant = ApplicantInfo(2, "홍길동")),
             PostDetailResponse(1, content = "비밀", author = AuthorInfo(2, "홍길동")), ReportResponse(1, detail = "비밀"),
             com.dasisiheung.android.core.data.MemberSummary(1, "secret@example.com", "홍길동", "USER"),
             com.dasisiheung.android.core.data.MyProfile(1, "secret@example.com", "홍길동", "01012345678", "USER", "ACTIVE", "2026-01-01"),
@@ -349,10 +357,12 @@ class MobileContractsTest {
             )
             val client = OkHttpClient()
             val uploads = RemoteApplications(retrofit.create(), backendRetrofit(server.url("/").toString(), client).create())
-            for (body in bodies) {
+            val codes = bodies.map { body ->
                 val result = runBlocking { uploads.uploadPhotos(auth, 3, ActivityPhotoPhase.BEFORE, listOf(body)) }
                 assertEquals(ApiResult.Kind.NETWORK, (result as ApiResult.Failure).kind)
+                result.error?.code
             }
+            assertEquals(listOf(null, null, "FILE_TOO_LARGE"), codes) // only the oversized file is told apart, as a size limit
             // Waits for the dispatcher's threads to end, so an exception escaping one of them cannot be missed.
             client.dispatcher.executorService.shutdown()
             assertTrue(client.dispatcher.executorService.awaitTermination(5, TimeUnit.SECONDS))

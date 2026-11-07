@@ -20,15 +20,18 @@ import com.dasisiheung.android.core.data.common.Notice
 import com.dasisiheung.android.core.data.common.NotificationSettings
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.PhotoRecordRepository
+import com.dasisiheung.android.core.data.common.RemoteCallException
 import com.dasisiheung.android.core.data.common.ReportTarget
 import com.dasisiheung.android.core.data.common.SupportRepository
 import com.dasisiheung.android.core.data.common.SignOutOutcome
 import com.dasisiheung.android.core.data.common.WithdrawResult
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
+import com.dasisiheung.android.core.data.remote.UploadRejectedException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -331,17 +334,47 @@ class ProfileViewModel @Inject constructor(private val account: AccountRepositor
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    /** [onSaved] only after a real save; [onFailed] otherwise. A cancelled save reports neither and still clears busy. */
-    fun save(nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit) = viewModelScope.launch {
-        _busy.value = true
-        val ok = try {
-            attempt { account.updateProfile(nickname.trim(), intro.trim()) }.isSuccess
-        } finally {
-            _busy.value = false
+    /**
+     * [onSaved] only after a real save; [onFailed] otherwise. A cancelled save reports neither and still clears busy.
+     * Null when ignored because another profile action is running.
+     */
+    fun save(nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit): Job? {
+        if (_busy.value) return null
+        _busy.value = true // before launching, like the photo actions: a second tap in the same frame is ignored
+        return viewModelScope.launch {
+            val ok = try {
+                attempt { account.updateProfile(nickname.trim(), intro.trim()) }.isSuccess
+            } finally {
+                _busy.value = false
+            }
+            if (ok) onSaved() else onFailed()
         }
-        if (ok) onSaved() else onFailed()
+    }
+
+    /** [onResult] gets the toast text once the photo is replaced, or why it was not. Ignored while another action runs. */
+    fun changePhoto(uri: String, onResult: (String) -> Unit) = photoAction(PHOTO_CHANGED, PHOTO_CHANGE_FAILED, onResult) { account.changeProfilePhoto(uri) }
+
+    fun removePhoto(onResult: (String) -> Unit) = photoAction(PHOTO_REMOVED, PHOTO_REMOVE_FAILED, onResult) { account.removeProfilePhoto() }
+
+    private fun photoAction(done: String, failed: String, onResult: (String) -> Unit, action: suspend () -> Unit) {
+        if (_busy.value) return
+        _busy.value = true // before launching: a second tap in the same frame is ignored
+        viewModelScope.launch {
+            val result = try { attempt { action() } } finally { _busy.value = false }
+            onResult(result.fold({ done }, { if (it.breaksPhotoLimits()) PHOTO_LIMITS else failed }))
+        }
     }
 }
+
+internal const val PHOTO_CHANGED = "프로필 사진을 바꿨어요"
+internal const val PHOTO_REMOVED = "프로필 사진을 삭제했어요"
+internal const val PHOTO_LIMITS = "JPG·PNG·WEBP 사진을 5MB 이하로 올려 주세요"
+internal const val PHOTO_CHANGE_FAILED = "사진을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요"
+internal const val PHOTO_REMOVE_FAILED = "사진을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요"
+
+/** Refused on the device before sending, or by the server's own type/size check (backend UploadPolicy.PROFILE_IMAGE). */
+private fun Throwable.breaksPhotoLimits() = this is UploadRejectedException ||
+    this is RemoteCallException && (failure.status == 413 || failure.error?.code in setOf("FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "FILE_REQUIRED"))
 
 // ── SET-02 휴대폰 번호 변경 ─────────────────────────────────
 

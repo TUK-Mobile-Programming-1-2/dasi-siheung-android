@@ -37,7 +37,8 @@ object CommonDataModule {
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
     @Provides fun authorizedCalls(session: ServerSession): AuthorizedCalls = session // for SessionAuthInterceptor
     @Provides @Singleton fun remote(): MobileRemote = mobileRemote()
-    @Provides @Singleton fun account(session: ServerSession, remote: MobileRemote): AccountRepository = RemoteAccountRepository(session, session, remote.members)
+    @Provides @Singleton fun account(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): AccountRepository =
+        RemoteAccountRepository(session, session, remote.members, remote.profileImages, context.contentResolver)
     @Provides @Singleton fun notifications(@ApplicationContext context: Context): NotificationSettingsRepository = localNotificationSettings(context)
     @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote): ChatRepository = RemoteChatRepository(session, remote.conversations)
     @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community)

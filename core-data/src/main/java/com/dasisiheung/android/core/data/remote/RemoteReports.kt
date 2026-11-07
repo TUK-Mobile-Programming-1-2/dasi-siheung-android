@@ -4,6 +4,7 @@ import com.dasisiheung.android.core.data.BuildConfig
 import com.dasisiheung.android.core.data.Envelope
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.PageResponse
+import com.dasisiheung.android.core.data.ProfileImageUploadApi
 import com.dasisiheung.android.core.data.RemoteMemberApi
 import com.dasisiheung.android.core.data.apiCall
 import com.dasisiheung.android.core.data.backendRetrofit
@@ -89,6 +90,7 @@ class RemoteReports(private val api: RemoteReportsApi) {
 class MobileRemote(
     val members: RemoteMemberApi, val spaces: RemoteSpaces, val applications: RemoteApplications, val reviews: RemoteReviews,
     val conversations: RemoteConversations, val community: RemoteCommunity, val reports: RemoteReports,
+    val profileImages: ProfileImageUploadApi,
 )
 
 fun mobileRemote(baseUrl: String = BuildConfig.API_BASE_URL): MobileRemote {
@@ -96,6 +98,6 @@ fun mobileRemote(baseUrl: String = BuildConfig.API_BASE_URL): MobileRemote {
     val uploads = backendRetrofit(baseUrl, uploadHttp)
     return MobileRemote(
         retrofit.create(), RemoteSpaces(retrofit.create()), RemoteApplications(retrofit.create(), uploads.create()), RemoteReviews(retrofit.create()),
-        RemoteConversations(retrofit.create()), RemoteCommunity(retrofit.create()), RemoteReports(uploads.create()),
+        RemoteConversations(retrofit.create()), RemoteCommunity(retrofit.create()), RemoteReports(uploads.create()), uploads.create(),
     )
 }

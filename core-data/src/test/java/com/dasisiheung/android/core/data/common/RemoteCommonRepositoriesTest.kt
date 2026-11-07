@@ -60,7 +60,8 @@ class RemoteCommonRepositoriesTest {
     private fun restored(): ServerSession = runBlocking {
         respond(200, profile()); session.restore(); session.verification?.join(); next(); session
     }
-    private fun account(s: ServerSession) = RemoteAccountRepository(s, s, retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+    private fun account(s: ServerSession) =
+        RemoteAccountRepository(s, s, retrofit.create(), retrofit.create(), { throw AssertionError("no upload in this test") }, CoroutineScope(Dispatchers.Unconfined))
 
     private fun awaitProfile(repo: RemoteAccountRepository, name: String) {
         val end = System.currentTimeMillis() + 5_000
@@ -194,7 +195,8 @@ class RemoteCommonRepositoriesTest {
         val today = LocalDate.of(2026, 11, 5)
         val mapped = ConversationResponse(6, spaceTitle = "공간", counterpart = Counterpart(2, "상대", "ADMIN"), lastMessagePreview = "안녕", lastMessageAt = "2026-11-05T10:35:00", unreadCount = 3).toConversation(today)
         assertEquals("6", mapped.id); assertEquals("상대", mapped.title); assertEquals("안녕", mapped.lastMessage); assertEquals("10:35", mapped.time); assertEquals(3, mapped.unread); assertEquals("공간", mapped.context)
-        assertNull(mapped.counterpartRole)
+        assertNull(mapped.counterpartRole); assertNull(mapped.counterpartPhotoUrl)
+        assertEquals("https://cdn/p.webp", ConversationResponse(1, counterpart = Counterpart(2, "p", "USER", "https://cdn/p.webp")).toConversation(today).counterpartPhotoUrl)
         assertEquals(AccountRole.PROVIDER, ConversationResponse(1, counterpart = Counterpart(2, "p", "PROVIDER")).toConversation(today).counterpartRole)
         assertEquals("", ConversationResponse(1).toConversation(today).time)
         assertEquals("10.10", shortTime("2026-10-10T09:00:00+09:00", today))

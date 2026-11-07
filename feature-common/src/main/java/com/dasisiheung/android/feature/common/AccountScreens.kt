@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.common
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +45,7 @@ import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSectionLabel
 import com.dasisiheung.android.core.ui.DsSheetOption
 import com.dasisiheung.android.core.ui.DsSwitch
+import com.dasisiheung.android.core.ui.DsToastState
 import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
@@ -239,15 +243,21 @@ internal const val WITHDRAW_CONFIRM_MESSAGE = "탈퇴하면 이 계정을 더 �
 
 /** SET-01 프로필 관리. 닉네임은 30일에 한 번 바꿀 수 있다. */
 @Composable
-fun ProfileScreen(onBack: () -> Unit, onPickPhoto: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val toast = rememberDsToastState()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.changePhoto(uri.toString(), toast::show)
+    }
     ProfileContent(
         profile = profile,
         busy = busy,
         onBack = onBack,
-        onPickPhoto = onPickPhoto,
+        onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRemovePhoto = { viewModel.removePhoto(toast::show) },
         onSave = { nickname, intro, onSaved, onFailed -> viewModel.save(nickname, intro, onSaved, onFailed) },
+        toast = toast,
     )
 }
 
@@ -258,11 +268,12 @@ internal fun ProfileContent(
     busy: Boolean,
     onBack: () -> Unit,
     onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
     onSave: (nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit) -> Unit,
+    toast: DsToastState = rememberDsToastState(),
 ) {
     var nickname by rememberSaveable(profile.nickname) { mutableStateOf(profile.nickname) }
     var intro by rememberSaveable(profile.intro) { mutableStateOf(profile.intro) }
-    val toast = rememberDsToastState()
 
     SubScreen(
         title = "프로필 관리",
@@ -273,20 +284,27 @@ internal fun ProfileContent(
         },
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // TODO(integration): pass profile.photoUrl to DsAvatar(photoUrl = ...) once Coil arrives from the integration sync.
             DsAvatar(profile.name.take(1), size = 96.dp, gradient = false)
-            Text(
-                "사진 변경",
-                style = DsType.labelBold,
-                color = Ds.colors.pointText,
-                modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).dsClickable(onClick = onPickPhoto)
-                    .padding(horizontal = 12.dp, vertical = 15.dp),
-            )
+            Row {
+                PhotoAction("사진 변경", enabled = !busy, onClick = onPickPhoto)
+                if (profile.photoUrl != null) PhotoAction("사진 삭제", enabled = !busy, onClick = onRemovePhoto)
+            }
         }
         DsInputField(nickname, { nickname = it.take(20) }, label = "닉네임", helper = "닉네임은 30일에 한 번 바꿀 수 있어요")
         Spacer(Modifier.height(16.dp))
         DsInputField(intro, { intro = it.take(40) }, label = "한 줄 소개", placeholder = "나를 한 줄로 소개해 주세요")
     }
 }
+
+@Composable
+private fun PhotoAction(label: String, enabled: Boolean, onClick: () -> Unit) = Text(
+    label,
+    style = DsType.labelBold,
+    color = if (enabled) Ds.colors.pointText else Ds.colors.textSub,
+    modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).dsClickable(enabled = enabled, onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 15.dp),
+)
 
 /** SET-02 휴대폰 번호 변경. 새 번호로 인증번호(OTP) 확인을 마쳐야 바뀐다. */
 @Composable
@@ -472,7 +490,7 @@ private fun WithdrawnPreview() = AccountInfoPreview(event = AccountUiEvent.Withd
 @LightDarkPreview
 @Composable
 private fun ProfileContentPreview() = PreviewTheme {
-    ProfileContent(profile = previewProfile, busy = false, onBack = {}, onPickPhoto = {}, onSave = { _, _, _, _ -> })
+    ProfileContent(profile = previewProfile, busy = false, onBack = {}, onPickPhoto = {}, onRemovePhoto = {}, onSave = { _, _, _, _ -> })
 }
 
 @Composable
