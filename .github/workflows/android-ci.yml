@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   pull_request:
-    branches: [main, test, common, provider]
+    branches: [main, test, integration, common, provider]
   push:
-    branches: [main, test, common, provider]
+    branches: [main, test, integration, common, provider]
 
 concurrency:
   group: android-ci-${{ github.event_name }}-${{ github.ref }}
