@@ -69,17 +69,23 @@ data class SpaceDetailResponse(
     @JsonNames("capacity", "maxHeadcount") val maxCapacity: Int? = null,
     val buildingUse: String? = null, val commercialTheme: String? = null,
     val dailyPrice: Int? = null, @JsonNames("negotiable") val priceNegotiable: Boolean? = null,
-    val equipment: String? = null,
-    @JsonNames("includedEquipment") val equipmentIncluded: String? = null,
-    @JsonNames("extraCostEquipment") val equipmentExtraCost: String? = null,
-    @JsonNames("selfPrepareEquipment", "bringOwnEquipment") val equipmentSelfPrepare: String? = null,
-    @JsonNames("unavailableEquipment", "unknownEquipment") val equipmentUnavailable: String? = null,
+    /** Backend #48: lent items in the provider's order; absent on an older server. */
+    val equipment: List<EquipmentItem> = emptyList(),
     val facilities: List<String> = emptyList(), val activityTypes: List<String> = emptyList(),
     val availableDates: List<String> = emptyList(), val photos: List<SpacePhotoResponse> = emptyList(), val provider: ProviderProfile? = null,
     val favoriteCount: Int? = null, val reviewCount: Int? = null, @Serializable(with = RawNumberSerializer::class) val ratingAverage: String? = null,
     val favorited: Boolean? = null,
 ) {
     override fun toString() = "SpaceDetailResponse(id=$id)"
+}
+
+/**
+ * Schema EquipmentItem (backend #48). The same schema as provider's com.dasisiheung.android.core.data.EquipmentItem (PR #45):
+ * merge the two into one type once both are on the same branch.
+ */
+@Serializable
+data class EquipmentItem(val name: String, val quantity: Int) {
+    override fun toString() = "EquipmentItem(quantity=$quantity)" // the name is the provider's text
 }
 
 @Serializable
