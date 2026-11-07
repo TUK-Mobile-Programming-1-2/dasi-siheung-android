@@ -1,5 +1,6 @@
 package com.dasisiheung.android.core.data
 
+import com.dasisiheung.android.core.data.remote.EquipmentItem
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit

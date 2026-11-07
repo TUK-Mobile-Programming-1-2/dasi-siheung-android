@@ -159,9 +159,13 @@ fun rejectReasonError(reason: String): String? = reason.trim().let {
 
 /**
  * One lent item (backend #48 EquipmentItem). Replaces Figma REG-02's four provision categories, which had no quantity.
- * [quantity] stays the typed digits until [stepError] has accepted it.
+ * [quantity] stays the typed digits until [stepError] has accepted it. [id] is local only, never sent: it keys the row
+ * on screen so deleting one does not move focus or text into its neighbour. It is left out of equality: two drafts with
+ * the same rows are the same draft, so an edit that changes nothing sends nothing.
  */
-data class EquipmentRow(val name: String = "", val quantity: String = "") : java.io.Serializable {
+data class EquipmentRow(val name: String = "", val quantity: String = "", val id: String = java.util.UUID.randomUUID().toString()) : java.io.Serializable {
+    override fun equals(other: Any?) = other is EquipmentRow && other.name == name && other.quantity == quantity
+    override fun hashCode() = 31 * name.hashCode() + quantity.hashCode()
     override fun toString() = "EquipmentRow(quantity=$quantity)"
 }
 

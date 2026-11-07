@@ -5,7 +5,6 @@ import com.dasisiheung.android.core.data.ApiResult
 import com.dasisiheung.android.core.data.ApplicationResponse
 import com.dasisiheung.android.core.data.ApplicationSummaryResponse
 import com.dasisiheung.android.core.data.AuthorizedCalls
-import com.dasisiheung.android.core.data.EquipmentItem
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.PageResponse
 import com.dasisiheung.android.core.data.ProviderOfferRequest
@@ -18,6 +17,7 @@ import com.dasisiheung.android.core.data.SpacePhotoResponse
 import com.dasisiheung.android.core.data.SpaceProofResponse
 import com.dasisiheung.android.core.data.SpaceWriteRequest
 import com.dasisiheung.android.core.data.common.SessionSnapshot
+import com.dasisiheung.android.core.data.remote.EquipmentItem
 import java.io.IOException
 import java.io.InputStream
 import java.math.BigDecimal
@@ -70,9 +70,19 @@ class RemoteProviderRepository(
     override suspend fun unrepliedReviewCount(): Int? =
         read { remote.reviews.list(it, PageQuery(0, 1), replied = false) }.totalElements.takeIf { it >= 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
 
-    /** Idempotent on the server (one chat per space and applicant), so a replay after a refreshed 401 is safe. */
-    override suspend fun openConversation(id: String): String =
-        read { remote.applications.conversation(it, id.toLong()) }.id.takeIf { it > 0 }?.toString() ?: throw IOException("invalid conversation id")
+    /**
+     * Idempotent on the server (one chat per space and applicant), so a replay after a refreshed 401 is safe. A 403 is
+     * about this one request (not a participant), so the server's reason is shown instead of the account-wide message.
+     */
+    override suspend fun openConversation(id: String): String = when (val result = calls.read(origin) { remote.applications.conversation(it, id.toLong()) }) {
+        is ApiResult.Success -> result.data?.id?.takeIf { it > 0 }?.toString() ?: throw IOException("invalid conversation id")
+        is ApiResult.Failure -> throw when (result.status) {
+            401 -> ProviderAccessException("로그인을 확인하지 못했어요. 다시 시도해 주세요")
+            403 -> ProviderAccessException(result.error?.message ?: "이 신청의 채팅을 열 수 없어요")
+            404, 405 -> ProviderFeatureUnavailableException("채팅 연결은 아직 준비되지 않았어요")
+            else -> IOException("conversation open failed")
+        }
+    }
 
     override suspend fun approve(id: String): SpaceRequest =
         decide { remote.applications.approve(it, id.toLong()) }.checkedDecision(id, RequestStatus.Approved)

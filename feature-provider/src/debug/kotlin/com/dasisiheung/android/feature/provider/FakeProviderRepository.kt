@@ -168,4 +168,17 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
         receivedReviews = receivedReviews.map { if (it.id == reviewId) it.copy(reply = content.trim()) else it }
         return ReviewReply(reviewId, content.trim())
     }
+
+    // Neither consumes failNext: the badge runs after every load and must not take a failure meant for another call.
+    override suspend fun unrepliedReviewCount(): Int { delay(latencyMs); return receivedReviews.count { it.reply == null } }
+
+    /** Like the server: one chat per request, the same id on every call. */
+    override suspend fun openConversation(id: String): String {
+        delay(latencyMs)
+        val request = requests.firstOrNull { it.id == id } ?: throw ProviderAccessException("이 신청의 채팅을 열 수 없어요")
+        request.conversationId?.let { return it }
+        val opened = "${900 + requests.indexOf(request)}"
+        requests = requests.map { if (it.id == id) it.copy(conversationId = opened) else it }
+        return opened
+    }
 }

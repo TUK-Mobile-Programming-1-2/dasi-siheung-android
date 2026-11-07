@@ -112,6 +112,18 @@ class ProviderPresentationTest {
         assertEquals("허용 활동을 한 개 이상 선택해 주세요", base.copy(activityCodes = emptySet(), equipment = listOf(EquipmentRow())).stepError(1))
     }
 
+    @Test fun summaryShowsCountsAsTheServerStoresThem() {
+        assertEquals("7", countText("007")); assertEquals("10", countText("010")); assertEquals("", countText("")); assertEquals("x", countText("x"))
+    }
+
+    /** Review Low-6: a draft an older build saved cannot be unmarshalled; it is dropped instead of crashing the screen. */
+    @Test fun anUnreadableSavedStateIsDroppedNotThrown() {
+        val dropped = restoredOrEmpty { throw RuntimeException("ClassNotFoundException when unmarshalling: Equip") }
+        assertTrue(dropped.keys().isEmpty())
+        val kept = androidx.lifecycle.SavedStateHandle(mapOf("provider_draft" to SpaceDraft(name = "공간")))
+        assertTrue(kept === restoredOrEmpty { kept })
+    }
+
     @Test fun requiredContractFieldsAreValidatedWithoutImplicitDefaults() {
         val proof = LocalAttachment("content://fixture/proof", "proof.pdf", "application/pdf", 12, AttachmentKind.Proof)
         val draft = SpaceDraft("공간", "주소", "10", "2", listOf(EquipmentRow("의자", "1")), "100", proof = proof, availableDates = listOf("2026-11-06"),

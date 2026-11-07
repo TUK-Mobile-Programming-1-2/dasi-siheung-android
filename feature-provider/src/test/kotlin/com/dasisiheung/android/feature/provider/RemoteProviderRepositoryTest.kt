@@ -343,7 +343,7 @@ class RemoteProviderRepositoryTest {
         // Trimmed names, typed order kept, quantities as numbers.
         assertTrue(body, body.contains("\"equipment\":[{\"name\":\"접이식 테이블\",\"quantity\":4},{\"name\":\"빔프로젝터\",\"quantity\":1}]"))
         assertTrue(body, body.contains("\"priceNegotiable\":false"))
-        for (absent in listOf("capacity", "negotiable\"", "region", "period")) assertFalse(absent, body.contains("\"$absent\""))
+        for (absent in listOf("capacity", "negotiable", "region", "period")) assertFalse(absent, body.contains("\"$absent\""))
         assertTrue(body, body.contains("\"areaSqm\":33.06"))
         assertEquals("Bearer a1", seen.last().auth)
     }
@@ -364,7 +364,7 @@ class RemoteProviderRepositoryTest {
         script("GET /api/v1/provider/spaces/1", 200, ok(held))
         val draft = repo.space("1").draft
         assertEquals("12", draft.capacity); assertFalse(draft.negotiable)
-        assertEquals(listOf(EquipmentRow("의자", "10"), EquipmentRow("Table", "2")), draft.equipment)
+        assertEquals(listOf("의자" to "10", "Table" to "2"), draft.equipment.map { it.name to it.quantity })
         assertNull(draft.stepError(0)); assertNull(draft.stepError(1))
         script("PUT /api/v1/provider/spaces/1", 200, ok(held))
         repo.update("1", draft, sendDates = false)
@@ -391,8 +391,10 @@ class RemoteProviderRepositoryTest {
         assertEquals("9007199254740993", repo.openConversation("5"))
         script("POST /api/v1/applications/5/conversation", 200, ok("""{"id":0}"""))
         assertThrows(IOException::class.java) { runBlocking { repo.openConversation("5") } }
-        script("POST /api/v1/applications/5/conversation", 403, refused("NOT_APPLICATION_PARTICIPANT", "no"))
-        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.openConversation("5") } }
+        script("POST /api/v1/applications/5/conversation", 403, refused("NOT_APPLICATION_PARTICIPANT", "참여자가 아니에요"))
+        assertEquals("참여자가 아니에요", assertThrows(ProviderAccessException::class.java) { runBlocking { repo.openConversation("5") } }.message)
+        script("POST /api/v1/applications/5/conversation", 404, refused("NOT_FOUND", "no route"))
+        assertThrows(ProviderFeatureUnavailableException::class.java) { runBlocking { repo.openConversation("5") } }
         script("GET /api/v1/provider/reviews", 200, ok("""{"content":[],"page":0,"size":1,"totalElements":4,"totalPages":4,"hasNext":true}"""))
         assertEquals(4, repo.unrepliedReviewCount())
         assertEquals("/api/v1/provider/reviews?replied=false&page=0&size=1", seen.last().target)

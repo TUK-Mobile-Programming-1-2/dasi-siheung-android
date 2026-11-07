@@ -1,5 +1,6 @@
 package com.dasisiheung.android.core.data
 
+import com.dasisiheung.android.core.data.remote.EquipmentItem
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -68,12 +69,6 @@ data class ProviderSpaceResponse(
 ) {
     // Address, coordinates and unit are location data; the proof/photo toStrings are already redacted.
     override fun toString() = "ProviderSpaceResponse(id=$id, status=$status, photos=${photos.size}, proofs=${proofs.size})"
-}
-
-/** Schema EquipmentItem (backend #48): one lent item, in the provider's order. Read and written with the same shape. */
-@Serializable
-data class EquipmentItem(val name: String, val quantity: Int) {
-    override fun toString() = "EquipmentItem(quantity=$quantity)"
 }
 
 private val jsonNumber = Regex("-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?")
