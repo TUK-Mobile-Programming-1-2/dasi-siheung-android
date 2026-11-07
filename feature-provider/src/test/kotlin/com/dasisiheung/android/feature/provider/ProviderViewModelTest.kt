@@ -51,7 +51,7 @@ class ProviderViewModelTest {
         }
     }
 
-    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", mapOf(Equip.Included to "Wi-Fi"), "30000", true, attachmentFixture(AttachmentKind.Proof), listOf(attachmentFixture(AttachmentKind.Photo)),
+    private fun validDraft() = SpaceDraft("정왕 팝업", "시흥시 정왕동 1", "40", "10", listOf(EquipmentRow("Wi-Fi", "1")), "30000", true, attachmentFixture(AttachmentKind.Proof), listOf(attachmentFixture(AttachmentKind.Photo)),
         description = "소개", latitude = "37.3", longitude = "126.7", buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT", availableDates = listOf("2026-11-06"))
 
     @Test fun overlapClassificationMatchesFigmaFixture() {
@@ -323,10 +323,10 @@ class ProviderViewModelTest {
         val handle = androidx.lifecycle.SavedStateHandle()
         val vm = ProviderViewModel(FakeProviderRepository(0), handle); advanceUntilIdle()
         vm.open(ProviderScreen.Register())
-        vm.editDraft { it.copy(name = "배곧 창고", equipment = mapOf(Equip.Included to "의자")) }
+        vm.editDraft { it.copy(name = "배곧 창고", equipment = listOf(EquipmentRow("의자", "1"))) }
         vm.goToStep(2); advanceUntilIdle()
         val restored = ProviderViewModel(FakeProviderRepository(0), handle).state.value // process death: same saved state
-        assertEquals("배곧 창고", restored.draft.name); assertEquals("의자", restored.draft.equipment[Equip.Included])
+        assertEquals("배곧 창고", restored.draft.name); assertEquals("의자", restored.draft.equipment.single().name)
         assertEquals(ProviderScreen.Register(2), restored.screen)
     }
 
@@ -390,7 +390,7 @@ class ProviderViewModelTest {
         vm.editDraft { it.copy(address = "시흥시 정왕동") }
         listOf<(SpaceDraft) -> SpaceDraft>(
             { it.copy(address = huge) }, { it.copy(name = huge) }, { it.copy(rules = huge) },
-            { it.copy(equipment = mapOf(Equip.Included to huge)) },
+            { it.copy(equipment = listOf(EquipmentRow(huge, "1"))) },
         ).forEach { edit ->
             vm.editDraft(edit)
             assertEquals("시흥시 정왕동", vm.state.value.draft.address)
@@ -401,6 +401,45 @@ class ProviderViewModelTest {
         vm.editDraft { it.copy(address = ok) }
         assertEquals(ok, vm.state.value.draft.address)
         assertNull(vm.state.value.draftError)
+    }
+
+    /** Review Medium-1: "1520" typed into "120" must stay "120" with a visible error, never become a different valid 152. */
+    @Test fun countsTypedPastTheirRangeAreRefusedVisiblyNeverCut() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { it.copy(capacity = "120", equipment = listOf(EquipmentRow("의자", "120"))) }
+        assertNull(vm.state.value.draftError)
+        vm.editDraft { it.copy(capacity = "1520") }
+        assertEquals("120", vm.state.value.draft.capacity); assertEquals("최대 수용 인원은 1~500명, 숫자로 입력해 주세요", vm.state.value.draftError)
+        vm.editDraft { it.copy(capacity = "12명") }
+        assertEquals("120", vm.state.value.draft.capacity); assertNotNull(vm.state.value.draftError)
+        val row = vm.state.value.draft.equipment.single()
+        listOf("1520", "1000", "1.5", "-1").forEach { typed ->
+            vm.editDraft { d -> d.copy(equipment = d.equipment.map { it.copy(quantity = typed) }) }
+            assertEquals(typed, "120", vm.state.value.draft.equipment.single().quantity)
+            assertEquals(typed, "비품 수량은 1~999개, 숫자로 입력해 주세요", vm.state.value.draftError)
+        }
+        vm.editDraft { d -> d.copy(equipment = d.equipment.map { it.copy(name = "가".repeat(MAX_EQUIPMENT_NAME + 1)) }) }
+        assertEquals("의자", vm.state.value.draft.equipment.single().name); assertNotNull(vm.state.value.draftError)
+        // In range is accepted as typed; the range itself (0, 501) is judged by the step.
+        vm.editDraft { d -> d.copy(capacity = "501", equipment = d.equipment.map { it.copy(quantity = "999") }) }
+        assertNull(vm.state.value.draftError); assertEquals("501", vm.state.value.draft.capacity)
+        assertEquals(row.id, vm.state.value.draft.equipment.single().id)
+    }
+
+    /** Rows are judged and edited by their local id, so removing one leaves its neighbours (and their ids) as they were. */
+    @Test fun removingAnEquipmentRowKeepsTheOthersIdentity() = runTest(dispatcher) {
+        val vm = ProviderViewModel(FakeProviderRepository(0)); advanceUntilIdle()
+        vm.open(ProviderScreen.Register())
+        vm.editDraft { it.copy(equipment = listOf(EquipmentRow("의자", "1"), EquipmentRow("책상", "2"), EquipmentRow("빔", "3"))) }
+        val (first, _, third) = vm.state.value.draft.equipment
+        vm.editDraft { d -> d.copy(equipment = d.equipment.filterNot { it.name == "책상" }) }
+        assertEquals(listOf(first.id, third.id), vm.state.value.draft.equipment.map { it.id })
+        // Only the edited row is judged against its own previous text: a long name moved up a slot is not "grown".
+        vm.editDraft { d -> d.copy(equipment = d.equipment.map { if (it.id == third.id) it.copy(quantity = "30") else it }) }
+        assertNull(vm.state.value.draftError); assertEquals("30", vm.state.value.draft.equipment[1].quantity)
+        assertEquals(3, setOf(EquipmentRow().id, EquipmentRow().id, EquipmentRow().id).size)
+        assertEquals("same rows, same draft", EquipmentRow("의자", "1"), EquipmentRow("의자", "1"))
     }
 
     @Test fun overlongPriceDigitsAreRejectedNotTruncatedOrReformatted() = runTest(dispatcher) {
@@ -424,12 +463,12 @@ class ProviderViewModelTest {
     @Test fun overLimitRestoredDraftIsCutOnceKeepingValidFields() = runTest(dispatcher) {
         val saved = SavedStateHandle(mapOf("provider_draft" to SpaceDraft(
             name = "정왕 팝업", address = "a".repeat(1001), rules = "b".repeat(MAX_SPACE_RULES + 1), area = "1234567890123", capacity = "12",
-            pricePerDay = "3".repeat(30_000), equipment = mapOf(Equip.Included to "의자", Equip.Extra to "c".repeat(5000)),
+            pricePerDay = "3".repeat(30_000), equipment = listOf(EquipmentRow("의자", "2"), EquipmentRow("c".repeat(5000), "1")),
         ), "provider_register_step" to 2))
         val vm = restoredVm(SpaceDraft(), saved)
         val d = vm.state.value.draft
         assertEquals("a".repeat(MAX_SPACE_ADDRESS), d.address); assertEquals("b".repeat(MAX_SPACE_RULES), d.rules)
-        assertEquals("c".repeat(1000), d.equipment[Equip.Extra]); assertEquals("의자", d.equipment[Equip.Included])
+        assertEquals("c".repeat(MAX_EQUIPMENT_NAME), d.equipment[1].name); assertEquals("의자", d.equipment[0].name)
         assertEquals("1234567890", d.area) // cut stays a valid positive Int
         assertEquals("", d.pricePerDay) // 3333333333 overflows Int, so it is cleared rather than kept wrong
         assertEquals("정왕 팝업", d.name); assertEquals("12", d.capacity)

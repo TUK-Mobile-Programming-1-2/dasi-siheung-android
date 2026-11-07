@@ -21,7 +21,7 @@ private const val FAKE_LATENCY = 400L
  * old scope fails with [StaleSessionException] instead of landing in the new one.
  */
 class FakeAccountRepository(private val session: AuthenticatedSession) : AccountRepository {
-    private data class Edits(val scope: Long, val nickname: String? = null, val intro: String? = null, val maskedPhone: String? = null)
+    private data class Edits(val scope: Long, val nickname: String? = null, val intro: String? = null, val maskedPhone: String? = null, val photoUrl: String? = null)
 
     private val edits = MutableStateFlow(Edits(scope = -1))
 
@@ -30,7 +30,10 @@ class FakeAccountRepository(private val session: AuthenticatedSession) : Account
         val role = snap.role ?: return@combineState blankProfile(null)
         val base = fixtureAccount(role)
         val live = e.takeIf { it.scope == snap.scope }
-        base.copy(nickname = live?.nickname ?: base.nickname, intro = live?.intro ?: base.intro, maskedPhone = live?.maskedPhone ?: base.maskedPhone)
+        base.copy(
+            nickname = live?.nickname ?: base.nickname, intro = live?.intro ?: base.intro, maskedPhone = live?.maskedPhone ?: base.maskedPhone,
+            photoUrl = live?.photoUrl,
+        )
     }
 
     private fun fixtureAccount(role: AccountRole) = MyProfile(
@@ -58,6 +61,11 @@ class FakeAccountRepository(private val session: AuthenticatedSession) : Account
     }
 
     override suspend fun updateProfile(nickname: String, intro: String) = scoped { it.copy(nickname = nickname, intro = intro) }
+
+    /** The fixture has no server: the picked URI itself stands in for the photo address. */
+    override suspend fun changeProfilePhoto(uri: String) = scoped { it.copy(photoUrl = uri) }
+
+    override suspend fun removeProfilePhoto() = scoped { it.copy(photoUrl = null) }
 
     override suspend fun requestPhoneCode(phone: String) = scoped { it }
 

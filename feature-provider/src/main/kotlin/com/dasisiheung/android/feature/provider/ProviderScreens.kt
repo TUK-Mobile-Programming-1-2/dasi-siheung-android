@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -28,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,6 +48,7 @@ import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
 import com.dasisiheung.android.core.ui.DsPrimaryButton
+import com.dasisiheung.android.core.ui.DsSwitch
 import com.dasisiheung.android.core.ui.DsType
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.drawBehind
@@ -111,6 +110,9 @@ fun ProviderRoute(
     BackHandler { if (!viewModel.back()) onExit() }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.toast) { state.toast?.let { snackbar.showSnackbar(it); viewModel.toastShown() } }
+    // A chat opened on the server goes to the host this composition has now, not the one captured at the tap.
+    val currentOpenChat by rememberUpdatedState(onOpenChat)
+    LaunchedEffect(state.pendingChat) { if (state.pendingChat != null) viewModel.chatOpened(currentOpenChat) }
 
     val bar = bottomBar?.takeIf { state.showsTabBar }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
@@ -251,7 +253,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                 }
             }
             item {
-                Btn("받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { vm.openReviews() }
+                Btn(state.unrepliedReviews?.takeIf { it > 0 }?.let { "받은 후기 · 답글 대기 $it" } ?: "받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { vm.openReviews() }
             }
             if (state.spaces.isEmpty()) item {
                 Column(Modifier.padding(16.dp, 24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -395,9 +397,10 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {
         TopBar("받은 신청 검토", c, { vm.back() }) {
-            Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !state.submitting, role = Role.Button) { onOpenChat(r.id) }, verticalAlignment = Alignment.CenterVertically,
+            val opening = state.chatOpening == r.id
+            Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !state.submitting && !opening, role = Role.Button) { onOpenChat(r.id) }, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(R.drawable.provider_ic_chat, 18); Text("채팅", style = CaptionBold, color = c.pointText)
+                Icon(R.drawable.provider_ic_chat, 18); Text(if (opening) "채팅 여는 중…" else "채팅", style = CaptionBold, color = c.pointText)
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -596,7 +599,7 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     Field("도로명 주소", d.address, c) { v -> vm.editDraft { it.copy(address = v) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, decimal = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter { ch -> ch.isDigit() || ch == '.' }) } }
-
+                        Field("최대 수용 인원 (선택)", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명")) { v -> vm.editDraft { it.copy(capacity = v) } }
                     }
                     Text("등록할 공간의 위치를 입력해 주세요. 주소로 좌표를 찾는 기능은 아직 제공되지 않아요.", style = DsType.caption, color = c.textSub)
                     Field("공간 위도 (-90~90)", d.latitude, c, decimal = true) { v -> vm.editDraft { it.copy(latitude = v) } }
@@ -618,10 +621,20 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     ProviderChoiceField("보유 시설 (선택)", d.facilityCodes, true, facilities, c, !state.submitting,
                         onChecked = { code, selected -> vm.setFacilitySelected(code, selected, facilities.state) },
                         onClear = vm::clearFacilities)
+                    EquipmentRows(d.equipment, !state.submitting, c, vm)
                 }
                 2 -> {
                     Headline("일정과 요금을\n정해 주세요", "공개할 기본 이용 조건이에요.", c)
                     Field("기본 요금 (1일)", d.pricePerDay, c, number = true, unit = NumberUnitTransformation("원", grouped = true)) { v -> vm.editDraft { it.copy(pricePerDay = v.filter(Char::isDigit)) } }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(d.negotiable, enabled = !state.submitting, role = Role.Switch) { v -> vm.editDraft { it.copy(negotiable = v) } },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("가격 협의 가능", style = DsType.bodyMedium, color = c.text)
+                            Text(if (d.negotiable) "이용자가 다른 금액을 제안할 수 있어요" else "이용자는 정가로만 신청할 수 있어요", style = DsType.caption, color = c.textSub)
+                        }
+                        DsSwitch(d.negotiable, null, enabled = !state.submitting)
+                    }
                     CalendarField(d.availableDates, !state.submitting, c) { dates -> vm.editDraft { it.copy(availableDates = dates) } }
                     Field("이용 수칙 (선택)", d.rules, c) { v -> vm.editDraft { it.copy(rules = v) } }
                 }
@@ -642,6 +655,9 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                         Summary("건축물 용도", describeProviderChoice(d.buildingUseCode, buildingUses.state), c)
                         Summary("보유 시설 (선택)", d.facilityCodes.takeIf { it.isNotEmpty() }
                             ?.joinToString(" · ") { describeProviderChoice(it, facilities.state) } ?: "선택 안 함", c)
+                        Summary("최대 수용 인원", d.capacity.ifEmpty { null }?.let { "${countText(it)}명" } ?: "제한 없음", c)
+                        Summary("빌려주는 비품", d.equipment.takeIf { it.isNotEmpty() }?.joinToString(" · ") { "${it.name.trim()} ${countText(it.quantity)}개" } ?: "없음", c)
+                        Summary("가격 협의", if (d.negotiable) "협의 가능" else "정가로만 신청", c)
                         Summary("기본 요금 · 일정", "${d.pricePerDay.toIntOrNull()?.let(won::format) ?: "-"}원/일 · 이용 가능 날짜 ${d.availableDates.size}일", c)
                         Summary("첨부 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 전", c)
                     }
@@ -726,24 +742,41 @@ private fun Note(@DrawableRes icon: Int, title: String, body: String, c: DsColor
         }
     }
 
-/** REG-02 row: 포함 uses point-tint as in Figma; the value is edited inline. */
+/**
+ * 빌려주는 비품 (backend #48): name and quantity per row, in the provider's order. Replaces Figma REG-02's four provision
+ * categories, which had no quantity to send.
+ */
 @Composable
-private fun EquipRow(e: Equip, value: String, c: DsColors, onChange: (String) -> Unit) {
-    val highlight = e == Equip.Included
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (highlight) c.pointTint else c.surface).padding(16.dp, 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(e.label, style = DsType.captionMedium, color = if (highlight) c.pointText else c.textSub)
-            Spacer(Modifier.height(2.dp))
-            BasicTextField(
-                value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = e.label }, singleLine = true, textStyle = DsType.bodyMedium.copy(color = c.text),
-                cursorBrush = SolidColor(c.point),
-                decorationBox = { inner -> Box { if (value.isEmpty()) Text("입력해 주세요", style = DsType.bodyMedium, color = c.textSub); inner() } },
-            )
+private fun EquipmentRows(rows: List<EquipmentRow>, enabled: Boolean, c: DsColors, vm: ProviderViewModel) =
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("빌려주는 비품 (선택) ${rows.size} / $MAX_EQUIPMENT", style = DsType.captionMedium, color = c.textSub)
+        rows.forEachIndexed { i, row ->
+            // Keyed and edited by the row's local id: deleting a row keeps every other row's text, focus and cursor.
+            key(row.id) {
+                fun edit(change: (EquipmentRow) -> EquipmentRow) =
+                    vm.editDraft { d -> d.copy(equipment = d.equipment.map { if (it.id == row.id) change(it) else it }) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Over-long or non-digit text is refused by the VM with a visible error, never cut here.
+                    Field("비품 ${i + 1} 이름", row.name, c, Modifier.weight(1f)) { v -> edit { it.copy(name = v) } }
+                    Field("비품 ${i + 1} 수량", row.quantity, c, Modifier.width(112.dp), number = true, unit = NumberUnitTransformation("개")) { v ->
+                        edit { it.copy(quantity = v) }
+                    }
+                    Box(Modifier.size(48.dp).clickable(enabled, role = Role.Button) { vm.editDraft { d -> d.copy(equipment = d.equipment.filterNot { it.id == row.id }) } }
+                        .semantics { contentDescription = "비품 ${i + 1} 삭제" }, Alignment.Center) {
+                        Text("삭제", style = CaptionBold, color = c.textSub)
+                    }
+                }
+            }
         }
-        Box(Modifier.size(48.dp), Alignment.Center) { Icon(R.drawable.provider_ic_edit, 18) }
+        if (rows.size < MAX_EQUIPMENT) {
+            Btn("비품 추가", c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled) {
+                vm.editDraft { it.copy(equipment = it.equipment + EquipmentRow()) }
+            }
+        }
     }
-}
+
+/** A count as the server will store it: "007" is sent and read back as 7, so the summary shows 7. */
+internal fun countText(digits: String): String = digits.toIntOrNull()?.toString() ?: digits
 
 @Composable
 private fun Summary(label: String, value: String, c: DsColors) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

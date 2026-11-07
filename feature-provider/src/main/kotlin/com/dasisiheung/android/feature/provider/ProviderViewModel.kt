@@ -92,6 +92,12 @@ data class ProviderUiState(
     val replyText: String = "",
     val replyError: String? = null,
     val replyOutcomeUnknown: Boolean = false,
+    /** Reviews waiting for a reply (backend #47 badge); null until known. */
+    val unrepliedReviews: Int? = null,
+    /** The request whose chat is being opened on the server; its 채팅 button waits. */
+    val chatOpening: String? = null,
+    /** A chat opened for the request on screen, for the screen to hand to its current host once ([ProviderViewModel.chatOpened]). */
+    val pendingChat: String? = null,
 ) {
     // Plan, reject reason, error texts and the lists' contents are not printed; the lists redact themselves.
     override fun toString() = "ProviderUiState(loading=$loading, screen=$screen, spaces=${spaces.size}, requests=${requests.size})"
@@ -150,6 +156,8 @@ class ProviderViewModel(
     private var optionsJob: Job? = null
     private var reviewsJob: Job? = null
     private var replyJob: Job? = null
+    private var chatJob: Job? = null
+    private var badgeJob: Job? = null
     private var filesJob: Job? = null
     private var reviewsTicket = 0
     private var detailTicket = 0
@@ -209,6 +217,8 @@ class ProviderViewModel(
         reviewsJob?.cancel()
         replyJob?.cancel()
         planJob?.cancel()
+        chatJob?.cancel()
+        badgeJob?.cancel()
         filesChanged = false
         closeEditing()
         spacesRevision++
@@ -218,7 +228,19 @@ class ProviderViewModel(
             it.copy(loading = false, submitting = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
                 reviewPlan = null, reviewPlanFailed = false, reviewOffer = null, rejectReason = "", rejectError = null, offerAmount = "", offerMessage = "",
                 offerError = null, offerMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
-                reviewsError = null, replyText = "", replyError = null, replyOutcomeUnknown = false)
+                reviewsError = null, replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
+                chatOpening = null, pendingChat = null)
+        }
+    }
+
+    /** The home badge. A failure only hides it: the inbox itself reports why when opened. */
+    private fun refreshReviewBadge() {
+        // A newer refresh replaces an older one, so a slow earlier answer cannot overwrite a fresher count.
+        badgeJob?.cancel()
+        val ticket = reviewsTicket
+        badgeJob = viewModelScope.launch {
+            val count = try { repo.unrepliedReviewCount() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (active && ticket == reviewsTicket) _state.update { it.copy(unrepliedReviews = count) }
         }
     }
 
@@ -262,6 +284,7 @@ class ProviderViewModel(
             }
             settleDeferredLink()
             readOfferIfItsTurnChanged()
+            refreshReviewBadge()
         }
     }
 
@@ -518,12 +541,38 @@ class ProviderViewModel(
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
         if (s.submitting || review.confirm != null || review.requestId != requestId) return
-        val conversationId = s.requests.firstOrNull { it.id == requestId }?.conversationId?.takeIf { it.isNotBlank() }
-        if (conversationId == null) {
-            _state.update { it.copy(toast = "이 신청의 채팅 연결 정보가 아직 없어요") }
-            return
+        if (host == null) return hostUnavailable(ProviderTab.Chat)
+        val known = s.requests.firstOrNull { it.id == requestId }?.conversationId?.takeIf { it.isNotBlank() }
+        if (known != null) return host(known)
+        // No chat yet: the provider may open it (backend #46). A second tap on the same request waits for the first;
+        // another request's tap replaces it. The host is not kept across the call: the screen's current one gets the id.
+        if (s.chatOpening == requestId) return
+        chatJob?.cancel()
+        _state.update { it.copy(chatOpening = requestId) }
+        chatJob = viewModelScope.launch {
+            try {
+                val id = repo.openConversation(requestId)
+                currentCoroutineContext().ensureActive()
+                if (!active) return@launch
+                _state.update { st ->
+                    st.copy(chatOpening = null, requests = st.requests.map { if (it.id == requestId) it.copy(conversationId = id) else it },
+                        pendingChat = id.takeIf { (st.screen as? ProviderScreen.Review)?.requestId == requestId })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // An access refusal here concerns this one request; nothing of another identity is on screen to clear.
+                val message = if (e is ProviderFeatureUnavailableException || e is ProviderAccessException) e.message else "채팅을 열지 못했어요. 다시 시도해 주세요"
+                if (active) _state.update { it.copy(chatOpening = null, toast = message) }
+            }
         }
-        host?.invoke(conversationId) ?: hostUnavailable(ProviderTab.Chat)
+    }
+
+    /** The screen hands a chat [openChat] opened to its current [host], once. */
+    fun chatOpened(host: ((String) -> Unit)?) {
+        val id = _state.value.pendingChat ?: return
+        _state.update { it.copy(pendingChat = null) }
+        host?.invoke(id) ?: hostUnavailable(ProviderTab.Chat)
     }
 
     /** Provider-owned received reviews; never discards a registration draft or another open flow. */
@@ -547,7 +596,7 @@ class ProviderViewModel(
                 val reviews = repo.reviews()
                 currentCoroutineContext().ensureActive()
                 if (active && ticket == reviewsTicket && _state.value.screen == ProviderScreen.Reviews) {
-                    _state.update { it.copy(reviews = reviews, reviewsLoading = false) }
+                    _state.update { it.copy(reviews = reviews, reviewsLoading = false, unrepliedReviews = reviews.count { r -> r.reply == null }) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -587,8 +636,9 @@ class ProviderViewModel(
                 currentCoroutineContext().ensureActive()
                 if (!active || _state.value.screen != screen) return@launch
                 if (reply.reviewId != screen.reviewId || reply.reply == null) throw DecisionOutcomeUnknownException("답글 결과를 확인하지 못했어요")
-                _state.update { state -> state.copy(submitting = false, stack = state.stack.dropLast(1),
-                    reviews = state.reviews.map { if (it.id == reply.reviewId) it.copy(reply = reply.reply) else it },
+                _state.update { state ->
+                    val reviews = state.reviews.map { if (it.id == reply.reviewId) it.copy(reply = reply.reply) else it }
+                    state.copy(submitting = false, stack = state.stack.dropLast(1), reviews = reviews, unrepliedReviews = reviews.count { it.reply == null },
                     replyText = "", replyError = null, replyOutcomeUnknown = false, toast = if (state.serverBacked) "답글을 저장했어요" else "기기 안에서 답글을 모의 저장했어요") }
             } catch (e: CancellationException) {
                 throw e
@@ -786,9 +836,16 @@ class ProviderViewModel(
             grew(description, prev.description, MAX_SPACE_DESCRIPTION) || grew(rules, prev.rules, MAX_SPACE_RULES) ||
             grew(buildingName, prev.buildingName, MAX_BUILDING_NAME) || grew(unitNumber, prev.unitNumber, MAX_UNIT_NUMBER) ||
             grew(latitude, prev.latitude, 25) || grew(longitude, prev.longitude, 25) ||
-            equipment.any { (k,v) -> grew(v, prev.equipment[k].orEmpty(), MAX_TEXT) }
+            equipment.any { row -> grew(row.name, prev.equipment.firstOrNull { it.id == row.id }?.name.orEmpty(), MAX_EQUIPMENT_NAME) }
+        // A count typed past its range or with a non-digit is refused as typed, never cut: "1520" must not become "152".
+        fun badCount(value: String, old: String, max: Int) = value != old && (value.length > max.toString().length || !value.all(Char::isDigit))
         return when {
+            equipment.size > MAX_EQUIPMENT && equipment.size > prev.equipment.size -> "비품은 ${MAX_EQUIPMENT}줄까지 적을 수 있어요"
+            equipment.any { row -> grew(row.quantity, prev.equipment.firstOrNull { it.id == row.id }?.quantity.orEmpty(), MAX_DIGITS) } -> "숫자는 ${MAX_DIGITS}자리까지 입력할 수 있어요"
             listOf(area to prev.area, capacity to prev.capacity, pricePerDay to prev.pricePerDay).any { (n,o) -> grew(n,o,MAX_DIGITS) } -> "숫자는 ${MAX_DIGITS}자리까지 입력할 수 있어요"
+            badCount(capacity, prev.capacity, MAX_CAPACITY) -> "최대 수용 인원은 1~${MAX_CAPACITY}명, 숫자로 입력해 주세요"
+            equipment.any { row -> badCount(row.quantity, prev.equipment.firstOrNull { it.id == row.id }?.quantity.orEmpty(), MAX_EQUIPMENT_QUANTITY) } ->
+                "비품 수량은 1~${MAX_EQUIPMENT_QUANTITY}개, 숫자로 입력해 주세요"
             tooLong -> "입력할 수 있는 길이를 넘었어요"
             availableDates.size > MAX_AVAILABLE_DATES -> "이용 가능 날짜는 ${MAX_AVAILABLE_DATES}일까지 고를 수 있어요"
             else -> null
@@ -799,7 +856,7 @@ class ProviderViewModel(
         name = name.take(MAX_SPACE_TITLE), address = address.take(MAX_SPACE_ADDRESS), description = description.take(MAX_SPACE_DESCRIPTION),
         rules = rules.take(MAX_SPACE_RULES), buildingName = buildingName.take(MAX_BUILDING_NAME), unitNumber = unitNumber.take(MAX_UNIT_NUMBER),
         latitude = latitude.take(25), longitude = longitude.take(25),
-        equipment = equipment.mapValues { it.value.take(MAX_TEXT) }, area = area.take(MAX_DIGITS), capacity = capacity.take(MAX_DIGITS),
+        equipment = equipment.take(MAX_EQUIPMENT).map { it.copy(name = it.name.take(MAX_EQUIPMENT_NAME), quantity = it.quantity.take(MAX_DIGITS)) }, area = area.take(MAX_DIGITS), capacity = capacity.take(MAX_DIGITS),
         pricePerDay = if (pricePerDay.length > MAX_DIGITS && pricePerDay.take(MAX_DIGITS).toIntOrNull() == null) "" else pricePerDay.take(MAX_DIGITS), availableDates = availableDates.take(MAX_AVAILABLE_DATES),
     )
 

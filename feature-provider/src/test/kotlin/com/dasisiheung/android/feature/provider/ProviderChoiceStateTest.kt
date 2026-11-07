@@ -28,7 +28,7 @@ class ProviderChoiceStateTest {
         val saved = SavedStateHandle()
         val vm = ProviderViewModel(FakeProviderRepository(0), saved)
         advanceUntilIdle(); vm.open(ProviderScreen.Register())
-        vm.editDraft { it.copy(proof = attachmentFixture(AttachmentKind.Proof), equipment = mapOf(Equip.Bring to "의자")) }
+        vm.editDraft { it.copy(proof = attachmentFixture(AttachmentKind.Proof), equipment = listOf(EquipmentRow("의자", "1"))) }
         vm.selectBuildingUse("fixture-b", choices)
         vm.setFacilitySelected("fixture-a", true, choices); vm.setFacilitySelected("fixture-b", true, choices)
         vm.goToStep(1); vm.back(); advanceUntilIdle()
@@ -36,7 +36,7 @@ class ProviderChoiceStateTest {
         assertEquals(ProviderScreen.Register(0), restored.screen)
         assertEquals("fixture-b", restored.draft.buildingUseCode)
         assertEquals(setOf("fixture-a", "fixture-b"), restored.draft.facilityCodes)
-        assertEquals(mapOf(Equip.Bring to "의자"), restored.draft.equipment)
+        assertEquals(listOf(EquipmentRow("의자", "1")), restored.draft.equipment)
         assertEquals(AttachmentAccess.NeedsCheck, restored.draft.proof!!.access)
     }
 
@@ -64,7 +64,7 @@ class ProviderChoiceStateTest {
         }
         val vm = ProviderViewModel(repo, attachmentReader = fixtureAttachmentReader)
         advanceUntilIdle(); vm.open(ProviderScreen.Register(4))
-        vm.editDraft { SpaceDraft("공간", "주소", "10", "2", mapOf(Equip.Included to "의자"), "100",
+        vm.editDraft { SpaceDraft("공간", "주소", "10", "2", listOf(EquipmentRow("의자", "1")), "100",
             availableDates = listOf("2026-11-06"), proof = attachmentFixture(AttachmentKind.Proof), description = "소개", latitude = "37.3", longitude = "126.7", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT") }
         vm.selectBuildingUse("fixture-a", choices); vm.setFacilitySelected("fixture-a", true, choices)
         vm.nextStep(); runCurrent()

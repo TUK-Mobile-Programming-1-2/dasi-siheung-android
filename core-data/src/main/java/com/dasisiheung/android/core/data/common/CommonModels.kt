@@ -15,11 +15,13 @@ data class MyProfile(
     val maskedPhone: String,
     /** 확정된 예약이 있으면 탈퇴할 수 없다. */
     val hasConfirmedReservation: Boolean,
+    /** Public, non-expiring photo address; null shows the default image. */
+    val photoUrl: String? = null,
 ) {
     override fun toString() = "MyProfile(role=$role, redacted=true)"
 }
 
-/** 설정 > 알림. 서버에 저장하고 방해금지 시간도 서버가 지킨다. 시각은 0~24시. */
+/** 설정 > 알림. 서버 API가 생기기 전까지(backend#52) release는 기기에 저장하고, 방해금지는 ChatNotifier가 지킨다. 시각은 0~24시. */
 data class NotificationSettings(
     val push: Boolean = true,
     val chat: Boolean = true,
@@ -43,6 +45,8 @@ data class Conversation(
     val emoji: String,
     /** 사진이 없을 때 쓰는 자리 색(시작·끝). 실제 앱은 공간 대표 사진을 쓴다. */
     val placeholder: Pair<Long, Long>,
+    /** The counterpart's profile photo; null when there is none or they withdrew. */
+    val counterpartPhotoUrl: String? = null,
 ) {
     override fun toString() = "Conversation(id=$id, unread=$unread)" // names and messages stay out of logs
 }

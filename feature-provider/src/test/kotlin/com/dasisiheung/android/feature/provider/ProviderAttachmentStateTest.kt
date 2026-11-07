@@ -48,7 +48,7 @@ class ProviderAttachmentStateTest {
     }
 
     private fun validDraft() = SpaceDraft(name = "공간", address = "시흥시", area = "40", capacity = "10",
-        equipment = mapOf(Equip.Included to "의자"), pricePerDay = "30000", availableDates = listOf("2026-11-06"),
+        equipment = listOf(EquipmentRow("의자", "1")), pricePerDay = "30000", availableDates = listOf("2026-11-06"),
         proof = attachmentFixture(AttachmentKind.Proof), description = "소개", latitude = "37.3", longitude = "126.7",
         buildingUseCode = "SALES", activityCodes = setOf("POPUP_STORE"), proofTypeCode = "LEASE_CONTRACT")
 

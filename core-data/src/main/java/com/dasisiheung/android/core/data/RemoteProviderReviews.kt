@@ -23,10 +23,10 @@ data class ProviderReviewResponse(
 @Serializable class ReviewReplyRequest(val content: String)
 
 interface RemoteProviderReviewsApi {
-    /** User-requested provider inbox contract. Absent from the 2026-11-05 live spec: 404 must remain unavailable. */
+    /** Backend #47. [replied] false: only reviews waiting for a reply; null: all. An older server's 404 stays "unavailable". */
     @GET("api/v1/provider/reviews")
     suspend fun list(
-        @Header("Authorization") authorization: String,
+        @Header("Authorization") authorization: String, @Query("replied") replied: Boolean?,
         @Query("page") page: Int, @Query("size") size: Int,
     ): Response<Envelope<PageResponse<ProviderReviewResponse>>>
 
@@ -38,8 +38,8 @@ interface RemoteProviderReviewsApi {
 }
 
 class RemoteProviderReviews(private val api: RemoteProviderReviewsApi, private val replies: RemoteProviderReviewsApi = api) {
-    suspend fun list(authorization: String, query: PageQuery = PageQuery()) =
-        apiCall { api.list(authorization, query.page, query.size) }
+    suspend fun list(authorization: String, query: PageQuery = PageQuery(), replied: Boolean? = null) =
+        apiCall { api.list(authorization, replied, query.page, query.size) }
 
     suspend fun reply(authorization: String, reviewId: Long, content: String) =
         apiCall { replies.reply(authorization, reviewId, ReviewReplyRequest(content)) }
