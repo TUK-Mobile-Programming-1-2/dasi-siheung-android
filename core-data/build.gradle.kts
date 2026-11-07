@@ -50,11 +50,11 @@ dependencies {
 }
 
 // DemoAccountsTest scans these sources, so a change in them must rerun the tests instead of skipping them as up to date.
-tasks.withType<Test>().configureEach {
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
     inputs.files(rootProject.fileTree(rootDir) {
-        listOf("app", "core-data", "core-ui", "feature-auth", "feature-common", "feature-provider").forEach { module ->
-            include("$module/src/main/**/*.kt", "$module/src/main/**/*.java", "$module/src/main/**/*.xml")
-            include("$module/src/release/**/*.kt", "$module/src/release/**/*.java", "$module/src/release/**/*.xml")
+        rootDir.listFiles().orEmpty().filter { File(it, "src/main").isDirectory }.forEach { module ->
+            include("${module.name}/src/main/**/*.kt", "${module.name}/src/main/**/*.java", "${module.name}/src/main/**/*.xml")
+            include("${module.name}/src/release/**/*.kt", "${module.name}/src/release/**/*.java", "${module.name}/src/release/**/*.xml")
         }
     }).withPropertyName("releaseSourcesScannedByDemoAccountsTest").withPathSensitivity(PathSensitivity.RELATIVE)
 }
