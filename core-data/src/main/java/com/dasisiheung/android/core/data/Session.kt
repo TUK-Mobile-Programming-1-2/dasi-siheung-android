@@ -16,7 +16,15 @@ interface SessionStore {
 }
 /** [memberId] and [role] are the server's answer at login/refresh, kept so a restart restores the identity offline. */
 @Serializable
-class SessionTokens(val tokenType: String, val accessToken: String, val refreshToken: String, val memberId: Long? = null, val role: String? = null) {
+class SessionTokens(
+    val tokenType: String,
+    val accessToken: String,
+    val refreshToken: String,
+    val memberId: Long? = null,
+    val role: String? = null,
+    val name: String? = null,
+    val email: String? = null,
+) {
     override fun toString(): String = "SessionTokens(redacted)"
 }
 
@@ -122,7 +130,7 @@ class SessionRepository(private val store: SessionStore, private val auth: Remot
         return if (valid) call(tokens.authorization()) else ApiResult.Failure(ApiResult.Kind.HTTP, 401)
     }
 }
-private fun TokenResponse.tokens() = SessionTokens(tokenType, accessToken, refreshToken, member.id, member.role)
+private fun TokenResponse.tokens() = SessionTokens(tokenType, accessToken, refreshToken, member.id, member.role, member.name, member.email)
 private fun SessionTokens.authorization() = "$tokenType $accessToken"
 /** A refresh never changes who is signed in, and stored tokens without an identity cannot gain one this way. */
 private fun SessionTokens.answersFor(stored: SessionTokens) = memberId == stored.memberId && role == stored.role && role?.toAccountRole() != null

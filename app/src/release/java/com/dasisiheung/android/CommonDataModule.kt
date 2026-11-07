@@ -3,6 +3,8 @@ package com.dasisiheung.android
 import android.content.Context
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.ServerSession
+import com.dasisiheung.android.core.data.auth.StoredSession
+import com.dasisiheung.android.core.data.auth.TokenStore
 import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.common.ChatRepository
@@ -31,7 +33,25 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object CommonDataModule {
-    @Provides @Singleton fun serverSessionInstance(@ApplicationContext context: Context): ServerSession = serverSession(context)
+    @Provides @Singleton fun serverSessionInstance(
+        @ApplicationContext context: Context,
+        tokenStore: TokenStore,
+    ): ServerSession = serverSession(context) { tokens ->
+        if (tokens != null) {
+            tokenStore.save(
+                StoredSession(
+                    accessToken = tokens.accessToken,
+                    refreshToken = tokens.refreshToken,
+                    memberId = tokens.memberId ?: 0L,
+                    name = tokens.name.orEmpty(),
+                    email = tokens.email.orEmpty(),
+                    role = tokens.role ?: "USER",
+                )
+            )
+        } else {
+            tokenStore.clear()
+        }
+    }
     @Provides fun auth(session: ServerSession): AuthRepository = session
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
     @Provides @Singleton fun remote(): MobileRemote = mobileRemote()
