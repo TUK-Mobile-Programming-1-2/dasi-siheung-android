@@ -54,6 +54,8 @@ data class ApplicationResponse(
 }
 
 @Serializable class RejectApplicationRequest(val reason: String)
+/** Schema PriceOfferRequest: [amount] is the whole period's total; a null [message] is left out of the JSON. */
+@Serializable class ProviderOfferRequest(val amount: Int, val message: String? = null)
 
 interface RemoteProviderApplicationsApi {
     @GET("api/v1/provider/applications")
@@ -73,6 +75,15 @@ interface RemoteProviderApplicationsApi {
     suspend fun reject(
         @Header("Authorization") authorization: String, @Path("applicationId") id: Long, @Body request: RejectApplicationRequest,
     ): Response<Envelope<ApplicationResponse>>
+
+    /** Both sides use these; only a provider's turn is reachable from the provider screens. */
+    @POST("api/v1/applications/{applicationId}/offers")
+    suspend fun offer(
+        @Header("Authorization") authorization: String, @Path("applicationId") id: Long, @Body request: ProviderOfferRequest,
+    ): Response<Envelope<ApplicationResponse>>
+
+    @POST("api/v1/applications/{applicationId}/offers/accept")
+    suspend fun acceptOffer(@Header("Authorization") authorization: String, @Path("applicationId") id: Long): Response<Envelope<ApplicationResponse>>
 }
 
 /** [decisions] is a client that does not replay on a lost connection; reads keep the normal one. */
@@ -82,6 +93,8 @@ class RemoteProviderApplications(private val api: RemoteProviderApplicationsApi,
     suspend fun detail(authorization: String, id: Long) = apiCall { api.detail(authorization, id) }
     suspend fun approve(authorization: String, id: Long) = apiCall { decisions.approve(authorization, id) }
     suspend fun reject(authorization: String, id: Long, request: RejectApplicationRequest) = apiCall { decisions.reject(authorization, id, request) }
+    suspend fun offer(authorization: String, id: Long, request: ProviderOfferRequest) = apiCall { decisions.offer(authorization, id, request) }
+    suspend fun acceptOffer(authorization: String, id: Long) = apiCall { decisions.acceptOffer(authorization, id) }
 }
 
 class ProviderRemote(

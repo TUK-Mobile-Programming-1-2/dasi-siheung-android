@@ -58,6 +58,9 @@ enum class RequestStatus(val serverCode: String, val tabLabel: String) {
     }
 }
 
+/** Whose answer a price offer waits for. Unknown: a code this build does not know, so nothing is offered and approval stays closed. */
+enum class Negotiation { Settled, WaitingForProvider, WaitingForApplicant, Unknown }
+
 data class SpaceRequest(
     val id: String,
     val spaceId: String,
@@ -72,13 +75,31 @@ data class SpaceRequest(
     val status: RequestStatus = RequestStatus.Pending,
     /** Server statusReason, e.g. the provider's rejection reason. */
     val statusReason: String? = null,
-    /** A price offer is waiting for an answer: [agreedPrice] is not final and the server refuses approval. */
-    val negotiating: Boolean = false,
+    /** Anything but [Negotiation.Settled]: [agreedPrice] is not final and the server refuses approval. */
+    val negotiation: Negotiation = Negotiation.Settled,
     /** Server conversation link only; null means the host cannot open a conversation for this request. */
     val conversationId: String? = null,
+    /** Detail only: the amount waiting for an answer and the ceiling for an offer. A list row has neither. */
+    val pendingOfferAmount: Int? = null,
+    val listTotalPrice: Int? = null,
 ) {
+    val negotiating get() = negotiation != Negotiation.Settled
+
     // Applicant, plan and reasons are personal text; keep them out of logs and crash reports.
     override fun toString() = "SpaceRequest(id=$id, spaceId=$spaceId, status=$status)"
+}
+
+/** Server limit for an offer's message. */
+const val MAX_OFFER_MESSAGE = 300
+
+/** An offer is the whole period's total, from 1 won up to the list total, which the server also enforces. */
+fun offerAmountError(text: String, listTotal: Int?): String? {
+    val amount = text.toIntOrNull()
+    return when {
+        amount == null || amount < 1 -> "제안 금액을 1원 이상 숫자로 입력해 주세요"
+        listTotal != null && amount > listTotal -> "제안 금액은 정가 합계 이하로 입력해 주세요"
+        else -> null
+    }
 }
 
 enum class Overlap(val label: String) { Partial("부분 겹침"), Full("전체 겹침") }
@@ -112,12 +133,13 @@ class DecisionOutcomeUnknownException(message: String) : IllegalStateException(m
 fun approve(id: String, all: List<SpaceRequest>): List<SpaceRequest> {
     val target = all.firstOrNull { it.id == id } ?: throw ApprovalBlockedException("신청을 찾을 수 없어요")
     if (target.status != RequestStatus.Pending) throw ApprovalBlockedException("이미 처리된 신청이에요")
+    if (target.negotiating) throw ApprovalBlockedException("가격 협의가 끝나야 승인할 수 있어요")
     confirmedOverlap(target, all)?.let { throw ApprovalBlockedException("${it.applicant} 님의 확정 예약과 날짜가 겹쳐 승인할 수 없어요") }
     val closed = conflictsOf(target, all).map { it.first.id }.toSet()
     return all.map {
         when (it.id) {
             id -> it.copy(status = RequestStatus.Approved)
-            in closed -> it.copy(status = RequestStatus.Closed)
+            in closed -> it.copy(status = RequestStatus.Closed, negotiation = Negotiation.Settled, pendingOfferAmount = null)
             else -> it
         }
     }
@@ -340,6 +362,10 @@ interface ProviderRepository {
      * Throws [ApprovalBlockedException] when the request is no longer pending.
      */
     suspend fun reject(id: String, reason: String): SpaceRequest
+    /** Agrees on the applicant's waiting offer. The request stays pending: approval is still a separate decision. */
+    suspend fun acceptOffer(id: String): SpaceRequest
+    /** Answers the applicant's waiting offer with another total; the applicant answers next. */
+    suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest
     /** Registers the space without its files and returns the new id; they go up afterwards, as the server requires. */
     suspend fun submit(draft: SpaceDraft): String
     suspend fun options(): ProviderOptions

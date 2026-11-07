@@ -7,6 +7,7 @@ import com.dasisiheung.android.core.data.ApplicationSummaryResponse
 import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.PageResponse
+import com.dasisiheung.android.core.data.ProviderOfferRequest
 import com.dasisiheung.android.core.data.ProviderRemote
 import com.dasisiheung.android.core.data.ProviderSpaceResponse
 import com.dasisiheung.android.core.data.ProviderSpaceSummaryResponse
@@ -70,6 +71,12 @@ class RemoteProviderRepository(
     override suspend fun reject(id: String, reason: String): SpaceRequest =
         decide { remote.applications.reject(it, id.toLong(), RejectApplicationRequest(reason.trim())) }.checkedDecision(id, RequestStatus.Rejected)
 
+    override suspend fun acceptOffer(id: String): SpaceRequest =
+        decide { remote.applications.acceptOffer(it, id.toLong()) }.checkedOffer(id, Negotiation.Settled, null)
+
+    override suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest =
+        decide { remote.applications.offer(it, id.toLong(), ProviderOfferRequest(amount, message)) }.checkedOffer(id, Negotiation.WaitingForApplicant, amount)
+
     /** Public and cached by the reader; no identity is involved. */
     override suspend fun options(): ProviderOptions = when (val result = remote.options.get()) {
         is ApiResult.Success -> result.data?.let { o ->
@@ -120,6 +127,10 @@ class RemoteProviderRepository(
         return change { remote.reviews.reply(it, reviewId.toLong(), content.trim()) }
             ?.takeIf { it.id.toString() == reviewId && it.reply != null }?.let { ReviewReply(it.id.toString(), it.reply) } ?: throw outcomeUnknown()
     }
+
+    private fun SpaceRequest.checkedOffer(target: String, expected: Negotiation, pending: Int?): SpaceRequest =
+        takeIf { it.id == target && it.status == RequestStatus.Pending && it.negotiation == expected && it.pendingOfferAmount == pending && it.spaceId.isNotBlank() }
+            ?: throw outcomeUnknown()
 
     private fun SpaceRequest.checkedDecision(target: String, expected: RequestStatus): SpaceRequest =
         takeIf { it.id == target && it.status == expected && it.spaceId.isNotBlank() } ?: throw outcomeUnknown()
@@ -205,12 +216,17 @@ private fun ProviderSpaceSummaryResponse.toSpace(): Space {
     )
 }
 
-private fun isNegotiating(negotiationStatus: String?) = negotiationStatus != "NONE" && negotiationStatus != "AGREED"
+private fun negotiationOf(negotiationStatus: String?) = when (negotiationStatus) {
+    "NONE", "AGREED" -> Negotiation.Settled
+    "WAITING_PROVIDER" -> Negotiation.WaitingForProvider
+    "WAITING_APPLICANT" -> Negotiation.WaitingForApplicant
+    else -> Negotiation.Unknown
+}
 
 private fun ApplicationSummaryResponse.toRequest(): SpaceRequest? = RequestStatus.fromServer(status)?.let {
     SpaceRequest(
         id.toString(), spaceId.toString(), applicantName ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
-        LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan = null, status = it, negotiating = isNegotiating(negotiationStatus),
+        LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan = null, status = it, negotiation = negotiationOf(negotiationStatus),
         conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
     )
 }
@@ -218,8 +234,8 @@ private fun ApplicationSummaryResponse.toRequest(): SpaceRequest? = RequestStatu
 private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromServer(status)?.let {
     SpaceRequest(
         id.toString(), space?.id?.toString().orEmpty(), applicant?.name ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
-        LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan.orEmpty(), it, statusReason, isNegotiating(negotiationStatus),
-        conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
+        LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan.orEmpty(), it, statusReason, negotiationOf(negotiationStatus),
+        conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(), pendingOfferAmount = pendingOfferAmount, listTotalPrice = listTotalPrice,
     )
 }
 
