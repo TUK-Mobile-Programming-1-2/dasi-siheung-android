@@ -5,9 +5,19 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
 import retrofit2.create
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class DemoAccountsTest {
+
+    /** Demo credentials live in debug source sets only. Back in a main source set, they would ship in the release APK. */
+    @Test
+    fun demoAccountsStayOutOfMainSources() {
+        val roots = listOf(File("src/main"), File("../feature-auth/src/main"))
+        roots.forEach { assertTrue("run from the core-data module: ${it.path}", it.isDirectory) }
+        val leaks = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("DemoAccounts") }.toList() }
+        assertEquals(emptyList<File>(), leaks)
+    }
 
     @Test
     fun allPredefinedAccountsHaveValidFormat() {
