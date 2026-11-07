@@ -6,6 +6,10 @@ on:
   push:
     branches: [main, test, integration, common, provider]
 
+# 읽기 전용 토큰: 이 워크플로는 저장소에 쓰지 않는다.
+permissions:
+  contents: read
+
 concurrency:
   group: android-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -38,7 +42,10 @@ jobs:
       - name: 정적 분석 (Android Lint)
         run: ./gradlew lintDebug
 
+      # lint나 단위 테스트가 실패해도 빌드는 돌린다: 한 단계 실패가 debug·release 컴파일 오류를 가리지 않게.
       - name: 디버그 APK 빌드 (Assemble Debug APK)
+        id: debug
+        if: ${{ !cancelled() }}
         run: ./gradlew :app:assembleDebug
 
       - name: 테스트 결과 리포트 아티팩트 업로드
@@ -58,7 +65,7 @@ jobs:
           retention-days: 7
 
       - name: 빌드된 디버그 APK 아티팩트 업로드
-        if: success()
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
@@ -68,4 +75,5 @@ jobs:
       # 아티팩트 업로드 뒤에 둔다: release만 실패해도 정상 빌드된 debug APK는 올라간다.
       # debug와 release 소스셋이 따로 있는 코드는 release 컴파일로만 어긋남을 잡는다.
       - name: release 빌드
+        if: ${{ !cancelled() }}
         run: ./gradlew :app:assembleRelease
