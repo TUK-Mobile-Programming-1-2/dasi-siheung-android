@@ -1,0 +1,18 @@
+appId: com.dasisiheung.android
+---
+# Step 1: Ensure Creator App Home
+- tapOn: "홈"
+- assertVisible: "다시, 시흥"
+- assertVisible: ".*인기 공간.*"
+
+# Step 2: Open Community Feed
+- tapOn: "동네생활"
+- assertVisible: ".*동네생활 이야기.*"
+
+# Step 3: Open Chat List
+- tapOn: "채팅"
+- assertVisible: ".*김정왕.*"
+
+# Step 4: Open Activity List
+- tapOn: "내 활동"
+- assertVisible: ".*신청 내역.*"

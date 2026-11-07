@@ -1,0 +1,25 @@
+appId: com.dasisiheung.android
+---
+# Step 1: Ensure Provider Home
+- tapOn: "내 공간"
+- assertVisible: "대기 신청"
+
+# Step 2: Open Applications Review
+- tapOn: "받은 신청"
+- assertVisible: ".*검토 전.*"
+- assertVisible: ".*최팝업.*"
+- assertVisible: "300,000원"
+
+# Step 3: Open Application Detail
+- tapOn: ".*최팝업.*"
+- assertVisible: ".*QA_Plan.*"
+
+# Step 4: Open Chat from Application Detail
+- tapOn: "채팅"
+- assertVisible: ".*Live_From_GalaxyS10_Creator.*"
+
+# Step 5: Send Automated Maestro Response
+- tapOn: "메시지 입력"
+- inputText: "Maestro_Automated_PASS"
+- tapOn: "보내기"
+- assertVisible: "Maestro_Automated_PASS"
