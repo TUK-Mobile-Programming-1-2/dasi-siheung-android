@@ -16,7 +16,8 @@ import retrofit2.http.Query
 @Serializable class MessageRequest(val content: String)
 @Serializable class ReadRequest(val lastMessageId: Long)
 
-@Serializable data class Counterpart(val id: Long, val name: String? = null, val role: String? = null) {
+/** [profileImageUrl] is null when the counterpart has no photo or has withdrawn. */
+@Serializable data class Counterpart(val id: Long, val name: String? = null, val role: String? = null, val profileImageUrl: String? = null) {
     override fun toString() = "Counterpart(id=$id, role=$role)"
 }
 @Serializable

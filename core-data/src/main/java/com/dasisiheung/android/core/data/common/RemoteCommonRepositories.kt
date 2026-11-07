@@ -5,8 +5,11 @@ import com.dasisiheung.android.core.data.ApiResult
 import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.ChangePasswordRequest
 import com.dasisiheung.android.core.data.MEMBER_NOT_FOUND
+import com.dasisiheung.android.core.data.MyProfile as MyProfileResponse
 import com.dasisiheung.android.core.data.PageQuery
+import com.dasisiheung.android.core.data.PROFILE_IMAGE_MAX_BYTES
 import com.dasisiheung.android.core.data.PageResponse
+import com.dasisiheung.android.core.data.ProfileImageUploadApi
 import com.dasisiheung.android.core.data.RemoteMemberApi
 import com.dasisiheung.android.core.data.WithdrawRequest
 import com.dasisiheung.android.core.data.apiCall
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import java.time.LocalDate
 import java.time.ZoneId
@@ -74,12 +78,17 @@ private fun String.date() = take(10).replace('-', '.')
 /** "010-****-4321", the shape the screens show. Only the last four digits ever reach the UI. */
 internal fun maskPhone(phone: String?): String = if (phone == null || phone.length < 8) "" else "${phone.take(3)}-****-${phone.takeLast(4)}"
 
-class RemoteAccountRepository(
+class RemoteAccountRepository internal constructor(
     private val session: AuthenticatedSession,
     private val calls: AuthorizedCalls,
     private val members: RemoteMemberApi,
+    private val photos: ProfileImageUploadApi,
+    private val photoBody: (String) -> RequestBody,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : AccountRepository {
+    constructor(session: AuthenticatedSession, calls: AuthorizedCalls, members: RemoteMemberApi, photos: ProfileImageUploadApi, resolver: ContentResolver) :
+        this(session, calls, members, photos, { contentUriBody(resolver, it, ACTIVITY_PHOTO_TYPES, PROFILE_IMAGE_MAX_BYTES) })
+
     private class Loaded(val scope: Long, val profile: MyProfile)
     private val loaded = MutableStateFlow<Loaded?>(null)
 
@@ -93,7 +102,7 @@ class RemoteAccountRepository(
     override suspend fun refresh() = load(session.snapshot.value)
 
     private suspend fun load(origin: SessionSnapshot) {
-        val role = origin.role ?: return
+        if (origin.role == null) return
         val me = try {
             (calls.read(origin) { auth -> apiCall { members.me(auth) } } as? ApiResult.Success)?.data
         } catch (e: CancellationException) {
@@ -101,12 +110,30 @@ class RemoteAccountRepository(
         } catch (_: Exception) {
             null // the session store refused: the screens stay blank until the next refresh
         } ?: return
+        show(origin, me)
+    }
+
+    private fun show(origin: SessionSnapshot, me: MyProfileResponse) {
+        val role = origin.role ?: return
         if (session.snapshot.value != origin) return
         // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
         loaded.value = Loaded(origin.scope, MyProfile(
             name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
-            joinedAt = me.createdAt.date(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false,
+            joinedAt = me.createdAt.date(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = me.profileImageUrl,
         ))
+    }
+
+    /** One-shot body: [AuthorizedCalls.mutateOnce] never replays it. The reply carries the new profile, shown right away. */
+    override suspend fun changeProfilePhoto(uri: String) {
+        val origin = calls.identity() // before anything suspends: the lookup may outlast this identity
+        val body = withContext(Dispatchers.IO) { photoBody(uri) } // resolver queries: callers are on the main thread
+        // The picked file's own name stays on the device, as for activity photos.
+        show(origin, calls.mutateOnce(origin) { auth -> apiCall { photos.upload(auth, MultipartBody.Part.createFormData("image", "profile", body)) } }.dataOrThrow())
+    }
+
+    override suspend fun removeProfilePhoto() {
+        val origin = calls.identity()
+        show(origin, calls.mutateOnce(origin) { auth -> apiCall { members.deleteProfileImage(auth) } }.dataOrThrow())
     }
 
     /** SET-01 edits nickname and intro; the server only has name and phone. */
@@ -207,6 +234,7 @@ private val SEOUL = ZoneId.of("Asia/Seoul")
 internal fun ConversationResponse.toConversation(today: LocalDate) = Conversation(
     id = id.toString(),
     title = counterpart?.name ?: spaceTitle.orEmpty(),
+    counterpartPhotoUrl = counterpart?.profileImageUrl,
     lastMessage = lastMessagePreview.orEmpty(),
     time = lastMessageAt?.let { shortTime(it, today) }.orEmpty(),
     unread = (unreadCount ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),

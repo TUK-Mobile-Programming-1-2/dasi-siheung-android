@@ -9,6 +9,10 @@ interface AccountRepository {
     /** Fetches the profile again if it comes from a server; screens call this on opening, so an offline start recovers. */
     suspend fun refresh() {}
     suspend fun updateProfile(nickname: String, intro: String)
+    /** [uri] is a picked content URI. Breaking the type/size limits throws UploadRejectedException before anything is sent. */
+    suspend fun changeProfilePhoto(uri: String)
+    /** Back to the default image; succeeds also when there was no photo. */
+    suspend fun removeProfilePhoto()
     suspend fun requestPhoneCode(phone: String)
     suspend fun changePhone(phone: String, code: String)
     /** 서버 검증 실패는 [FieldErrorException]으로 던진다. */
