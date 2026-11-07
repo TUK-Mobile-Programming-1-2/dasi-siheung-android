@@ -31,6 +31,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -333,15 +334,21 @@ class ProfileViewModel @Inject constructor(private val account: AccountRepositor
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    /** [onSaved] only after a real save; [onFailed] otherwise. A cancelled save reports neither and still clears busy. */
-    fun save(nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit) = viewModelScope.launch {
-        _busy.value = true
-        val ok = try {
-            attempt { account.updateProfile(nickname.trim(), intro.trim()) }.isSuccess
-        } finally {
-            _busy.value = false
+    /**
+     * [onSaved] only after a real save; [onFailed] otherwise. A cancelled save reports neither and still clears busy.
+     * Null when ignored because another profile action is running.
+     */
+    fun save(nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit): Job? {
+        if (_busy.value) return null
+        _busy.value = true // before launching, like the photo actions: a second tap in the same frame is ignored
+        return viewModelScope.launch {
+            val ok = try {
+                attempt { account.updateProfile(nickname.trim(), intro.trim()) }.isSuccess
+            } finally {
+                _busy.value = false
+            }
+            if (ok) onSaved() else onFailed()
         }
-        if (ok) onSaved() else onFailed()
     }
 
     /** [onResult] gets the toast text once the photo is replaced, or why it was not. Ignored while another action runs. */

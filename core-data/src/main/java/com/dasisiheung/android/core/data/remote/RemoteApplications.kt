@@ -125,6 +125,13 @@ const val ACTIVITY_PHOTO_MAX_COUNT = 10
 /** A picked file breaks a declared limit: nothing was sent. Holds no file name or URI. */
 class UploadRejectedException(reason: String) : Exception(reason)
 
+/**
+ * The file turned out larger than its limit while streaming (its size was unknown or under-reported), so the request was
+ * aborted. An [IOException], because only that may leave [StreamBody.writeTo] on OkHttp's callback thread; [apiCall][com.dasisiheung.android.core.data.apiCall]
+ * reports it as a NETWORK failure with the server's FILE_TOO_LARGE code. Holds no file name or URI.
+ */
+class UploadTooLargeException : IOException("file too large")
+
 internal fun checkUpload(type: String?, size: Long?, allowedTypes: Set<String>, maxBytes: Long) {
     if (type !in allowedTypes) throw UploadRejectedException("unsupported file type")
     if (size != null && (size < 0 || size > maxBytes)) throw UploadRejectedException("invalid file size")
@@ -148,7 +155,7 @@ internal class StreamBody(private val type: MediaType?, private val length: Long
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
-                    if (total > maxBytes) throw IOException("file too large")
+                    if (total > maxBytes) throw UploadTooLargeException()
                     sink.write(buffer, 0, read)
                 }
             }

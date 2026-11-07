@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import com.dasisiheung.android.core.data.remote.UploadTooLargeException
 import okhttp3.ResponseBody
 import retrofit2.Response
 import java.io.IOException
@@ -44,6 +45,9 @@ suspend fun <T> apiCall(dispatcher: CoroutineDispatcher = Dispatchers.IO, call: 
     }
 } catch (e: CancellationException) {
     throw e
+} catch (_: UploadTooLargeException) {
+    // Still NETWORK for callers that only look at the kind; the code tells a screen to show the size limit, not "try again".
+    ApiResult.Failure(ApiResult.Kind.NETWORK, error = ApiError(code = "FILE_TOO_LARGE"))
 } catch (_: IOException) {
     ApiResult.Failure(ApiResult.Kind.NETWORK)
 } catch (_: SerializationException) {

@@ -349,10 +349,12 @@ class MobileContractsTest {
             )
             val client = OkHttpClient()
             val uploads = RemoteApplications(retrofit.create(), backendRetrofit(server.url("/").toString(), client).create())
-            for (body in bodies) {
+            val codes = bodies.map { body ->
                 val result = runBlocking { uploads.uploadPhotos(auth, 3, ActivityPhotoPhase.BEFORE, listOf(body)) }
                 assertEquals(ApiResult.Kind.NETWORK, (result as ApiResult.Failure).kind)
+                result.error?.code
             }
+            assertEquals(listOf(null, null, "FILE_TOO_LARGE"), codes) // only the oversized file is told apart, as a size limit
             // Waits for the dispatcher's threads to end, so an exception escaping one of them cannot be missed.
             client.dispatcher.executorService.shutdown()
             assertTrue(client.dispatcher.executorService.awaitTermination(5, TimeUnit.SECONDS))

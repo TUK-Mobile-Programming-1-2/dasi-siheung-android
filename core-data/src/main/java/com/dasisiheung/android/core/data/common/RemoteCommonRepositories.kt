@@ -91,6 +91,8 @@ class RemoteAccountRepository internal constructor(
 
     private class Loaded(val scope: Long, val profile: MyProfile)
     private val loaded = MutableStateFlow<Loaded?>(null)
+    /** Bumped by every applied write, guarded by `this`: a read that started before a write landed may carry the old photo. */
+    private var writes = 0L
 
     // A profile only shows for the identity it was fetched for, also in the instant before a reload starts.
     override val profile: StateFlow<MyProfile> = combineState(session.snapshot, loaded) { snap, l ->
@@ -103,6 +105,7 @@ class RemoteAccountRepository internal constructor(
 
     private suspend fun load(origin: SessionSnapshot) {
         if (origin.role == null) return
+        val readAt = synchronized(this) { writes }
         val me = try {
             (calls.read(origin) { auth -> apiCall { members.me(auth) } } as? ApiResult.Success)?.data
         } catch (e: CancellationException) {
@@ -110,12 +113,14 @@ class RemoteAccountRepository internal constructor(
         } catch (_: Exception) {
             null // the session store refused: the screens stay blank until the next refresh
         } ?: return
-        show(origin, me)
+        show(origin, me, readAt)
     }
 
-    private fun show(origin: SessionSnapshot, me: MyProfileResponse) {
+    /** [readAt] is the write count when a read started (null for a write's own reply); a write in between makes the read stale. */
+    private fun show(origin: SessionSnapshot, me: MyProfileResponse, readAt: Long? = null) = synchronized(this) {
         val role = origin.role ?: return
         if (session.snapshot.value != origin) return
+        if (readAt == null) writes++ else if (readAt != writes) return
         // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
         loaded.value = Loaded(origin.scope, MyProfile(
             name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",

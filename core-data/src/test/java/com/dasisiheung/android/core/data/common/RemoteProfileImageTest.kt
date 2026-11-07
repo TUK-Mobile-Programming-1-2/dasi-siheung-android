@@ -1,15 +1,18 @@
 package com.dasisiheung.android.core.data.common
 
+import com.dasisiheung.android.core.data.ApiResult
 import com.dasisiheung.android.core.data.PROFILE_IMAGE_MAX_BYTES
 import com.dasisiheung.android.core.data.ServerSession
 import com.dasisiheung.android.core.data.SessionStore
 import com.dasisiheung.android.core.data.SessionTokens
 import com.dasisiheung.android.core.data.backendRetrofit
 import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
+import com.dasisiheung.android.core.data.remote.StreamBody
 import com.dasisiheung.android.core.data.remote.UploadRejectedException
 import com.dasisiheung.android.core.data.remote.checkUpload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -24,6 +27,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.create
+import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 /** POST·DELETE /api/v1/members/me/profile-image (backend PR 51) through the real [ServerSession] against a local MockWebServer: not the live server. */
@@ -42,9 +46,13 @@ class RemoteProfileImageTest {
     private fun respond(code: Int, body: String = """{"success":true}""") = server.enqueue(MockResponse.Builder().code(code).body(body).build())
     private fun next(): RecordedRequest = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)) { "no request reached the server" }
     private fun error(code: String) = """{"success":false,"error":{"code":"$code","message":"서버 문구"}}"""
-    private fun profile(photo: String?) =
-        """{"success":true,"data":{"id":7,"email":"x@example.com","name":"홍길동","phone":"01012345678","profileImageUrl":${photo?.let { "\"$it\"" } ?: "null"},""" +
+    /** [photo] null sends `"profileImageUrl":null`; [omit] leaves the field out, as the server's NON_NULL Jackson does. */
+    private fun profile(photo: String?, omit: Boolean = false) =
+        """{"success":true,"data":{"id":7,"email":"x@example.com","name":"홍길동","phone":"01012345678",""" +
+            (if (omit) "" else """"profileImageUrl":${photo?.let { "\"$it\"" } ?: "null"},""") +
             """"role":"USER","status":"ACTIVE","createdAt":"2026-10-20T21:00:00"}}"""
+    private fun tokens() =
+        """{"success":true,"data":{"tokenType":"Bearer","accessToken":"new-access","accessTokenExpiresIn":1800,"refreshToken":"new-refresh","refreshTokenExpiresIn":1209600,"member":{"id":7,"email":"x@example.com","name":"n","role":"USER"}}}"""
 
     /** Restored, with the background identity check and the repository's first load consumed: later requests are the test's own. */
     private fun repo(body: (String) -> okhttp3.RequestBody = { "jpeg-bytes".toRequestBody("image/jpeg".toMediaType()) }): RemoteAccountRepository {
@@ -91,13 +99,42 @@ class RemoteProfileImageTest {
         assertEquals(before, server.requestCount)
     }
 
-    @Test fun anExpiredTokenIsNotReplayedWithTheOneShotBody() {
+    /** Every reply is queued, so nothing waits for a timeout and a replay would reach the server and be counted. */
+    @Test fun anExpiredTokenRenewsButTheOneShotUploadIsNotReplayed() {
         val repo = repo()
-        val before = server.requestCount
-        respond(401, error("UNAUTHORIZED"))
-        assertThrows(RemoteCallException::class.java) { runBlocking { repo.changeProfilePhoto("content://picked/1") } }
-        val targets = List(server.requestCount - before) { next().target }
-        assertEquals(targets.toString(), 1, targets.count { it.contains("profile-image") })
+        respond(401, error("EXPIRED_TOKEN")) // the upload
+        respond(401, error("EXPIRED_TOKEN")); respond(200, tokens()); respond(200, profile("https://cdn/old.jpg")) // renewal: GET me, refresh, GET me
+        respond(200, profile("https://cdn/replayed.jpg")) // would answer a replayed upload
+        val failure = assertThrows(RemoteCallException::class.java) { runBlocking { repo.changeProfilePhoto("content://picked/1") } }
+        assertEquals(401, failure.failure.status)
+        val paths = List(4) { next().let { "${it.method} ${it.target}" } }
+        assertEquals(listOf("POST /api/v1/members/me/profile-image", "GET /api/v1/members/me", "POST /api/v1/auth/refresh", "GET /api/v1/members/me"), paths)
+        assertEquals("new-refresh", store.value?.refreshToken)
+        assertEquals(6, server.requestCount) // restore 1 + load 1 + these 4: the upload went out once
+        assertEquals("https://cdn/old.jpg", repo.profile.value.photoUrl)
+    }
+
+    @Test fun aSlowReadStartedBeforeAWriteNeverUndoesIt() {
+        val repo = repo()
+        server.enqueue(MockResponse.Builder().code(200).body(profile("https://cdn/old.jpg")).headersDelay(300, TimeUnit.MILLISECONDS).build())
+        respond(200, profile("https://cdn/new.webp"))
+        runBlocking {
+            val read = async(Dispatchers.IO) { repo.refresh() }
+            assertEquals("/api/v1/members/me", next().target) // the read is at the server first, its reply held back
+            repo.changeProfilePhoto("content://picked/1")
+            read.await()
+        }
+        assertEquals("https://cdn/new.webp", repo.profile.value.photoUrl)
+        respond(200, profile("https://cdn/later.png"))
+        runBlocking { repo.refresh() } // a read started after the write still applies
+        assertEquals("https://cdn/later.png", repo.profile.value.photoUrl)
+    }
+
+    @Test fun aFileOverTheLimitWhileStreamingReadsAsTheSizeLimit() {
+        val repo = repo { StreamBody("image/jpeg".toMediaType(), -1, 5) { ByteArrayInputStream(ByteArray(6)) } } // size unknown up front
+        val failure = assertThrows(RemoteCallException::class.java) { runBlocking { repo.changeProfilePhoto("content://picked/1") } }
+        assertEquals(ApiResult.Kind.NETWORK, failure.failure.kind); assertEquals("FILE_TOO_LARGE", failure.failure.error?.code)
+        assertEquals("https://cdn/old.jpg", repo.profile.value.photoUrl)
     }
 
     @Test fun removeSendsDeleteAndShowsTheDefaultImage() {
@@ -107,6 +144,14 @@ class RemoteProfileImageTest {
         val request = next()
         assertEquals("DELETE", request.method); assertEquals("/api/v1/members/me/profile-image", request.target)
         assertEquals("Bearer old-access", request.headers["Authorization"])
+        assertNull(repo.profile.value.photoUrl)
+    }
+
+    @Test fun anOmittedPhotoFieldMeansTheDefaultImage() {
+        val repo = repo()
+        respond(200, profile(null, omit = true))
+        runBlocking { repo.removeProfilePhoto() }
+        next()
         assertNull(repo.profile.value.photoUrl)
     }
 
