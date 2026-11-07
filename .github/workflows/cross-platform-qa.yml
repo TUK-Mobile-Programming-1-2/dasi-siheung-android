@@ -1,0 +1,79 @@
+name: Cross-Platform QA Pipeline
+
+on:
+  pull_request:
+    branches: [main, test, integration, common, provider]
+  push:
+    branches: [main, test, integration]
+  workflow_dispatch:
+
+concurrency:
+  group: cross-platform-qa-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-contract-tests:
+    name: 백엔드 API 계약 검증 (API Contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: API 계약 테스트 실행 (Node Test Runner)
+        run: node --test tests/api/contract_verification.test.mjs
+
+  android-unit-tests:
+    name: 안드로이드 단위 테스트 (8개 모듈)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: JDK 21 설정
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Gradle 설정 (캐시 활성화)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: gradlew 실행 권한 부여
+        run: chmod +x gradlew
+
+      - name: 전체 모듈 단위 테스트 실행
+        run: ./gradlew testDebugUnitTest --continue
+
+      - name: 단위 테스트 리포트 아티팩트 업로드
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports
+          path: '**/build/reports/tests/testDebugUnitTest/'
+          retention-days: 7
+
+  qa-summary-gate:
+    name: 크로스 플랫폼 QA 품질 게이트 (Quality Gate)
+    needs: [api-contract-tests, android-unit-tests]
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - name: 게이트 판정
+        run: |
+          if [ "${{ needs.api-contract-tests.result }}" = "success" ] && [ "${{ needs.android-unit-tests.result }}" = "success" ]; then
+            echo "✅ 모든 크로스 플랫폼 단위 및 계약 테스트가 성공적으로 통과했습니다."
+            exit 0
+          else
+            echo "❌ QA 품질 게이트 실패: API 계약 또는 안드로이드 단위 테스트 실패"
+            exit 1
+          fi
