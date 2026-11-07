@@ -2,6 +2,7 @@ package com.dasisiheung.android
 
 import android.content.Context
 import com.dasisiheung.android.core.data.AuthRepository
+import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.ServerSession
 import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
@@ -9,7 +10,7 @@ import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.RemoteAccountRepository
 import com.dasisiheung.android.core.data.common.RemoteChatRepository
-import com.dasisiheung.android.core.data.common.PendingNotificationSettingsRepository
+import com.dasisiheung.android.core.data.common.localNotificationSettings
 import com.dasisiheung.android.core.data.common.RemotePhotoRecordRepository
 import com.dasisiheung.android.core.data.common.RemoteSupportRepository
 import com.dasisiheung.android.core.data.common.PhotoRecordRepository
@@ -34,9 +35,10 @@ object CommonDataModule {
     @Provides @Singleton fun serverSessionInstance(@ApplicationContext context: Context): ServerSession = serverSession(context)
     @Provides fun auth(session: ServerSession): AuthRepository = session
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
+    @Provides fun authorizedCalls(session: ServerSession): AuthorizedCalls = session // for SessionAuthInterceptor
     @Provides @Singleton fun remote(): MobileRemote = mobileRemote()
     @Provides @Singleton fun account(session: ServerSession, remote: MobileRemote): AccountRepository = RemoteAccountRepository(session, session, remote.members)
-    @Provides @Singleton fun notifications(): NotificationSettingsRepository = PendingNotificationSettingsRepository()
+    @Provides @Singleton fun notifications(@ApplicationContext context: Context): NotificationSettingsRepository = localNotificationSettings(context)
     @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote): ChatRepository = RemoteChatRepository(session, remote.conversations)
     @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community)
     @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =
