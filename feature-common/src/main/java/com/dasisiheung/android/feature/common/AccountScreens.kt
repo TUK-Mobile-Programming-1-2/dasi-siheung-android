@@ -284,8 +284,7 @@ internal fun ProfileContent(
         },
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // TODO(integration): pass profile.photoUrl to DsAvatar(photoUrl = ...) once Coil arrives from the integration sync.
-            DsAvatar(profile.name.take(1), size = 96.dp, gradient = false)
+            DsAvatar(profile.name.take(1), size = 96.dp, gradient = false, photoUrl = profile.photoUrl)
             Row {
                 PhotoAction("사진 변경", enabled = !busy, onClick = onPickPhoto)
                 if (profile.photoUrl != null) PhotoAction("사진 삭제", enabled = !busy, onClick = onRemovePhoto)
