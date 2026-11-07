@@ -13,12 +13,14 @@ class DemoAccountsTest {
     /** Demo credentials live in debug source sets only. In any source set a release build compiles, they would ship in the APK. */
     @Test
     fun demoDataStaysOutOfReleaseSources() {
-        val roots = listOf("app", "core-data", "core-ui", "feature-auth", "feature-common", "feature-provider").flatMap { module ->
-            assertTrue("run from the core-data module: $module", File("../$module/src/main").isDirectory)
-            listOf(File("../$module/src/main"), File("../$module/src/release"))
-        }
+        // Gradle runs tests from the module directory, an IDE may run them from the repository root.
+        val repoRoot = if (File("settings.gradle.kts").isFile) File(".") else File("..")
+        val modules = repoRoot.listFiles().orEmpty().filter { File(it, "src").isDirectory }
+        assertTrue("no modules found from ${repoRoot.absolutePath}", modules.any { it.name == "core-data" } && modules.any { it.name == "feature-auth" })
+        val roots = modules.flatMap { listOf(File(it, "src/main"), File(it, "src/release")) }
         // The release stub's DemoAccountSelector and DemoAccountSummary are empty functions and match none of these.
-        val forbidden = listOf("DemoAccounts", "DemoAccount(", "DEFAULT_PASSWORD", "demo.dasisiheung.com", DemoAccounts.DEFAULT_PASSWORD) + DemoAccounts.ALL.map { it.name }
+        // Names only as whole string literals: ordinary UI text can contain them.
+        val forbidden = listOf("DemoAccounts", "DemoAccount(", "DEFAULT_PASSWORD", "demo.dasisiheung.com", DemoAccounts.DEFAULT_PASSWORD) + DemoAccounts.ALL.map { "\"${it.name}\"" }
         val leaks = roots.flatMap { root ->
             root.walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java", "xml") }
                 .filter { file -> file.readText().let { text -> forbidden.any(text::contains) } }.toList()
