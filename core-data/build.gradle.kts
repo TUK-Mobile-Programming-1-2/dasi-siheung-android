@@ -48,3 +48,13 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
+
+// DemoAccountsTest scans these sources, so a change in them must rerun the tests instead of skipping them as up to date.
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
+    inputs.files(rootProject.fileTree(rootDir) {
+        rootDir.listFiles().orEmpty().filter { File(it, "src").isDirectory }.forEach { module ->
+            include("${module.name}/src/main/**/*.kt", "${module.name}/src/main/**/*.java", "${module.name}/src/main/**/*.xml")
+            include("${module.name}/src/release/**/*.kt", "${module.name}/src/release/**/*.java", "${module.name}/src/release/**/*.xml")
+        }
+    }).withPropertyName("releaseSourcesScannedByDemoAccountsTest").withPathSensitivity(PathSensitivity.RELATIVE)
+}

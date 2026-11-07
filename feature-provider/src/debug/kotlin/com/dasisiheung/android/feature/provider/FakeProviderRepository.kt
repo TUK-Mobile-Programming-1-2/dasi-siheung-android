@@ -58,9 +58,29 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
         rejectReasonError(reason)?.let { throw IllegalArgumentException(it) }
         val target = requests.firstOrNull { it.id == id && it.status == RequestStatus.Pending }
             ?: throw ApprovalBlockedException("이미 처리된 신청이에요")
-        val rejected = target.copy(status = RequestStatus.Rejected, statusReason = reason.trim())
+        val rejected = target.copy(status = RequestStatus.Rejected, statusReason = reason.trim(), negotiation = Negotiation.Settled, pendingOfferAmount = null)
         requests = requests.map { if (it.id == id) rejected else it }
         return rejected
+    }
+
+    override suspend fun acceptOffer(id: String): SpaceRequest {
+        step()
+        val target = requests.firstOrNull { it.id == id && it.status == RequestStatus.Pending && it.negotiation == Negotiation.WaitingForProvider && it.pendingOfferAmount != null }
+            ?: throw ApprovalBlockedException("수락할 가격 제안이 없어요")
+        val agreed = target.copy(agreedPrice = target.pendingOfferAmount!!, pendingOfferAmount = null, negotiation = Negotiation.Settled)
+        requests = requests.map { if (it.id == id) agreed else it }
+        return agreed
+    }
+
+    override suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest {
+        step()
+        val target = requests.firstOrNull { it.id == id && it.status == RequestStatus.Pending && it.negotiation == Negotiation.WaitingForProvider }
+            ?: throw ApprovalBlockedException("상대방의 답변을 기다리는 중이에요")
+        offerAmountError(amount.toString(), target.listTotalPrice)?.let { throw ApprovalBlockedException(it) }
+        if ((message?.length ?: 0) > MAX_OFFER_MESSAGE) throw ApprovalBlockedException("한마디는 ${MAX_OFFER_MESSAGE}자까지 쓸 수 있어요")
+        val countered = target.copy(pendingOfferAmount = amount, negotiation = Negotiation.WaitingForApplicant)
+        requests = requests.map { if (it.id == id) countered else it }
+        return countered
     }
 
     override suspend fun submit(draft: SpaceDraft): String {

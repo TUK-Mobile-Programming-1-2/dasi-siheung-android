@@ -64,3 +64,8 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+      # 아티팩트 업로드 뒤에 둔다: release만 실패해도 정상 빌드된 debug APK는 올라간다.
+      # debug와 release 소스셋이 따로 있는 코드는 release 컴파일로만 어긋남을 잡는다.
+      - name: release 빌드
+        run: ./gradlew :app:assembleRelease

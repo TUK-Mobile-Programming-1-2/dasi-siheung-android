@@ -443,7 +443,8 @@ class FaqViewModel @Inject constructor(private val support: SupportRepository) :
 class MyReportsViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
     private val _state = MutableStateFlow<LoadState<List<MyReport>>>(LoadState.Pending)
     val state: StateFlow<LoadState<List<MyReport>>> = _state.asStateFlow()
-    init { viewModelScope.loadInto(_state) { support.myReports() } }
+    init { reload() }
+    fun reload() = viewModelScope.loadInto(_state) { support.myReports() }
 }
 
 @HiltViewModel
