@@ -43,6 +43,8 @@ internal fun <A, B, R> combineState(a: StateFlow<A>, b: StateFlow<B>, transform:
 class PendingAccountRepository(private val session: AuthenticatedSession) : AccountRepository {
     override val profile: StateFlow<MyProfile> = mapState(session.role, ::blankProfile)
     override suspend fun updateProfile(nickname: String, intro: String) = throw PendingBackendException()
+    override suspend fun changeProfilePhoto(uri: String) = throw PendingBackendException()
+    override suspend fun removeProfilePhoto() = throw PendingBackendException()
     override suspend fun requestPhoneCode(phone: String) = throw PendingBackendException()
     override suspend fun changePhone(phone: String, code: String) = throw PendingBackendException()
     override suspend fun changePassword(current: String, new: String) = throw PendingBackendException()

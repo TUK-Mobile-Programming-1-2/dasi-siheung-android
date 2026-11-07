@@ -159,7 +159,7 @@ class ReviewFixesTest {
         val vm = ProfileViewModel(slow)
         var saved = 0; var failed = 0
         val job = vm.save("닉", "소개", { saved++ }, { failed++ }); runCurrent()
-        job.cancel(); advanceUntilIdle()
+        job!!.cancel(); advanceUntilIdle()
         assertEquals(0, saved); assertEquals(0, failed); assertFalse(vm.busy.value)
     }
 

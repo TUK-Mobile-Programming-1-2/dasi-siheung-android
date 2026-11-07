@@ -157,7 +157,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
             openWithdrawOnStart = entry.arguments?.getBoolean("withdraw") == true,
         )
     }
-    composable(CommonRoutes.PROFILE) { ProfileScreen(onBack = back, onPickPhoto = {}) }
+    composable(CommonRoutes.PROFILE) { ProfileScreen(onBack = back) }
     composable(CommonRoutes.PHONE) { PhoneChangeScreen(onBack = back, onChanged = back) }
     composable(CommonRoutes.DND) { DndScreen(onBack = back) }
     composable(CommonRoutes.BLOCKED) { BlockedUsersScreen(onBack = back) }
