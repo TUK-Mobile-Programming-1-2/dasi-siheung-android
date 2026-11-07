@@ -540,4 +540,81 @@ class RemoteProviderRepositoryTest {
         val proof = repo.proofs("1").single()
         assertEquals("FUTURE", proof.typeCode); assertFalse(proof.toString().contains("SECRET"))
     }
+
+    // ---- price negotiation over the real session ----
+
+    private fun offerJson(negotiation: String, total: Int = 100000, pending: Int? = null) =
+        """{"id":5,"status":"PENDING","space":{"id":1},"applicant":{"name":"신청자"},"activityTitle":"활동","plan":"계획","startDate":"2026-12-01","endDate":"2026-12-03",
+            "listTotalPrice":120000,"totalPrice":$total,"negotiationStatus":"$negotiation","pendingOfferAmount":$pending}"""
+    private val acceptKey = "POST /api/v1/applications/5/offers/accept"
+    private val offerKey = "POST /api/v1/applications/5/offers"
+
+    @Test fun negotiationCodesMapOnlyKnownTurnsAndAnUnknownOneStaysClosed() {
+        script(requestsKey, 200, page(listOf("NONE", "AGREED", "WAITING_PROVIDER", "WAITING_APPLICANT", "FUTURE_CODE").mapIndexed { i, n -> summaryJson(i + 1L, negotiation = n) }.joinToString(",")))
+        assertEquals(
+            listOf(Negotiation.Settled, Negotiation.Settled, Negotiation.WaitingForProvider, Negotiation.WaitingForApplicant, Negotiation.Unknown),
+            runBlocking { repo.requests() }.map { it.negotiation },
+        )
+    }
+
+    @Test fun theDetailCarriesTheWaitingOfferAndTheCeiling() = runBlocking {
+        script("GET /api/v1/applications/5", 200, ok(offerJson("WAITING_PROVIDER", pending = 90000)))
+        val detail = repo.request("5")
+        assertEquals(90000, detail.pendingOfferAmount); assertEquals(120000, detail.listTotalPrice)
+        assertEquals(Negotiation.WaitingForProvider, detail.negotiation)
+    }
+
+    @Test fun acceptPostsNoFieldsAndMapsTheAgreement() = runBlocking {
+        script(acceptKey, 200, ok(offerJson("AGREED", total = 90000)))
+        val agreed = repo.acceptOffer("5")
+        assertEquals(90000, agreed.agreedPrice); assertEquals(Negotiation.Settled, agreed.negotiation); assertNull(agreed.pendingOfferAmount)
+        assertEquals(acceptKey, seen.last().key); assertEquals("Bearer a1", seen.last().auth)
+    }
+
+    @Test fun aCounterOfferPostsTheAmountAndOmitsAnAbsentMessage() = runBlocking {
+        script(offerKey, 200, ok(offerJson("WAITING_APPLICANT", pending = 95000)))
+        assertEquals(95000, repo.counterOffer("5", 95000, null).pendingOfferAmount)
+        assertEquals(offerKey, seen.last().key); assertEquals("""{"amount":95000}""", seen.last().body)
+        script(offerKey, 200, ok(offerJson("WAITING_APPLICANT", pending = 95000)))
+        repo.counterOffer("5", 95000, "조정 부탁드려요")
+        assertEquals("""{"amount":95000,"message":"조정 부탁드려요"}""", seen.last().body)
+    }
+
+    @Test fun offerFailuresAreTypedAndAMissingOrWrongAnswerIsUnknown() {
+        fun accept() = runBlocking { repo.acceptOffer("5") }
+        script(acceptKey, 409, refused("NO_PENDING_OFFER", "수락할 가격 제안이 없습니다."))
+        assertEquals("수락할 가격 제안이 없습니다.", assertThrows(ApprovalBlockedException::class.java) { accept() }.message)
+        script(acceptKey, 403, refused("NOT_APPLICATION_PARTICIPANT", "본인이 보내거나 받은 신청만 다룰 수 있습니다."))
+        assertThrows(ProviderAccessException::class.java) { accept() }
+        script(acceptKey, 502, "<html>bad gateway</html>")
+        assertThrows(DecisionOutcomeUnknownException::class.java) { accept() }
+        script(acceptKey, 200, """{"success":true}""")
+        assertThrows(DecisionOutcomeUnknownException::class.java) { accept() }
+        script(acceptKey, 200, ok(offerJson("WAITING_PROVIDER", pending = 90000))) // answered, but nothing was agreed
+        assertThrows(DecisionOutcomeUnknownException::class.java) { accept() }
+        script(acceptKey, 200, ok(offerJson("AGREED", total = 90000).replace(""""space":{"id":1},""", ""))) // no space to file it under
+        assertThrows(DecisionOutcomeUnknownException::class.java) { accept() }
+        script(acceptKey, 200, ok(offerJson("AGREED", total = 90000, pending = 90000))) // agreed, yet still pending an offer
+        assertThrows(DecisionOutcomeUnknownException::class.java) { accept() }
+        script(offerKey, 200, ok(offerJson("WAITING_APPLICANT", pending = 1))) // not the amount that was sent
+        assertThrows(DecisionOutcomeUnknownException::class.java) { runBlocking { repo.counterOffer("5", 95000, null) } }
+        script(offerKey, 400, refused("INVALID_OFFER_PRICE", "제안 금액은 1원 이상, 정가 합계 이하로 입력해 주세요."))
+        assertThrows(ApprovalBlockedException::class.java) { runBlocking { repo.counterOffer("5", 200000, null) } }
+    }
+
+    @Test fun anOfferOn401RefreshesWithoutReplayingIt() {
+        script(offerKey, 401, refused("EXPIRED_TOKEN", "m"))
+        script(meKey, 401, refused("EXPIRED_TOKEN", "m")); script(refreshKey, 200, tokens("a2", "r2")); script(meKey, 200, profile)
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.counterOffer("5", 95000, null) } }
+        assertEquals(1, count(offerKey)); assertEquals("a2", store.value?.accessToken)
+    }
+
+    @Test fun aRepositoryOfAnOlderIdentitySendsNoOffer() {
+        script("POST /api/v1/auth/login", 200, tokens("b1", "b2"))
+        runBlocking { session.signOut(); session.login("x@example.com", "p") }
+        seen.clear()
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.acceptOffer("5") } }
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.counterOffer("5", 1, null) } }
+        assertTrue(seen.isEmpty())
+    }
 }
