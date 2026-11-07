@@ -19,7 +19,7 @@ data class MyProfile(
     override fun toString() = "MyProfile(role=$role, redacted=true)"
 }
 
-/** 설정 > 알림. 서버에 저장하고 방해금지 시간도 서버가 지킨다. 시각은 0~24시. */
+/** 설정 > 알림. 서버 API가 생기기 전까지(backend#52) release는 기기에 저장하고, 방해금지는 ChatNotifier가 지킨다. 시각은 0~24시. */
 data class NotificationSettings(
     val push: Boolean = true,
     val chat: Boolean = true,
