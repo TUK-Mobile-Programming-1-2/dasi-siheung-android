@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.provider
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.DEFAULT_ARGS_KEY
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
@@ -25,10 +26,18 @@ fun providerViewModel(
     val attachments = rememberProviderAttachments()
     // Empty DEFAULT_ARGS: host intent extras must not seed provider state; registry state still restores.
     return viewModel(owner) {
-        ProviderViewModel(repository(), saved = MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle(),
+        ProviderViewModel(repository(), saved = restoredOrEmpty { MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle() },
             attachmentReader = attachments)
     }
 }
+
+/**
+ * Restoring the handle unmarshals every saved value. A draft saved by an older build whose classes changed (the REG-02
+ * Equip map, any field change without a serialVersionUID) throws there, so it is dropped and the provider starts clean.
+ * The fallback handle is not registered, so this run's state is not saved again: only an already-broken restore pays that.
+ */
+internal fun restoredOrEmpty(create: () -> SavedStateHandle): SavedStateHandle =
+    try { create() } catch (_: RuntimeException) { SavedStateHandle(emptyMap()) }
 
 /**
  * What the provider means by each exit of the user-branch CommonNavigator. Null = the provider has no such screen:

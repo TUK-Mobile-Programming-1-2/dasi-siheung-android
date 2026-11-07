@@ -52,15 +52,153 @@ class ProviderReviewsStateTest {
         val gate = CompletableDeferred<Unit>()
         val repo = object : ProviderRepository by fake {
             override suspend fun request(id: String): SpaceRequest { gate.await(); return fake.request(id).copy(conversationId = "9007199254740993", plan = "상세 계획") }
+            // An older server without backend #46.
+            override suspend fun openConversation(id: String): String = throw ProviderFeatureUnavailableException("채팅 연결은 아직 준비되지 않았어요")
         }
         val vm = ProviderViewModel(repo); advanceUntilIdle()
         vm.openRequest("r1"); runCurrent()
         val sent = mutableListOf<String>()
-        vm.openChat("r1", sent::add)
-        assertTrue(sent.isEmpty()); assertEquals("이 신청의 채팅 연결 정보가 아직 없어요", vm.state.value.toast)
+        vm.openChat("r1", sent::add); runCurrent()
+        assertTrue(sent.isEmpty()); assertNull(vm.state.value.pendingChat); assertEquals("채팅 연결은 아직 준비되지 않았어요", vm.state.value.toast)
         gate.complete(Unit); advanceUntilIdle()
         vm.openChat("r1", sent::add)
         assertEquals(listOf("9007199254740993"), sent)
+    }
+
+    /**
+     * Backend #46: with no chat yet the provider opens one; a second tap on the same request waits for the first, later
+     * taps reuse the id, and the id goes to the host the screen has when the answer arrives, never the one from the tap.
+     */
+    @Test fun missingConversationIsOpenedOnceAndHandedToTheCurrentHost() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        fake.requests = fake.requests.map { it.copy(conversationId = null) }
+        val opened = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val repo = object : ProviderRepository by fake {
+            override suspend fun openConversation(id: String): String { opened += id; gate.await(); return "77" }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.openRequest("r1"); advanceUntilIdle()
+        val stale = mutableListOf<String>()
+        vm.openChat("r1", stale::add); runCurrent()
+        assertEquals("r1", vm.state.value.chatOpening)
+        vm.openChat("r1", stale::add); runCurrent() // a second tap waits for the first
+        assertEquals(listOf("r1"), opened)
+        gate.complete(Unit); advanceUntilIdle()
+        assertTrue(stale.isEmpty()); assertNull(vm.state.value.chatOpening); assertEquals("77", vm.state.value.pendingChat)
+        val current = mutableListOf<String>()
+        vm.chatOpened(current::add); vm.chatOpened(current::add) // consumed once
+        assertEquals(listOf("77"), current); assertNull(vm.state.value.pendingChat)
+        assertEquals("77", vm.state.value.requests.first { it.id == "r1" }.conversationId)
+        vm.openChat("r1", current::add); advanceUntilIdle()
+        assertEquals(listOf("r1"), opened); assertEquals(listOf("77", "77"), current)
+    }
+
+    @Test fun anOpenedChatWithNoHostLeftSaysSo() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        fake.requests = fake.requests.map { it.copy(conversationId = null) }
+        val vm = ProviderViewModel(fake); advanceUntilIdle()
+        vm.openRequest("r2"); advanceUntilIdle()
+        vm.openChat("r2") { }; advanceUntilIdle()
+        assertNotNull(vm.state.value.pendingChat) // the debug fixture opens one like the server
+        vm.chatOpened(null)
+        assertNull(vm.state.value.pendingChat); assertEquals("채팅 화면은 아직 연결되지 않았어요", vm.state.value.toast)
+    }
+
+    /** The busy guard is per request: another request's tap replaces the slow one, and leaving the review hands nothing over. */
+    @Test fun chatOpeningIsPerRequestAndALeftReviewGetsNothing() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        fake.requests = fake.requests.map { it.copy(conversationId = null) }
+        val opened = mutableListOf<String>()
+        val gates = HashMap<String, CompletableDeferred<Unit>>()
+        val repo = object : ProviderRepository by fake {
+            override suspend fun openConversation(id: String): String { opened += id; gates.getOrPut(id) { CompletableDeferred() }.await(); return "c-$id" }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.openRequest("r1"); advanceUntilIdle()
+        vm.openChat("r1") { }; runCurrent()
+        vm.back(); vm.openRequest("r2"); advanceUntilIdle()
+        vm.openChat("r2") { }; runCurrent()
+        assertEquals(listOf("r1", "r2"), opened); assertEquals("r2", vm.state.value.chatOpening)
+        gates.getValue("r1").complete(Unit); advanceUntilIdle() // the replaced call was cancelled
+        assertNull(vm.state.value.requests.first { it.id == "r1" }.conversationId)
+        vm.back() // leave r2's review before its answer
+        gates.getValue("r2").complete(Unit); advanceUntilIdle()
+        assertNull(vm.state.value.pendingChat); assertNull(vm.state.value.chatOpening)
+        assertEquals("c-r2", vm.state.value.requests.first { it.id == "r2" }.conversationId) // remembered for the next tap
+    }
+
+    @Test fun failedChatOpenSaysWhyKeepsTheScreenAndNoHostSkipsTheCall() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        fake.requests = fake.requests.map { it.copy(conversationId = null) }
+        var calls = 0
+        var failure: Exception = java.io.IOException("offline")
+        val repo = object : ProviderRepository by fake {
+            override suspend fun openConversation(id: String): String { calls++; throw failure }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.openRequest("r1"); advanceUntilIdle()
+        vm.openChat("r1", null); advanceUntilIdle()
+        assertEquals(0, calls); assertEquals("채팅 화면은 아직 연결되지 않았어요", vm.state.value.toast)
+        vm.toastShown()
+        vm.openChat("r1") { }; advanceUntilIdle()
+        assertEquals(1, calls); assertNull(vm.state.value.pendingChat); assertNull(vm.state.value.chatOpening)
+        assertEquals("채팅을 열지 못했어요. 다시 시도해 주세요", vm.state.value.toast)
+        vm.toastShown()
+        // A refusal for this one request shows the server's reason; the account's data and screen stay.
+        failure = ProviderAccessException("이 신청의 참여자가 아니에요")
+        vm.openChat("r1") { }; advanceUntilIdle()
+        assertEquals("이 신청의 참여자가 아니에요", vm.state.value.toast)
+        assertNull(vm.state.value.error); assertEquals(ProviderScreen.Review("r1"), vm.state.value.screen); assertTrue(vm.state.value.requests.isNotEmpty())
+    }
+
+    @Test fun homeBadgeFollowsASentReply() = runTest(dispatcher) {
+        val repo = Repo()
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        assertEquals(1, vm.state.value.unrepliedReviews) // the fixture's one review has no reply
+        vm.openReviews(); advanceUntilIdle()
+        vm.openReply("1"); vm.editReply("감사합니다"); vm.sendReply(); advanceUntilIdle()
+        assertEquals("감사합니다", vm.state.value.reviews.single().reply)
+        assertEquals(0, vm.state.value.unrepliedReviews)
+    }
+
+    /** The badge never shows a number it cannot vouch for: a failure, a denial or an outdated answer leaves no count. */
+    @Test fun homeBadgeHidesOnFailureAndDenialAndDropsOutdatedAnswers() = runTest(dispatcher) {
+        val fake = FakeProviderRepository(0)
+        var count: suspend () -> Int = { 2 }
+        var spacesFailure: Exception? = null
+        val repo = object : ProviderRepository by fake {
+            override suspend fun unrepliedReviewCount(): Int = count()
+            override suspend fun spaces(): List<Space> { spacesFailure?.let { throw it }; return fake.spaces() }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        assertEquals(2, vm.state.value.unrepliedReviews)
+        count = { throw java.io.IOException("offline") }
+        vm.load(); advanceUntilIdle()
+        assertNull(vm.state.value.unrepliedReviews)
+
+        // A slower earlier read is cancelled by a newer one, so its stale 9 never lands.
+        val slow = CompletableDeferred<Unit>()
+        count = { slow.await(); 9 }
+        vm.load(); advanceUntilIdle()
+        count = { 4 }
+        vm.load(); advanceUntilIdle()
+        slow.complete(Unit); advanceUntilIdle()
+        assertEquals(4, vm.state.value.unrepliedReviews)
+
+        // Opening the inbox outdates a pending badge read: the list's own count stays.
+        val pending = CompletableDeferred<Unit>()
+        count = { pending.await(); 7 }
+        vm.load(); advanceUntilIdle()
+        vm.openReviews(); advanceUntilIdle()
+        pending.complete(Unit); advanceUntilIdle()
+        assertEquals(1, vm.state.value.unrepliedReviews)
+
+        vm.back(); count = { 2 }; vm.load(); advanceUntilIdle()
+        assertEquals(2, vm.state.value.unrepliedReviews)
+        spacesFailure = ProviderAccessException("denied")
+        vm.load(); advanceUntilIdle()
+        assertNull(vm.state.value.unrepliedReviews)
     }
 
     @Test fun wrongRequestDetailCannotInjectAnotherConversation() = runTest(dispatcher) {

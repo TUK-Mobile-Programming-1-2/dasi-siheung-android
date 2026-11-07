@@ -53,6 +53,10 @@ data class ApplicationResponse(
     override fun toString() = "ApplicationResponse(id=$id, status=$status)"
 }
 
+/** Only the id of schema ConversationResponse: the chat screen reads the rest itself. */
+@Serializable
+data class ApplicationConversationResponse(val id: Long)
+
 @Serializable class RejectApplicationRequest(val reason: String)
 /** Schema PriceOfferRequest: [amount] is the whole period's total; a null [message] is left out of the JSON. */
 @Serializable class ProviderOfferRequest(val amount: Int, val message: String? = null)
@@ -84,6 +88,10 @@ interface RemoteProviderApplicationsApi {
 
     @POST("api/v1/applications/{applicationId}/offers/accept")
     suspend fun acceptOffer(@Header("Authorization") authorization: String, @Path("applicationId") id: Long): Response<Envelope<ApplicationResponse>>
+
+    /** Backend #46: opens the chat for this application, or returns the existing one (idempotent). */
+    @POST("api/v1/applications/{applicationId}/conversation")
+    suspend fun conversation(@Header("Authorization") authorization: String, @Path("applicationId") id: Long): Response<Envelope<ApplicationConversationResponse>>
 }
 
 /** [decisions] is a client that does not replay on a lost connection; reads keep the normal one. */
@@ -95,6 +103,8 @@ class RemoteProviderApplications(private val api: RemoteProviderApplicationsApi,
     suspend fun reject(authorization: String, id: Long, request: RejectApplicationRequest) = apiCall { decisions.reject(authorization, id, request) }
     suspend fun offer(authorization: String, id: Long, request: ProviderOfferRequest) = apiCall { decisions.offer(authorization, id, request) }
     suspend fun acceptOffer(authorization: String, id: Long) = apiCall { decisions.acceptOffer(authorization, id) }
+    /** Idempotent on the server, so it goes through the reading client. */
+    suspend fun conversation(authorization: String, id: Long) = apiCall { api.conversation(authorization, id) }
 }
 
 class ProviderRemote(

@@ -157,8 +157,17 @@ fun rejectReasonError(reason: String): String? = reason.trim().let {
     }
 }
 
-/** REG-02 four equipment categories (Figma 760:3790…). */
-enum class Equip(val label: String) { Included("포함"), Extra("추가 비용"), Bring("직접 준비"), Unknown("정보 없음") }
+/**
+ * One lent item (backend #48 EquipmentItem). Replaces Figma REG-02's four provision categories, which had no quantity.
+ * [quantity] stays the typed digits until [stepError] has accepted it. [id] is local only, never sent: it keys the row
+ * on screen so deleting one does not move focus or text into its neighbour. It is left out of equality: two drafts with
+ * the same rows are the same draft, so an edit that changes nothing sends nothing.
+ */
+data class EquipmentRow(val name: String = "", val quantity: String = "", val id: String = java.util.UUID.randomUUID().toString()) : java.io.Serializable {
+    override fun equals(other: Any?) = other is EquipmentRow && other.name == name && other.quantity == quantity
+    override fun hashCode() = 31 * name.hashCode() + quantity.hashCode()
+    override fun toString() = "EquipmentRow(quantity=$quantity)"
+}
 
 /** Bounds of schema SpaceRequest in the frozen /v3/api-docs (sha256 6cfbae5a…). */
 const val MAX_SPACE_TITLE = 60
@@ -169,6 +178,11 @@ const val MAX_BUILDING_NAME = 60
 const val MAX_UNIT_NUMBER = 30
 const val MAX_DAILY_PRICE = 10_000_000
 const val MAX_AVAILABLE_DATES = 366
+/** Backend #48 SpaceRequest/EquipmentItem bounds. */
+const val MAX_CAPACITY = 500
+const val MAX_EQUIPMENT = 20
+const val MAX_EQUIPMENT_NAME = 40
+const val MAX_EQUIPMENT_QUANTITY = 999
 /** areaSqm: @DecimalMin("1.00") @Digits(integer = 6, fraction = 2) in the backend source; the spec states only the minimum. */
 private val AREA_SQM = Regex("""\d{1,6}(\.\d{1,2})?""")
 private val COORDINATE = Regex("""-?\d{1,3}(\.\d{1,20})?""")
@@ -203,8 +217,7 @@ enum class ProofType(val serverCode: String, val label: String) {
 
 /**
  * Saved-state metadata only: no photo or proof link, and file content stays with its document provider.
- * [capacity], [equipment] and [negotiable] have no SpaceRequest field, so they are never sent; region is judged by the
- * server from the coordinates. [latitude]/[longitude] are what the provider states: the server has no geocoding API.
+ * [capacity] blank means no limit; [equipment] keeps the provider's order. Region is judged by the server from the coordinates. [latitude]/[longitude] are what the provider states: the server has no geocoding API.
  * [spaceId] is known once the server holds this space: a retry then only sends what is still missing.
  */
 data class SpaceDraft(
@@ -212,7 +225,7 @@ data class SpaceDraft(
     val address: String = "",
     val area: String = "",
     val capacity: String = "",
-    val equipment: Map<Equip, String> = emptyMap(),
+    val equipment: List<EquipmentRow> = emptyList(),
     val pricePerDay: String = "",
     val negotiable: Boolean = true,
     val proof: LocalAttachment? = null,
@@ -243,10 +256,28 @@ data class SpaceDraft(
     )
 
     /** The fields PUT carries: an edit compares these to know what actually changed. */
-    internal fun serverFields() = copy(capacity = "", equipment = emptyMap(), negotiable = true, proof = null, photos = emptyList(), proofTypeCode = null, outcomeUnknown = false)
+    internal fun serverFields() = copy(proof = null, photos = emptyList(), proofTypeCode = null, outcomeUnknown = false)
 }
 
-/** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
+/** The server's duplicate rule: names compared stripped and case-insensitively. */
+private fun equipmentKey(name: String) = name.trim().lowercase(java.util.Locale.ROOT)
+
+private fun SpaceDraft.equipmentError(): String? {
+    if (equipment.size > MAX_EQUIPMENT) return "비품은 ${MAX_EQUIPMENT}줄까지 적을 수 있어요"
+    equipment.forEachIndexed { i, row ->
+        val name = row.name.trim()
+        when {
+            name.isEmpty() -> return "${i + 1}번째 비품 이름을 입력하거나 그 줄을 지워 주세요"
+            name.length > MAX_EQUIPMENT_NAME -> return "비품 이름은 ${MAX_EQUIPMENT_NAME}자까지 쓸 수 있어요"
+            row.quantity.toIntOrNull()?.takeIf { it in 1..MAX_EQUIPMENT_QUANTITY } == null ->
+                return "${i + 1}번째 비품 수량을 1~${MAX_EQUIPMENT_QUANTITY} 사이 숫자로 입력해 주세요"
+        }
+    }
+    val keys = equipment.map { equipmentKey(it.name) }
+    return keys.firstOrNull { k -> keys.count { it == k } > 1 }?.let { "같은 이름의 비품이 있어요. 수량으로 합쳐 주세요" }
+}
+
+/** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 시설·활동·비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
 fun SpaceDraft.stepError(step: Int): String? = when (step) {
     0 -> when {
         name.isBlank() -> "공간명을 입력해 주세요"
@@ -261,10 +292,11 @@ fun SpaceDraft.stepError(step: Int): String? = when (step) {
         coordinateOf(longitude, MAX_LONGITUDE) == null -> "경도를 -180~180 사이의 숫자로 입력해 주세요"
         area.isBlank() -> "전용 면적을 숫자로 입력해 주세요"
         !AREA_SQM.matches(area) || area.toBigDecimal() < java.math.BigDecimal.ONE -> "전용 면적은 1~999,999.99㎡, 소수 둘째 자리까지 입력할 수 있어요"
+        capacity.isNotEmpty() && capacity.toIntOrNull()?.takeIf { it in 1..MAX_CAPACITY } == null -> "최대 수용 인원은 1~${MAX_CAPACITY}명으로 입력하거나 비워 두세요"
         buildingUseCode == null -> "건축물 용도를 선택해 주세요"
         else -> null
     }
-    1 -> if (activityCodes.isEmpty()) "허용 활동을 한 개 이상 선택해 주세요" else null
+    1 -> if (activityCodes.isEmpty()) "허용 활동을 한 개 이상 선택해 주세요" else equipmentError()
     2 -> when {
         pricePerDay.toIntOrNull()?.takeIf { it >= 0 } == null -> "기본 요금을 숫자로 입력해 주세요"
         pricePerDay.toInt() > MAX_DAILY_PRICE -> "기본 요금은 1일 10,000,000원까지 입력할 수 있어요"
@@ -388,4 +420,8 @@ interface ProviderRepository {
     suspend fun reviews(): List<ReceivedReview> = throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
     /** Sending again replaces the reply. */
     suspend fun replyToReview(reviewId: String, content: String): ReviewReply
+    /** Reviews still waiting for a reply, for the home badge; null when the count is not available. */
+    suspend fun unrepliedReviewCount(): Int? = null
+    /** The chat for request [id], opened on the server when it has none yet (backend #46); returns its conversation id. */
+    suspend fun openConversation(id: String): String = throw ProviderFeatureUnavailableException("채팅 연결은 아직 준비되지 않았어요")
 }

@@ -14,7 +14,7 @@ sealed interface ProviderChoiceState {
 /**
  * One independently loaded host group. Errors must contain safe user-facing text, not HTTP bodies.
  * NotRequested means not connected/requested, never a fake successful empty list.
- * Equip remains a provision/cost category, never a Facility code or recommendation.
+ * Equipment rows are free text the provider lends, never a Facility code or recommendation.
  */
 data class ProviderChoicePresentation(
     val state: ProviderChoiceState = ProviderChoiceState.NotRequested,
