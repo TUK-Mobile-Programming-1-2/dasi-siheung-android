@@ -364,7 +364,8 @@ data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean
 
 /**
  * The spaces the inbox can narrow to, as (id, chip label) in list order; a review with no space id is never one.
- * Spaces sharing a title are numbered "(1)", "(2)" by id, so a chip keeps its number across reloads.
+ * Spaces sharing a title are numbered "(1)", "(2)" by id, not list order: a reload keeps the numbers while the same
+ * spaces share the title. The chip filters by id, so a renumbered label never filters the wrong space.
  */
 fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> {
     val spaces = mapNotNull { r -> r.spaceId?.let { it to r.spaceTitle } }.distinctBy { it.first }
