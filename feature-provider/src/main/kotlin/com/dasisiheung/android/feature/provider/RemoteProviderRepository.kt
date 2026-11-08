@@ -63,7 +63,8 @@ class RemoteProviderRepository(
         }
     }.map {
         if (it.id <= 0) throw IOException("invalid review id")
-        ReceivedReview(it.id.toString(), it.spaceTitle ?: "이름 없는 공간", it.reviewerName ?: "이름 없음", it.rating, it.content.orEmpty(), it.reply)
+        ReceivedReview(it.id.toString(), it.spaceTitle ?: "이름 없는 공간", it.reviewerName ?: "이름 없음", it.rating, it.content.orEmpty(), it.reply,
+            it.spaceId?.takeIf { id -> id > 0 }?.toString())
     }.uniqueIds { it.id }
 
     /** Backend #47 badge: replied=false with size 1, read for its totalElements only. */

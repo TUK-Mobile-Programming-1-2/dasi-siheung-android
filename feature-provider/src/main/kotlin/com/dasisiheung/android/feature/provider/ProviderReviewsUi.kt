@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,12 +9,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsType
@@ -41,9 +44,15 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
             }
             else -> {
                 TextButton(onClick = vm::loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
-                if (state.reviews.isEmpty()) Text("아직 받은 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                val filter = state.reviewsFilter
+                val shown = state.reviews.filteredBy(filter)
+                if (state.reviews.isNotEmpty()) ReviewsFilterRow(state.reviews, filter, vm::filterReviews)
+                when {
+                    state.reviews.isEmpty() -> Text("아직 받은 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                    shown.isEmpty() -> Text("조건에 맞는 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.reviews, key = { it.id }) { review ->
+                    items(shown, key = { it.id }) { review ->
                         Column(Modifier.fillMaxWidth().background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(review.spaceTitle, style = DsType.heading, color = c.text)
                             Text(review.reviewerName, color = c.textSub)
@@ -53,6 +62,25 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
                             TextButton(onClick = { vm.openReply(review.id) }) { Text(if (review.reply == null) "답글 쓰기" else "답글 수정") }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Space chips show only when there is more than one space to choose between. */
+@Composable
+private fun ReviewsFilterRow(reviews: List<ReceivedReview>, filter: ReviewsFilter, onFilter: (ReviewsFilter) -> Unit) {
+    val spaces = reviews.reviewSpaces()
+    val space = reviews.filteredSpace(filter)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(filter.unrepliedOnly, { onFilter(ReviewsFilter(space, !filter.unrepliedOnly)) }, { Text("답글 대기만") })
+        if (spaces.size > 1) {
+            FilterChip(space == null, { onFilter(filter.copy(spaceId = null)) }, { Text("전체 공간") })
+            spaces.forEach { (id, title) ->
+                key(id) {
+                    FilterChip(space == id, { onFilter(filter.copy(spaceId = if (space == id) null else id)) },
+                        { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp)) })
                 }
             }
         }

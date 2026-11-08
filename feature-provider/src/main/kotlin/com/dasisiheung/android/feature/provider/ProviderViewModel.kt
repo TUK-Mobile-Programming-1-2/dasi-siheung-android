@@ -89,6 +89,7 @@ data class ProviderUiState(
     val reviews: List<ReceivedReview> = emptyList(),
     val reviewsLoading: Boolean = false,
     val reviewsError: String? = null,
+    val reviewsFilter: ReviewsFilter = ReviewsFilter(),
     val replyText: String = "",
     val replyError: String? = null,
     val replyOutcomeUnknown: Boolean = false,
@@ -228,7 +229,7 @@ class ProviderViewModel(
             it.copy(loading = false, submitting = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
                 reviewPlan = null, reviewPlanFailed = false, reviewOffer = null, rejectReason = "", rejectError = null, offerAmount = "", offerMessage = "",
                 offerError = null, offerMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
-                reviewsError = null, replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
+                reviewsError = null, reviewsFilter = ReviewsFilter(), replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
                 chatOpening = null, pendingChat = null)
         }
     }
@@ -581,8 +582,13 @@ class ProviderViewModel(
         if (!active || s.submitting || s.detailLoading || !s.showsTabBar) return false
         deferredLink = null
         open(ProviderScreen.Reviews)
+        if (_state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = ReviewsFilter()) }
         loadReviews()
         return _state.value.screen == ProviderScreen.Reviews
+    }
+
+    fun filterReviews(filter: ReviewsFilter) {
+        if (active && _state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = filter) }
     }
 
     fun loadReviews() {
