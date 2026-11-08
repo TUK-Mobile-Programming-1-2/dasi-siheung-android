@@ -29,7 +29,7 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
         SpaceRequest("r3", "s1", "박OO", "워크숍", d, d.plusDays(2), 90_000, "가죽 공예 원데이 클래스"),
     )
     var failNext = false
-    var receivedReviews = listOf(ReceivedReview("1", "시연용 공간", "시연 작성자", 5, "기기 안의 모의 후기입니다.", null))
+    var receivedReviews = listOf(ReceivedReview("1", "시연용 공간", "시연 작성자", 5, "기기 안의 모의 후기입니다.", null, spaceId = "s1"))
     /** Holds what a detail read returns, by space id; a space with no entry has fixture fields only. */
     val details = HashMap<String, SpaceDetail>()
     private var nextFile = 100

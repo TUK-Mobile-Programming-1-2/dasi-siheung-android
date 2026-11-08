@@ -302,6 +302,31 @@ class ProviderReviewsStateTest {
         vm.openReply("1"); assertEquals(ProviderScreen.Home, vm.state.value.screen)
     }
 
+    /** The filter narrows what was read, survives a reply round trip, and starts over when the inbox is opened again. */
+    @Test fun inboxFiltersBySpaceAndWaitingReplyAndResetsOnReopen() = runTest(dispatcher) {
+        val repo = Repo()
+        repo.fake.receivedReviews = listOf(
+            ReceivedReview("1", "A", "w", 5, "c", null, spaceId = "10"),
+            ReceivedReview("2", "B", "w", 4, "c", "done", spaceId = "20"),
+            ReceivedReview("3", "A", "w", 3, "c", "done", spaceId = "10"),
+            ReceivedReview("4", "?", "w", 3, "c", null),
+        )
+        val vm = ProviderViewModel(repo); advanceUntilIdle(); vm.openReviews(); advanceUntilIdle()
+        val rows = vm.state.value.reviews
+        assertEquals(listOf("10" to "A", "20" to "B"), rows.reviewSpaces())
+        assertEquals(listOf("1", "3"), rows.filteredBy(ReviewsFilter(spaceId = "10")).map { it.id })
+        assertEquals(listOf("1", "4"), rows.filteredBy(ReviewsFilter(unrepliedOnly = true)).map { it.id })
+        assertEquals(listOf("1"), rows.filteredBy(ReviewsFilter("10", true)).map { it.id })
+        assertEquals("a space gone after a reload means all", 4, rows.filteredBy(ReviewsFilter(spaceId = "99")).size)
+
+        vm.filterReviews(ReviewsFilter("10", true)); vm.openReply("1"); vm.back()
+        assertEquals(ReviewsFilter("10", true), vm.state.value.reviewsFilter)
+        vm.back(); vm.filterReviews(ReviewsFilter(unrepliedOnly = true))
+        assertEquals("only the inbox changes the filter", ReviewsFilter("10", true), vm.state.value.reviewsFilter)
+        vm.openReviews(); advanceUntilIdle()
+        assertEquals(ReviewsFilter(), vm.state.value.reviewsFilter)
+    }
+
     @Test fun aConcurrentAccessDenialCancelsReplyWithoutResurrectingItsScreenOrRows() = runTest(dispatcher) {
         val fake = FakeProviderRepository(0)
         val loadGate = CompletableDeferred<Unit>()

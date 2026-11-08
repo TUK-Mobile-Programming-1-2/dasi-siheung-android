@@ -354,8 +354,22 @@ data class ReceivedReview(
     val rating: Int?,
     val content: String,
     val reply: String?,
+    val spaceId: String? = null,
 ) {
     override fun toString() = "ReceivedReview(id=$id)"
+}
+
+/** The inbox filter, applied to the reviews already read: one space (null: all) and/or only those waiting for a reply. */
+data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false)
+
+/** The spaces the inbox can narrow to, as (id, title) in list order; a review with no space id is never one. */
+fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> =
+    mapNotNull { r -> r.spaceId?.let { it to r.spaceTitle } }.distinctBy { it.first }
+
+/** A space gone from the list after a reload counts as all, so no hidden chip leaves the inbox empty. */
+fun List<ReceivedReview>.filteredBy(filter: ReviewsFilter): List<ReceivedReview> {
+    val space = filter.spaceId?.takeIf { id -> any { it.spaceId == id } }
+    return filter { (space == null || it.spaceId == space) && (!filter.unrepliedOnly || it.reply == null) }
 }
 
 /** The server-confirmed reply. */

@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,9 +42,15 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
             }
             else -> {
                 TextButton(onClick = vm::loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
-                if (state.reviews.isEmpty()) Text("아직 받은 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                val filter = state.reviewsFilter
+                val shown = state.reviews.filteredBy(filter)
+                if (state.reviews.isNotEmpty()) ReviewsFilterRow(state.reviews, filter, vm::filterReviews)
+                when {
+                    state.reviews.isEmpty() -> Text("아직 받은 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                    shown.isEmpty() -> Text("조건에 맞는 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
+                }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.reviews, key = { it.id }) { review ->
+                    items(shown, key = { it.id }) { review ->
                         Column(Modifier.fillMaxWidth().background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(review.spaceTitle, style = DsType.heading, color = c.text)
                             Text(review.reviewerName, color = c.textSub)
@@ -55,6 +62,20 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
                     }
                 }
             }
+        }
+    }
+}
+
+/** Space chips show only when there is more than one space to choose between. */
+@Composable
+private fun ReviewsFilterRow(reviews: List<ReceivedReview>, filter: ReviewsFilter, onFilter: (ReviewsFilter) -> Unit) {
+    val spaces = reviews.reviewSpaces()
+    val space = filter.spaceId?.takeIf { id -> spaces.any { it.first == id } }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(filter.unrepliedOnly, { onFilter(filter.copy(unrepliedOnly = !filter.unrepliedOnly)) }, { Text("답글 대기만") })
+        if (spaces.size > 1) {
+            FilterChip(space == null, { onFilter(filter.copy(spaceId = null)) }, { Text("전체 공간") })
+            spaces.forEach { (id, title) -> FilterChip(space == id, { onFilter(filter.copy(spaceId = id)) }, { Text(title) }) }
         }
     }
 }
