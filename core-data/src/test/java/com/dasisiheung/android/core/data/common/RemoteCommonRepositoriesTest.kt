@@ -414,4 +414,12 @@ class RemoteCommonRepositoriesTest {
         assertEquals("/api/v1/options", request.target)
         assertNull(request.headers["Authorization"])
     }
+
+    @Test fun onlyAnAbsoluteWebAddressReachesTheImageLoader() {
+        assertEquals("https://x.supabase.co/storage/v1/object/public/p/a.jpg", webImageUrl(" https://x.supabase.co/storage/v1/object/public/p/a.jpg "))
+        assertEquals("http://localhost:8080/local-storage/public/a.jpg", webImageUrl("http://localhost:8080/local-storage/public/a.jpg"))
+        for (bad in listOf(null, "", "/files/a.jpg", "files/a.jpg", "file:///data/data/x/shared_prefs/a.xml", "content://media/1", "javascript:x")) {
+            assertNull(bad, webImageUrl(bad))
+        }
+    }
 }

@@ -80,8 +80,8 @@ data class SpaceDetailResponse(
 }
 
 /**
- * Schema EquipmentItem (backend #48). The same schema as provider's com.dasisiheung.android.core.data.EquipmentItem (PR #45):
- * merge the two into one type once both are on the same branch.
+ * Schema EquipmentItem (backend #48): a lent item in the provider's order. The one type for both the public space detail
+ * and the provider's space writes.
  */
 @Serializable
 data class EquipmentItem(val name: String, val quantity: Int) {
