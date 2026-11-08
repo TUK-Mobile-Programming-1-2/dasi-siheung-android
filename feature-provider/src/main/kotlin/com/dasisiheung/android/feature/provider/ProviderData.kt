@@ -366,9 +366,15 @@ data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean
 fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> =
     mapNotNull { r -> r.spaceId?.let { it to r.spaceTitle } }.distinctBy { it.first }
 
-/** A space gone from the list after a reload counts as all, so no hidden chip leaves the inbox empty. */
+/**
+ * The space actually filtered by: one with a chip on screen. A space gone after a reload, or the only one left (its
+ * chips are hidden then), counts as all, so no hidden chip ever keeps rows out of the inbox.
+ */
+fun List<ReceivedReview>.filteredSpace(filter: ReviewsFilter): String? =
+    filter.spaceId?.let { id -> reviewSpaces().takeIf { s -> s.size > 1 && s.any { it.first == id } }?.let { id } }
+
 fun List<ReceivedReview>.filteredBy(filter: ReviewsFilter): List<ReceivedReview> {
-    val space = filter.spaceId?.takeIf { id -> any { it.spaceId == id } }
+    val space = filteredSpace(filter)
     return filter { (space == null || it.spaceId == space) && (!filter.unrepliedOnly || it.reply == null) }
 }
 

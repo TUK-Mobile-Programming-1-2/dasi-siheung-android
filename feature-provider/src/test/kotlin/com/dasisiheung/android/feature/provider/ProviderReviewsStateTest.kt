@@ -318,9 +318,12 @@ class ProviderReviewsStateTest {
         assertEquals(listOf("1", "4"), rows.filteredBy(ReviewsFilter(unrepliedOnly = true)).map { it.id })
         assertEquals(listOf("1"), rows.filteredBy(ReviewsFilter("10", true)).map { it.id })
         assertEquals("a space gone after a reload means all", 4, rows.filteredBy(ReviewsFilter(spaceId = "99")).size)
+        val oneSpaceLeft = rows.filter { it.spaceId != "20" }
+        assertEquals("the only space left has no chip, so it filters nothing", 3, oneSpaceLeft.filteredBy(ReviewsFilter(spaceId = "10")).size)
 
-        vm.filterReviews(ReviewsFilter("10", true)); vm.openReply("1"); vm.back()
+        vm.filterReviews(ReviewsFilter("10", true)); vm.openReply("1"); vm.editReply("thanks"); vm.sendReply(); advanceUntilIdle()
         assertEquals(ReviewsFilter("10", true), vm.state.value.reviewsFilter)
+        assertTrue("a replied review leaves the waiting list", vm.state.value.reviews.filteredBy(vm.state.value.reviewsFilter).isEmpty())
         vm.back(); vm.filterReviews(ReviewsFilter(unrepliedOnly = true))
         assertEquals("only the inbox changes the filter", ReviewsFilter("10", true), vm.state.value.reviewsFilter)
         vm.openReviews(); advanceUntilIdle()

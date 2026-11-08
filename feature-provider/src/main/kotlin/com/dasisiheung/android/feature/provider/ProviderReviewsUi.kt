@@ -9,12 +9,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsType
@@ -70,12 +72,17 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
 @Composable
 private fun ReviewsFilterRow(reviews: List<ReceivedReview>, filter: ReviewsFilter, onFilter: (ReviewsFilter) -> Unit) {
     val spaces = reviews.reviewSpaces()
-    val space = filter.spaceId?.takeIf { id -> spaces.any { it.first == id } }
+    val space = reviews.filteredSpace(filter)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(filter.unrepliedOnly, { onFilter(filter.copy(unrepliedOnly = !filter.unrepliedOnly)) }, { Text("답글 대기만") })
+        FilterChip(filter.unrepliedOnly, { onFilter(ReviewsFilter(space, !filter.unrepliedOnly)) }, { Text("답글 대기만") })
         if (spaces.size > 1) {
             FilterChip(space == null, { onFilter(filter.copy(spaceId = null)) }, { Text("전체 공간") })
-            spaces.forEach { (id, title) -> FilterChip(space == id, { onFilter(filter.copy(spaceId = id)) }, { Text(title) }) }
+            spaces.forEach { (id, title) ->
+                key(id) {
+                    FilterChip(space == id, { onFilter(filter.copy(spaceId = if (space == id) null else id)) },
+                        { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp)) })
+                }
+            }
         }
     }
 }
