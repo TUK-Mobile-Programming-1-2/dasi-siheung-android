@@ -458,11 +458,12 @@ class RemoteProviderRepositoryTest {
 
     @Test fun receivedReviewsReadAllPagesAndKeepUnavailabilityAndAuthorizationFailures() = runBlocking {
         val key = "GET /api/v1/provider/reviews"
-        val review = """{"id":8,"spaceTitle":"fixture","reviewerName":"fixture author","rating":5,"content":"fixture content","reply":null}"""
-        script(key, 200, ok("""{"content":[$review],"page":0,"size":100,"totalElements":2,"totalPages":2,"hasNext":true}"""))
-        script(key, 200, ok("""{"content":[{"id":9,"reply":"existing"}],"page":1,"size":100,"totalElements":2,"totalPages":2,"hasNext":false}"""))
+        val review = """{"id":8,"spaceId":3,"spaceTitle":"fixture","reviewerName":"fixture author","rating":5,"content":"fixture content","reply":null}"""
+        script(key, 200, ok("""{"content":[$review],"page":0,"size":100,"totalElements":3,"totalPages":2,"hasNext":true}"""))
+        script(key, 200, ok("""{"content":[{"id":9,"spaceId":0,"reply":"existing"},{"id":10,"spaceId":-1}],"page":1,"size":100,"totalElements":3,"totalPages":2,"hasNext":false}"""))
         val rows = repo.reviews()
-        assertEquals(listOf("8", "9"), rows.map { it.id }); assertEquals("existing", rows[1].reply)
+        assertEquals(listOf("8", "9", "10"), rows.map { it.id }); assertEquals("existing", rows[1].reply)
+        assertEquals(listOf("3", null, null), rows.map { it.spaceId })
         assertFalse(rows.toString().contains("fixture")); assertEquals(2, count(key))
         script(key, 404, refused("NOT_FOUND", "unavailable"))
         assertThrows(ProviderFeatureUnavailableException::class.java) { runBlocking { repo.reviews() } }
