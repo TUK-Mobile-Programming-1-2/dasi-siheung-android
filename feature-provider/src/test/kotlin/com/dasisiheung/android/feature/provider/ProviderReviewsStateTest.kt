@@ -273,10 +273,12 @@ class ProviderReviewsStateTest {
     @Test fun sessionEndClearsPrivateReviewsDraftAndSavedStateAndCancelsReply() = runTest(dispatcher) {
         val repo = Repo().apply { sendGate = CompletableDeferred() }
         val saved = SavedStateHandle()
-        val vm = ProviderViewModel(repo, saved); advanceUntilIdle(); vm.openReviews(); advanceUntilIdle(); vm.openReply("1")
+        val vm = ProviderViewModel(repo, saved); advanceUntilIdle(); vm.openReviews(); advanceUntilIdle()
+        vm.filterReviews(ReviewsFilter(unrepliedOnly = true)); vm.openReply("1")
         vm.editReply("private reply"); vm.sendReply(); runCurrent()
         repo.ended.emit(Unit); runCurrent(); repo.sendGate!!.complete(Unit); advanceUntilIdle()
         assertEquals(ProviderScreen.Home, vm.state.value.screen); assertTrue(vm.state.value.reviews.isEmpty())
+        assertEquals(ReviewsFilter(), vm.state.value.reviewsFilter)
         assertEquals("", vm.state.value.replyText); assertTrue(saved.keys().isEmpty())
         vm.openReviews(); advanceUntilIdle(); assertEquals(1, repo.reads)
     }
@@ -296,9 +298,11 @@ class ProviderReviewsStateTest {
     @Test fun deniedReviewsDoNotRetainPrivateRowsOrAllowReply() = runTest(dispatcher) {
         val repo = Repo()
         val vm = ProviderViewModel(repo); advanceUntilIdle(); vm.openReviews(); advanceUntilIdle()
+        vm.filterReviews(ReviewsFilter(unrepliedOnly = true))
         repo.readFailure = ProviderAccessException("denied"); vm.loadReviews(); advanceUntilIdle()
         assertEquals(ProviderScreen.Home, vm.state.value.screen)
         assertTrue(vm.state.value.reviews.isEmpty()); assertEquals("denied", vm.state.value.error)
+        assertEquals(ReviewsFilter(), vm.state.value.reviewsFilter)
         vm.openReply("1"); assertEquals(ProviderScreen.Home, vm.state.value.screen)
     }
 
@@ -318,6 +322,9 @@ class ProviderReviewsStateTest {
         assertEquals(listOf("1", "4"), rows.filteredBy(ReviewsFilter(unrepliedOnly = true)).map { it.id })
         assertEquals(listOf("1"), rows.filteredBy(ReviewsFilter("10", true)).map { it.id })
         assertEquals("a space gone after a reload means all", 4, rows.filteredBy(ReviewsFilter(spaceId = "99")).size)
+        val twins = listOf(ReceivedReview("5", "카페", "w", 5, "c", null, spaceId = "30"),
+            ReceivedReview("6", "카페", "w", 5, "c", null, spaceId = "4"), ReceivedReview("7", "B", "w", 5, "c", null, spaceId = "20"))
+        assertEquals("same titles are numbered by id, not by list order", listOf("30" to "카페 (2)", "4" to "카페 (1)", "20" to "B"), twins.reviewSpaces())
         val oneSpaceLeft = rows.filter { it.spaceId != "20" }
         assertEquals("the only space left has no chip, so it filters nothing", 3, oneSpaceLeft.filteredBy(ReviewsFilter(spaceId = "10")).size)
 

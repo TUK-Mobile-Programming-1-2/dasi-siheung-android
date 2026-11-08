@@ -362,9 +362,18 @@ data class ReceivedReview(
 /** The inbox filter, applied to the reviews already read: one space (null: all) and/or only those waiting for a reply. */
 data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false)
 
-/** The spaces the inbox can narrow to, as (id, title) in list order; a review with no space id is never one. */
-fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> =
-    mapNotNull { r -> r.spaceId?.let { it to r.spaceTitle } }.distinctBy { it.first }
+/**
+ * The spaces the inbox can narrow to, as (id, chip label) in list order; a review with no space id is never one.
+ * Spaces sharing a title are numbered "(1)", "(2)" by id, not list order: a reload keeps the numbers while the same
+ * spaces share the title. The chip filters by id, so a renumbered label never filters the wrong space.
+ */
+fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> {
+    val spaces = mapNotNull { r -> r.spaceId?.let { it to r.spaceTitle } }.distinctBy { it.first }
+    val numbers = spaces.groupBy { it.second }.values.filter { it.size > 1 }.flatMap { same ->
+        same.sortedWith(compareBy({ it.first.toLongOrNull() }, { it.first })).mapIndexed { i, (id, _) -> id to i + 1 }
+    }.toMap()
+    return spaces.map { (id, title) -> id to (numbers[id]?.let { "$title ($it)" } ?: title) }
+}
 
 /**
  * The space actually filtered by: one with a chip on screen. A space gone after a reload, or the only one left (its
