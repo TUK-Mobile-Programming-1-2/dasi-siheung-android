@@ -16,6 +16,7 @@ import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 
 @Serializable enum class SignupRole { USER, PROVIDER }
@@ -27,6 +28,14 @@ import retrofit2.http.Part
 }
 @Serializable class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 @Serializable class WithdrawRequest(val password: String)
+/**
+ * Backend #53 notification settings: the PUT body and the reply, all eight fields required (no defaults, so every one is
+ * sent). The reply's marketingConsentedAt and updatedAt are the server's own record and are not read.
+ */
+@Serializable data class NotificationSettingsBody(
+    val push: Boolean, val chat: Boolean, val activity: Boolean, val favoriteSpace: Boolean, val marketing: Boolean,
+    val dndEnabled: Boolean, val dndStartHour: Int, val dndEndHour: Int,
+)
 @Serializable data class MemberSummary(val id: Long, val email: String, val name: String, val role: String) {
     override fun toString() = "MemberSummary(id=$id, redacted)"
 }
@@ -49,6 +58,11 @@ interface RemoteMemberApi {
     @POST("api/v1/members/me/withdraw") suspend fun withdraw(@Header("Authorization") authorization: String, @Body request: WithdrawRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>>
     /** Back to the default image; 200 even when there was no photo. */
     @DELETE("api/v1/members/me/profile-image") suspend fun deleteProfileImage(@Header("Authorization") authorization: String): Response<Envelope<MyProfile>>
+    /** Never saved: the defaults. */
+    @GET("api/v1/members/me/notification-settings") suspend fun notificationSettings(@Header("Authorization") authorization: String): Response<Envelope<NotificationSettingsBody>>
+    /** Replaces all of them; the reply is what was saved. */
+    @PUT("api/v1/members/me/notification-settings")
+    suspend fun updateNotificationSettings(@Header("Authorization") authorization: String, @Body request: NotificationSettingsBody): Response<Envelope<NotificationSettingsBody>>
 }
 
 /** On a Retrofit built on [uploadHttp], like the other multipart calls. One photo in part `image`; it replaces the old one. */

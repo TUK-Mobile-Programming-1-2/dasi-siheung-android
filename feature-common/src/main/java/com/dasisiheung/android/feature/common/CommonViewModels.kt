@@ -235,7 +235,10 @@ class SettingsViewModel @Inject constructor(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    init { refreshCache() }
+    init {
+        refreshCache()
+        viewModelScope.launch { notifications.refresh() }
+    }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { themeModes.setThemeMode(mode) }
 
@@ -436,6 +439,8 @@ class PhoneChangeViewModel @Inject constructor(private val account: AccountRepos
 @HiltViewModel
 class DndViewModel @Inject constructor(private val notifications: NotificationSettingsRepository) : ViewModel() {
     val settings = notifications.settings
+
+    init { viewModelScope.launch { notifications.refresh() } }
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
     fun consumeMessage() { _message.value = null }

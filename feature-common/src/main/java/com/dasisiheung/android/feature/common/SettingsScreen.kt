@@ -137,10 +137,11 @@ internal fun SettingsContent(
             DsListRow("푸시 알림", subtitle = "끄면 아래 알림이 모두 꺼져요",
                 trailing = { DsSwitch(s.push, { v -> onUpdate { it.copy(push = v) } }) })
             // 푸시를 끄면 아래 알림은 꺼진 상태로 보이고 바꿀 수 없다(각 값은 기억해 둔다).
+            // 마케팅은 알림 종류가 아니라 서버에 기록되는 수신 동의라서, 푸시와 상관없이 실제 값을 보여 주고 언제든 철회할 수 있다.
             NotificationRow("채팅 알림", "1:1 대화 새 메시지", s.push && s.chat, s.push) { v -> onUpdate { it.copy(chat = v) } }
             NotificationRow("활동 알림", "신청·검수 결과·후기 요청", s.push && s.activity, s.push) { v -> onUpdate { it.copy(activity = v) } }
             NotificationRow("관심 공간 알림", "찜한 공간의 일정·가격 변경", s.push && s.favoriteSpace, s.push) { v -> onUpdate { it.copy(favoriteSpace = v) } }
-            NotificationRow("마케팅 정보 수신", "이벤트·혜택 소식 (선택)", s.push && s.marketing, s.push) { v -> onUpdate { it.copy(marketing = v) } }
+            NotificationRow("마케팅 정보 수신", "이벤트·혜택 소식 (선택)", s.marketing, enabled = true) { v -> onUpdate { it.copy(marketing = v) } }
             DsListRow(
                 "방해금지 시간",
                 subtitle = if (s.dndEnabled) "${hour(s.dndStartHour)} ~ ${hour(s.dndEndHour)}" else "사용 안 함",
