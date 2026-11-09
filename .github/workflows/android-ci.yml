@@ -1,10 +1,14 @@
 name: Android CI
 
+# Actions 분은 비공개 저장소에서 유료다. PR이 병합 결과를 이미 검증하므로 push는 main만 돌리고(같은 커밋을 두 번 돌리지 않게),
+# 문서만 바뀐 변경은 빌드하지 않는다.
 on:
   pull_request:
     branches: [main, test, integration, common, provider]
+    paths-ignore: ["docs/**", "**/*.md"]
   push:
-    branches: [main, test, integration, common, provider]
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
 
 # 읽기 전용 토큰: 이 워크플로는 저장소에 쓰지 않는다.
 permissions:
