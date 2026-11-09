@@ -222,10 +222,35 @@ class RemoteCommonRepositoriesTest {
         assertEquals("a refused change puts the saved values back", saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
 
         respond(503, "down") // the server may have saved it anyway
-        respond(200, settingsJson(chat = true, marketing = false, start = 22))
+        respond(503, "down") // and the read after it fails too
         assertThrows(RemoteCallException::class.java) { runBlocking { repo.update(saved.copy(marketing = false)) } }
-        awaitSettings(repo, saved.copy(marketing = false, dndStartHour = 22))
         assertEquals(listOf("PUT", "GET"), List(2) { next().method }) // read again, not guessed back
+        assertEquals("the old values stay on screen, not the defaults", saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+        respond(200, settingsJson(chat = true, marketing = false, start = 22))
+        assertThrows("a stale value is not built on", PendingBackendException::class.java) { runBlocking { repo.update(saved) } }
+        awaitSettings(repo, saved.copy(marketing = false, dndStartHour = 22))
+        assertEquals("GET", next().method)
+    }
+
+    /** A screen opening reads again, so a full replace never carries what another device has changed since. */
+    @Test fun refreshPicksUpAnotherDevicesChangeButNeverOneOlderThanAWrite() {
+        val s = restored()
+        respond(200, settingsJson())
+        val repo = notifications(s)
+        awaitSettings(repo, saved); next()
+        respond(200, settingsJson(marketing = false)) // consent withdrawn elsewhere
+        runBlocking { repo.refresh() }
+        assertEquals(saved.copy(marketing = false), repo.settings.value); next()
+
+        // A read that is still on its way when a write finishes may predate it, so it is dropped.
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(500, TimeUnit.MILLISECONDS).body(settingsJson(chat = true, marketing = false)).build())
+        respond(200, settingsJson(chat = false, marketing = false))
+        val slowRead = CoroutineScope(Dispatchers.IO).launch { repo.refresh() }
+        assertEquals("GET", next().method)
+        runBlocking { repo.update(saved.copy(chat = false, marketing = false)) }
+        assertEquals("PUT", next().method)
+        runBlocking { slowRead.join() }
+        assertEquals(saved.copy(chat = false, marketing = false), repo.settings.value)
     }
 
     @Test fun noChangeIsSentBeforeTheFirstReadAndSettingsNeverOutliveTheirIdentity() {

@@ -26,6 +26,8 @@ interface AccountRepository {
 interface NotificationSettingsRepository {
     val settings: StateFlow<NotificationSettings>
     suspend fun update(settings: NotificationSettings)
+    /** Reads the saved values again; a settings screen calls it when it opens. */
+    suspend fun refresh() {}
 }
 
 interface ChatRepository {
