@@ -192,7 +192,7 @@ class RemoteAccountRepository internal constructor(
  * any other failure (no reply, 5xx, cancelled) may have been saved, so the old values stay on screen marked stale and are
  * read again; a stale or never-read value refuses changes (and starts a read) instead of sending a guess.
  * Writes go one at a time, so a quick second switch builds on the first. Every finished write is counted, and a read that
- * began before the last one finished is dropped: it may predate it.
+ * began before the last one finished is dropped: it may predate it. So is a read overtaken by one that began later.
  * ponytail: until the first read lands the screen shows the defaults; add a loading state to the interface if that shows.
  */
 class RemoteNotificationSettingsRepository(
@@ -205,6 +205,8 @@ class RemoteNotificationSettingsRepository(
     private val writes = Mutex()
     /** Finished writes, changed under [writes]. */
     @Volatile private var written = 0L
+    /** Started reads: only the newest may land. */
+    private val reads = java.util.concurrent.atomic.AtomicLong()
 
     override val settings: StateFlow<NotificationSettings> = combineState(calls.snapshot, loaded) { snap, l ->
         if (l?.scope == snap.scope) l.settings else NotificationSettings()
@@ -217,6 +219,7 @@ class RemoteNotificationSettingsRepository(
     private suspend fun load(origin: SessionSnapshot) {
         if (origin.role == null) return
         val readAt = written
+        val read = reads.incrementAndGet()
         val body = try {
             (calls.read(origin) { auth -> apiCall { members.notificationSettings(auth) } } as? ApiResult.Success)?.data
         } catch (e: CancellationException) {
@@ -224,7 +227,7 @@ class RemoteNotificationSettingsRepository(
         } catch (_: Exception) {
             null // what is shown stays, and a change is refused until a read lands
         } ?: return
-        writes.withLock { if (calls.snapshot.value == origin && readAt == written) loaded.value = Loaded(origin.scope, body.toSettings()) }
+        writes.withLock { if (calls.snapshot.value == origin && readAt == written && read == reads.get()) loaded.value = Loaded(origin.scope, body.toSettings()) }
     }
 
     override suspend fun update(settings: NotificationSettings) = writes.withLock {
@@ -234,7 +237,7 @@ class RemoteNotificationSettingsRepository(
         loaded.value = Loaded(origin.scope, settings)
         val saved = try {
             calls.mutateOnce(origin) { auth -> apiCall { members.updateNotificationSettings(auth, settings.toBody()) } }.dataOrThrow()
-        } catch (e: Exception) {
+        } catch (e: Throwable) { // any way out of an unconfirmed write is counted and marked
             written++
             val refused = (e as? RemoteCallException)?.failure?.status?.let { it in 400..499 } == true
             if (loaded.value?.scope == origin.scope) loaded.value = if (refused) previous else Loaded(origin.scope, previous.settings, fresh = false)

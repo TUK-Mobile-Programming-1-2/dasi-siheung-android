@@ -251,6 +251,15 @@ class RemoteCommonRepositoriesTest {
         assertEquals("PUT", next().method)
         runBlocking { slowRead.join() }
         assertEquals(saved.copy(chat = false, marketing = false), repo.settings.value)
+
+        // Two reads at once: the older one answering last does not bring back what the newer one saw changed.
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(500, TimeUnit.MILLISECONDS).body(settingsJson(chat = false, marketing = true)).build())
+        respond(200, settingsJson(chat = false, marketing = false))
+        val olderRead = CoroutineScope(Dispatchers.IO).launch { repo.refresh() }
+        assertEquals("GET", next().method)
+        runBlocking { repo.refresh() }; next()
+        runBlocking { olderRead.join() }
+        assertEquals(saved.copy(chat = false, marketing = false), repo.settings.value)
     }
 
     @Test fun noChangeIsSentBeforeTheFirstReadAndSettingsNeverOutliveTheirIdentity() {
