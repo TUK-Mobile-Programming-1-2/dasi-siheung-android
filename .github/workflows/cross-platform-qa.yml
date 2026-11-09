@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 읽기 전용 토큰: 이 워크플로는 저장소에 쓰지 않는다.
+permissions:
+  contents: read
+
 concurrency:
   group: cross-platform-qa-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
