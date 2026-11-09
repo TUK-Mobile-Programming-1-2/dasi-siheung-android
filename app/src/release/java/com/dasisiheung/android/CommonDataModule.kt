@@ -10,7 +10,7 @@ import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.RemoteAccountRepository
 import com.dasisiheung.android.core.data.common.RemoteChatRepository
-import com.dasisiheung.android.core.data.common.localNotificationSettings
+import com.dasisiheung.android.core.data.common.RemoteNotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.RemotePhotoRecordRepository
 import com.dasisiheung.android.core.data.common.RemoteSupportRepository
 import com.dasisiheung.android.core.data.common.PhotoRecordRepository
@@ -39,7 +39,8 @@ object CommonDataModule {
     @Provides @Singleton fun remote(): MobileRemote = mobileRemote()
     @Provides @Singleton fun account(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): AccountRepository =
         RemoteAccountRepository(session, session, remote.members, remote.profileImages, context.contentResolver)
-    @Provides @Singleton fun notifications(@ApplicationContext context: Context): NotificationSettingsRepository = localNotificationSettings(context)
+    @Provides @Singleton fun notifications(session: ServerSession, remote: MobileRemote): NotificationSettingsRepository =
+        RemoteNotificationSettingsRepository(session, remote.members)
     @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote): ChatRepository = RemoteChatRepository(session, remote.conversations)
     @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community)
     @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =

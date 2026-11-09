@@ -189,6 +189,54 @@ class RemoteCommonRepositoriesTest {
         assertEquals(before, server.requestCount)
     }
 
+    // ---- notification settings ----
+
+    private fun settingsJson(chat: Boolean = true, marketing: Boolean = true, start: Int = 23) =
+        """{"success":true,"data":{"push":true,"chat":$chat,"activity":false,"favoriteSpace":false,"marketing":$marketing,"dndEnabled":true,"dndStartHour":$start,"dndEndHour":7,"marketingConsentedAt":null,"updatedAt":"2026-11-09T10:00:00"}}"""
+    private fun notifications(s: ServerSession) = RemoteNotificationSettingsRepository(s, retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+    private fun awaitSettings(repo: RemoteNotificationSettingsRepository, expected: NotificationSettings) {
+        val end = System.currentTimeMillis() + 5_000
+        while (repo.settings.value != expected && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(expected, repo.settings.value)
+    }
+    private val saved = NotificationSettings(push = true, chat = true, activity = false, favoriteSpace = false, marketing = true, dndEnabled = true, dndStartHour = 23, dndEndHour = 7)
+
+    @Test fun notificationSettingsAreReadThenReplacedWholeAndTheSavedReplyShows() {
+        val s = restored()
+        respond(200, settingsJson())
+        val repo = notifications(s)
+        awaitSettings(repo, saved)
+        assertEquals("GET /api/v1/members/me/notification-settings", next().let { "${it.method} ${it.target}" })
+
+        respond(200, settingsJson(chat = false, start = 22)) // the server's saved values win over what was sent
+        runBlocking { repo.update(saved.copy(chat = false)) }
+        val put = next()
+        assertEquals("PUT", put.method); assertEquals("Bearer old-access", put.headers["Authorization"])
+        // Every field goes, also those equal to the app's defaults: the server requires all eight.
+        assertEquals("""{"push":true,"chat":false,"activity":false,"favoriteSpace":false,"marketing":true,"dndEnabled":true,"dndStartHour":23,"dndEndHour":7}""", put.body?.utf8())
+        assertEquals(saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+
+        respond(400, """{"success":false,"error":{"code":"INVALID_INPUT","fieldErrors":[{"field":"dndHoursDistinct","reason":"같은 시각"}]}}""")
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.update(saved.copy(dndStartHour = 7)) } }
+        next()
+        assertEquals("a refused change puts the saved values back", saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+    }
+
+    @Test fun noChangeIsSentBeforeTheFirstReadAndSettingsNeverOutliveTheirIdentity() {
+        val s = restored()
+        respond(503, "down")
+        val repo = notifications(s)
+        next() // the failed first read
+        respond(200, settingsJson()) // the read the refused change starts again
+        assertThrows(PendingBackendException::class.java) { runBlocking { repo.update(NotificationSettings(chat = false)) } }
+        awaitSettings(repo, saved)
+        assertEquals("GET", next().method) // no PUT carried the defaults over the saved values
+
+        respond(200) // logout
+        assertEquals(SignOutOutcome.Done, runBlocking { s.signOut() })
+        assertEquals(NotificationSettings(), repo.settings.value)
+    }
+
     // ---- chat ----
 
     @Test fun conversationsMapWithoutInventingARole() {

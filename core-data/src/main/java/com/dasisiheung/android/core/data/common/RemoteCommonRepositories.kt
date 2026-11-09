@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.ChangePasswordRequest
 import com.dasisiheung.android.core.data.MEMBER_NOT_FOUND
 import com.dasisiheung.android.core.data.MyProfile as MyProfileResponse
+import com.dasisiheung.android.core.data.NotificationSettingsBody
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.PROFILE_IMAGE_MAX_BYTES
 import com.dasisiheung.android.core.data.PageResponse
@@ -38,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -179,6 +182,62 @@ class RemoteAccountRepository internal constructor(
     }
 
     override suspend fun logout(): SignOutOutcome = session.signOut()
+}
+
+/**
+ * Backend #53: the member's notification settings, kept on the server. They show only for the identity they were read
+ * for. A change shows at once, goes as a full replace, and then the saved reply shows; a failed send puts the old values
+ * back. Writes go one at a time, so a quick second switch builds on the first. A read only fills an empty slot, so it never
+ * overwrites a change made while it was in flight.
+ * ponytail: until the first read lands the screen shows the defaults and a change is refused (and the read retried), so
+ * defaults are never sent over saved values; add a loading state to the interface if that instant ever shows.
+ */
+class RemoteNotificationSettingsRepository(
+    private val calls: AuthorizedCalls,
+    private val members: RemoteMemberApi,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) : NotificationSettingsRepository {
+    private class Loaded(val scope: Long, val settings: NotificationSettings)
+    private val loaded = MutableStateFlow<Loaded?>(null)
+    private val writes = Mutex()
+
+    override val settings: StateFlow<NotificationSettings> = combineState(calls.snapshot, loaded) { snap, l ->
+        if (l?.scope == snap.scope) l.settings else NotificationSettings()
+    }
+
+    init { scope.launch { calls.snapshot.collectLatest { load(it) } } }
+
+    private suspend fun load(origin: SessionSnapshot) {
+        if (origin.role == null) return
+        val body = try {
+            (calls.read(origin) { auth -> apiCall { members.notificationSettings(auth) } } as? ApiResult.Success)?.data
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // the defaults stay and a change is refused until a read lands
+        } ?: return
+        writes.withLock { if (calls.snapshot.value == origin && loaded.value?.scope != origin.scope) loaded.value = Loaded(origin.scope, body.toSettings()) }
+    }
+
+    override suspend fun update(settings: NotificationSettings) = writes.withLock {
+        val origin = calls.identity()
+        val previous = loaded.value?.takeIf { it.scope == origin.scope }
+            ?: run { scope.launch { load(origin) }; throw PendingBackendException("notification settings not read yet") }
+        loaded.value = Loaded(origin.scope, settings)
+        val saved = try {
+            calls.mutateOnce(origin) { auth -> apiCall { members.updateNotificationSettings(auth, settings.toBody()) } }.dataOrThrow()
+        } catch (e: Throwable) {
+            if (loaded.value?.scope == origin.scope) loaded.value = previous
+            throw e
+        }
+        if (loaded.value?.scope == origin.scope) loaded.value = Loaded(origin.scope, saved.toSettings())
+    }
+
+    private fun NotificationSettingsBody.toSettings() =
+        NotificationSettings(push, chat, activity, favoriteSpace, marketing, dndEnabled, dndStartHour, dndEndHour)
+
+    private fun NotificationSettings.toBody() =
+        NotificationSettingsBody(push, chat, activity, favoriteSpace, marketing, dndEnabled, dndStartHour, dndEndHour)
 }
 
 class RemoteChatRepository(
