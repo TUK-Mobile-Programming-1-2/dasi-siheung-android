@@ -39,6 +39,8 @@ maestro test flows/creator_e2e_flow.yaml    # 창작자: 홈 → 동네생활 �
 maestro test flows/provider_e2e_flow.yaml   # 제공자: 내 공간 → 받은 신청 → 상세 → 채팅에서 메시지 전송
 ```
 
+- maestro는 `~/.maestro/bin/maestro`에 설치되어 있습니다. PATH에 없으면 이 경로로 실행하세요.
+- 2026-11-09 integration `b7ebe34` release, provider1, Pixel_3a_API_35에서 `provider_e2e_flow.yaml` 14단계가 모두 통과했습니다. `creator_e2e_flow.yaml`은 창작자 계정 로그인이 필요해 이번에는 돌리지 않았습니다.
 - **release 빌드, 이미 로그인한 상태**에서 시작합니다. debug 빌드는 서버 로그인이 되지 않습니다.
 - 창작자 화면(홈·동네생활·내 활동)은 user 담당 코드라 **integration 빌드**에서만 통과합니다. test·common·provider 빌드에서는 그 화면이 없습니다.
 - 흐름은 실서버의 특정 데이터를 기대합니다. 예를 들어 `최팝업`의 신청, `300,000원`, 이전 대화 메시지입니다. 데이터가 바뀌면 assert를 고쳐야 합니다.
