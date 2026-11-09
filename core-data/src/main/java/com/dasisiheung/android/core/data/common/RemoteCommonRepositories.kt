@@ -186,8 +186,9 @@ class RemoteAccountRepository internal constructor(
 
 /**
  * Backend #53: the member's notification settings, kept on the server. They show only for the identity they were read
- * for. A change shows at once, goes as a full replace, and then the saved reply shows; a failed send puts the old values
- * back. Writes go one at a time, so a quick second switch builds on the first. A read only fills an empty slot, so it never
+ * for. A change shows at once, goes as a full replace, and then the saved reply shows. A 4xx refusal puts the old values
+ * back; any other failure (no reply, 5xx, cancelled) may have been saved, so the values are read again instead of
+ * guessed. Writes go one at a time, so a quick second switch builds on the first. A read only fills an empty slot, so it never
  * overwrites a change made while it was in flight.
  * ponytail: until the first read lands the screen shows the defaults and a change is refused (and the read retried), so
  * defaults are never sent over saved values; add a loading state to the interface if that instant ever shows.
@@ -227,7 +228,9 @@ class RemoteNotificationSettingsRepository(
         val saved = try {
             calls.mutateOnce(origin) { auth -> apiCall { members.updateNotificationSettings(auth, settings.toBody()) } }.dataOrThrow()
         } catch (e: Throwable) {
-            if (loaded.value?.scope == origin.scope) loaded.value = previous
+            val refused = (e as? RemoteCallException)?.failure?.status?.let { it in 400..499 } == true
+            if (loaded.value?.scope == origin.scope) loaded.value = if (refused) previous else null
+            if (!refused) scope.launch { load(origin) }
             throw e
         }
         if (loaded.value?.scope == origin.scope) loaded.value = Loaded(origin.scope, saved.toSettings())

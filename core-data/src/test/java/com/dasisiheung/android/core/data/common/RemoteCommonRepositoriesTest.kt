@@ -220,6 +220,12 @@ class RemoteCommonRepositoriesTest {
         assertThrows(RemoteCallException::class.java) { runBlocking { repo.update(saved.copy(dndStartHour = 7)) } }
         next()
         assertEquals("a refused change puts the saved values back", saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+
+        respond(503, "down") // the server may have saved it anyway
+        respond(200, settingsJson(chat = true, marketing = false, start = 22))
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.update(saved.copy(marketing = false)) } }
+        awaitSettings(repo, saved.copy(marketing = false, dndStartHour = 22))
+        assertEquals(listOf("PUT", "GET"), List(2) { next().method }) // read again, not guessed back
     }
 
     @Test fun noChangeIsSentBeforeTheFirstReadAndSettingsNeverOutliveTheirIdentity() {
