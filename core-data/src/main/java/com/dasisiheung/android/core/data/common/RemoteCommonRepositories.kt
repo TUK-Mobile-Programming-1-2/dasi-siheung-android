@@ -192,7 +192,8 @@ class RemoteAccountRepository internal constructor(
  * any other failure (no reply, 5xx, cancelled) may have been saved, so the old values stay on screen marked stale and are
  * read again; a stale or never-read value refuses changes (and starts a read) instead of sending a guess.
  * Writes go one at a time, so a quick second switch builds on the first. Every finished write is counted, and a read that
- * began before the last one finished is dropped: it may predate it. So is a read overtaken by one that began later.
+ * began before the last one finished is dropped: it may predate it. So is a read older than one that already landed; a later
+ * read that failed voids nothing, so the freshest value actually read is what a full replace builds on.
  * ponytail: until the first read lands the screen shows the defaults; add a loading state to the interface if that shows.
  */
 class RemoteNotificationSettingsRepository(
@@ -205,8 +206,10 @@ class RemoteNotificationSettingsRepository(
     private val writes = Mutex()
     /** Finished writes, changed under [writes]. */
     @Volatile private var written = 0L
-    /** Started reads: only the newest may land. */
+    /** Started reads, numbered. */
     private val reads = java.util.concurrent.atomic.AtomicLong()
+    /** The newest read that landed, changed under [writes]. */
+    private var landed = 0L
 
     override val settings: StateFlow<NotificationSettings> = combineState(calls.snapshot, loaded) { snap, l ->
         if (l?.scope == snap.scope) l.settings else NotificationSettings()
@@ -227,7 +230,12 @@ class RemoteNotificationSettingsRepository(
         } catch (_: Exception) {
             null // what is shown stays, and a change is refused until a read lands
         } ?: return
-        writes.withLock { if (calls.snapshot.value == origin && readAt == written && read == reads.get()) loaded.value = Loaded(origin.scope, body.toSettings()) }
+        writes.withLock {
+            if (calls.snapshot.value == origin && readAt == written && read > landed) {
+                landed = read
+                loaded.value = Loaded(origin.scope, body.toSettings())
+            }
+        }
     }
 
     override suspend fun update(settings: NotificationSettings) = writes.withLock {

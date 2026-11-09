@@ -260,6 +260,15 @@ class RemoteCommonRepositoriesTest {
         runBlocking { repo.refresh() }; next()
         runBlocking { olderRead.join() }
         assertEquals(saved.copy(chat = false, marketing = false), repo.settings.value)
+
+        // But a newer read that fails voids nothing: the older one's fresh answer still lands.
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(500, TimeUnit.MILLISECONDS).body(settingsJson(chat = true, marketing = false)).build())
+        respond(503, "down")
+        val goodRead = CoroutineScope(Dispatchers.IO).launch { repo.refresh() }
+        assertEquals("GET", next().method)
+        runBlocking { repo.refresh() }; next()
+        runBlocking { goodRead.join() }
+        assertEquals(saved.copy(chat = true, marketing = false), repo.settings.value)
     }
 
     @Test fun noChangeIsSentBeforeTheFirstReadAndSettingsNeverOutliveTheirIdentity() {
