@@ -23,7 +23,7 @@ enum class ThemeMode {
     }
 }
 
-internal val Context.settingsStore by preferencesDataStore(name = "settings")
+private val Context.settingsStore by preferencesDataStore(name = "settings")
 
 /** 화면 모드는 기기(DataStore)에 저장한다. */
 @Singleton

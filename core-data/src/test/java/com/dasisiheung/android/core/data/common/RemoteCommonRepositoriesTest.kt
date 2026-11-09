@@ -189,6 +189,103 @@ class RemoteCommonRepositoriesTest {
         assertEquals(before, server.requestCount)
     }
 
+    // ---- notification settings ----
+
+    private fun settingsJson(chat: Boolean = true, marketing: Boolean = true, start: Int = 23) =
+        """{"success":true,"data":{"push":true,"chat":$chat,"activity":false,"favoriteSpace":false,"marketing":$marketing,"dndEnabled":true,"dndStartHour":$start,"dndEndHour":7,"marketingConsentedAt":null,"updatedAt":"2026-11-09T10:00:00"}}"""
+    private fun notifications(s: ServerSession) = RemoteNotificationSettingsRepository(s, retrofit.create(), CoroutineScope(Dispatchers.Unconfined))
+    private fun awaitSettings(repo: RemoteNotificationSettingsRepository, expected: NotificationSettings) {
+        val end = System.currentTimeMillis() + 5_000
+        while (repo.settings.value != expected && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(expected, repo.settings.value)
+    }
+    private val saved = NotificationSettings(push = true, chat = true, activity = false, favoriteSpace = false, marketing = true, dndEnabled = true, dndStartHour = 23, dndEndHour = 7)
+
+    @Test fun notificationSettingsAreReadThenReplacedWholeAndTheSavedReplyShows() {
+        val s = restored()
+        respond(200, settingsJson())
+        val repo = notifications(s)
+        awaitSettings(repo, saved)
+        assertEquals("GET /api/v1/members/me/notification-settings", next().let { "${it.method} ${it.target}" })
+
+        respond(200, settingsJson(chat = false, start = 22)) // the server's saved values win over what was sent
+        runBlocking { repo.update(saved.copy(chat = false)) }
+        val put = next()
+        assertEquals("PUT", put.method); assertEquals("Bearer old-access", put.headers["Authorization"])
+        // Every field goes, also those equal to the app's defaults: the server requires all eight.
+        assertEquals("""{"push":true,"chat":false,"activity":false,"favoriteSpace":false,"marketing":true,"dndEnabled":true,"dndStartHour":23,"dndEndHour":7}""", put.body?.utf8())
+        assertEquals(saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+
+        respond(400, """{"success":false,"error":{"code":"INVALID_INPUT","fieldErrors":[{"field":"dndHoursDistinct","reason":"같은 시각"}]}}""")
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.update(saved.copy(dndStartHour = 7)) } }
+        next()
+        assertEquals("a refused change puts the saved values back", saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+
+        respond(503, "down") // the server may have saved it anyway
+        respond(503, "down") // and the read after it fails too
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.update(saved.copy(marketing = false)) } }
+        assertEquals(listOf("PUT", "GET"), List(2) { next().method }) // read again, not guessed back
+        assertEquals("the old values stay on screen, not the defaults", saved.copy(chat = false, dndStartHour = 22), repo.settings.value)
+        respond(200, settingsJson(chat = true, marketing = false, start = 22))
+        assertThrows("a stale value is not built on", PendingBackendException::class.java) { runBlocking { repo.update(saved) } }
+        awaitSettings(repo, saved.copy(marketing = false, dndStartHour = 22))
+        assertEquals("GET", next().method)
+    }
+
+    /** A screen opening reads again, so a full replace never carries what another device has changed since. */
+    @Test fun refreshPicksUpAnotherDevicesChangeButNeverOneOlderThanAWrite() {
+        val s = restored()
+        respond(200, settingsJson())
+        val repo = notifications(s)
+        awaitSettings(repo, saved); next()
+        respond(200, settingsJson(marketing = false)) // consent withdrawn elsewhere
+        runBlocking { repo.refresh() }
+        assertEquals(saved.copy(marketing = false), repo.settings.value); next()
+
+        // A read that is still on its way when a write finishes may predate it, so it is dropped.
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(500, TimeUnit.MILLISECONDS).body(settingsJson(chat = true, marketing = false)).build())
+        respond(200, settingsJson(chat = false, marketing = false))
+        val slowRead = CoroutineScope(Dispatchers.IO).launch { repo.refresh() }
+        assertEquals("GET", next().method)
+        runBlocking { repo.update(saved.copy(chat = false, marketing = false)) }
+        assertEquals("PUT", next().method)
+        runBlocking { slowRead.join() }
+        assertEquals(saved.copy(chat = false, marketing = false), repo.settings.value)
+
+        // Two reads at once: the older one answering last does not bring back what the newer one saw changed.
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(500, TimeUnit.MILLISECONDS).body(settingsJson(chat = false, marketing = true)).build())
+        respond(200, settingsJson(chat = false, marketing = false))
+        val olderRead = CoroutineScope(Dispatchers.IO).launch { repo.refresh() }
+        assertEquals("GET", next().method)
+        runBlocking { repo.refresh() }; next()
+        runBlocking { olderRead.join() }
+        assertEquals(saved.copy(chat = false, marketing = false), repo.settings.value)
+
+        // But a newer read that fails voids nothing: the older one's fresh answer still lands.
+        server.enqueue(MockResponse.Builder().code(200).headersDelay(500, TimeUnit.MILLISECONDS).body(settingsJson(chat = true, marketing = false)).build())
+        respond(503, "down")
+        val goodRead = CoroutineScope(Dispatchers.IO).launch { repo.refresh() }
+        assertEquals("GET", next().method)
+        runBlocking { repo.refresh() }; next()
+        runBlocking { goodRead.join() }
+        assertEquals(saved.copy(chat = true, marketing = false), repo.settings.value)
+    }
+
+    @Test fun noChangeIsSentBeforeTheFirstReadAndSettingsNeverOutliveTheirIdentity() {
+        val s = restored()
+        respond(503, "down")
+        val repo = notifications(s)
+        next() // the failed first read
+        respond(200, settingsJson()) // the read the refused change starts again
+        assertThrows(PendingBackendException::class.java) { runBlocking { repo.update(NotificationSettings(chat = false)) } }
+        awaitSettings(repo, saved)
+        assertEquals("GET", next().method) // no PUT carried the defaults over the saved values
+
+        respond(200) // logout
+        assertEquals(SignOutOutcome.Done, runBlocking { s.signOut() })
+        assertEquals(NotificationSettings(), repo.settings.value)
+    }
+
     // ---- chat ----
 
     @Test fun conversationsMapWithoutInventingARole() {
