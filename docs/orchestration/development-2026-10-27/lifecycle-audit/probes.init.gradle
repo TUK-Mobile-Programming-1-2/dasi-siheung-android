@@ -1,0 +1,10 @@
+allprojects { p ->
+    if (p.name == 'feature-auth' || p.name == 'feature-provider') {
+        def suffix = p.name == 'feature-auth' ? 'auth' : 'provider'
+        p.tasks.configureEach { t ->
+            if (t.name == 'compileDebugUnitTestKotlin') {
+                t.source(new File(p.rootDir, '.cache/lifecycle-audit/probes/' + suffix))
+            }
+        }
+    }
+}

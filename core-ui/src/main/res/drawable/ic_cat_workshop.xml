@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/scissors (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <path
+        android:pathData="M9.75 6.5C9.75 8.29493 8.29493 9.75 6.5 9.75C4.70507 9.75 3.25 8.29493 3.25 6.5C3.25 4.70507 4.70507 3.25 6.5 3.25C8.29493 3.25 9.75 4.70507 9.75 6.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9.75 19.5C9.75 21.2949 8.29493 22.75 6.5 22.75C4.70507 22.75 3.25 21.2949 3.25 19.5C3.25 17.7051 4.70507 16.25 6.5 16.25C8.29493 16.25 9.75 17.7051 9.75 19.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8.775 8.775L13 13M13 13L21.6667 21.6667M13 13L8.775 17.225M13 13L21.6667 4.33333"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

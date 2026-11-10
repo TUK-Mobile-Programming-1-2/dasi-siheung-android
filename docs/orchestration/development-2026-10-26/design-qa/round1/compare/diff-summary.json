@@ -1,0 +1,42 @@
+{
+  "auth-role-provider": {
+    "reference": "figma-auth-role-reference.png",
+    "diffRatio": 0.1213
+  },
+  "auth": {
+    "reference": "figma-auth-reference.png",
+    "diffRatio": 0.1488
+  },
+  "auth-id": {
+    "reference": "figma-auth-id-reference.png",
+    "diffRatio": 0.1368
+  },
+  "provider": {
+    "reference": "figma-provider-reference.png",
+    "diffRatio": 0.0754
+  },
+  "provider-registration": {
+    "reference": "figma-provider-registration-reference.png",
+    "diffRatio": 0.143
+  },
+  "provider-reg2": {
+    "reference": "figma-provider-reg2-reference.png",
+    "diffRatio": 0.1113
+  },
+  "provider-reg3": {
+    "reference": "figma-provider-reg3-reference.png",
+    "diffRatio": 0.1175
+  },
+  "provider-reg4": {
+    "reference": "figma-provider-reg4-reference.png",
+    "diffRatio": 0.1201
+  },
+  "provider-reg5": {
+    "reference": "figma-provider-reg5-reference.png",
+    "diffRatio": 0.111
+  },
+  "provider-review": {
+    "reference": "figma-provider-review-reference.png",
+    "diffRatio": 0.1068
+  }
+}

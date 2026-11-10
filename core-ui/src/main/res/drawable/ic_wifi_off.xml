@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/wifi-off (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:pathData="M3 13.5C7.12517 9.81034 12.4655 7.77051 18 7.77051C23.5345 7.77051 28.8748 9.81034 33 13.5M7.5 19.5C10.3039 16.7516 14.0737 15.2121 18 15.2121C21.9263 15.2121 25.6961 16.7516 28.5 19.5M13.5 25.5C14.0631 24.8616 14.7555 24.3502 15.5314 24C16.3072 23.6498 17.1487 23.4686 18 23.4686C18.8513 23.4686 19.6928 23.6498 20.4686 24C21.2445 24.3502 21.9369 24.8616 22.5 25.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

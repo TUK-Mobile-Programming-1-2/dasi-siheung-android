@@ -1,0 +1,104 @@
+const imgWifi = "https://www.figma.com/api/mcp/asset/64bacb72-bc56-4a74-96ae-948ed418fdba.svg";
+const imgMobileSignal = "https://www.figma.com/api/mcp/asset/33a3cc1e-d1b5-4d9f-a547-26a93aeafd2b.svg";
+const img = "https://www.figma.com/api/mcp/asset/8538c6ce-5aae-4e92-a3c4-f9646f7a7ae7.svg";
+
+type V3ButtonProps = {
+  className?: string;
+  label?: string;
+  state?: "Default";
+  style?: "Primary";
+};
+
+function V3Button({ className, label = "신청하기", state = "Default", style = "Primary" }: V3ButtonProps) {
+  return (
+    <div className={className || "bg-[var(--color\\/point,#ff8c09)] content-stretch cursor-pointer flex h-[52px] items-center justify-center relative rounded-[var(--radius\\/sm,14px)] w-[328px]"} data-node-id="740:878">
+      <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[24px] relative shrink-0 text-[16px] text-[color:var(--color\/on-point,#111418)] tracking-[-0.16px] whitespace-nowrap" data-node-id="740:879">
+        {label}
+      </p>
+    </div>
+  );
+}
+
+export default function V3AuthLight({ className }: { className?: string }) {
+  return (
+    <div className={className || "bg-[var(--color\\/bg,white)] content-stretch flex flex-col h-[780px] items-start overflow-clip relative w-[360px]"} data-node-id="802:12845" data-name="v3 · AUTH 비밀번호 재설정 · Light">
+      <div className="bg-[var(--color\/bg,white)] content-stretch flex gap-[8px] h-[24px] items-center px-[16px] relative shrink-0 w-full" data-node-id="745:33214" data-name="system-status / light">
+        <p className="[word-break:break-word] font-['Noto_Sans_KR:Medium'] font-medium leading-[15px] relative shrink-0 text-[12px] text-[color:var(--text-primary,#0f172a)] whitespace-nowrap" data-node-id="I745:33214;89:957">
+          9:41
+        </p>
+        <div className="flex-[1_0_0] h-[16px] min-w-px relative" data-node-id="I745:33214;89:958" data-name="system-cutout-safe-space" />
+        <div className="content-stretch flex gap-[5px] h-[16px] items-center justify-center overflow-clip relative shrink-0" data-node-id="I745:33214;89:959" data-name="system-indicators">
+          <div className="relative shrink-0 size-[16px]" data-node-id="I745:33214;89:960" data-name="wifi">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgWifi} />
+          </div>
+          <div className="h-[16px] relative shrink-0 w-[14px]" data-node-id="I745:33214;89:962" data-name="mobile-signal">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgMobileSignal} />
+          </div>
+          <div className="bg-[var(--text-primary,#0f172a)] content-stretch flex h-[14px] items-center justify-center overflow-clip relative rounded-[7px] shrink-0 w-[28px]" data-node-id="I745:33214;89:967" data-name="battery">
+            <p className="[word-break:break-word] font-['Noto_Sans_KR:Bold'] font-bold leading-[9px] relative shrink-0 text-[6px] text-[color:var(--bg-canvas,#f4f6fb)] text-center whitespace-nowrap" data-node-id="I745:33214;89:968">
+              100
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="bg-[var(--color\/bg,white)] content-stretch flex gap-[4px] h-[56px] items-center px-[4px] relative shrink-0 w-full" data-node-id="744:3238" data-name="v3/TopBar">
+        <div className="content-stretch flex items-center justify-center overflow-clip relative shrink-0 size-[48px]" data-node-id="I744:3238;740:865" data-name="icon-btn · 뒤로">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I744:3238;740:866" data-name="뒤로">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={img} />
+          </div>
+        </div>
+        <p className="[word-break:break-word] flex-[1_0_0] font-['Noto_Sans_KR:Bold'] font-bold leading-[24px] min-w-px relative text-[16px] text-[color:var(--color\/text,#111418)] tracking-[-0.16px]" data-node-id="I744:3238;740:868">
+          비밀번호 재설정
+        </p>
+      </div>
+      <div className="content-stretch flex flex-[1_0_0] flex-col gap-[16px] items-start min-h-px overflow-clip pt-[24px] px-[16px] relative w-full" data-node-id="744:3246" data-name="body">
+        <div className="[word-break:break-word] content-stretch flex flex-col gap-[8px] items-start overflow-clip relative shrink-0 w-full" data-node-id="744:3247" data-name="headline">
+          <div className="font-['Noto_Sans_KR:Bold'] font-bold leading-[0] relative shrink-0 text-[22px] text-[color:var(--color\/text,#111418)] tracking-[-0.22px] w-full" data-node-id="744:3248">
+            <p className="leading-[30px] mb-0">새 비밀번호를</p>
+            <p className="leading-[30px]">설정해 주세요</p>
+          </div>
+          <p className="font-['Noto_Sans_KR:Regular'] font-normal leading-[22px] relative shrink-0 text-[14px] text-[color:var(--color\/text-sub,#5b6270)] tracking-[-0.14px] w-full" data-node-id="744:3249">
+            가입할 때와 같은 비밀번호 규칙을 적용해요.
+          </p>
+        </div>
+        <div className="content-stretch flex flex-col gap-[6px] items-start overflow-clip relative shrink-0 w-full" data-node-id="744:3250" data-name="field-group">
+          <div className="content-stretch flex flex-col gap-[6px] items-start relative shrink-0 w-full" data-node-id="744:3251" data-name="v3/TextField">
+            <p className="[word-break:break-word] font-['Noto_Sans_KR:Medium'] font-medium leading-[18px] relative shrink-0 text-[13px] text-[color:var(--color\/text,#111418)] tracking-[-0.13px] whitespace-nowrap" data-node-id="I744:3251;740:920">
+              새 비밀번호
+            </p>
+            <div className="bg-[var(--color\/surface-raised,white)] border border-[var(--color\/line-strong,#858c99)] border-solid content-stretch flex h-[52px] items-center overflow-clip px-[16px] relative rounded-[var(--radius\/sm,14px)] shrink-0 w-full" data-node-id="I744:3251;740:921" data-name="field">
+              <p className="[word-break:break-word] flex-[1_0_0] font-['Noto_Sans_KR:Regular'] font-normal leading-[22px] min-w-px relative text-[14px] text-[color:var(--color\/text,#111418)] tracking-[-0.14px]" data-node-id="I744:3251;740:922">
+                ••••••••••••
+              </p>
+            </div>
+          </div>
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Regular'] font-normal leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/text,#111418)] tracking-[-0.12px] w-full" data-node-id="744:3255">
+            ✓ 8~20자 영문·숫자·특수문자 조합
+          </p>
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Regular'] font-normal leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/text,#111418)] tracking-[-0.12px] w-full" data-node-id="744:3256">
+            ✓ 아이디와 다른 비밀번호
+          </p>
+        </div>
+        <div className="content-stretch flex flex-col gap-[6px] items-start overflow-clip relative shrink-0 w-full" data-node-id="744:3257" data-name="field-group">
+          <div className="content-stretch flex flex-col gap-[6px] items-start relative shrink-0 w-full" data-node-id="744:3258" data-name="v3/TextField">
+            <p className="[word-break:break-word] font-['Noto_Sans_KR:Medium'] font-medium leading-[18px] relative shrink-0 text-[13px] text-[color:var(--color\/text,#111418)] tracking-[-0.13px] whitespace-nowrap" data-node-id="I744:3258;740:920">
+              비밀번호 확인
+            </p>
+            <div className="bg-[var(--color\/surface-raised,white)] border border-[var(--color\/line-strong,#858c99)] border-solid content-stretch flex h-[52px] items-center overflow-clip px-[16px] relative rounded-[var(--radius\/sm,14px)] shrink-0 w-full" data-node-id="I744:3258;740:921" data-name="field">
+              <p className="[word-break:break-word] flex-[1_0_0] font-['Noto_Sans_KR:Regular'] font-normal leading-[22px] min-w-px relative text-[14px] text-[color:var(--color\/text,#111418)] tracking-[-0.14px]" data-node-id="I744:3258;740:922">
+                ••••••••••••
+              </p>
+            </div>
+          </div>
+          <p className="[word-break:break-word] font-['Noto_Sans_KR:Regular'] font-normal leading-[16px] relative shrink-0 text-[12px] text-[color:var(--color\/text,#111418)] tracking-[-0.12px] w-full" data-node-id="744:3262">
+            ✓ 비밀번호가 일치해요
+          </p>
+        </div>
+        <div className="flex-[1_0_0] min-h-px relative w-[10px]" data-node-id="744:3263" data-name="spacer" />
+      </div>
+      <div className="content-stretch flex flex-col items-center overflow-clip pb-[24px] pt-[12px] px-[16px] relative shrink-0 w-full" data-node-id="744:3264" data-name="bottom">
+        <V3Button className="bg-[var(--color\/point,#ff8c09)] content-stretch cursor-pointer flex h-[52px] items-center justify-center relative rounded-[var(--radius\/sm,14px)] shrink-0 w-full" label="비밀번호 저장" />
+      </div>
+    </div>
+  );
+}

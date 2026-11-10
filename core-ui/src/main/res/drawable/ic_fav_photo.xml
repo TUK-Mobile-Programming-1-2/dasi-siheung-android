@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma fav (사진 위) (03 탐색·신청). 색이 고정된 아이콘이라 tint 없이 그린다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <path
+        android:pathData="M14 23.9167C14 23.9167 5.25 18.55 3.15 13.1833C1.75 9.33333 4.2 5.25 8.4 5.25C10.7333 5.25 12.6 6.53333 14 8.4C15.4 6.53333 17.2667 5.25 19.6 5.25C23.8 5.25 26.25 9.33333 24.85 13.1833C22.75 18.55 14 23.9167 14 23.9167Z"
+        android:fillColor="#4C000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,102 @@
+{
+  "removed": [
+    {
+      "path": "docs/orchestration/archive/launch-figma-antigravity.json",
+      "sha256": "8fbd59f6c5b3be3339478a87a50b509e7c79733c2d69730b24a2b014d965930f",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/session-inventory.json",
+      "sha256": "faecb2a219629a7a19a047db5d50106480abc525ab923e437881a8b0d5b7a2d8",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-provider-antigravity.json",
+      "sha256": "138845f6a3c9b96e8775faef04ea538d37c5cb02ff923446a58ebb8da63ff64e",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-common-codex.json",
+      "sha256": "a7998518f65b2300a4960b7e71889e4f2ca5038652018ebdb6e21b5162c70996",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-provider-claude.json",
+      "sha256": "bdb9b8f7f2d2f3ce343e2bd953a01eb5866b206349482df7343172343c29dedf",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/ownership-delivery.json",
+      "sha256": "fad89260f59f46b8db31cf7a5e5639be682fd20528c3824fd4443629806b181f",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-provider-codex.json",
+      "sha256": "c39638ad984f8c23c1ef331b26dc889d82209d7a5ecad40f6e189bb15c161ac1",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/session-setup-receipts.json",
+      "sha256": "8bdb65d56d4726c3012d1de6bc959861f59f729f466b3fe1045c9f046e1910bb",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-figma-codex.json",
+      "sha256": "d6c98110bfaa999ee4455c2fe509c77356d5ece854bc71c084f7e4c2374e2333",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/pane-title-receipts.json",
+      "sha256": "a3563f1d557ca3195fa7234de8aabc3ce5398fad959c7d575dfbb365249b35db",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-documents-claude.json",
+      "sha256": "1936ef9eb628e54ade4e3839f8b99ae18fb1aabcfe47680c2024945fad51215f",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-common-antigravity.json",
+      "sha256": "64f7850b44c23f152cbcd024c7e8bea844be2b95d0e752c38cf400b6453a6815",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-documents-codex.json",
+      "sha256": "0969ba2ef7b2569c1341c7cf40a3fd5cd9c8648dd66ddef0eb444ea4aa22f987",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/session-policy-delivery.json",
+      "sha256": "44f366afbaab05f43967188c411913e09b5fb28a9a85ca9b2f68ada483dfb831",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-notion-codex.json",
+      "sha256": "1224c070000fb9512aef2bad1ac9759902e863639b6980fd35edd6d9fb433b21",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-common-claude.json",
+      "sha256": "d2c805ddb39fb83fab2f67cd3b832805bf6c2233e9454dd7f54684dbf35c3828",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/launch-notion-antigravity.json",
+      "sha256": "5e3b9b479c18441d2508c6d712460a69a15a4f21d888b2330483b7172bbe701b",
+      "reason": "Obsolete Oct23 terminal/launch/delivery receipt; no current guide reference, superseded by current roster and rollout receipts."
+    },
+    {
+      "path": "docs/orchestration/archive/handoff-template.json",
+      "reason": "Exact duplicate; retained operational template at docs/orchestration/handoff-template.json so current links resolve."
+    }
+  ],
+  "existingPendingDeletions": "Pre-existing pending deletions preserved except the operational handoff template restored intentionally to repair live guide links.",
+  "preserved": [
+    "QA/runtime/security evidence",
+    "API/product contracts",
+    "current ownership/branch/skills policies",
+    "checkpoints and handoff templates",
+    "model provenance"
+  ],
+  "operationalTemplate": "Retained/restored root template referenced by current guides"
+}

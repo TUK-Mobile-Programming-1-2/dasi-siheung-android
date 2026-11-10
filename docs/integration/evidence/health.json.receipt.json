@@ -1,0 +1,8 @@
+{
+  "url": "https://port-0-dasi-siheung-backend-mvi7gzqc5a140e65.sel3.cloudtype.app/actuator/health",
+  "fetchedAt": "2026-10-22T05:08:07.683977+00:00",
+  "method": "GET",
+  "status": 200,
+  "contentType": "application/json;charset=UTF-8",
+  "sha256": "b9613659d8f4412c778e34293d5b865fb188c5814379ee3bfb8c819432e70020"
+}
