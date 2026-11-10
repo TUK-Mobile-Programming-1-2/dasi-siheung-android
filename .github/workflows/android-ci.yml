@@ -8,6 +8,8 @@ name: Android CI
 # 다른 브랜치를 CI로 확인하고 싶으면 Actions 탭에서 "Run workflow"(workflow_dispatch)로 직접 돌린다.
 on:
   pull_request:
+    # ready_for_review: 초안을 건너뛴 PR이 초안을 벗어나면 다시 돌아야 한다(기본 타입에는 없다).
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main, integration]
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
