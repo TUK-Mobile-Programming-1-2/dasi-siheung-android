@@ -165,9 +165,11 @@ internal fun SkeletonPostRow(modifier: Modifier = Modifier) {
 
 /** 상세·글쓰기 공통: 첨부 사진 한 장 자리(radius/card). */
 @Composable
-internal fun PhotoBox(label: String, modifier: Modifier = Modifier) {
+internal fun PhotoBox(label: String, modifier: Modifier = Modifier, url: String? = null) {
     Box(
         modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(DsRadius.card)).background(Ds.colors.surface)
             .semantics { contentDescription = label },
-    )
+    ) {
+        if (url != null) coil3.compose.AsyncImage(model = url, contentDescription = label, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(180.dp))
+    }
 }

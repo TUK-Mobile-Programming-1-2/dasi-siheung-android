@@ -49,5 +49,5 @@ object ExploreDataModule {
     @Provides @Singleton fun reviewRepository(api: DasiApi, auth: TabAuthRepository): ReviewRepository = RemoteReviewRepository(api, auth)
 
     // 04 커뮤니티
-    @Provides @Singleton fun communityRepository(api: DasiApi, auth: TabAuthRepository): CommunityRepository = RemoteCommunityRepository(api, auth)
+    @Provides @Singleton fun communityRepository(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository): CommunityRepository = RemoteCommunityRepository(api, auth, context.contentResolver)
 }

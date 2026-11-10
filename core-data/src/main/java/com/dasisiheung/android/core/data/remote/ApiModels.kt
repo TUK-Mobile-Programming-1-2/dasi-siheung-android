@@ -269,7 +269,11 @@ data class PostSummaryDto(
     val commentCount: Int = 0,
     val viewCount: Int = 0,
     val createdAt: String? = null,
+    val thumbnailUrl: String? = null,
+    val contentPreview: String? = null,
 )
+
+@Serializable data class PostPhotoDto(val id: Long = 0, val url: String = "")
 
 @Serializable
 data class PostDetailDto(
@@ -283,6 +287,7 @@ data class PostDetailDto(
     val mine: Boolean = false,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    val photos: List<PostPhotoDto> = emptyList(),
 )
 
 
