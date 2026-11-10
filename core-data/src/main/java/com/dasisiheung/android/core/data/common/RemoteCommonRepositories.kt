@@ -267,12 +267,14 @@ class RemoteChatRepository(
     private val calls: AuthorizedCalls,
     private val conversations: RemoteConversations,
     private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
+    private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
         val origin = calls.identity()
         // A new message can move a conversation between page reads, and the list screen keys its rows by id.
         return completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
             .distinctBy { it.id }.map { it.toConversation(today()) }
+            .also { list -> badge?.set(list.sumOf { it.unread }) }
     }
 
     override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
@@ -295,6 +297,7 @@ class RemoteChatRepository(
         val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
         val origin = calls.identity()
         calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
+        badge?.refresh()
     }
 
     override suspend fun openForApplication(applicationId: String): Conversation {

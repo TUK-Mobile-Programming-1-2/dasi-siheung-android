@@ -95,6 +95,15 @@ class ChatListViewModel @Inject constructor(private val chat: ChatRepository, se
     init { reload() }
 
     fun reload() = viewModelScope.loadInto(_state) { chat.conversations() }
+
+    /** 화면 깜빡임 없이 목록(마지막 메시지 미리보기·안읽음 수)만 새로 맞춘다. 실패하면 지금 목록을 그대로 둔다. */
+    suspend fun refreshQuietly() {
+        try {
+            _state.value = LoadState.Loaded(chat.conversations())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+    }
     fun setFilter(f: ChatFilter) { _filter.value = f }
 }
 
@@ -110,6 +119,7 @@ internal fun unreadLabel(count: Int) = if (count > 99) "99+" else count.toString
 // ── COM-06 1:1 대화방 ───────────────────────────────────────
 
 const val CHAT_POLL_MS = 4000L
+const val CHAT_LIST_POLL_MS = 5000L
 
 @HiltViewModel
 class ChatRoomViewModel @Inject constructor(

@@ -87,6 +87,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         setContent {
             // Loading until a read succeeds; Unavailable after 3 s without one (audit S1). "다시 시도" bumps the attempt,
             // which creates a fresh holder and re-subscribes the read.

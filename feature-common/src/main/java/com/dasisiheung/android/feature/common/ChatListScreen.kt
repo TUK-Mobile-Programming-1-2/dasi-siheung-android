@@ -32,7 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.ui.Ds
@@ -62,6 +64,16 @@ fun ChatListScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val role by viewModel.role.collectAsStateWithLifecycle()
+    // 화면이 보이는 동안(대화방에서 돌아온 직후 포함) 목록을 주기적으로 새로 맞춘다.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.refreshQuietly()
+                kotlinx.coroutines.delay(CHAT_LIST_POLL_MS)
+            }
+        }
+    }
     ChatListContent(
         role = role,
         state = state,
