@@ -87,6 +87,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         setContent {
             // Loading until a read succeeds; Unavailable after 3 s without one (audit S1). "다시 시도" bumps the attempt,
             // which creates a fresh holder and re-subscribes the read.
@@ -114,7 +118,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
-                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish) { toLogin ->
+                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge) { toLogin ->
                             CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge)
                         } }
                         else -> when (val s = startup) {
@@ -142,8 +146,8 @@ internal object Routes {
  * ponytail: no tab bar or USR-01 yet (owned by other modules); they replace the toast when they join this graph.
  */
 @Composable
-private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
-    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit)
+private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, pendingConversation: String?, onPendingOpened: () -> Unit, unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
+    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit, pendingConversation, onPendingOpened, unreadBadge)
     if (identity.role == AccountRole.CREATOR) return creator(toLogin)
     val nav = rememberNavController()
     val context = LocalContext.current

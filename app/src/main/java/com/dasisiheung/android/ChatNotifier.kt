@@ -152,7 +152,12 @@ class ChatNotifier @Inject constructor(
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_TAG, c.id.hashCode(), n) }
+        // canPost() was true a moment ago, but the user can revoke the permission meanwhile; a failed post must never stop the poll.
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_TAG, c.id.hashCode(), n)
+        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
+        }
     }
 
     private fun createChannel() {

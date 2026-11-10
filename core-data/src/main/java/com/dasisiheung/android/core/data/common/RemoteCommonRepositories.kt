@@ -266,6 +266,7 @@ class RemoteNotificationSettingsRepository(
 class RemoteChatRepository(
     private val calls: AuthorizedCalls,
     private val conversations: RemoteConversations,
+    private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
     private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
@@ -273,6 +274,7 @@ class RemoteChatRepository(
         // A new message can move a conversation between page reads, and the list screen keys its rows by id.
         return completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
             .distinctBy { it.id }.map { it.toConversation(today()) }
+            .also { list -> badge?.set(list.sumOf { it.unread }) }
     }
 
     override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
@@ -295,6 +297,7 @@ class RemoteChatRepository(
         val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
         val origin = calls.identity()
         calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
+        badge?.refresh()
     }
 
     override suspend fun openForApplication(applicationId: String): Conversation {
@@ -339,6 +342,14 @@ internal fun ConversationResponse.toConversation(today: LocalDate) = Conversatio
 internal fun shortTime(raw: String, today: LocalDate): String =
     if (raw.startsWith(today.toString())) raw.drop(11).take(5) else raw.drop(5).take(5).replace('-', '.')
 
+private val BUILT_IN_FAQS = listOf(
+    Faq("신청은 언제 확정되나요?", "제공자가 신청을 승인하면 확정돼요. 같은 기간에 겹치는 다른 신청은 자동으로 마감 처리돼요."),
+    Faq("신청을 취소할 수 있나요?", "내 활동 > 신청 내역에서 신청을 취소할 수 있어요. 취소 사유를 함께 남겨 주세요."),
+    Faq("가격 협의는 어떻게 하나요?", "공간 상세에서 제공자에게 채팅으로 문의하면 대화방에서 가격을 제안하고 주고받을 수 있어요."),
+    Faq("후기는 어디서 쓰나요?", "이용이 끝난 신청은 내 활동 > 신청 내역에서 별점과 후기를 남길 수 있어요."),
+    Faq("사진 신고는 어떻게 하나요?", "공간·게시글·댓글·회원 화면의 ⋯ 메뉴에서 신고하면 증거 사진을 최대 5장까지 함께 보낼 수 있어요."),
+)
+
 /** Notices, reports and my reports exist on the server. FAQ, inquiry and blocking do not: those stay pending. */
 class RemoteSupportRepository(
     private val calls: AuthorizedCalls,
@@ -358,8 +369,8 @@ class RemoteSupportRepository(
         return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.date().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
     }
 
-    // No endpoint: refusing shows "could not load". An empty list would claim "you have no reports" right after one was sent.
-    override suspend fun faqs(): List<Faq> = throw PendingBackendException()
+    // The server has no FAQ endpoint (openapi3.yaml), so the app ships a short fixed list instead of failing to load.
+    override suspend fun faqs(): List<Faq> = BUILT_IN_FAQS
     override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
 
     /**
@@ -386,6 +397,8 @@ class RemoteSupportRepository(
         return MyReport(
             id = id.toString(), date = createdAt?.date().orEmpty(), title = "$kind · ${targetSummary ?: "삭제된 대상"}",
             result = listOfNotNull(reasonLabel, statusText).joinToString(" · "), status = shown,
+            targetKind = kind, targetTitle = targetSummary ?: "삭제된 대상", reason = reasonLabel.orEmpty(), detail = detail.orEmpty(),
+            reportedAt = createdAt?.let { it.take(16).replace('-', '.').replace('T', ' ') }.orEmpty(),
         )
     }
 

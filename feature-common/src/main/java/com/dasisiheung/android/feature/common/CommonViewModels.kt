@@ -95,6 +95,15 @@ class ChatListViewModel @Inject constructor(private val chat: ChatRepository, se
     init { reload() }
 
     fun reload() = viewModelScope.loadInto(_state) { chat.conversations() }
+
+    /** 화면 깜빡임 없이 목록(마지막 메시지 미리보기·안읽음 수)만 새로 맞춘다. 실패하면 지금 목록을 그대로 둔다. */
+    suspend fun refreshQuietly() {
+        try {
+            _state.value = LoadState.Loaded(chat.conversations())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+    }
     fun setFilter(f: ChatFilter) { _filter.value = f }
 }
 
@@ -104,12 +113,20 @@ internal fun List<Conversation>.filteredBy(f: ChatFilter) = when (f) {
     ChatFilter.CREATOR -> filter { it.counterpartRole == AccountRole.CREATOR }
 }
 
+/** 검색어가 대화 상대·공간 이름·마지막 메시지 중 하나에 들어 있는 대화만(대소문자 무시). 검색어가 비면 그대로. */
+internal fun List<Conversation>.matching(query: String): List<Conversation> {
+    val q = query.trim()
+    if (q.isEmpty()) return this
+    return filter { it.title.contains(q, ignoreCase = true) || it.context.contains(q, ignoreCase = true) || it.lastMessage.contains(q, ignoreCase = true) }
+}
+
 /** 안읽음 배지: 99 초과 시 '99+'. */
 internal fun unreadLabel(count: Int) = if (count > 99) "99+" else count.toString()
 
 // ── COM-06 1:1 대화방 ───────────────────────────────────────
 
 const val CHAT_POLL_MS = 4000L
+const val CHAT_LIST_POLL_MS = 5000L
 
 @HiltViewModel
 class ChatRoomViewModel @Inject constructor(
@@ -483,6 +500,19 @@ class MyReportsViewModel @Inject constructor(private val support: SupportReposit
     val state: StateFlow<LoadState<List<MyReport>>> = _state.asStateFlow()
     init { reload() }
     fun reload() = viewModelScope.loadInto(_state) { support.myReports() }
+}
+
+/** 내 신고 상세: 목록에서 누른 신고 한 건을 찾아 보여 준다. 없으면(null) '찾을 수 없어요'. */
+@HiltViewModel
+class MyReportDetailViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val support: SupportRepository,
+) : ViewModel() {
+    private val id: String = savedStateHandle[CommonRoutes.ARG_ID] ?: ""
+    private val _state = MutableStateFlow<LoadState<MyReport?>>(LoadState.Pending)
+    val state: StateFlow<LoadState<MyReport?>> = _state.asStateFlow()
+    init { reload() }
+    fun reload() = viewModelScope.loadInto(_state) { support.myReports().firstOrNull { it.id == id } }
 }
 
 @HiltViewModel
