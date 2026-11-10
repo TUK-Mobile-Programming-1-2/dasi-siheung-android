@@ -34,6 +34,8 @@ data class Post(
     val commentCount: Int,
     val tag: String? = null,
     val photoCount: Int = 0,
+    /** 서버에 올라간 사진 주소(상세에서만 채워진다). */
+    val photoUrls: List<String> = emptyList(),
     val emoji: String? = null,
     val placeholder: Pair<Long, Long>? = null,
     /** 내가 쓴 글이면 ⋯ 메뉴가 신고 대신 수정·삭제(POST 내 게시글 메뉴)다. */

@@ -113,6 +113,12 @@ interface DasiApi {
     @GET("api/v1/community/posts/{id}/comments")
     suspend fun comments(@Path("id") id: Long, @Query("page") page: Int = 0, @Query("size") size: Int = 100): ApiResult<PageDto<CommentDto>>
 
+    /** 글을 쓴 뒤 받은 글 번호로 사진을 올린다. 파트 이름은 files, 글당 최대 5장(JPG·PNG·WEBP 10MB). */
+    @Multipart
+    @POST("api/v1/community/posts/{id}/photos")
+    suspend fun addPostPhotos(@Path("id") id: Long, @Part files: List<MultipartBody.Part>): ApiResult<List<PostPhotoDto>>
+    @DELETE("api/v1/community/posts/{id}/photos/{photoId}") suspend fun deletePostPhoto(@Path("id") id: Long, @Path("photoId") photoId: Long): VoidResult
+
     @POST("api/v1/community/posts/{id}/comments") suspend fun writeComment(@Path("id") id: Long, @Body body: CommentRequest): ApiResult<CommentDto>
 
     // ───── 신고 ─────

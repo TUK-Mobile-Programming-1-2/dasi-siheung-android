@@ -181,7 +181,7 @@ class RemoteCommonRepositoriesTest {
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.requestPhoneCode("01012345678") } }
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.changePhone("01012345678", "123456") } }
         val support = support(s)
-        assertThrows(PendingBackendException::class.java) { runBlocking { support.faqs() } } // "no reports yet" would be false, not empty
+        assertTrue(runBlocking { support.faqs() }.isNotEmpty()) // no server endpoint: the built-in list is shown
         // myReports() now has a server endpoint: its contract is covered in RemoteMyReportsTest.
         assertThrows(PendingBackendException::class.java) { runBlocking { support.blockedUsers() } }
         assertThrows(PendingBackendException::class.java) { runBlocking { support.sendInquiry("계정", "x", 0) } }

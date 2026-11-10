@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import android.content.ContentResolver
+import kotlinx.coroutines.withContext
+import okhttp3.MultipartBody
 import java.time.LocalDate
 
 /*
@@ -101,6 +104,7 @@ internal object CommunityCategoryMap {
 class RemoteCommunityRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
+    private val resolver: ContentResolver? = null,
 ) : CommunityRepository {
     override val neighborhood = "시흥"
 
@@ -138,14 +142,25 @@ class RemoteCommunityRepository(
         return dto.toComment(post?.author?.id, myId)
     }
 
-    /** 서버 글은 분류·제목·내용만 담는다. 거래 방식·가격·사진·동네는 보내지 않는다. */
+    /** 글(분류·제목·내용)을 먼저 올린 뒤 새로 고른 사진(content://)을 글 번호로 올린다. 이미 올라간 사진(existing://)은 다시 올리지 않는다. */
     override suspend fun submit(draft: PostDraft): Post {
         val category = checkNotNull(draft.category) { "category" }
         val body = PostRequest(com.dasisiheung.android.core.data.remote.PostCategory.valueOf(CommunityCategoryMap.toServer(category)), draft.title.trim(), draft.body.trim())
+        // 글을 만들기 전에 사진을 먼저 읽어 형식·크기를 검사한다. 사진이 거절돼 글만 남는 일을 줄인다.
+        val files = withContext(Dispatchers.IO) {
+            val r = resolver
+            draft.photos.filter { it.startsWith("content://") }.take(PostDraft.PHOTO_MAX).map { uri ->
+                checkNotNull(r) { "photo upload needs a resolver" }
+                contentUriBody(r, uri, POST_PHOTO_TYPES, POST_PHOTO_MAX_BYTES)
+            }
+        }
         val dto = draft.editingId?.let { id -> ApiCall.call { api.editPost(id.toLong(), body) } }
             ?: ApiCall.call { api.writePost(body) }
         _revision.update { it + 1 }
-        return dto.toPost()
+        if (files.isEmpty()) return dto.toPost()
+        val parts = files.mapIndexed { i, f -> MultipartBody.Part.createFormData("files", "photo-$i", f) }
+        val uploaded = ApiCall.call { api.addPostPhotos(dto.id, parts) }
+        return dto.copy(photos = dto.photos + uploaded).toPost()
     }
 
     override suspend fun delete(postId: String) {
@@ -153,6 +168,9 @@ class RemoteCommunityRepository(
         _revision.update { it + 1 }
     }
 }
+
+private val POST_PHOTO_TYPES = setOf("image/jpeg", "image/png", "image/webp")
+private const val POST_PHOTO_MAX_BYTES = 10L * 1024 * 1024
 
 private fun PostSummaryDto.toPost(myId: Long?): Post = Post(
     id = id.toString(),
@@ -164,6 +182,7 @@ private fun PostSummaryDto.toPost(myId: Long?): Post = Post(
     author = author?.name.orEmpty(),
     postedAgo = createdAt.agoLabel(),
     commentCount = commentCount,
+    photoCount = if (thumbnailUrl.isNullOrBlank()) 0 else 1,
     mine = myId != null && author?.id == myId,
 )
 
@@ -177,6 +196,8 @@ private fun PostDetailDto.toPost(): Post = Post(
     author = author?.name.orEmpty(),
     postedAgo = createdAt.agoLabel(),
     commentCount = commentCount,
+    photoCount = photos.size,
+    photoUrls = photos.mapNotNull { ImageUrls.resolve(it.url) },
     mine = mine,
 )
 
