@@ -111,7 +111,7 @@ fun RoleSelectionRoute(onConfirmed: (UserRole) -> Unit, vm: RoleViewModel = hilt
     val error by vm.error.collectAsStateWithLifecycle()
     val confirmed by vm.confirmed.collectAsStateWithLifecycle()
     // Navigation is driven by state, so a recreated activity (new NavController) still moves on.
-    LaunchedEffect(confirmed) { confirmed?.let(onConfirmed) }
+    LaunchedEffect(confirmed) { confirmed?.let { onConfirmed(it); vm.consumed() } }
     RoleSelectionScreen(error = error, onStart = vm::confirm)
 }
 

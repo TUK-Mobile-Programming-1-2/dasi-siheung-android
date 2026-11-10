@@ -132,6 +132,17 @@ class AuthViewModelsTest {
         assertEquals(UserRole.PROVIDER, vm.confirmed.value)
     }
 
+    @Test fun roleConsumedLetsTheChooserBeUsedAgainAfterBack() = runTest(dispatcher) {
+        val roles = FakeRoles()
+        val vm = RoleViewModel(roles)
+        vm.confirm(UserRole.PROVIDER); runCurrent()
+        vm.consumed()
+        assertNull(vm.confirmed.value) // back to COM-00 must not navigate to login again on its own
+        vm.confirm(UserRole.CREATOR); runCurrent()
+        assertEquals(2, roles.calls)
+        assertEquals(UserRole.CREATOR, vm.confirmed.value)
+    }
+
     @Test fun roleSaveFailureShowsErrorAndAllowsRetry() = runTest(dispatcher) {
         val roles = FakeRoles().apply { error = java.io.IOException("disk") }
         val vm = RoleViewModel(roles)
