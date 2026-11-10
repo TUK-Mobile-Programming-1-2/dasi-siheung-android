@@ -50,6 +50,9 @@ class RoleViewModel @Inject constructor(private val roles: RoleStore) : ViewMode
             }
         }
     }
+
+    /** Called once the host has navigated, so returning to COM-00 with back shows the chooser instead of bouncing to login. */
+    fun consumed() { _confirmed.value = null }
 }
 
 /** What the app host knows about the stored COM-00 role at startup. */

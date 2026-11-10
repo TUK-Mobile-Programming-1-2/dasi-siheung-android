@@ -182,8 +182,8 @@ private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWi
         composable(Routes.ROLE) {
             RoleSelectionRoute(onConfirmed = {
                 confirmed = it
-                // Single top: a repeated callback can never stack a second login screen.
-                nav.navigate(Routes.EMAIL) { popUpTo(Routes.ROLE) { inclusive = true }; launchSingleTop = true }
+                // COM-00 stays below login so back returns to it. Single top: a repeated callback never stacks a second login.
+                nav.navigate(Routes.EMAIL) { launchSingleTop = true }
             })
         }
         composable(Routes.EMAIL) {

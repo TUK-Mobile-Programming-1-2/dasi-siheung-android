@@ -186,9 +186,10 @@ private fun Btn(
 ) {
     val shape = RoundedCornerShape(radius.dp)
     Box(
-        modifier.heightIn(min = maxOf(height, 48).dp).clip(shape).background(bg)
+        // alpha first: the button draws in its own layer, so one that appears when the state changes is drawn whole (issue #66).
+        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = maxOf(height, 48).dp).clip(shape).background(bg)
             .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = style, color = fg, textAlign = TextAlign.Center) }
@@ -481,8 +482,15 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
         Row(Modifier.fillMaxWidth().background(c.surfaceRaised).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
             .navigationBarsPadding().padding(16.dp, 12.dp, 16.dp, 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn("거절", c.surfaceRaised, c.text, Modifier.width(104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
-            Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
+            // The provider's turn to answer an offer: the answer buttons replace 승인하기 (disabled until agreed) so they show without scrolling.
+            val answering = r.negotiation == Negotiation.WaitingForProvider
+            Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (answering) 80.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
+            if (answering) {
+                val offer = state.offerToAnswer
+                Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
+                Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
+                    BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { vm.askAcceptOffer() }
+            } else Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
                 BodyBold, enabled = !state.submitting && blockedBy == null && !r.negotiating) { vm.askApprove() }
         }
     }
@@ -537,11 +545,10 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
     }
 }
 
-/** It is the provider's turn. Layout is provisional: no Figma node was checked for it. */
+/** It is the provider's turn; the 역제안/제안 수락 buttons are in the bottom bar. Layout is provisional: no Figma node was checked for it. */
 @Composable
 private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewModel) {
-    val offer = state.offerToAnswer
-    val pending = offer?.pendingAmount
+    val pending = state.offerToAnswer?.pendingAmount
     Text("신청자가 가격을 제안했어요. 합의해야 승인할 수 있어요", style = LabelBold, color = c.warning)
     when {
         pending != null -> KV("제안 금액", "${won.format(pending)}원", c)
@@ -550,10 +557,6 @@ private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewMo
             Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
         }
         else -> Text("제안 금액을 불러오고 있어요", style = DsType.caption, color = c.textSub)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), border = c.line, enabled = !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
-        Btn("제안 수락", c.point, c.onPoint, Modifier.weight(1f), enabled = !state.submitting && pending != null) { vm.askAcceptOffer() }
     }
 }
 
