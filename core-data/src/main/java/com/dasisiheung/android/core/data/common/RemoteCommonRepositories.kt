@@ -266,8 +266,8 @@ class RemoteNotificationSettingsRepository(
 class RemoteChatRepository(
     private val calls: AuthorizedCalls,
     private val conversations: RemoteConversations,
-    private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
     private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
+    private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
         val origin = calls.identity()
@@ -389,6 +389,8 @@ class RemoteSupportRepository(
         return MyReport(
             id = id.toString(), date = createdAt?.date().orEmpty(), title = "$kind · ${targetSummary ?: "삭제된 대상"}",
             result = listOfNotNull(reasonLabel, statusText).joinToString(" · "), status = shown,
+            targetKind = kind, targetTitle = targetSummary ?: "삭제된 대상", reason = reasonLabel.orEmpty(), detail = detail.orEmpty(),
+            reportedAt = createdAt?.let { it.take(16).replace('-', '.').replace('T', ' ') }.orEmpty(),
         )
     }
 

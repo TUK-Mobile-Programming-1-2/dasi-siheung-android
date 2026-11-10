@@ -162,7 +162,7 @@ internal fun SettingsContent(
                 subtitle = "이미지·지도 임시 파일",
                 value = formatBytes(cache),
                 divider = false,
-                onClick = { onClearCache { toast.show("캐시 데이터를 삭제했어요") } },
+                onClick = { dialog = DIALOG_CACHE },
             )
         }
         Group("개인정보·보안") {
@@ -203,6 +203,14 @@ internal fun SettingsContent(
             onConfirm = { dialog = null; onLogout(actions.onLoggedOut, logoutUnavailable) },
             onDismiss = { dialog = null },
         )
+        DIALOG_CACHE -> DsDialog(
+            title = "캐시 데이터를 삭제할까요?",
+            message = "저장된 이미지·임시 파일 ${formatBytes(cache)}가 지워져요. 로그인 정보와 내 데이터는 그대로예요.",
+            confirmLabel = "삭제",
+            destructive = true,
+            onConfirm = { dialog = null; onClearCache { toast.show("캐시 데이터를 삭제했어요") } },
+            onDismiss = { dialog = null },
+        )
         DIALOG_SWITCH -> if (other != null) DsDialog(
             title = if (other == AccountRole.PROVIDER) "공간 제공자 계정으로 전환할까요?" else "창작자 계정으로 전환할까요?",
             message = "지금 계정에서 로그아웃되고 ${if (other == AccountRole.PROVIDER) "공간 제공자" else "창작자"} 로그인 화면으로 이동해요. " +
@@ -217,6 +225,7 @@ internal fun SettingsContent(
 
 internal const val DIALOG_LOGOUT = "logout"
 internal const val DIALOG_SWITCH = "switch"
+internal const val DIALOG_CACHE = "cache"
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {

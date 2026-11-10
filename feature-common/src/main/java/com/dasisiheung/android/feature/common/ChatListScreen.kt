@@ -20,6 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.dasisiheung.android.core.ui.DsSearchBar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +62,6 @@ import com.dasisiheung.android.core.ui.R as UiR
 @Composable
 fun ChatListScreen(
     onOpenConversation: (String) -> Unit,
-    onSearch: () -> Unit,
     onBrowseSpaces: () -> Unit,
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
@@ -81,7 +85,6 @@ fun ChatListScreen(
         onFilter = viewModel::setFilter,
         onReload = { viewModel.reload() },
         onOpenConversation = onOpenConversation,
-        onSearch = onSearch,
         onBrowseSpaces = onBrowseSpaces,
     )
 }
@@ -95,12 +98,24 @@ internal fun ChatListContent(
     onFilter: (ChatFilter) -> Unit,
     onReload: () -> Unit,
     onOpenConversation: (String) -> Unit,
-    onSearch: () -> Unit,
     onBrowseSpaces: () -> Unit,
 ) {
+    // 검색: 대화 상대·공간 이름·마지막 메시지에서 찾는다. 불러온 목록 안에서 바로 걸러 보인다.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
-        DsTabHeader("채팅") {
-            DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = onSearch, iconSize = 22.dp)
+        if (searching) {
+            DsSearchBar(
+                value = query,
+                onValueChange = { query = it },
+                onSearch = {},
+                onClose = { searching = false; query = "" },
+                placeholder = "상대 이름·공간·메시지 검색",
+            )
+        } else {
+            DsTabHeader("채팅") {
+                DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = { searching = true }, iconSize = 22.dp)
+            }
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = DsSpace.gutter).padding(bottom = 8.dp),
@@ -121,8 +136,15 @@ internal fun ChatListContent(
                 onAction = onReload,
             )
             is LoadState.Loaded -> {
-                val list = s.data.filteredBy(filter)
-                if (list.isEmpty()) {
+                val list = s.data.filteredBy(filter).matching(query)
+                if (list.isEmpty() && query.isNotBlank()) {
+                    EmptyChats(
+                        title = "'${query.trim()}' 검색 결과가 없어요",
+                        message = "상대 이름, 공간 이름, 메시지 내용으로\n찾을 수 있어요.",
+                        action = "검색어 지우기",
+                        onAction = { query = "" },
+                    )
+                } else if (list.isEmpty()) {
                     val text = emptyChatText(role)
                     EmptyChats(title = text.title, message = text.message, action = text.action, onAction = onBrowseSpaces)
                 } else {
@@ -204,7 +226,7 @@ private fun EmptyChats(title: String, message: String, action: String?, onAction
 
 @Composable
 private fun ChatListPreview(state: LoadState<List<Conversation>>, filter: ChatFilter = ChatFilter.ALL) = PreviewTheme {
-    ChatListContent(AccountRole.CREATOR, state, filter, onFilter = {}, onReload = {}, onOpenConversation = {}, onSearch = {}, onBrowseSpaces = {})
+    ChatListContent(AccountRole.CREATOR, state, filter, onFilter = {}, onReload = {}, onOpenConversation = {}, onBrowseSpaces = {})
 }
 
 /** [COM-06 채팅 목록] */
