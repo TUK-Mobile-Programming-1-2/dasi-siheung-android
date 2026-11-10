@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.SessionSnapshot
+import com.dasisiheung.android.core.data.explore.InboxKind
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomNavigation
 import com.dasisiheung.android.core.ui.ProviderTabItem
@@ -30,6 +31,7 @@ import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.common.CommonNavigator
 import com.dasisiheung.android.feature.common.CommonRoutes
 import com.dasisiheung.android.feature.common.commonGraph
+import com.dasisiheung.android.feature.explore.InboxScreen
 import com.dasisiheung.android.feature.provider.ProviderRepository
 import com.dasisiheung.android.feature.provider.ProviderRoute
 import com.dasisiheung.android.feature.provider.ProviderTab
@@ -42,6 +44,7 @@ fun interface ProviderRepositories {
 }
 
 private const val PROVIDER_ROOT = "provider"
+private const val PROVIDER_INBOX = "provider/inbox"
 
 /** The common tab a route belongs to. */
 internal fun commonTabOf(route: String?): ProviderTabItem? = when (route) {
@@ -119,9 +122,17 @@ internal fun ProviderSignedInHost(
                         onExit = onExit,
                         onTabSelected = { tab -> showCommon(if (tab == ProviderTab.Chat) CommonRoutes.CHAT_LIST else CommonRoutes.MY) },
                         onOpenChat = { id -> nav.navigate(CommonRoutes.conversation(id)) },
+                        onOpenNotifications = { nav.navigate(PROVIDER_INBOX) { launchSingleTop = true } },
                         viewModel = providerViewModel(entry) { repositories.forIdentity(identity) },
                         bottomBar = null,
                     )
+                }
+                // 창작자와 같은 알림함(03 NOTI). 서버에 알림 목록 API가 생기면 InboxRepository만 바꾸면 된다.
+                composable(PROVIDER_INBOX) {
+                    InboxScreen(onBack = { nav.popBackStack() }, onOpen = { item ->
+                        if (item.kind == InboxKind.MESSAGE) nav.navigate(CommonRoutes.conversation(item.targetId))
+                        else exits?.openApplicationDetail?.invoke(item.targetId)
+                    })
                 }
                 commonGraph(nav, navigator)
             }
