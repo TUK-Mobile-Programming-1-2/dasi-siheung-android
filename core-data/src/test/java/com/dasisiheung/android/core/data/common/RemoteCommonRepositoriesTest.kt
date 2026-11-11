@@ -16,6 +16,7 @@ import com.dasisiheung.android.core.data.remote.Counterpart
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
 import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.RemoteFaqs
 import com.dasisiheung.android.core.data.remote.RemoteReports
 import com.dasisiheung.android.core.data.remote.UploadRejectedException
 import kotlinx.coroutines.CoroutineScope
@@ -181,7 +182,7 @@ class RemoteCommonRepositoriesTest {
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.requestPhoneCode("01012345678") } }
         assertThrows(PendingBackendException::class.java) { runBlocking { repo.changePhone("01012345678", "123456") } }
         val support = support(s)
-        assertThrows(PendingBackendException::class.java) { runBlocking { support.faqs() } } // "no reports yet" would be false, not empty
+        // faqs() now has a server endpoint: covered in faqsReturnsServerList().
         // myReports() now has a server endpoint: its contract is covered in RemoteMyReportsTest.
         assertThrows(PendingBackendException::class.java) { runBlocking { support.blockedUsers() } }
         assertThrows(PendingBackendException::class.java) { runBlocking { support.sendInquiry("계정", "x", 0) } }
@@ -359,7 +360,19 @@ class RemoteCommonRepositoriesTest {
 
     // ---- support ----
 
-    private fun support(s: ServerSession) = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()))
+    private fun support(s: ServerSession) = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()), RemoteFaqs(retrofit.create()))
+
+    @Test fun faqsReturnsServerList() {
+        val s = restored()
+        val support = support(s)
+        respond(200, """{"success":true,"data":[{"id":1,"category":"ACCOUNT","question":"질문1","answer":"답변1"},{"id":2,"category":"SPACE","question":"질문2","answer":"답변2"}]}""")
+        val result = runBlocking { support.faqs() }
+        val req = next()
+        assertEquals("/api/v1/faqs", req.target)
+        assertEquals(2, result.size)
+        assertEquals(Faq("질문1", "답변1", 1L, "ACCOUNT"), result[0])
+        assertEquals(Faq("질문2", "답변2", 2L, "SPACE"), result[1])
+    }
 
     @Test fun reportSendsServerCodesAndChatCannotSubmit() {
         val s = restored()

@@ -66,7 +66,7 @@ data class ChatMessage(
 
 data class Notice(val id: String, val tag: String, val title: String, val date: String, val body: List<String>)
 
-data class Faq(val question: String, val answer: String)
+data class Faq(val question: String, val answer: String, val id: Long = 0, val category: String? = null)
 
 /** [DISMISSED] and [UNKNOWN] come from the server only: an unrecognised status has no label, so no badge claims one. */
 enum class ReportStatus(val label: String) { REVIEWING("검토 중"), DONE("처리 완료"), DISMISSED("기각"), UNKNOWN("") }

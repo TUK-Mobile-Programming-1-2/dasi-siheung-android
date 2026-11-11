@@ -207,7 +207,7 @@ fun FaqScreen(onBack: () -> Unit, viewModel: FaqViewModel = hiltViewModel()) {
     FaqContent(state = state, onBack = onBack)
 }
 
-/** 서버에 FAQ 목록이 없어 지금은 읽기가 늘 실패한다. 다시 시도해도 소용없으니 준비 중이라고 알린다. */
+/** 등록된 질문이 없거나 읽기에 실패하면 준비 중이라고 알린다. */
 internal const val FAQ_PREPARING = "자주 묻는 질문은 아직 준비 중이에요."
 
 /** [FaqScreen]의 UI. [initialExpanded]번째 질문을 펼친 채로 시작한다(-1이면 모두 접힘). */

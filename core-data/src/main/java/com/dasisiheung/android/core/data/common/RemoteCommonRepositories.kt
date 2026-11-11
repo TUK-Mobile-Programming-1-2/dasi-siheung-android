@@ -18,11 +18,13 @@ import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_MAX_BYTES
 import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import com.dasisiheung.android.core.data.remote.ConversationResponse
+import com.dasisiheung.android.core.data.remote.FaqCategory
 import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
 import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.RemoteFaqs
 import com.dasisiheung.android.core.data.remote.MyReportResponse
 import com.dasisiheung.android.core.data.remote.RemoteReports
 import com.dasisiheung.android.core.data.remote.ReportReasonCode
@@ -339,11 +341,12 @@ internal fun ConversationResponse.toConversation(today: LocalDate) = Conversatio
 internal fun shortTime(raw: String, today: LocalDate): String =
     if (raw.startsWith(today.toString())) raw.drop(11).take(5) else raw.drop(5).take(5).replace('-', '.')
 
-/** Notices, reports and my reports exist on the server. FAQ, inquiry and blocking do not: those stay pending. */
+/** Notices, reports, my reports and FAQs exist on the server. Inquiry and blocking do not: those stay pending. */
 class RemoteSupportRepository(
     private val calls: AuthorizedCalls,
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
+    private val faqs: RemoteFaqs,
 ) : SupportRepository by PendingSupportRepository() {
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
@@ -358,8 +361,8 @@ class RemoteSupportRepository(
         return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.date().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
     }
 
-    // No endpoint: refusing shows "could not load". An empty list would claim "you have no reports" right after one was sent.
-    override suspend fun faqs(): List<Faq> = throw PendingBackendException()
+    override suspend fun faqs(): List<Faq> =
+        faqs.faqs().dataOrThrow().map { Faq(question = it.question, answer = it.answer, id = it.id, category = it.category) }
     override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
 
     /**
