@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
 import com.dasisiheung.android.core.ui.DsPrimaryButton
@@ -141,11 +140,6 @@ fun ProviderRoute(
     state.fileDeletion?.let { deletion -> FileDeletionDialog(deletion, viewModel) }
 }
 
-// v3 tokens that core-ui DsColors does not expose yet (color/success, color/warning, color/inactive).
-private val DsColors.dark get() = this == DarkDsColors
-private val DsColors.warning get() = if (dark) Color(0xFFF2C94C) else Color(0xFF8A5A00)
-private val DsColors.inactive get() = if (dark) Color(0xFF686F7C) else Color(0xFFC4C9D0)
-
 // Bold variants missing from DsType (Figma v3 Caption Bold / Label Bold / Subhead / Body Bold).
 private fun t(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = (-0.01).em)
@@ -156,6 +150,7 @@ internal val BodyBold = t(14, 22, FontWeight.Bold)
 
 private val won = NumberFormat.getInstance(Locale.KOREA)
 private val md = DateTimeFormatter.ofPattern("MM.dd")
+private val ymd = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 private fun SpaceRequest.period() = "${md.format(start)} ~ ${md.format(end)}"
 internal val PillShape = RoundedCornerShape(999.dp)
 
@@ -230,6 +225,9 @@ private fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel,
 @Composable
 private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onReviewRequests: () -> Unit) =
     StateBox(state, c, vm) {
+        val pendingCounts = remember(state.requests) {
+            state.requests.filter { it.status == RequestStatus.Pending }.groupingBy { it.spaceId }.eachCount()
+        }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -264,7 +262,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                 }
             }
             items(state.spaces, key = { it.id }) { space ->
-                SpaceCard(space, state.requests.count { it.spaceId == space.id && it.status == RequestStatus.Pending }, c, onReviewRequests,
+                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests,
                     enabled = !state.submitting && !state.detailLoading, onEdit = { vm.editSpace(space.id) }, onAction = { vm.askSpaceAction(space.id, it) })
             }
             item {
@@ -411,12 +409,12 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                     Text("${r.applicant} · 창작자", style = DsType.heading, color = c.text)
                     Text(r.activity, style = DsType.caption, color = c.textSub)
                 }
-                Pill("신규 접수", c.pointTint, c.pointText)
+                if (r.negotiating) Pill("가격 협의 중", c.pointTint, c.pointText) else Pill("신규 접수", c.pointTint, c.pointText)
             }
             Column(Modifier.padding(16.dp, 0.dp, 16.dp, 24.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 KV("공간", state.spaces.firstOrNull { it.id == r.spaceId }?.name.orEmpty(), c)
-                KV("희망 기간", "${r.start.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} ~ ${md.format(r.end)} (${r.end.toEpochDay() - r.start.toEpochDay() + 1}일)", c)
+                KV("희망 기간", "${r.start.format(ymd)} ~ ${md.format(r.end)} (${r.end.toEpochDay() - r.start.toEpochDay() + 1}일)", c)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Text(if (r.negotiating) "현재 협의 금액" else "최종 합의 금액", style = CaptionBold, color = c.text)
