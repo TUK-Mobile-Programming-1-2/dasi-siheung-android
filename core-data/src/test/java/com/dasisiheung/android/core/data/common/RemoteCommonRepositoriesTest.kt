@@ -374,6 +374,14 @@ class RemoteCommonRepositoriesTest {
         assertEquals(Faq("질문2", "답변2", 2L, "SPACE"), result[1])
     }
 
+    @Test fun faqsReturnsBuiltInWhenApiIsNull() {
+        val s = restored()
+        val support = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()), null)
+        val result = runBlocking { support.faqs() }
+        assertEquals(5, result.size)
+        assertEquals("신청은 언제 확정되나요?", result[0].question)
+    }
+
     @Test fun reportSendsServerCodesAndChatCannotSubmit() {
         val s = restored()
         val support = support(s)

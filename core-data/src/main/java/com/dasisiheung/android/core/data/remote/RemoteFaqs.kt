@@ -12,19 +12,20 @@ enum class FaqCategory { ACCOUNT, APPLICATION, SPACE, COMMUNITY, ETC }
 
 @Serializable
 data class FaqResponse(
-    val id: Long,
+    val id: Long = 0,
     val category: String? = null,
-    val question: String,
-    val answer: String,
+    val question: String? = null,
+    val answer: String? = null,
 ) {
     override fun toString() = "FaqResponse(id=$id, category=$category)"
 }
 
-interface RemoteFaqApi {
+/** Public: no login. The server returns every item at once, in the order the admin chose. */
+interface RemoteFaqsApi {
     @GET("api/v1/faqs")
-    suspend fun faqs(@Query("category") category: FaqCategory? = null): Response<Envelope<List<FaqResponse>>>
+    suspend fun list(@Query("category") category: String? = null): Response<Envelope<List<FaqResponse>>>
 }
 
-class RemoteFaqs(private val api: RemoteFaqApi) {
-    suspend fun faqs(category: FaqCategory? = null) = apiCall { api.faqs(category) }
+class RemoteFaqs(private val api: RemoteFaqsApi) {
+    suspend fun list(category: String? = null) = apiCall { api.list(category) }
 }
