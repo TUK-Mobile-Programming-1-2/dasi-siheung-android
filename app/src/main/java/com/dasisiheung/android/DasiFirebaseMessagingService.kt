@@ -34,11 +34,11 @@ class DasiFirebaseMessagingService : FirebaseMessagingService() {
             ?: ""
 
         if (body.isNotBlank() || title.isNotBlank()) {
-            showNotification(title, body)
+            showNotification(title, body, remoteMessage.data)
         }
     }
 
-    private fun showNotification(title: String, body: String) {
+    private fun showNotification(title: String, body: String, data: Map<String, String> = emptyMap()) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = CHANNEL_ID
 
@@ -55,6 +55,7 @@ class DasiFirebaseMessagingService : FirebaseMessagingService() {
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data.forEach { (key, value) -> putExtra(key, value) }
         }
         val pendingIntent = PendingIntent.getActivity(
             this, 0, intent,
@@ -70,7 +71,8 @@ class DasiFirebaseMessagingService : FirebaseMessagingService() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
 
-        manager.notify(System.currentTimeMillis().toInt(), notification)
+        val notificationId = (System.currentTimeMillis() % 100000).toInt() + 1
+        manager.notify(notificationId, notification)
     }
 
     companion object {

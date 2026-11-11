@@ -204,19 +204,24 @@ internal fun NoticeDetailContent(noticeId: String, state: LoadState<List<Notice>
 @Composable
 fun FaqScreen(onBack: () -> Unit, viewModel: FaqViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    FaqContent(state = state, onBack = onBack)
+    FaqContent(state = state, onBack = onBack, onRetry = viewModel::reload)
 }
 
-/** 등록된 질문이 없거나 읽기에 실패하면 준비 중이라고 알린다. */
+/** 등록된 질문이 없으면 준비 중이라고 알린다. */
 internal const val FAQ_PREPARING = "자주 묻는 질문은 아직 준비 중이에요."
 
 /** [FaqScreen]의 UI. [initialExpanded]번째 질문을 펼친 채로 시작한다(-1이면 모두 접힘). */
 @Composable
-internal fun FaqContent(state: LoadState<List<Faq>>, onBack: () -> Unit, initialExpanded: Int = 0) {
+internal fun FaqContent(
+    state: LoadState<List<Faq>>,
+    onBack: () -> Unit,
+    onRetry: (() -> Unit)? = null,
+    initialExpanded: Int = 0,
+) {
     var expanded by rememberSaveable { mutableIntStateOf(initialExpanded) }
     SubScreen(title = "자주 묻는 질문", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
-        LoadContent(state, failedText = FAQ_PREPARING) { list ->
+        LoadContent(state, onRetry = onRetry) { list ->
             if (list.isEmpty()) Text(FAQ_PREPARING, Modifier.padding(vertical = 24.dp), style = DsType.body, color = Ds.colors.textSub)
             list.forEachIndexed { i, faq ->
                 val open = expanded == i

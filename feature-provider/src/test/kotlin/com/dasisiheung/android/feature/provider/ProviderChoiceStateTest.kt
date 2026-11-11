@@ -73,7 +73,7 @@ class ProviderChoiceStateTest {
         assertEquals("fixture-a", vm.state.value.draft.buildingUseCode)
         gate.complete(Unit); advanceUntilIdle()
         assertEquals("fixture-a", submitted!!.buildingUseCode)
-        assertEquals(setOf("fixture-a"), submitted!!.facilityCodes)
+        assertEquals(setOf("fixture-a"), submitted.facilityCodes)
         assertFalse(vm.state.value.submitting)
     }
 }

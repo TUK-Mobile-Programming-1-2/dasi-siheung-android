@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.dasisiheung.android.core.ui.DarkDsColors
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
 import com.dasisiheung.android.core.ui.DsPrimaryButton
@@ -141,10 +140,6 @@ fun ProviderRoute(
     state.fileDeletion?.let { deletion -> FileDeletionDialog(deletion, viewModel) }
 }
 
-// v3 tokens that core-ui DsColors does not expose yet (color/success, color/warning, color/inactive).
-private val DsColors.dark get() = this == DarkDsColors
-private val DsColors.warning get() = if (dark) Color(0xFFF2C94C) else Color(0xFF8A5A00)
-private val DsColors.inactive get() = if (dark) Color(0xFF686F7C) else Color(0xFFC4C9D0)
 
 // Bold variants missing from DsType (Figma v3 Caption Bold / Label Bold / Subhead / Body Bold).
 private fun t(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
