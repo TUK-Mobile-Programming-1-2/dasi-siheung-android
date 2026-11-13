@@ -16,11 +16,13 @@ import javax.inject.Singleton
 @HiltAndroidApp
 class DasiApp : Application() {
     @Inject lateinit var chatNotifier: ChatNotifier
+    @Inject lateinit var pushTokens: PushTokenRegistrar
 
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.KAKAO_NATIVE_APP_KEY.isNotEmpty()) KakaoMapSdk.init(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
         chatNotifier.start(this)
+        pushTokens.start()
     }
 }
 

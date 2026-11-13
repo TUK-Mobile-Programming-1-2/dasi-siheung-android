@@ -55,7 +55,7 @@ class ChatNotifier @Inject constructor(
     private val seen = HashMap<String, Pair<Int, String>>()
 
     @Volatile private var startedActivities = 0
-    private val foreground get() = startedActivities > 0
+    val foreground get() = startedActivities > 0
 
     fun start(app: Application) {
         createChannel()
@@ -154,7 +154,8 @@ class ChatNotifier @Inject constructor(
             .build()
         // canPost() was true a moment ago, but the user can revoke the permission meanwhile; a failed post must never stop the poll.
         try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_TAG, c.id.hashCode(), n)
+            // 서버 푸시(FCM)와 같은 태그·번호(0)를 써서, 같은 대화방 알림이 두 번 뜨지 않고 하나로 교체된다.
+            NotificationManagerCompat.from(context).notify(conversationTag(c.id), 0, n)
         } catch (_: SecurityException) {
         } catch (_: RuntimeException) {
         }
@@ -169,8 +170,10 @@ class ChatNotifier @Inject constructor(
 
     companion object {
         const val EXTRA_CONVERSATION_ID = "conversationId"
-        private const val CHANNEL_ID = "chat"
-        private const val NOTIFICATION_TAG = "chat"
+        /** 서버가 채팅 푸시의 `channel_id`로 보내는 값과 같아야 한다. */
+        const val CHANNEL_ID = "chat"
+        /** 서버 푸시의 `android.notification.tag`("conversation-5")와 같은 규칙. */
+        fun conversationTag(conversationId: String) = "conversation-$conversationId"
         private const val POLL_MS = 15_000L
         private const val BADGE_POLL_MS = 10_000L
     }

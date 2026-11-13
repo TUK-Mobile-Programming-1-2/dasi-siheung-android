@@ -16,6 +16,10 @@ data class ApiResult<T>(val success: Boolean = false, val data: T? = null, val e
 /** 데이터 없이 성공만 알리는 응답(`data`가 null). */
 typealias VoidResult = ApiResult<JsonElement>
 
+/** FCM 등록 토큰(최대 512자). */
+@Serializable
+data class PushTokenRequest(val token: String)
+
 @Serializable
 data class ApiError(val code: String? = null, val message: String? = null, val fieldErrors: List<FieldErrorDto>? = null)
 

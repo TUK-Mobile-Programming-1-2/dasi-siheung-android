@@ -37,7 +37,8 @@ object CommonDataModule {
     @Provides @Singleton fun serverSessionInstance(
         @ApplicationContext context: Context,
         tokenStore: TokenStore,
-    ): ServerSession = serverSession(context) { tokens ->
+        pushTokens: com.dasisiheung.android.PushTokenRegistrar,
+    ): ServerSession = serverSession(context, beforeSignOut = { pushTokens.unregisterNow() }, onTokensChanged = { tokens ->
         if (tokens != null) {
             tokenStore.save(
                 StoredSession(
@@ -52,7 +53,7 @@ object CommonDataModule {
         } else {
             tokenStore.clear()
         }
-    }
+    })
     @Provides fun auth(session: ServerSession): AuthRepository = session
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
     @Provides fun authorizedCalls(session: ServerSession): AuthorizedCalls = session // for SessionAuthInterceptor

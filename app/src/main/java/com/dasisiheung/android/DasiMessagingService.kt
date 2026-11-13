@@ -1,0 +1,77 @@
+package com.dasisiheung.android
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+
+/**
+ * 서버가 FCM으로 보낸 푸시를 받는다(채팅 새 메시지, 공간 제공자에게 이용 신청 도착 등).
+ *
+ * 앱이 백그라운드·종료 상태이고 메시지에 `notification`(title·body)이 있으면 시스템이 알림을 직접 띄운다.
+ * 이 서비스는 앱이 화면에 떠 있을 때의 `notification` 메시지와 `data`만 있는 메시지를 알림으로 만든다.
+ * 서버(백엔드 PR #56) 채팅 푸시: notification{title=보낸 사람, body=앞 100자}, data{type=CHAT_MESSAGE, conversationId, messageId},
+ * android{channel_id=chat, tag=conversation-N}. 백그라운드에서는 시스템이 "chat" 채널로 띄우고, 탭하면 data가 인텐트 extra로 MainActivity에 전달된다.
+ * 수신 여부·방해금지 시간은 서버가 설정(`/members/me/notification-settings`)을 보고 지킨다.
+ */
+@AndroidEntryPoint
+class DasiMessagingService : FirebaseMessagingService() {
+    @Inject lateinit var registrar: PushTokenRegistrar
+    @Inject lateinit var chatNotifier: ChatNotifier
+
+    override fun onNewToken(token: String) = registrar.onNewToken(token)
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        val title = message.notification?.title ?: message.data["title"] ?: return
+        val body = message.notification?.body ?: message.data["body"].orEmpty()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val conversationId = message.data[ChatNotifier.EXTRA_CONVERSATION_ID]
+        // 채팅 푸시(type=CHAT_MESSAGE)는 앱이 화면에 있으면 목록·대화방이 바로 갱신되므로 알림을 띄우지 않는다.
+        val isChat = message.data["type"] == "CHAT_MESSAGE" || conversationId != null
+        if (isChat && chatNotifier.foreground) return
+        createChannel()
+        val open = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (conversationId != null) open.putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        val id = if (isChat) 0 else message.messageId.hashCode()
+        val pending = PendingIntent.getActivity(this, conversationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, if (isChat) ChatNotifier.CHANNEL_ID else CHANNEL_ID)
+            .setSmallIcon(com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try {
+            // 채팅은 ChatNotifier와 같은 태그·번호를 써서 폴링 알림과 겹치지 않고 교체된다.
+            NotificationManagerCompat.from(this).notify(if (conversationId != null) ChatNotifier.conversationTag(conversationId) else TAG, id, notification)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val channel = NotificationChannel(CHANNEL_ID, "알림", NotificationManager.IMPORTANCE_HIGH)
+            .apply { description = "이용 신청 도착·승인 등 서비스 알림" }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private companion object {
+        const val CHANNEL_ID = "general"
+        const val TAG = "push"
+    }
+}
