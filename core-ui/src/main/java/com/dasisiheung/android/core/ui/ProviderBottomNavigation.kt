@@ -14,7 +14,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 
 /** Provider tabs in Figma order (HST-00 bottom-nav 839:9984). Routing stays with the host. */
-enum class ProviderNavItem(val label: String, @DrawableRes val icon: Int) {
+enum class ProviderNavItem(val label: String, @get:DrawableRes val icon: Int) {
     MySpace("내 공간", R.drawable.ds_nav_my_space),
     Requests("받은 신청", R.drawable.ds_nav_requests),
     Chat("채팅", R.drawable.ds_nav_chat),

@@ -18,6 +18,7 @@ import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_MAX_BYTES
 import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import com.dasisiheung.android.core.data.remote.ConversationResponse
+import com.dasisiheung.android.core.data.remote.FaqCategory
 import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
@@ -376,7 +377,7 @@ class RemoteSupportRepository(
         val api = faqApi ?: return BUILT_IN_FAQS
         return api.list().dataOrThrow().mapNotNull { f ->
             val q = f.question?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-            Faq(q, f.answer.orEmpty())
+            Faq(q, f.answer.orEmpty(), f.id, f.category)
         }
     }
     override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()

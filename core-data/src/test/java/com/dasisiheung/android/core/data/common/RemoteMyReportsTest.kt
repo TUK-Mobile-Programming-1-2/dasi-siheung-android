@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.SessionTokens
 import com.dasisiheung.android.core.data.backendRetrofit
 import com.dasisiheung.android.core.data.remote.MyReportResponse
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
+import com.dasisiheung.android.core.data.remote.RemoteFaqs
 import com.dasisiheung.android.core.data.remote.RemoteReports
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ class RemoteMyReportsTest {
     private fun tokens() = """{"success":true,"data":{"tokenType":"Bearer","accessToken":"new-access","accessTokenExpiresIn":1800,"refreshToken":"new-refresh","refreshTokenExpiresIn":1209600,"member":{"id":7,"email":"x@example.com","name":"n","role":"USER"}}}"""
 
     private fun restored(): ServerSession = runBlocking { respond(200, profile()); session.restore(); session.verification?.join(); next(); session }
-    private fun support(s: ServerSession) = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()))
+    private fun support(s: ServerSession) = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()), RemoteFaqs(retrofit.create()))
 
     private fun row(
         id: Long, status: String = "PENDING", type: String = "SPACE", summary: String? = "정왕역 앞 코너 상가", reason: String = "FALSE_INFORMATION",

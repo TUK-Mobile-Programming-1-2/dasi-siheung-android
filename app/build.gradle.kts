@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// google-services.json is not in git: without it the app still builds, and push stays off.
+if (file("google-services.json").exists()) apply(plugin = libs.plugins.google.services.get().pluginId)
+
 android {
     // Development namespace only; not a confirmed Play application identity.
     namespace = "com.dasisiheung.android"
@@ -51,6 +54,9 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.hilt.android)
     implementation(libs.kakao.map)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.analytics)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
 }

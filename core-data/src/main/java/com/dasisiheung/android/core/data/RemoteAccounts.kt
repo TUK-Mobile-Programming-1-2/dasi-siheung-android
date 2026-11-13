@@ -36,6 +36,7 @@ import retrofit2.http.Part
     val push: Boolean, val chat: Boolean, val activity: Boolean, val favoriteSpace: Boolean, val marketing: Boolean,
     val dndEnabled: Boolean, val dndStartHour: Int, val dndEndHour: Int,
 )
+@Serializable data class PushTokenRequest(val token: String)
 @Serializable data class MemberSummary(val id: Long, val email: String, val name: String, val role: String) {
     override fun toString() = "MemberSummary(id=$id, redacted)"
 }
@@ -63,6 +64,12 @@ interface RemoteMemberApi {
     /** Replaces all of them; the reply is what was saved. */
     @PUT("api/v1/members/me/notification-settings")
     suspend fun updateNotificationSettings(@Header("Authorization") authorization: String, @Body request: NotificationSettingsBody): Response<Envelope<NotificationSettingsBody>>
+    /** 푸시 토큰 등록 (FCM 토큰 갱신 또는 로그인 시 등록) */
+    @PUT("api/v1/members/me/push-tokens")
+    suspend fun registerPushToken(@Header("Authorization") authorization: String, @Body request: PushTokenRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>>
+    /** 푸시 토큰 해제 (로그아웃 시 호출) */
+    @DELETE("api/v1/members/me/push-tokens")
+    suspend fun unregisterPushToken(@Header("Authorization") authorization: String): Response<Envelope<kotlinx.serialization.json.JsonElement>>
 }
 
 /** On a Retrofit built on [uploadHttp], like the other multipart calls. One photo in part `image`; it replaces the old one. */
