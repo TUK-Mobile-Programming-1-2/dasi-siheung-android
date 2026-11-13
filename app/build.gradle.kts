@@ -5,8 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.google.services)
 }
+
+// google-services.json is not in git: without it the app still builds, and push stays off.
+if (file("google-services.json").exists()) apply(plugin = libs.plugins.google.services.get().pluginId)
 
 android {
     // Development namespace only; not a confirmed Play application identity.

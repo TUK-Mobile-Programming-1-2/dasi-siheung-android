@@ -39,7 +39,7 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
         when {
             state.reviewsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
             state.reviewsError != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.reviewsError, color = c.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(state.reviewsError, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 TextButton(onClick = vm::loadReviews) { Text("다시 불러오기") }
             }
             else -> {
@@ -106,7 +106,7 @@ internal fun ProviderReplyScreen(state: ProviderUiState, id: String, vm: Provide
                     label = { Text("답글") }, supportingText = { Text("${state.replyText.length} / $MAX_REVIEW_REPLY") },
                     isError = state.replyError != null, modifier = Modifier.fillMaxWidth(), minLines = 4,
                 )
-                state.replyError?.let { Text(it, color = c.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                state.replyError?.let { Text(it, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 if (state.replyOutcomeUnknown) {
                     Button(onClick = vm::refreshReviewsAfterReply) { Text("목록에서 결과 확인") }
                 } else {

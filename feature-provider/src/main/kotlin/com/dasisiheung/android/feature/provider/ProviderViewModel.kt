@@ -409,6 +409,9 @@ class ProviderViewModel(
             try {
                 val detail = repo.request(id)
                 check(detail.id == id && detail.spaceId == row?.spaceId) { "request detail mismatch" }
+                if (detail.negotiation == Negotiation.WaitingForProvider && (detail.pendingOfferAmount == null || detail.listTotalPrice == null)) {
+                    throw IllegalStateException("negotiation detail missing pending amount or list total")
+                }
                 if (stillOpen()) _state.update { state ->
                     state.copy(reviewPlan = detail.plan.orEmpty(), reviewOffer = ReviewOffer(detail.negotiation, detail.pendingOfferAmount, detail.listTotalPrice), requests = state.requests.map {
                         // The detail is the newer read: its turn and amount must agree with the offer shown beside them.
