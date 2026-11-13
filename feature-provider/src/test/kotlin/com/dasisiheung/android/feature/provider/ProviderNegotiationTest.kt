@@ -94,6 +94,18 @@ class ProviderNegotiationTest {
         vm.askAcceptOffer(); assertEquals(ReviewConfirm.AcceptOffer, vm.confirm)
     }
 
+    @Test fun negotiationDetailMissingAmountsMarksReviewPlanFailed() = runTest(dispatcher) {
+        val missingPending = row(Negotiation.WaitingForProvider, pending = null)
+        val repoPending = Repo(FakeProviderRepository(0).apply { requests = listOf(missingPending) })
+        val vmPending = opened(repoPending)
+        assertTrue(vmPending.state.value.reviewPlanFailed)
+
+        val missingTotal = row(Negotiation.WaitingForProvider).copy(listTotalPrice = null)
+        val repoTotal = Repo(FakeProviderRepository(0).apply { requests = listOf(missingTotal) })
+        val vmTotal = opened(repoTotal)
+        assertTrue(vmTotal.state.value.reviewPlanFailed)
+    }
+
     @Test fun aCounterOfferIsValidatedBeforeItIsSent() = runTest(dispatcher) {
         val repo = repo(Negotiation.WaitingForProvider); val vm = opened(repo)
         vm.askCounterOffer()

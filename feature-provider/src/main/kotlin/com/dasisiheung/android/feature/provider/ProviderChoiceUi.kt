@@ -99,7 +99,7 @@ internal fun ProviderChoiceField(
         val showRetry = retry != null && !loaded && shown != ProviderChoiceState.Loading
         if (showRetry || selectedCodes.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (showRetry) TextButton(retry!!, Modifier.heightIn(min = 48.dp), enabled = enabled) {
+                if (showRetry) TextButton(retry, Modifier.heightIn(min = 48.dp), enabled = enabled) {
                     Text("다시 불러오기", style = DsType.captionMedium, color = colors.pointText)
                 }
                 if (selectedCodes.isNotEmpty()) TextButton(onClear, Modifier.heightIn(min = 48.dp), enabled = enabled) {
