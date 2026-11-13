@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +44,7 @@ import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.auth.EmailLoginRoute
+import com.dasisiheung.android.feature.auth.LaunchSplash
 import com.dasisiheung.android.feature.auth.RoleSelectionRoute
 import com.dasisiheung.android.feature.auth.SignupRoute
 import com.dasisiheung.android.feature.auth.StartupErrorScreen
@@ -102,6 +104,7 @@ class MainActivity : ComponentActivity() {
             val dark = mode.isDark(systemDark = isSystemInDarkTheme())
             // The stored identity is loaded before anything is shown, so a signed-in user never sees the login screen flash.
             var restored by remember { mutableStateOf(false) }
+            var splash by rememberSaveable { mutableStateOf(true) }
             LaunchedEffect(Unit) { session.restore(); restored = true }
             val identity by session.snapshot.collectAsStateWithLifecycle()
             DisposableEffect(dark) {
@@ -127,6 +130,11 @@ class MainActivity : ComponentActivity() {
                             // Only a successful read builds the auth graph; signup still needs a known/confirmed role.
                             is StartupRole.Known -> AuthNavHost(s.role, identity.expired, identity.withdrawn)
                         }
+                    }
+                    // COM-00 launch animation: plays once over the host while the session restores, then fades away.
+                    // Saveable, so a rotation does not replay it.
+                    AnimatedVisibility(splash, exit = fadeOut(tween(300))) {
+                        LaunchSplash(BuildConfig.VERSION_NAME) { splash = false }
                     }
                 }
             }
