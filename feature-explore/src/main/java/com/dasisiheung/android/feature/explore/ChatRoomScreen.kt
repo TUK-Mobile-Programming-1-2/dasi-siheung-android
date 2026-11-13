@@ -324,6 +324,17 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
     val c = Ds.colors
     val canSend = input.isNotBlank() && !blocked
     DsDivider()
+    // 차단한 상대: 입력줄 대신 안내를 보여 준다. 설정 > 차단한 사용자에서 풀면 다시 쓸 수 있다.
+    if (blocked) {
+        Box(
+            Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = DsSpace.gutter, vertical = 18.dp)
+                .semantics { contentDescription = "차단하여 메시지를 주고받을 수 없어요" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("차단하여 메시지를 주고받을 수 없어요", style = DsType.captionStrong, color = c.textSub, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

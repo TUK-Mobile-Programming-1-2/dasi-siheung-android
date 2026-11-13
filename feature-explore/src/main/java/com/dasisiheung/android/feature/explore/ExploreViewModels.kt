@@ -481,6 +481,8 @@ class ChatRoomViewModel @Inject constructor(
         viewModelScope.loadInto(_room) { rooms.room(id) }
         viewModelScope.launch {
             room.collect { s ->
+                // 이전에 차단한 상대면 들어오자마자 입력을 막는다.
+                if ((s as? LoadState.Loaded)?.data?.blocked == true) _blocked.value = true
                 val appId = (s as? LoadState.Loaded)?.data?.applicationId ?: return@collect
                 if (_application.value?.id != appId) _application.value = tryOrNull { applications.application(appId) }
             }
