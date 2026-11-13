@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.data.remote
 
 import com.dasisiheung.android.core.data.auth.AuthRepository
 import com.dasisiheung.android.core.data.auth.SessionState
+import com.dasisiheung.android.core.data.explore.AccountScoped
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
@@ -55,7 +56,7 @@ private const val SERVER_PAGE_MAX = 100
 class RemoteSpaceRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
-) : SpaceRepository {
+) : SpaceRepository, AccountScoped {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val favs = MutableStateFlow<Set<String>>(linkedSetOf())
     override val favorites: StateFlow<Set<String>> = favs.asStateFlow()
@@ -65,6 +66,12 @@ class RemoteSpaceRepository(
 
     private val recent = MutableStateFlow(emptyList<String>())
     override val recentSearches: StateFlow<List<String>> = recent.asStateFlow()
+
+    override fun clearAccountState() {
+        favoriteSummaries.clear()
+        favs.value = linkedSetOf()
+        recent.value = emptyList()
+    }
 
     init {
         scope.launch {
@@ -221,8 +228,10 @@ class RemoteSpaceRepository(
     override fun clearRecentSearches() { recent.value = emptyList() }
 }
 
-class RemoteApplicationRepository(private val api: DasiApi) : ApplicationRepository {
+class RemoteApplicationRepository(private val api: DasiApi) : ApplicationRepository, AccountScoped {
     private val _draft = MutableStateFlow<ApplicationDraft?>(null)
+
+    override fun clearAccountState() { _draft.value = null }
     override val draft: StateFlow<ApplicationDraft?> = _draft.asStateFlow()
 
     override fun startDraft(spaceId: String) {
@@ -315,9 +324,14 @@ class RemoteChatRoomRepository(
     private val api: DasiApi,
     private val badge: UnreadBadge,
     private val blocks: com.dasisiheung.android.core.data.common.LocalBlockList? = null,
-) : ChatRoomRepository {
+) : ChatRoomRepository, AccountScoped {
     private val conversations = HashMap<String, ConversationDto>()
     private val applicationIds = HashMap<Long, Long>()
+
+    override fun clearAccountState() {
+        conversations.clear()
+        applicationIds.clear()
+    }
 
     private suspend fun resolve(ref: String): ConversationDto {
         conversations[ref]?.let { return it }

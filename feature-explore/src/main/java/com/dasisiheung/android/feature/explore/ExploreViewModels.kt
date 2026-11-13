@@ -61,6 +61,14 @@ class SearchConditions @Inject constructor() {
     val dates = MutableStateFlow(defaultDates())
     val people = MutableStateFlow(20)
 
+    /** 로그아웃·계정 전환 때 이전 계정의 검색 조건을 비운다. */
+    fun reset() {
+        filter.value = SpaceFilter()
+        sort.value = SpaceSort.LATEST
+        dates.value = defaultDates()
+        people.value = 20
+    }
+
     private fun defaultDates(): Pair<LocalDate, LocalDate> {
         val sat = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
         return sat to sat.plusDays(2)
