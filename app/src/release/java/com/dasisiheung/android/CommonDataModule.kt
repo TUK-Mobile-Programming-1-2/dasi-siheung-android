@@ -39,11 +39,9 @@ object CommonDataModule {
         tokenStore: TokenStore,
         pushTokens: com.dasisiheung.android.PushTokenRegistrar,
     ): ServerSession = serverSession(context, beforeSignOut = { pushTokens.unregisterNow() }, onTokensChanged = { tokens ->
-        if (tokens != null) {
+        if (tokens != null) { // 토큰은 넘기지 않는다: 화면용 계정 정보만 복사
             tokenStore.save(
                 StoredSession(
-                    accessToken = tokens.accessToken,
-                    refreshToken = tokens.refreshToken,
                     memberId = tokens.memberId ?: 0L,
                     name = tokens.name.orEmpty(),
                     email = tokens.email.orEmpty(),

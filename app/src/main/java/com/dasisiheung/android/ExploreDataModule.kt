@@ -34,9 +34,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object ExploreDataModule {
-    @Provides @Singleton fun tokenStore(@ApplicationContext context: Context) = TokenStore(context)
-    @Provides @Singleton fun dasiApi(tokenStore: TokenStore): DasiApi = ApiClient.create(com.dasisiheung.android.core.data.BuildConfig.API_BASE_URL.trimEnd('/'), tokenStore)
-    @Provides @Singleton fun tabAuth(api: DasiApi, tokenStore: TokenStore) = TabAuthRepository(api, tokenStore)
+    @Provides @Singleton fun tokenStore() = TokenStore()
+    @Provides @Singleton fun dasiApi(calls: com.dasisiheung.android.core.data.AuthorizedCalls): DasiApi = ApiClient.create(com.dasisiheung.android.core.data.BuildConfig.API_BASE_URL.trimEnd('/'), calls)
+    @Provides @Singleton fun tabAuth(tokenStore: TokenStore) = TabAuthRepository(tokenStore)
     @Provides @Singleton fun unreadBadge(api: DasiApi) = UnreadBadge(api)
 
     // 03 탐색·신청
