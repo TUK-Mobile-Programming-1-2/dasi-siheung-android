@@ -49,6 +49,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +87,8 @@ enum class Term(val label: String, val required: Boolean, val viewable: Boolean)
 }
 
 enum class SignupStep(val label: String) { Terms("약관 동의"), Account("계정 정보"), Done("") }
+
+internal enum class SignupBackAction { Ignore, PreviousStep, ConfirmExit, Finish }
 
 data class SignupState(
     val step: SignupStep = SignupStep.Terms,
@@ -146,6 +151,15 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
         edit { it.copy(step = SignupStep.Terms, password = "", confirm = "", message = null) }
         return true
     }
+    /** Back from a covered/transitioning entry cannot mutate the draft or request exit. */
+    internal fun requestBack(active: Boolean): SignupBackAction {
+        if (!active || _state.value.submitting) return SignupBackAction.Ignore
+        return when (_state.value.step) {
+            SignupStep.Account -> { back(); SignupBackAction.PreviousStep }
+            SignupStep.Terms -> SignupBackAction.ConfirmExit
+            SignupStep.Done -> SignupBackAction.Finish
+        }
+    }
     // Input caps keep SavedStateHandle bounded (audit F5). Name and password allow max+1 so their errors still show.
     fun onEmail(v: String) { if (!_state.value.submitting) edit { it.copy(email = v.trim().take(254), message = null) } }
     fun onName(v: String) { if (!_state.value.submitting) edit { it.copy(name = v.take(31), message = null) } }
@@ -185,12 +199,37 @@ fun SignupRoute(
     /** Host-provided viewer for a term's real document; null keeps the built-in "not available yet" dialog. */
     onViewTerm: ((Term) -> Unit)? = null,
     vm: SignupViewModel = hiltViewModel(),
+    canInteract: () -> Boolean = { true },
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
-    val back = { if (!vm.back()) { if (s.step == SignupStep.Done) onFinished() else onExit() } }
-    androidx.activity.compose.BackHandler(onBack = back)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    var confirmingExit by rememberSaveable { mutableStateOf(false) }
+    val active = { canInteract() && lifecycle.currentState == Lifecycle.State.RESUMED }
+    val back = {
+        when (vm.requestBack(active())) {
+            SignupBackAction.ConfirmExit -> confirmingExit = true
+            SignupBackAction.Finish -> onFinished()
+            SignupBackAction.Ignore, SignupBackAction.PreviousStep -> Unit
+        }
+    }
+    // Read the observable lifecycle first. If canInteract() short-circuits this read while STARTED,
+    // Compose never observes ON_RESUME and the NavHost can pop signup instead of invoking this handler.
+    val resumed = lifecycleState == Lifecycle.State.RESUMED
+    androidx.activity.compose.BackHandler(enabled = resumed && canInteract(), onBack = back)
+    if (confirmingExit) {
+        AlertDialog(
+            onDismissRequest = { confirmingExit = false },
+            title = { Text("회원가입을 종료할까요?") },
+            text = { Text("종료하면 작성 중인 가입 정보가 사라져요.") },
+            confirmButton = { TextButton(onClick = {
+                if (active()) { confirmingExit = false; onExit() }
+            }) { Text("가입 종료") } },
+            dismissButton = { TextButton(onClick = { confirmingExit = false }) { Text("계속 가입하기") } },
+        )
+    }
     when (s.step) {
-        SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, { t -> if (t != null && onViewTerm != null) onViewTerm(t) else vm.view(t) }, onChangeRole, vm::next)
+        SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, { t -> if (t != null && onViewTerm != null) onViewTerm(t) else vm.view(t) }, { if (active()) onChangeRole() }, vm::next)
         SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone) { vm.submit(role) }
         SignupStep.Done -> DoneStep(s, role, onFinished)
     }

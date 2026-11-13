@@ -75,6 +75,7 @@ class SignupViewModelTest {
         val handle = SavedStateHandle(); account(handle = handle)
         val restored = SignupViewModel(FakeAuth(), handle).state.value
         assertEquals(SignupStep.Account, restored.step); assertEquals("이름", restored.name); assertEquals("0111234567", restored.phone)
+        assertEquals(Term.entries.toSet(), restored.agreed)
         assertEquals("creator-with-long-email@example.com", restored.email); assertEquals("", restored.password); assertEquals("", restored.confirm); assertFalse(restored.canSubmit)
         handle["signup_step"] = "Done"; assertEquals(SignupStep.Account, SignupViewModel(FakeAuth(), handle).state.value.step)
     }
@@ -88,6 +89,51 @@ class SignupViewModelTest {
         val vm = account(); assertTrue(vm.back()); assertEquals(SignupStep.Terms, vm.state.value.step)
         assertEquals("", vm.state.value.password); assertEquals("", vm.state.value.confirm); assertEquals("이름", vm.state.value.name)
         vm.next(); assertEquals(SignupStep.Account, vm.state.value.step); assertFalse(vm.state.value.canSubmit)
+    }
+
+    @Test fun returningToTermsForRoleChangeRetainsSafeDraftAndConsentOnRestore() {
+        val handle = SavedStateHandle()
+        val vm = account(handle = handle)
+        vm.back() // role-change action is on the terms step
+        val before = vm.state.value
+        val restored = SignupViewModel(FakeAuth(), handle).state.value
+        assertEquals(SignupStep.Terms, restored.step)
+        assertEquals(before.agreed, restored.agreed)
+        assertEquals(before.email, restored.email)
+        assertEquals(before.name, restored.name)
+        assertEquals(before.phone, restored.phone)
+        assertEquals("", restored.password)
+        assertEquals("", restored.confirm)
+    }
+
+    @Test fun outgoingAccountBackCannotChangeStepOrEraseDraft() {
+        val vm = account()
+        val before = vm.state.value
+        assertEquals(SignupBackAction.Ignore, vm.requestBack(active = false))
+        assertEquals(before, vm.state.value)
+        assertEquals(SignupBackAction.PreviousStep, vm.requestBack(active = true))
+        assertEquals(SignupStep.Terms, vm.state.value.step)
+        assertEquals(before.agreed, vm.state.value.agreed)
+        assertEquals(before.email, vm.state.value.email)
+        assertEquals("", vm.state.value.password)
+    }
+
+    @Test fun termsBackOnlyRequestsExitConfirmationWithoutDiscardingDraft() {
+        val vm = account().apply { back() }
+        val before = vm.state.value
+        assertEquals(SignupBackAction.Ignore, vm.requestBack(active = false))
+        repeat(2) { assertEquals(SignupBackAction.ConfirmExit, vm.requestBack(active = true)) }
+        assertEquals(before, vm.state.value)
+    }
+
+    @Test fun inFlightSignupBackCannotRequestExit() = runTest(dispatcher) {
+        val auth = FakeAuth().apply { gate = CompletableDeferred() }
+        val vm = account(auth)
+        vm.submit(UserRole.CREATOR); runCurrent()
+        assertEquals(SignupBackAction.Ignore, vm.requestBack(active = true))
+        assertEquals(SignupStep.Account, vm.state.value.step)
+        auth.gate!!.complete(Unit); runCurrent()
+        assertEquals(SignupBackAction.Finish, vm.requestBack(active = true))
     }
 
     /** R1: the role confirmed on COM-00 reaches signup even if the stored role has not been read successfully. */

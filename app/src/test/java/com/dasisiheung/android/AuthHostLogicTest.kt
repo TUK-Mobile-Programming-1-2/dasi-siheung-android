@@ -16,6 +16,7 @@ class AuthHostLogicTest {
 
     @Test fun authEntryRoutes() {
         assertEquals(Routes.EMAIL, authEntryRoute(UserRole.PROVIDER))
-        assertEquals(Routes.ROLE, authEntryRoute(null))
+        assertEquals(Routes.EMAIL, authEntryRoute(null))
+        assertEquals(Routes.EMAIL, authEntryRoute(UserRole.CREATOR))
     }
 }

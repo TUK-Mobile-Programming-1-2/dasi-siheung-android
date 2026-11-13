@@ -29,6 +29,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,17 +111,35 @@ fun StartupErrorScreen(onRetry: () -> Unit) {
 fun signupRole(confirmed: UserRole?, saved: UserRole?): UserRole? = confirmed ?: saved
 
 @Composable
-fun RoleSelectionRoute(onConfirmed: (UserRole) -> Unit, vm: RoleViewModel = hiltViewModel()) {
+fun RoleSelectionRoute(
+    onConfirmed: (UserRole) -> Unit, vm: RoleViewModel = hiltViewModel(),
+    onBack: (() -> Unit)? = null, initialRole: UserRole? = null,
+) {
     val error by vm.error.collectAsStateWithLifecycle()
     val confirmed by vm.confirmed.collectAsStateWithLifecycle()
-    // Navigation is driven by state, so a recreated activity (new NavController) still moves on.
-    LaunchedEffect(confirmed) { confirmed?.let { onConfirmed(it); vm.consumed() } }
-    RoleSelectionScreen(error = error, onStart = vm::confirm)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    val latestConfirmed by rememberUpdatedState(onConfirmed)
+    // Results arriving during a transition wait until this entry is fully resumed.
+    LaunchedEffect(confirmed, lifecycleState) {
+        if (lifecycle.currentState == Lifecycle.State.RESUMED) {
+            confirmed?.let { latestConfirmed(it); vm.consumed() }
+        }
+    }
+    val active = lifecycleState == Lifecycle.State.RESUMED
+    RoleSelectionScreen(error = error, onStart = {
+        if (lifecycle.currentState == Lifecycle.State.RESUMED) vm.confirm(it)
+    }, onBack = onBack?.let { back -> { if (lifecycle.currentState == Lifecycle.State.RESUMED) back() } },
+        initialRole = initialRole, backEnabled = active)
 }
 
 @Composable
-fun RoleSelectionScreen(error: String? = null, onStart: (UserRole) -> Unit) {
-    var role by rememberSaveable { mutableStateOf(UserRole.CREATOR) }
+fun RoleSelectionScreen(
+    error: String? = null, onStart: (UserRole) -> Unit,
+    onBack: (() -> Unit)? = null, initialRole: UserRole? = null, backEnabled: Boolean = true,
+) {
+    var role by rememberSaveable { mutableStateOf(initialRole ?: UserRole.CREATOR) }
+    androidx.activity.compose.BackHandler(enabled = onBack != null && backEnabled) { onBack?.invoke() }
     AuthScaffold(
         topPadding = 40,
         bottom = {
@@ -125,6 +147,7 @@ fun RoleSelectionScreen(error: String? = null, onStart: (UserRole) -> Unit) {
             Text("설정 > 계정 전환에서 언제든 바꿀 수 있어요", style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center)
         },
     ) {
+        onBack?.let { back -> androidx.compose.material3.TextButton(onClick = back) { Text("뒤로 가기") } }
         Headline("어떻게 이용하실 건가요?", "고른 유형에 맞는 화면으로 시작해요.\n나중에 설정에서 바꿀 수 있어요.")
         Spacer(Modifier.size(8.dp))
         RoleOption("창작자", "빈 공간을 찾아 전시·팝업·모임을 열어요", "공간 둘러보기 · 이용 신청 · 동네생활", role == UserRole.CREATOR) { role = UserRole.CREATOR }

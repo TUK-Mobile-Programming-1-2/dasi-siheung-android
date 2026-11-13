@@ -13,5 +13,6 @@ internal fun authRole(role: AccountRole?): UserRole? = when (role) {
     null -> null
 }
 
-/** Existing auth entry for logout / session expiry / account switch: login when the role is known, else the role chooser. */
-internal fun authEntryRoute(role: UserRole?): String = if (role == null) Routes.ROLE else Routes.EMAIL
+/** Login remains the entry even when no previous signup role exists. */
+@Suppress("UNUSED_PARAMETER")
+internal fun authEntryRoute(role: UserRole?): String = Routes.EMAIL
