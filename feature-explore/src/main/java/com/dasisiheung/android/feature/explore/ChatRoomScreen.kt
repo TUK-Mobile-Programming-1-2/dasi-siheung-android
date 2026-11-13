@@ -85,7 +85,8 @@ import com.dasisiheung.android.core.ui.WonVisualTransformation
 /** 대화방 밖으로 나가는 길. 신고(02 공통 COM-07)는 호스트가 연결한다. */
 data class ChatRoomActions(
     val onBack: () -> Unit,
-    val onReport: (roomId: String, title: String) -> Unit,
+    /** 신고 대상은 대화 상대(사용자). 서버 신고에 '채팅' 종류가 없어서 상대 회원을 신고한다. */
+    val onReport: (memberId: String, name: String) -> Unit,
     val onAgreementApplied: (applicationId: String, agreement: PriceAgreement) -> Unit,
     /** 대화방 위쪽 공간 배너를 누르면 그 공간의 상세로 간다. */
     val onOpenSpace: (spaceId: String) -> Unit = {},
@@ -193,7 +194,9 @@ internal fun ChatRoomContent(
         ChatOverlay.Menu -> DsBottomSheet(onDismiss = { overlay = null }, title = null) {
             SheetActionRow(UiR.drawable.ic_flag, "신고하기") {
                 overlay = null
-                r?.let { actions.onReport(it.id, it.title) }
+                val memberId = r?.counterpartId
+                if (r != null && memberId != null) actions.onReport(memberId, r.counterpartName.ifBlank { r.title })
+                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요")
             }
             SheetActionRow(UiR.drawable.ic_block, "차단하기", danger = true) { overlay = ChatOverlay.Block }
             Spacer(Modifier.height(12.dp))

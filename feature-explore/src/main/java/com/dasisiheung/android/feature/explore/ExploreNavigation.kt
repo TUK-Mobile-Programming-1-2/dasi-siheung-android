@@ -192,7 +192,7 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
         ChatRoomScreen(
             ChatRoomActions(
                 onBack = back,
-                onReport = { id, title -> out.openReport("chat", id, title) },
+                onReport = { memberId, name -> out.openReport("user", memberId, name) },
                 onAgreementApplied = { appId, agreement ->
                     nav.navigate(ExploreRoutes.done(DoneKind.PriceAgreed, appId, agreementSummary(agreement.price, agreement.condition)))
                 },
