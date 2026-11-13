@@ -22,6 +22,7 @@ import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
+import com.dasisiheung.android.core.data.remote.RemoteFaqs
 import com.dasisiheung.android.core.data.remote.RemoteConversations
 import com.dasisiheung.android.core.data.remote.MyReportResponse
 import com.dasisiheung.android.core.data.remote.RemoteReports
@@ -350,11 +351,12 @@ private val BUILT_IN_FAQS = listOf(
     Faq("사진 신고는 어떻게 하나요?", "공간·게시글·댓글·회원 화면의 ⋯ 메뉴에서 신고하면 증거 사진을 최대 5장까지 함께 보낼 수 있어요."),
 )
 
-/** Notices, reports and my reports exist on the server. FAQ, inquiry and blocking do not: those stay pending. */
+/** Notices, FAQ, reports and my reports exist on the server. Inquiry and blocking do not: those stay pending. */
 class RemoteSupportRepository(
     private val calls: AuthorizedCalls,
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
+    private val faqApi: RemoteFaqs? = null,
 ) : SupportRepository by PendingSupportRepository() {
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
@@ -369,8 +371,14 @@ class RemoteSupportRepository(
         return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.date().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
     }
 
-    // The server has no FAQ endpoint (openapi3.yaml), so the app ships a short fixed list instead of failing to load.
-    override suspend fun faqs(): List<Faq> = BUILT_IN_FAQS
+    // Public endpoint, admin order. A failure surfaces as an error instead of a made-up list; no client without the API keeps the built-in list.
+    override suspend fun faqs(): List<Faq> {
+        val api = faqApi ?: return BUILT_IN_FAQS
+        return api.list().dataOrThrow().mapNotNull { f ->
+            val q = f.question?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            Faq(q, f.answer.orEmpty())
+        }
+    }
     override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
 
     /**
