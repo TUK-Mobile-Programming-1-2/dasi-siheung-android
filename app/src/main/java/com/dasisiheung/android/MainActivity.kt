@@ -24,6 +24,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -150,6 +152,7 @@ class MainActivity : ComponentActivity() {
 
 internal object Routes {
     const val ROLE = "role"
+    const val CHANGE_ROLE = "signup/change-role"
     const val EMAIL = "login/email"
     const val SIGNUP = "signup"
 }
@@ -181,11 +184,12 @@ private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderReposi
 @Composable
 private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWithdrawn: Boolean) {
     val nav = rememberNavController()
-    // savedRole updates from DataStore after COM-00; start destination is fixed at first composition.
+    // Login stays first; choosing a signup role is a separate, explicit action.
     val start = remember { authEntryRoute(savedRole) }
     // The role confirmed on COM-00 in this session; signup never falls back to a default role (audit R1).
     var confirmed by rememberSaveable { mutableStateOf<UserRole?>(null) }
-    val role = signupRole(confirmed, savedRole)
+    // Capture a stable State in the graph builder; role publications must not rebuild the graph.
+    val roleState = rememberUpdatedState(signupRole(confirmed, savedRole))
     // 280 ms dissolve (0 ms when the user turned animations off). The opaque host in MainActivity stays under it.
     val transition = if (rememberReduceMotion()) 0 else 280
     NavHost(
@@ -193,27 +197,51 @@ private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWi
         enterTransition = { fadeIn(tween(transition)) }, exitTransition = { fadeOut(tween(transition)) },
         popEnterTransition = { fadeIn(tween(transition)) }, popExitTransition = { fadeOut(tween(transition)) },
     ) {
-        composable(Routes.ROLE) {
+        composable(Routes.ROLE) { entry ->
             RoleSelectionRoute(onConfirmed = {
-                confirmed = it
-                // COM-00 stays below login so back returns to it. Single top: a repeated callback never stacks a second login.
-                nav.navigate(Routes.EMAIL) { launchSingleTop = true }
-            })
+                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                    confirmed = it
+                    nav.navigate(Routes.SIGNUP) {
+                        popUpTo(Routes.ROLE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }, onBack = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack() })
         }
-        composable(Routes.EMAIL) {
-            EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } }, sessionExpired = sessionExpired, accountWithdrawn = accountWithdrawn)
+        composable(Routes.CHANGE_ROLE) { entry ->
+            // Keep the existing signup entry (and its ViewModel / safe draft) underneath the chooser.
+            RoleSelectionRoute(onConfirmed = {
+                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                    confirmed = it
+                    nav.popBackStack()
+                }
+            }, onBack = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack() }, initialRole = roleState.value)
         }
-        composable(Routes.SIGNUP) {
+        composable(Routes.EMAIL) { entry ->
+            EmailLoginRoute(onSignup = {
+                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.ROLE) { launchSingleTop = true }
+            }, sessionExpired = sessionExpired, accountWithdrawn = accountWithdrawn)
+        }
+        composable(Routes.SIGNUP) { entry ->
+            val role = roleState.value
             if (role == null) {
-                LaunchedEffect(Unit) { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } }
+                LaunchedEffect(Unit) { nav.navigate(Routes.ROLE) { popUpTo(Routes.SIGNUP) { inclusive = true }; launchSingleTop = true } }
                 return@composable
             }
             SignupRoute(
                 role = role,
-                onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
-                onExit = { nav.popBackStack(Routes.SIGNUP, inclusive = true) },
+                canInteract = { nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED },
+                onChangeRole = {
+                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.CHANGE_ROLE) { launchSingleTop = true }
+                },
+                onExit = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack(Routes.SIGNUP, inclusive = true) },
                 // Signup issues no tokens, so finishing always returns to the single email login root.
-                onFinished = { nav.navigate(Routes.EMAIL) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
+                onFinished = {
+                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.EMAIL) {
+                        popUpTo(Routes.EMAIL) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
     }
