@@ -357,6 +357,7 @@ class RemoteSupportRepository(
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
     private val faqApi: RemoteFaqs? = null,
+    private val blocks: LocalBlockList? = null,
 ) : SupportRepository by PendingSupportRepository() {
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
@@ -379,7 +380,10 @@ class RemoteSupportRepository(
             Faq(q, f.answer.orEmpty())
         }
     }
-    override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
+    /** 서버에 차단 API가 없어 이 기기에 저장한 목록을 보여 준다([LocalBlockList]). */
+    override suspend fun blockedUsers(): List<BlockedUser> = blocks?.all() ?: throw PendingBackendException()
+
+    override suspend fun unblock(userId: String) { (blocks ?: throw PendingBackendException()).unblock(userId) }
 
     /**
      * The caller's own reports, newest first, read from the server only: nothing is cached or kept locally. A failed page

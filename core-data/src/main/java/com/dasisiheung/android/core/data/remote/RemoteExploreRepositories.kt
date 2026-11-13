@@ -311,7 +311,11 @@ class RemoteInboxRepository : InboxRepository {
  * 1:1 대화방. 대화방 번호는 대화를 열어야 알 수 있어서, 공간 상세·신청에서는 "space-공간번호"로 가리키고
  * 여기서 처음 열 때 서버에 대화를 만든다(이미 있으면 그 대화). 대화 목록에서는 실제 번호가 온다.
  */
-class RemoteChatRoomRepository(private val api: DasiApi, private val badge: UnreadBadge) : ChatRoomRepository {
+class RemoteChatRoomRepository(
+    private val api: DasiApi,
+    private val badge: UnreadBadge,
+    private val blocks: com.dasisiheung.android.core.data.common.LocalBlockList? = null,
+) : ChatRoomRepository {
     private val conversations = HashMap<String, ConversationDto>()
     private val applicationIds = HashMap<Long, Long>()
 
@@ -355,6 +359,9 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
             spaceTitle = conv.spaceTitle,
             spaceThumbnailUrl = ImageUrls.resolve(conv.spaceThumbnailUrl),
             counterpartLastReadMessageId = conv.counterpartLastReadMessageId,
+            counterpartId = conv.counterpart?.id?.toString(),
+            counterpartName = conv.counterpart?.name.orEmpty(),
+            blocked = conv.counterpart?.id?.let { blocks?.isBlocked(it.toString()) } ?: false,
         )
     }
 
@@ -395,8 +402,11 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
         ApiCall.call { api.offer(appId, PriceOfferRequest(price, note.trim().ifEmpty { null })) }
     }
 
-    /** 서버에 차단 API가 없다. 화면에서만 차단 상태로 바뀐다. */
-    override suspend fun block(roomId: String) = Unit
+    /** 서버에 차단 API가 없다. 이 기기에 저장해 입력을 막고, 설정 > 차단한 사용자에 보여 준다. */
+    override suspend fun block(roomId: String) {
+        val counterpart = resolve(roomId).counterpart ?: throw ApiException(400, null, "차단할 상대를 찾지 못했어요.")
+        blocks?.block(counterpart.id.toString(), counterpart.name) ?: throw ApiException(400, null, "차단하지 못했어요.")
+    }
 }
 
 private fun MessageDto.toChatMessage(): ChatMessage {
