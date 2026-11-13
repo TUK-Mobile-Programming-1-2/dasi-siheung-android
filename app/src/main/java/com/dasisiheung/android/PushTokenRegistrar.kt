@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
@@ -36,15 +37,16 @@ import kotlin.coroutines.resume
 class PushTokenRegistrar @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tokens: TokenStore,
-    private val api: DasiApi,
+    // Provider: DasiApi → ServerSession → PushTokenRegistrar(로그아웃 직전 해제) 순환을 끊기 위해 처음 쓸 때 꺼낸다.
+    private val apiProvider: Provider<DasiApi>,
 ) {
+    private val api: DasiApi get() = apiProvider.get()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private companion object { const val TAG = "PushToken" }
 
-    /** 서버에 마지막으로 등록한 토큰과, 그때 쓴 액세스 토큰(로그아웃 뒤 해제용). */
+    /** 서버에 마지막으로 등록한 푸시 토큰. */
     private var registered: String? = null
-    private var lastAccess: String? = null
 
     fun start() {
         scope.launch {
@@ -56,7 +58,7 @@ class PushTokenRegistrar @Inject constructor(
 
     /** `FirebaseMessagingService.onNewToken`에서 부른다. */
     fun onNewToken(token: String) {
-        scope.launch { if (tokens.current != null) register(token) }
+        scope.launch { if (tokens.state.value is SessionState.LoggedIn) register(token) }
     }
 
     private suspend fun registerCurrent() {
@@ -66,12 +68,11 @@ class PushTokenRegistrar @Inject constructor(
 
     private suspend fun register(token: String) = lock.withLock {
         if (token.isBlank() || token.length > 512) return@withLock
-        val access = tokens.current?.accessToken ?: return@withLock
+        if (tokens.state.value !is SessionState.LoggedIn) return@withLock
         try {
             ApiCall.callUnit { api.registerPushToken(PushTokenRequest(token)) }
             Log.i(TAG, "푸시 토큰 등록 성공 (200)")
             registered = token
-            lastAccess = access
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -87,12 +88,10 @@ class PushTokenRegistrar @Inject constructor(
 
     private suspend fun unregister() = lock.withLock {
         val token = registered ?: return@withLock
-        val access = lastAccess
         registered = null
-        lastAccess = null
         try {
-            // 로그아웃으로 저장된 토큰이 이미 지워졌으므로 직전 액세스 토큰을 직접 붙인다.
-            ApiCall.callUnit { api.unregisterPushToken(token, access?.let { "Bearer $it" }) }
+            // 로그인 상태(로그아웃 직전)면 세션 토큰이 자동으로 붙는다. 이미 로그아웃됐다면 서버가 거절하고, 다음 로그인 때 토큰이 새 계정으로 옮겨진다.
+            ApiCall.callUnit { api.unregisterPushToken(token) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

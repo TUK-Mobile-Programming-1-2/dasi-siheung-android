@@ -33,7 +33,7 @@ interface DasiApi {
     /** 앱 시작·로그인 직후·토큰 갱신 때 호출. 같은 토큰을 반복해도 되고, 마지막 로그인 계정으로 옮겨진다. */
     @PUT("api/v1/members/me/push-tokens") suspend fun registerPushToken(@Body body: PushTokenRequest): VoidResult
     /** 로그아웃 전에 호출. 이미 없어도 200. */
-    @DELETE("api/v1/members/me/push-tokens") suspend fun unregisterPushToken(@Query("token") token: String, @Header("Authorization") authorization: String? = null): VoidResult
+    @DELETE("api/v1/members/me/push-tokens") suspend fun unregisterPushToken(@Query("token") token: String): VoidResult
 
     // ───── 공간 ─────
     @GET("api/v1/spaces")
