@@ -26,6 +26,7 @@ object CommonRoutes {
     const val FAQ = "common/faq"
     const val INQUIRY = "common/inquiry"
     const val MY_REPORTS = "common/reports"
+    const val MY_REPORT = "common/reports/{id}"
     const val DOC = "common/doc/{doc}"
     const val LICENSES = "common/licenses"
     const val LICENSE = "common/licenses/{kind}"
@@ -42,6 +43,7 @@ object CommonRoutes {
     fun account(withdraw: Boolean = false) = "common/account?withdraw=$withdraw"
     fun conversation(id: String) = "common/chats/${Uri.encode(id)}"
     fun notice(id: String) = "common/notices/$id"
+    fun myReport(id: String) = "common/reports/${Uri.encode(id)}"
     fun doc(doc: CommonDoc) = "common/doc/${doc.route}"
     fun license(kind: LicenseKind) = "common/licenses/${kind.route}"
 
@@ -109,7 +111,6 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
         val notConnected = { what: String -> Toast.makeText(context, "$what 아직 연결되지 않았어요", Toast.LENGTH_SHORT).show() }
         ChatListScreen(
             onOpenConversation = out.openConversation ?: { nav.navigate(CommonRoutes.conversation(it)) },
-            onSearch = out.openChatSearch ?: { notConnected("대화 검색은") },
             onBrowseSpaces = out.browseSpaces,
         )
     }
@@ -165,7 +166,8 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
     composable(CommonRoutes.NOTICE) { entry -> NoticeDetailScreen(entry.arguments?.getString("id").orEmpty(), onBack = back) }
     composable(CommonRoutes.FAQ) { FaqScreen(onBack = back) }
     composable(CommonRoutes.INQUIRY) { InquiryScreen(onBack = back) }
-    composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back) }
+    composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back, onOpen = { nav.navigate(CommonRoutes.myReport(it)) }) }
+    composable(CommonRoutes.MY_REPORT) { MyReportDetailScreen(onBack = back) }
     composable(CommonRoutes.DOC) { entry ->
         val doc = CommonDoc.entries.firstOrNull { it.route == entry.arguments?.getString("doc") } ?: CommonDoc.Terms
         DocumentScreen(doc, onBack = back)

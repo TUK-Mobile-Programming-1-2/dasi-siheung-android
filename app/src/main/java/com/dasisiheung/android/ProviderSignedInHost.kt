@@ -1,8 +1,17 @@
 package com.dasisiheung.android
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.runtime.LaunchedEffect
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +32,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.SessionSnapshot
+import com.dasisiheung.android.core.data.explore.InboxKind
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomNavigation
 import com.dasisiheung.android.core.ui.ProviderTabItem
@@ -30,6 +40,7 @@ import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.common.CommonNavigator
 import com.dasisiheung.android.feature.common.CommonRoutes
 import com.dasisiheung.android.feature.common.commonGraph
+import com.dasisiheung.android.feature.explore.InboxScreen
 import com.dasisiheung.android.feature.provider.ProviderRepository
 import com.dasisiheung.android.feature.provider.ProviderRoute
 import com.dasisiheung.android.feature.provider.ProviderTab
@@ -42,6 +53,7 @@ fun interface ProviderRepositories {
 }
 
 private const val PROVIDER_ROOT = "provider"
+private const val PROVIDER_INBOX = "provider/inbox"
 
 /** The common tab a route belongs to. */
 internal fun commonTabOf(route: String?): ProviderTabItem? = when (route) {
@@ -75,8 +87,18 @@ internal fun ProviderSignedInHost(
     repositories: ProviderRepositories,
     toLogin: (AccountRole?) -> Unit,
     onExit: () -> Unit,
+    pendingConversation: String? = null,
+    onPendingOpened: () -> Unit = {},
+    unreadBadge: UnreadBadge? = null,
 ) {
     val nav = rememberNavController()
+    // 채팅 알림을 눌러 들어왔으면 그 대화방을 연다.
+    LaunchedEffect(pendingConversation) {
+        if (pendingConversation != null) {
+            nav.navigate(CommonRoutes.conversation(pendingConversation))
+            onPendingOpened()
+        }
+    }
     val current by nav.currentBackStackEntryAsState()
     val root = remember(current) { runCatching { nav.getBackStackEntry(PROVIDER_ROOT) }.getOrNull() }
     val viewModel = root?.let { providerViewModel(it) { repositories.forIdentity(identity) } }
@@ -101,7 +123,25 @@ internal fun ProviderSignedInHost(
 
     val currentRoute = current?.destination?.route ?: PROVIDER_ROOT
     val activeTab = activeTabOf(currentRoute, providerState?.rootTab, providerState?.showsTabBar ?: true)
-    val transitionDuration = if (rememberReduceMotion()) 0 else 200
+    val reduceMotion = rememberReduceMotion()
+    val transitionDuration = if (reduceMotion) 0 else 300
+    // 하단 탭끼리 오갈 때는 페이드만, 그 밖의 화면 이동은 옆으로 살짝 밀리며 페이드한다.
+    val tabRoutes = remember { setOf(PROVIDER_ROOT, CommonRoutes.MY, CommonRoutes.CHAT_LIST) }
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.plain() =
+        reduceMotion || (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes)
+    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(transitionDuration, easing = FastOutSlowInEasing)
+    val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        if (plain()) fadeIn(tween(transitionDuration)) else fadeIn(tween(transitionDuration)) + slideInHorizontally(slideSpec) { it / 8 }
+    }
+    val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        if (plain()) fadeOut(tween(transitionDuration)) else fadeOut(tween(transitionDuration)) + slideOutHorizontally(slideSpec) { -it / 8 }
+    }
+    val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        if (plain()) fadeIn(tween(transitionDuration)) else fadeIn(tween(transitionDuration)) + slideInHorizontally(slideSpec) { -it / 8 }
+    }
+    val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        if (plain()) fadeOut(tween(transitionDuration)) else fadeOut(tween(transitionDuration)) + slideOutHorizontally(slideSpec) { it / 8 }
+    }
 
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
         // The bar owns the navigation-bar inset while shown, as in ProviderRoute.
@@ -109,19 +149,29 @@ internal fun ProviderSignedInHost(
             NavHost(
                 nav,
                 startDestination = PROVIDER_ROOT,
-                enterTransition = { fadeIn(tween(transitionDuration)) },
-                exitTransition = { fadeOut(tween(transitionDuration)) },
-                popEnterTransition = { fadeIn(tween(transitionDuration)) },
-                popExitTransition = { fadeOut(tween(transitionDuration)) },
+                enterTransition = enter,
+                exitTransition = exit,
+                popEnterTransition = popEnter,
+                popExitTransition = popExit,
+                predictivePopEnterTransition = { popEnter() },
+                predictivePopExitTransition = { popExit() },
             ) {
                 composable(PROVIDER_ROOT) { entry ->
                     ProviderRoute(
                         onExit = onExit,
                         onTabSelected = { tab -> showCommon(if (tab == ProviderTab.Chat) CommonRoutes.CHAT_LIST else CommonRoutes.MY) },
                         onOpenChat = { id -> nav.navigate(CommonRoutes.conversation(id)) },
+                        onOpenNotifications = { nav.navigate(PROVIDER_INBOX) { launchSingleTop = true } },
                         viewModel = providerViewModel(entry) { repositories.forIdentity(identity) },
                         bottomBar = null,
                     )
+                }
+                // 창작자와 같은 알림함(03 NOTI). 서버에 알림 목록 API가 생기면 InboxRepository만 바꾸면 된다.
+                composable(PROVIDER_INBOX) {
+                    InboxScreen(onBack = { nav.popBackStack() }, onOpen = { item ->
+                        if (item.kind == InboxKind.MESSAGE) nav.navigate(CommonRoutes.conversation(item.targetId))
+                        else exits?.openApplicationDetail?.invoke(item.targetId)
+                    })
                 }
                 commonGraph(nav, navigator)
             }
@@ -129,6 +179,7 @@ internal fun ProviderSignedInHost(
         if (activeTab != null) DsBottomNavigation(
             items = ProviderTabItem.entries,
             selected = activeTab,
+            badges = mapOf(ProviderTabItem.Chat to (unreadBadge?.count?.collectAsStateWithLifecycle()?.value ?: 0)),
             onSelected = { item ->
                 if (providerState?.submitting == true) return@DsBottomNavigation
                 when (item) {

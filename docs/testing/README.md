@@ -81,12 +81,12 @@ tools/qa/adb-ui.sh shot home     # qa-shots/home.png (커밋하지 않음)
 
 | 워크플로 | 언제 | 무엇 |
 | --- | --- | --- |
-| `android-ci.yml` | PR (main·test·integration·common·provider), main push. 문서만 바뀌면 건너뜀 | 단위 테스트, lint, debug·release 빌드 |
+| `android-ci.yml` | PR (main·integration 대상만, draft 제외), main push, 수동 실행(workflow_dispatch). 문서만 바뀌면 건너뜀. 포함 분 소진 시 test·common·provider PR은 로컬 검증 결과를 본문에 적는다 | 단위 테스트, lint, debug·release 빌드 |
 | `cross-platform-qa.yml` (integration) | PR (main·test·integration), main push, 수동 | 백엔드 계약 테스트 |
 
 - 디버그 APK 아티팩트는 integration·main으로 가는 PR과 main push에서만 올라가고 3일 보관합니다. 단위 테스트 리포트는 실패했을 때만 올라갑니다.
 - 비공개 저장소라 아티팩트 저장 공간이 약 500MB입니다. 2026-11-09에 APK가 4.4GB까지 쌓여 업로드가 막힌 적이 있습니다.
-- 지금 integration의 lint는 #38의 `ChatNotifier.kt:155` 오류 3건으로만 실패합니다.
+- 2026-11-10 기준 integration의 lint 오류는 0건입니다(경고 19건). `ChatNotifier.kt:155`의 마지막 MissingPermission은 #64에서 해결했습니다.
 
 ## 저장소 밖에 있는 것
 

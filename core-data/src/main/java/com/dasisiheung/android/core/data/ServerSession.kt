@@ -47,6 +47,7 @@ class ServerSession(
     private val authApi: RemoteAuthApi,
     private val memberApi: RemoteMemberApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val onTokensChanged: ((SessionTokens?) -> Unit)? = null,
 ) : AuthRepository, AuthenticatedSession, AuthorizedCalls {
     private val state = MutableStateFlow(SessionSnapshot(null, 0L))
     override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
@@ -90,6 +91,7 @@ class ServerSession(
             }
         }
         memberId = tokens?.memberId
+        onTokensChanged?.invoke(tokens)
     }
 
     override suspend fun login(email: String, password: String): AuthResult {
@@ -236,8 +238,12 @@ private fun ApiResult.Failure.toAuthResult(): AuthResult.Failed = when {
     else -> AuthResult.Failed(AuthFailure.UNKNOWN)
 }
 
-fun serverSession(context: Context, baseUrl: String = BuildConfig.API_BASE_URL): ServerSession {
+fun serverSession(
+    context: Context,
+    baseUrl: String = BuildConfig.API_BASE_URL,
+    onTokensChanged: ((SessionTokens?) -> Unit)? = null,
+): ServerSession {
     val retrofit = backendRetrofit(baseUrl, http)
     val store = EncryptedFileSessionStore(File(context.noBackupFilesDir, "session.bin")) { keystoreSessionKey() }
-    return ServerSession(store, retrofit.create(), retrofit.create())
+    return ServerSession(store, retrofit.create(), retrofit.create(), onTokensChanged = onTokensChanged)
 }

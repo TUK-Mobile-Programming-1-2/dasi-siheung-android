@@ -23,8 +23,8 @@ import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
-import com.dasisiheung.android.core.data.remote.RemoteConversations
 import com.dasisiheung.android.core.data.remote.RemoteFaqs
+import com.dasisiheung.android.core.data.remote.RemoteConversations
 import com.dasisiheung.android.core.data.remote.MyReportResponse
 import com.dasisiheung.android.core.data.remote.RemoteReports
 import com.dasisiheung.android.core.data.remote.ReportReasonCode
@@ -268,6 +268,7 @@ class RemoteNotificationSettingsRepository(
 class RemoteChatRepository(
     private val calls: AuthorizedCalls,
     private val conversations: RemoteConversations,
+    private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
     private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
@@ -275,6 +276,7 @@ class RemoteChatRepository(
         // A new message can move a conversation between page reads, and the list screen keys its rows by id.
         return completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
             .distinctBy { it.id }.map { it.toConversation(today()) }
+            .also { list -> badge?.set(list.sumOf { it.unread }) }
     }
 
     override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
@@ -297,6 +299,7 @@ class RemoteChatRepository(
         val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
         val origin = calls.identity()
         calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
+        badge?.refresh()
     }
 
     override suspend fun openForApplication(applicationId: String): Conversation {
@@ -403,6 +406,8 @@ class RemoteSupportRepository(
         return MyReport(
             id = id.toString(), date = createdAt?.date().orEmpty(), title = "$kind · ${targetSummary ?: "삭제된 대상"}",
             result = listOfNotNull(reasonLabel, statusText).joinToString(" · "), status = shown,
+            targetKind = kind, targetTitle = targetSummary ?: "삭제된 대상", reason = reasonLabel.orEmpty(), detail = detail.orEmpty(),
+            reportedAt = createdAt?.let { it.take(16).replace('-', '.').replace('T', ' ') }.orEmpty(),
         )
     }
 

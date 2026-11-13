@@ -1,0 +1,35 @@
+name: Cross-Platform QA Pipeline
+
+# 안드로이드 단위 테스트는 Android CI가 같은 명령으로 돌리므로 여기서는 백엔드 계약만 본다(Actions 분 절약).
+on:
+  pull_request:
+    branches: [main, test, integration]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 읽기 전용 토큰: 이 워크플로는 저장소에 쓰지 않는다.
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-qa-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-contract-tests:
+    name: 백엔드 API 계약 검증 (API Contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: API 계약 테스트 실행 (Node Test Runner)
+        run: node --test tests/api/contract_verification.test.mjs
