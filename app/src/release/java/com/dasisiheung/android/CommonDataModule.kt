@@ -37,7 +37,8 @@ object CommonDataModule {
     @Provides @Singleton fun serverSessionInstance(
         @ApplicationContext context: Context,
         tokenStore: TokenStore,
-    ): ServerSession = serverSession(context) { tokens ->
+        pushTokens: com.dasisiheung.android.PushTokenRegistrar,
+    ): ServerSession = serverSession(context, beforeSignOut = { pushTokens.unregisterNow() }, onTokensChanged = { tokens ->
         if (tokens != null) {
             tokenStore.save(
                 StoredSession(
@@ -52,7 +53,7 @@ object CommonDataModule {
         } else {
             tokenStore.clear()
         }
-    }
+    })
     @Provides fun auth(session: ServerSession): AuthRepository = session
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
     @Provides fun authorizedCalls(session: ServerSession): AuthorizedCalls = session // for SessionAuthInterceptor
@@ -63,7 +64,7 @@ object CommonDataModule {
         RemoteNotificationSettingsRepository(session, remote.members)
     @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote, badge: com.dasisiheung.android.core.data.remote.UnreadBadge): ChatRepository =
         RemoteChatRepository(session, remote.conversations, badge = badge)
-    @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs)
+    @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote, blocks: com.dasisiheung.android.core.data.common.LocalBlockList): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs, blocks)
     @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =
         RemotePhotoRecordRepository(session, remote.applications, context.contentResolver)
 }

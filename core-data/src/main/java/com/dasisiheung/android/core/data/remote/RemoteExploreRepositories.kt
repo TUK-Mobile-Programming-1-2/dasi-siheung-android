@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.data.remote
 
 import com.dasisiheung.android.core.data.auth.AuthRepository
 import com.dasisiheung.android.core.data.auth.SessionState
+import com.dasisiheung.android.core.data.explore.AccountScoped
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
@@ -55,7 +56,7 @@ private const val SERVER_PAGE_MAX = 100
 class RemoteSpaceRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
-) : SpaceRepository {
+) : SpaceRepository, AccountScoped {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val favs = MutableStateFlow<Set<String>>(linkedSetOf())
     override val favorites: StateFlow<Set<String>> = favs.asStateFlow()
@@ -65,6 +66,12 @@ class RemoteSpaceRepository(
 
     private val recent = MutableStateFlow(emptyList<String>())
     override val recentSearches: StateFlow<List<String>> = recent.asStateFlow()
+
+    override fun clearAccountState() {
+        favoriteSummaries.clear()
+        favs.value = linkedSetOf()
+        recent.value = emptyList()
+    }
 
     init {
         scope.launch {
@@ -221,8 +228,10 @@ class RemoteSpaceRepository(
     override fun clearRecentSearches() { recent.value = emptyList() }
 }
 
-class RemoteApplicationRepository(private val api: DasiApi) : ApplicationRepository {
+class RemoteApplicationRepository(private val api: DasiApi) : ApplicationRepository, AccountScoped {
     private val _draft = MutableStateFlow<ApplicationDraft?>(null)
+
+    override fun clearAccountState() { _draft.value = null }
     override val draft: StateFlow<ApplicationDraft?> = _draft.asStateFlow()
 
     override fun startDraft(spaceId: String) {
@@ -311,9 +320,18 @@ class RemoteInboxRepository : InboxRepository {
  * 1:1 대화방. 대화방 번호는 대화를 열어야 알 수 있어서, 공간 상세·신청에서는 "space-공간번호"로 가리키고
  * 여기서 처음 열 때 서버에 대화를 만든다(이미 있으면 그 대화). 대화 목록에서는 실제 번호가 온다.
  */
-class RemoteChatRoomRepository(private val api: DasiApi, private val badge: UnreadBadge) : ChatRoomRepository {
+class RemoteChatRoomRepository(
+    private val api: DasiApi,
+    private val badge: UnreadBadge,
+    private val blocks: com.dasisiheung.android.core.data.common.LocalBlockList? = null,
+) : ChatRoomRepository, AccountScoped {
     private val conversations = HashMap<String, ConversationDto>()
     private val applicationIds = HashMap<Long, Long>()
+
+    override fun clearAccountState() {
+        conversations.clear()
+        applicationIds.clear()
+    }
 
     private suspend fun resolve(ref: String): ConversationDto {
         conversations[ref]?.let { return it }
@@ -354,6 +372,10 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
             spaceId = conv.spaceId.takeIf { it != 0L }?.toString(),
             spaceTitle = conv.spaceTitle,
             spaceThumbnailUrl = ImageUrls.resolve(conv.spaceThumbnailUrl),
+            counterpartLastReadMessageId = conv.counterpartLastReadMessageId,
+            counterpartId = conv.counterpart?.id?.toString(),
+            counterpartName = conv.counterpart?.name.orEmpty(),
+            blocked = conv.counterpart?.id?.let { blocks?.isBlocked(it.toString()) } ?: false,
         )
     }
 
@@ -380,6 +402,13 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
         return list.map { it.toChatMessage() }
     }
 
+    /** 대화 목록을 다시 불러 상대의 읽음 위치만 꺼낸다(대화방 폴링 때 함께 부른다). */
+    override suspend fun counterpartLastRead(roomId: String): Long? {
+        val conv = resolve(roomId)
+        return ApiCall.call { api.conversations(size = SERVER_PAGE_MAX) }.content
+            .firstOrNull { it.id == conv.id }?.counterpartLastReadMessageId
+    }
+
     override suspend fun proposePrice(roomId: String, price: Int, note: String) {
         val conv = resolve(roomId)
         val appId = applicationIds[conv.id] ?: findApplication(conv.spaceId)?.id
@@ -387,8 +416,11 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
         ApiCall.call { api.offer(appId, PriceOfferRequest(price, note.trim().ifEmpty { null })) }
     }
 
-    /** 서버에 차단 API가 없다. 화면에서만 차단 상태로 바뀐다. */
-    override suspend fun block(roomId: String) = Unit
+    /** 서버에 차단 API가 없다. 이 기기에 저장해 입력을 막고, 설정 > 차단한 사용자에 보여 준다. */
+    override suspend fun block(roomId: String) {
+        val counterpart = resolve(roomId).counterpart ?: throw ApiException(400, null, "차단할 상대를 찾지 못했어요.")
+        blocks?.block(counterpart.id.toString(), counterpart.name) ?: throw ApiException(400, null, "차단하지 못했어요.")
+    }
 }
 
 private fun MessageDto.toChatMessage(): ChatMessage {
