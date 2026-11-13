@@ -37,9 +37,9 @@ import javax.inject.Singleton
 /**
  * 새 채팅 메시지를 휴대폰 알림으로 알려 준다.
  *
- * 서버(openapi3.yaml)에 푸시(FCM) 기기 등록 API가 없어서, 앱 프로세스가 살아 있는 동안 대화 목록을 주기적으로 불러
- * 안읽은 메시지가 늘었는지 본다. 앱이 화면에 떠 있을 때는 알림을 띄우지 않는다(목록·대화방이 바로 바뀐다).
- * 앱이 완전히 종료된 뒤에도 받으려면 서버가 FCM으로 푸시를 보내야 한다.
+ * 기본은 서버가 보내는 FCM 푸시([DasiMessagingService])다. 여기서는 푸시가 오지 않는 경우를 위한 보조로,
+ * 앱이 **백그라운드이고** 채팅 알림이 켜져 있고 알림 권한이 있을 때만 [POLL_MS]마다 대화 목록을 불러
+ * 안읽은 메시지가 늘었는지 본다. 앱이 화면에 떠 있을 때는 목록·대화방이 바로 바뀌므로 부르지 않는다.
  */
 @Singleton
 class ChatNotifier @Inject constructor(
@@ -92,15 +92,23 @@ class ChatNotifier @Inject constructor(
         }
     }
 
+    /** 알림을 띄울 수 있는 상태일 때만 대화 목록을 부른다. */
+    private fun shouldPoll() = !foreground && chatAllowed(settings.settings.value) && canPost()
+
     private suspend fun pollWhileLoggedIn() {
         var baseline = true
         while (scope.isActive) {
-            val list = tryOrNull { chat.conversations() }
-            if (list != null) {
-                // 처음 한 번은 지금 상태를 기억만 한다(이미 있던 안읽음으로 알림이 쏟아지지 않게).
-                if (!baseline) notifyNew(list)
-                remember(list)
-                baseline = false
+            if (shouldPoll()) {
+                val list = tryOrNull { chat.conversations() }
+                if (list != null) {
+                    // 처음 한 번은 지금 상태를 기억만 한다(이미 있던 안읽음으로 알림이 쏟아지지 않게).
+                    if (!baseline) notifyNew(list)
+                    remember(list)
+                    baseline = false
+                }
+            } else {
+                // 앱이 화면에 있거나 알림을 못 띄우는 동안은 부르지 않는다. 다시 시작할 때 지금 상태를 새로 기억한다.
+                baseline = true
             }
             delay(POLL_MS)
         }
@@ -157,7 +165,7 @@ class ChatNotifier @Inject constructor(
         const val CHANNEL_ID = "chat"
         /** 서버 푸시의 `android.notification.tag`("conversation-5")와 같은 규칙. */
         fun conversationTag(conversationId: String) = "conversation-$conversationId"
-        private const val POLL_MS = 15_000L
+        private const val POLL_MS = 60_000L
         private const val BADGE_POLL_MS = 10_000L
     }
 }
