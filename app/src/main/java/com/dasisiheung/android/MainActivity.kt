@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
             // The stored identity is loaded before anything is shown, so a signed-in user never sees the login screen flash.
             var restored by remember { mutableStateOf(false) }
             var splash by rememberSaveable { mutableStateOf(true) }
+            val splashState = remember { MutableTransitionState(splash) }.apply { targetState = splash }
             LaunchedEffect(Unit) { session.restore(); restored = true }
             val identity by session.snapshot.collectAsStateWithLifecycle()
             DisposableEffect(dark) {
@@ -119,6 +121,10 @@ class MainActivity : ComponentActivity() {
                 // screen-wide grey veil in dark mode. Also covers the DataStore-loading frame.
                 Box(Modifier.fillMaxSize().background(Ds.colors.bg)) {
                     when {
+                        // Until the splash (fade-out included) is gone the host is not composed at all: no hidden button,
+                        // field, TalkBack node or back callback exists, so back keeps the platform default. Session
+                        // restore and the role read above still run meanwhile.
+                        splashState.currentState || splashState.targetState -> Unit
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
                         identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge) { toLogin ->
@@ -131,9 +137,9 @@ class MainActivity : ComponentActivity() {
                             is StartupRole.Known -> AuthNavHost(s.role, identity.expired, identity.withdrawn)
                         }
                     }
-                    // COM-00 launch animation: plays once over the host while the session restores, then fades away.
-                    // Saveable, so a rotation does not replay it.
-                    AnimatedVisibility(splash, exit = fadeOut(tween(300))) {
+                    // COM-00 launch animation: plays once, then fades away. `splash` is saveable, so it never replays after
+                    // finishing; mid-play progress is restored inside LaunchSplash.
+                    AnimatedVisibility(splashState, exit = fadeOut(tween(300))) {
                         LaunchSplash(BuildConfig.VERSION_NAME) { splash = false }
                     }
                 }
