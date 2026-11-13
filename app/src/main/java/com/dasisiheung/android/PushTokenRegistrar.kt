@@ -1,6 +1,8 @@
 package com.dasisiheung.android
 
 import android.content.Context
+import android.util.Log
+import com.dasisiheung.android.core.data.remote.ApiException
 import com.dasisiheung.android.core.data.auth.SessionState
 import com.dasisiheung.android.core.data.auth.TokenStore
 import com.dasisiheung.android.core.data.remote.ApiCall
@@ -38,6 +40,7 @@ class PushTokenRegistrar @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
+    private companion object { const val TAG = "PushToken" }
 
     /** 서버에 마지막으로 등록한 토큰과, 그때 쓴 액세스 토큰(로그아웃 뒤 해제용). */
     private var registered: String? = null
@@ -66,12 +69,14 @@ class PushTokenRegistrar @Inject constructor(
         val access = tokens.current?.accessToken ?: return@withLock
         try {
             ApiCall.callUnit { api.registerPushToken(PushTokenRequest(token)) }
+            Log.i(TAG, "푸시 토큰 등록 성공 (200)")
             registered = token
             lastAccess = access
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // 네트워크·401 등: 다음 앱 시작이나 로그인 때 다시 등록한다.
+        } catch (e: Exception) {
+            // 네트워크·401 등: 다음 앱 시작이나 로그인 때 다시 등록한다. 원인 확인용으로 응답 코드를 남긴다.
+            Log.w(TAG, "푸시 토큰 등록 실패: ${describe(e)}")
         }
     }
 
@@ -90,9 +95,15 @@ class PushTokenRegistrar @Inject constructor(
             ApiCall.callUnit { api.unregisterPushToken(token, access?.let { "Bearer $it" }) }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // 해제하지 못해도 서버가 다음 로그인 때 토큰을 새 계정으로 옮긴다.
+            Log.w(TAG, "푸시 토큰 해제 실패: ${describe(e)}")
         }
+    }
+
+    private fun describe(e: Exception) = when (e) {
+        is ApiException -> "HTTP ${e.httpStatus} ${e.code.orEmpty()} ${e.message}"
+        else -> e.toString()
     }
 
     private suspend fun currentFcmToken(): String? {
