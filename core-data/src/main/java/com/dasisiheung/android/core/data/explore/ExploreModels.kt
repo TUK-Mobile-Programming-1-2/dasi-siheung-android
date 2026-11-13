@@ -232,4 +232,11 @@ data class ChatRoom(
     val spaceId: String? = null,
     val spaceTitle: String = "",
     val spaceThumbnailUrl: String? = null,
+    /** 상대가 마지막으로 읽은 메시지 번호. 내 메시지 중 이 번호 이하는 "읽음". null이면 표시하지 않는다. */
+    val counterpartLastReadMessageId: Long? = null,
+    /** 대화 상대(신고·차단 대상). 서버가 안 주면 null. */
+    val counterpartId: String? = null,
+    val counterpartName: String = "",
+    /** 이 기기에서 이 상대를 차단했는지. 차단했으면 입력줄이 막힌다. */
+    val blocked: Boolean = false,
 )

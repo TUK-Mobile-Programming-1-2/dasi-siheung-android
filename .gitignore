@@ -161,3 +161,6 @@ qa-shots/
 
 # 백엔드 제공 새 규격 사본(커밋 제외)
 docs/openapi3 (1).yaml
+
+# Firebase(FCM) 설정 파일
+google-services.json

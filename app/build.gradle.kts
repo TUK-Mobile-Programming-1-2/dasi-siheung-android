@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.kakao.map)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.kotlinx.serialization.json) // DasiApi의 VoidResult(JsonElement)를 app에서 호출하려면 필요
     implementation(libs.firebase.analytics)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)

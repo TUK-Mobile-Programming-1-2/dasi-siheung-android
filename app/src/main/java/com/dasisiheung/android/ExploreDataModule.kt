@@ -43,7 +43,9 @@ object ExploreDataModule {
     @Provides @Singleton fun spaceRepository(api: DasiApi, auth: TabAuthRepository): SpaceRepository = RemoteSpaceRepository(api, auth)
     @Provides @Singleton fun applicationRepository(api: DasiApi): ApplicationRepository = RemoteApplicationRepository(api)
     @Provides @Singleton fun inboxRepository(): InboxRepository = RemoteInboxRepository()
-    @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge): ChatRoomRepository = RemoteChatRoomRepository(api, badge)
+    @Provides @Singleton fun blockList(@ApplicationContext context: Context, tokenStore: TokenStore) =
+        com.dasisiheung.android.core.data.common.LocalBlockList(context) { (tokenStore.state.value as? com.dasisiheung.android.core.data.auth.SessionState.LoggedIn)?.memberId ?: 0L }
+    @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge, blocks: com.dasisiheung.android.core.data.common.LocalBlockList): ChatRoomRepository = RemoteChatRoomRepository(api, badge, blocks)
 
     // 05 내 활동(후기). 신청 내역·찜한 공간은 03 저장소를 같이 쓴다.
     @Provides @Singleton fun reviewRepository(api: DasiApi, auth: TabAuthRepository): ReviewRepository = RemoteReviewRepository(api, auth)

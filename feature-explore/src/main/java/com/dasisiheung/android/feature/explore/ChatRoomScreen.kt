@@ -85,7 +85,8 @@ import com.dasisiheung.android.core.ui.WonVisualTransformation
 /** 대화방 밖으로 나가는 길. 신고(02 공통 COM-07)는 호스트가 연결한다. */
 data class ChatRoomActions(
     val onBack: () -> Unit,
-    val onReport: (roomId: String, title: String) -> Unit,
+    /** 신고 대상은 대화 상대(사용자). 서버 신고에 '채팅' 종류가 없어서 상대 회원을 신고한다. */
+    val onReport: (memberId: String, name: String) -> Unit,
     val onAgreementApplied: (applicationId: String, agreement: PriceAgreement) -> Unit,
     /** 대화방 위쪽 공간 배너를 누르면 그 공간의 상세로 간다. */
     val onOpenSpace: (spaceId: String) -> Unit = {},
@@ -193,7 +194,9 @@ internal fun ChatRoomContent(
         ChatOverlay.Menu -> DsBottomSheet(onDismiss = { overlay = null }, title = null) {
             SheetActionRow(UiR.drawable.ic_flag, "신고하기") {
                 overlay = null
-                r?.let { actions.onReport(it.id, it.title) }
+                val memberId = r?.counterpartId
+                if (r != null && memberId != null) actions.onReport(memberId, r.counterpartName.ifBlank { r.title })
+                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요")
             }
             SheetActionRow(UiR.drawable.ic_block, "차단하기", danger = true) { overlay = ChatOverlay.Block }
             Spacer(Modifier.height(12.dp))
@@ -257,7 +260,9 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
         // 메시지가 적어도 입력줄 바로 위에 붙도록 아래 정렬.
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
     ) {
-        items(room.messages.asReversed(), key = { it.id }) { Bubble(it) }
+        items(room.messages.asReversed(), key = { it.id }) { m ->
+            Bubble(m, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
+        }
         item(key = "date") {
             Text(room.date, style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
@@ -266,17 +271,21 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
 
 /** 말풍선 하나. 내 메시지는 오른쪽 주황, 상대 메시지는 왼쪽 회색. 시간은 말풍선 바깥 아래. */
 @Composable
-private fun Bubble(m: ChatMessage) {
+private fun Bubble(m: ChatMessage, read: Boolean = false) {
     val c = Ds.colors
     val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.text}, ${m.time}"
+            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.text}, ${m.time}${if (read) ", 읽음" else ""}"
         },
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (m.mine) Alignment.End else Alignment.Start),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (m.mine) Text(m.time, style = DsType.caption, color = c.textSub)
+        if (m.mine) Column(horizontalAlignment = Alignment.End) {
+            // 상대가 읽은 내 메시지에는 시간 위에 "읽음"을 붙인다(카톡의 숫자 1 대신).
+            if (read) Text("읽음", style = DsType.caption, color = c.point)
+            Text(m.time, style = DsType.caption, color = c.textSub)
+        }
         Box(
             Modifier.widthIn(max = 256.dp).weight(1f, fill = false).clip(shape)
                 .background(if (m.mine) c.point else c.surface).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -315,6 +324,17 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
     val c = Ds.colors
     val canSend = input.isNotBlank() && !blocked
     DsDivider()
+    // 차단한 상대: 입력줄 대신 안내를 보여 준다. 설정 > 차단한 사용자에서 풀면 다시 쓸 수 있다.
+    if (blocked) {
+        Box(
+            Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = DsSpace.gutter, vertical = 18.dp)
+                .semantics { contentDescription = "차단하여 메시지를 주고받을 수 없어요" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("차단하여 메시지를 주고받을 수 없어요", style = DsType.captionStrong, color = c.textSub, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

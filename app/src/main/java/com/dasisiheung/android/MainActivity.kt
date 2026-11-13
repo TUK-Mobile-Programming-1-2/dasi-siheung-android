@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var activityTabSelector: com.dasisiheung.android.feature.activity.ActivityTabSelector
     @Inject lateinit var searchConditions: com.dasisiheung.android.feature.explore.SearchConditions
     @Inject lateinit var unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge
+    @Inject lateinit var accountCleaner: AccountStateCleaner
 
     /** 채팅 알림으로 들어온 대화방 id. 열고 나면 비운다. */
     private var pendingConversation by mutableStateOf<String?>(null)
@@ -92,6 +93,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        // 계정이 바뀌면 이전 계정의 알림에서 들어온 대화방은 열지 않는다.
+        lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null } }
         // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
