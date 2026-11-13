@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
@@ -36,8 +37,10 @@ import kotlin.coroutines.resume
 class PushTokenRegistrar @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tokens: TokenStore,
-    private val api: DasiApi,
+    // Provider: DasiApi → ServerSession → PushTokenRegistrar(로그아웃 직전 해제) 순환을 끊기 위해 처음 쓸 때 꺼낸다.
+    private val apiProvider: Provider<DasiApi>,
 ) {
+    private val api: DasiApi get() = apiProvider.get()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private companion object { const val TAG = "PushToken" }
