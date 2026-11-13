@@ -354,6 +354,7 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
             spaceId = conv.spaceId.takeIf { it != 0L }?.toString(),
             spaceTitle = conv.spaceTitle,
             spaceThumbnailUrl = ImageUrls.resolve(conv.spaceThumbnailUrl),
+            counterpartLastReadMessageId = conv.counterpartLastReadMessageId,
         )
     }
 
@@ -378,6 +379,13 @@ class RemoteChatRoomRepository(private val api: DasiApi, private val badge: Unre
             badge.refresh()
         }
         return list.map { it.toChatMessage() }
+    }
+
+    /** 대화 목록을 다시 불러 상대의 읽음 위치만 꺼낸다(대화방 폴링 때 함께 부른다). */
+    override suspend fun counterpartLastRead(roomId: String): Long? {
+        val conv = resolve(roomId)
+        return ApiCall.call { api.conversations(size = SERVER_PAGE_MAX) }.content
+            .firstOrNull { it.id == conv.id }?.counterpartLastReadMessageId
     }
 
     override suspend fun proposePrice(roomId: String, price: Int, note: String) {

@@ -48,6 +48,7 @@ class ChatNotifier @Inject constructor(
     private val chat: ChatRepository,
     private val settings: NotificationSettingsRepository,
     private val badge: UnreadBadge,
+    private val center: ChatNotificationCenter,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -63,7 +64,7 @@ class ChatNotifier @Inject constructor(
             override fun onActivityStarted(activity: Activity) {
                 // 앱을 열면 쌓여 있던 채팅 알림은 지운다(목록·대화방에서 바로 보이므로).
                 if (startedActivities++ == 0) {
-                    NotificationManagerCompat.from(context).cancelAll()
+                    center.clearAll()
                     scope.launch { badge.refresh() } // 앱으로 돌아오면 배지부터 바로 맞춘다.
                 }
             }
@@ -110,14 +111,14 @@ class ChatNotifier @Inject constructor(
         list.forEach { seen[it.id] = it.unread to it.lastMessage }
     }
 
-    private fun notifyNew(list: List<Conversation>) {
+    private suspend fun notifyNew(list: List<Conversation>) {
         val s = settings.settings.value
         if (foreground || !chatAllowed(s) || !canPost()) return
         list.filter { c ->
             val before = seen[c.id]
             // 안읽은 수가 늘었거나, 읽은 뒤 새 메시지가 와서 마지막 메시지가 바뀐 경우.
             c.unread > 0 && (before == null || c.unread > before.first || c.lastMessage != before.second)
-        }.forEach(::post)
+        }.forEach { post(it) }
     }
 
     /** 설정 > 알림에서 푸시·채팅 알림이 켜져 있고, 방해금지 시간이 아닐 때만. */
@@ -133,32 +134,14 @@ class ChatNotifier @Inject constructor(
     private fun canPost(): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun post(c: Conversation) {
-        val open = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_CONVERSATION_ID, c.id)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val pending = PendingIntent.getActivity(
-            context, c.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val n = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat)
-            .setContentTitle(c.title)
-            .setContentText(c.lastMessage)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(c.lastMessage))
-            .setSubText(c.context)
-            .setNumber(c.unread)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .build()
-        // canPost() was true a moment ago, but the user can revoke the permission meanwhile; a failed post must never stop the poll.
-        try {
-            // 서버 푸시(FCM)와 같은 태그·번호(0)를 써서, 같은 대화방 알림이 두 번 뜨지 않고 하나로 교체된다.
-            NotificationManagerCompat.from(context).notify(conversationTag(c.id), 0, n)
-        } catch (_: SecurityException) {
-        } catch (_: RuntimeException) {
-        }
+    /** 안 읽은 메시지를 서버에서 불러 알림 하나에 쌓아 보여 준다(못 불러오면 마지막 메시지만). */
+    private suspend fun post(c: Conversation) {
+        val lines = tryOrNull { chat.messages(c.id, size = c.unread.toInt().coerceIn(1, 10)) }.orEmpty()
+            .filter { !it.mine }
+            .map { ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0, it.senderName?.takeIf { n -> n.isNotBlank() } ?: c.title, it.content) }
+            .takeLast(c.unread.coerceAtLeast(1))
+            .ifEmpty { listOf(ChatNotificationCenter.Line(0, c.title, c.lastMessage)) }
+        center.replace(c.id, c.title, c.context, lines)
     }
 
     private fun createChannel() {

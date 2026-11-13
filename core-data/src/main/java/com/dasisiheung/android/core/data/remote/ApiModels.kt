@@ -245,6 +245,8 @@ data class ConversationDto(
     val lastMessageAt: String? = null,
     val unreadCount: Long = 0,
     val myLastReadMessageId: Long? = null,
+    /** 상대가 마지막으로 읽은 메시지 번호. 서버가 아직 안 주면 null(읽음 표시 없음). */
+    val counterpartLastReadMessageId: Long? = null,
 )
 
 @Serializable

@@ -492,6 +492,13 @@ class ChatRoomViewModel @Inject constructor(
         val loaded = (_room.value as? LoadState.Loaded)?.data ?: return
         val fresh = tryOrNull { rooms.newMessages(id, loaded.messages.lastOrNull()?.id) }.orEmpty()
         if (fresh.isNotEmpty()) appendMessages(fresh)
+        // 내 메시지가 있을 때만 상대의 읽음 위치를 다시 확인한다(서버가 안 주면 null이라 아무 일도 없다).
+        if (loaded.messages.any { it.mine } || fresh.any { it.mine }) {
+            val read = tryOrNull { rooms.counterpartLastRead(id) }
+            if (read != null) _room.update { s ->
+                if (s is LoadState.Loaded && s.data.counterpartLastReadMessageId != read) LoadState.Loaded(s.data.copy(counterpartLastReadMessageId = read)) else s
+            }
+        }
     }
 
     private fun appendMessages(list: List<ChatMessage>) = _room.update { s ->

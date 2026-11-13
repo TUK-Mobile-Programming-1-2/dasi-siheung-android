@@ -257,7 +257,9 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
         // 메시지가 적어도 입력줄 바로 위에 붙도록 아래 정렬.
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
     ) {
-        items(room.messages.asReversed(), key = { it.id }) { Bubble(it) }
+        items(room.messages.asReversed(), key = { it.id }) { m ->
+            Bubble(m, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
+        }
         item(key = "date") {
             Text(room.date, style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
@@ -266,17 +268,21 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
 
 /** 말풍선 하나. 내 메시지는 오른쪽 주황, 상대 메시지는 왼쪽 회색. 시간은 말풍선 바깥 아래. */
 @Composable
-private fun Bubble(m: ChatMessage) {
+private fun Bubble(m: ChatMessage, read: Boolean = false) {
     val c = Ds.colors
     val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.text}, ${m.time}"
+            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.text}, ${m.time}${if (read) ", 읽음" else ""}"
         },
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (m.mine) Alignment.End else Alignment.Start),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (m.mine) Text(m.time, style = DsType.caption, color = c.textSub)
+        if (m.mine) Column(horizontalAlignment = Alignment.End) {
+            // 상대가 읽은 내 메시지에는 시간 위에 "읽음"을 붙인다(카톡의 숫자 1 대신).
+            if (read) Text("읽음", style = DsType.caption, color = c.point)
+            Text(m.time, style = DsType.caption, color = c.textSub)
+        }
         Box(
             Modifier.widthIn(max = 256.dp).weight(1f, fill = false).clip(shape)
                 .background(if (m.mine) c.point else c.surface).padding(horizontal = 14.dp, vertical = 10.dp),

@@ -28,6 +28,7 @@ import javax.inject.Inject
 class DasiMessagingService : FirebaseMessagingService() {
     @Inject lateinit var registrar: PushTokenRegistrar
     @Inject lateinit var chatNotifier: ChatNotifier
+    @Inject lateinit var center: ChatNotificationCenter
 
     override fun onNewToken(token: String) = registrar.onNewToken(token)
 
