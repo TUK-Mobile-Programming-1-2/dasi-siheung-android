@@ -114,6 +114,7 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
                 onChat = { nav.navigate(ExploreRoutes.chat(it)) },
                 onApply = { nav.navigate(ExploreRoutes.applyDate(id)) },
                 onEquipment = { nav.navigate(ExploreRoutes.equipment(id)) },
+                onReport = { spaceId, title -> out.openReport("space", spaceId, title) },
             ),
         )
     }
