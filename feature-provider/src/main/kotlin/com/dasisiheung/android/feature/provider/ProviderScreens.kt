@@ -90,6 +90,8 @@ fun ProviderRoute(
     onExit: () -> Unit = {},
     onTabSelected: ((ProviderTab) -> Unit)? = null,
     onOpenChat: ((conversationId: String) -> Unit)? = null,
+    /** 알림함. null이면 종은 그림만 보인다. */
+    onOpenNotifications: (() -> Unit)? = null,
     viewModel: ProviderViewModel,
     facilities: ProviderChoicePresentation = ProviderChoicePresentation(),
     buildingUses: ProviderChoicePresentation = ProviderChoicePresentation(),
@@ -118,7 +120,7 @@ fun ProviderRoute(
         // The bar owns the navigation-bar inset while shown; content above it must not pad for it again.
         Box(Modifier.weight(1f).then(if (bar != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
             when (val s = state.screen) {
-                ProviderScreen.Home -> HomeScreen(state, c, viewModel) { viewModel.showPendingRequests() }
+                ProviderScreen.Home -> HomeScreen(state, c, viewModel, onOpenNotifications) { viewModel.showPendingRequests() }
                 is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
                 is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
                 is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilityChoices, useChoices, proofChoices)
@@ -223,7 +225,7 @@ private fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel,
 
 // region HST-00 내 공간 (Figma 802:13076)
 @Composable
-private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onReviewRequests: () -> Unit) =
+private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onNotifications: (() -> Unit)?, onReviewRequests: () -> Unit) =
     StateBox(state, c, vm) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -232,8 +234,10 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                     Spacer(Modifier.width(8.dp))
                     Pill("제공자", c.pointTint, c.pointText)
                     Spacer(Modifier.weight(1f))
-                    // NOTI-02 알림함 is out of this slice; icon kept for layout parity.
-                    Icon(R.drawable.provider_ic_bell, 22)
+                    if (onNotifications == null) Icon(R.drawable.provider_ic_bell, 22)
+                    else Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onNotifications), Alignment.Center) {
+                        Icon(R.drawable.provider_ic_bell, 22, contentDescription = "알림")
+                    }
                 }
                 Row(
                     Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)

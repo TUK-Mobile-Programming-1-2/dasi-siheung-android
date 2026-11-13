@@ -72,7 +72,11 @@ data class Faq(val question: String, val answer: String, val id: Long = 0, val c
 enum class ReportStatus(val label: String) { REVIEWING("검토 중"), DONE("처리 완료"), DISMISSED("기각"), UNKNOWN("") }
 
 /** [title] can name the reported person or a deleted space: it stays out of [toString]. */
-data class MyReport(val id: String, val date: String, val title: String, val result: String, val status: ReportStatus) {
+data class MyReport(
+    val id: String, val date: String, val title: String, val result: String, val status: ReportStatus,
+    // 상세 화면용. 서버가 주지 않으면 빈 문자열. [detail]은 신고자가 쓴 글이라 toString에 넣지 않는다.
+    val targetKind: String = "", val targetTitle: String = "", val reason: String = "", val detail: String = "", val reportedAt: String = "",
+) {
     override fun toString() = "MyReport(id=$id, status=$status)"
 }
 

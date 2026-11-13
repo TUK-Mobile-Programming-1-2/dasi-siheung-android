@@ -42,6 +42,9 @@ dependencies {
     implementation(project(":feature-auth"))
     implementation(project(":feature-common"))
     implementation(project(":feature-provider"))
+    implementation(project(":feature-activity"))
+    implementation(project(":feature-community"))
+    implementation(project(":feature-explore"))
     debugImplementation(platform(libs.compose.bom))
     debugImplementation(libs.compose.material3) // ServerCheckActivity
     implementation(libs.activity.compose)

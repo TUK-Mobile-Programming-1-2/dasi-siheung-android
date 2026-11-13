@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/crosshair (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <path
+        android:pathData="M11 17.4167C11.8426 17.4167 12.677 17.2507 13.4556 16.9282C14.2341 16.6058 14.9414 16.1331 15.5373 15.5373C16.1331 14.9414 16.6058 14.2341 16.9282 13.4556C17.2507 12.677 17.4167 11.8426 17.4167 11M11 17.4167C9.29819 17.4167 7.66609 16.7406 6.46273 15.5373C5.25937 14.3339 4.58333 12.7018 4.58333 11M11 17.4167V20.1667M17.4167 11C17.4167 10.1574 17.2507 9.32295 16.9282 8.54445C16.6058 7.76594 16.1331 7.05857 15.5373 6.46273C14.9414 5.86689 14.2341 5.39424 13.4556 5.07177C12.677 4.74931 11.8426 4.58333 11 4.58333M17.4167 11H20.1667M11 4.58333C9.29819 4.58333 7.66609 5.25937 6.46273 6.46273C5.25937 7.66609 4.58333 9.29819 4.58333 11M11 4.58333V1.83333M4.58333 11H1.83333"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M0.0,0.0h22.0v22.0h-22.0z"
+        android:fillColor="#FF000000" />
+</vector>

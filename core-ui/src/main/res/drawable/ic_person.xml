@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma icon/person (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:pathData="M10.6667 5.33333C10.6667 6.80609 9.47276 8 8 8C6.52724 8 5.33333 6.80609 5.33333 5.33333C5.33333 3.86057 6.52724 2.66667 8 2.66667C9.47276 2.66667 10.6667 3.86057 10.6667 5.33333Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.33333"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M2.66667 14V13.3333C2.66667 12.2725 3.08809 11.2551 3.83824 10.5049C4.58839 9.75476 5.6058 9.33333 6.66667 9.33333H9.33333C10.3942 9.33333 11.4116 9.75476 12.1618 10.5049C12.9119 11.2551 13.3333 12.2725 13.3333 13.3333V14"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.33333"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

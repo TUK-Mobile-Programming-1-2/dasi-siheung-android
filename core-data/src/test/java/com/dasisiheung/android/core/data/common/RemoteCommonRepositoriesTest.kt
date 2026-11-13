@@ -142,7 +142,7 @@ class RemoteCommonRepositoriesTest {
 
     @Test fun aReadIsReplayedOnceAfterRenewal() {
         val s = restored()
-        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create()), today = { LocalDate.of(2026, 11, 5) })
         respond(401, error("EXPIRED_TOKEN")); respond(200, tokens())
         respond(200, """{"success":true,"data":{"content":[],"page":0,"size":100,"totalElements":0,"totalPages":0,"hasNext":false}}""")
         assertEquals(emptyList<Conversation>(), runBlocking { chat.conversations() })
@@ -322,7 +322,7 @@ class RemoteCommonRepositoriesTest {
     @Test fun messagesReadsFromApiAndMapsToChatMessage() {
         val s = restored()
         respond(200, """{"success":true,"data":[{"id":42,"conversationId":7,"senderId":10,"senderName":"상대방","mine":false,"content":"안녕하세요","createdAt":"2026-11-05T12:00:00+09:00"}]}""")
-        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create()), today = { LocalDate.of(2026, 11, 5) })
         val list = runBlocking { chat.messages("7") }
         assertEquals(1, list.size)
         assertEquals("42", list.first().id)
@@ -335,7 +335,7 @@ class RemoteCommonRepositoriesTest {
     @Test fun sendMessagePostsContent() {
         val s = restored()
         respond(200, """{"success":true,"data":{"id":43,"conversationId":7,"mine":true,"content":"반갑습니다","createdAt":"2026-11-05T12:01:00+09:00"}}""")
-        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create()), today = { LocalDate.of(2026, 11, 5) })
         val msg = runBlocking { chat.sendMessage("7", "반갑습니다") }
         assertEquals("43", msg.id)
         assertTrue(msg.mine)
@@ -493,7 +493,7 @@ class RemoteCommonRepositoriesTest {
 
     @Test fun aConversationMovedBetweenPagesIsListedOnce() {
         val s = restored()
-        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create())) { LocalDate.of(2026, 11, 5) }
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create()), today = { LocalDate.of(2026, 11, 5) })
         respond(200, """{"success":true,"data":{"content":[{"id":1},{"id":2}],"page":0,"size":100,"totalElements":3,"totalPages":2,"hasNext":true}}""")
         respond(200, """{"success":true,"data":{"content":[{"id":2},{"id":3}],"page":1,"size":100,"totalElements":3,"totalPages":2,"hasNext":false}}""")
         assertEquals(listOf("1", "2", "3"), runBlocking { chat.conversations() }.map { it.id })
