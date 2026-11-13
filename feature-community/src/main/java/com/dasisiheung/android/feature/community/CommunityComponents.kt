@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -163,13 +165,50 @@ internal fun SkeletonPostRow(modifier: Modifier = Modifier) {
     }
 }
 
-/** 상세·글쓰기 공통: 첨부 사진 한 장 자리(radius/card). */
+/** 상세·글쓰기 공통: 첨부 사진 한 장 자리(radius/card). [onClick]이 있으면 눌러서 크게 볼 수 있다. */
 @Composable
-internal fun PhotoBox(label: String, modifier: Modifier = Modifier, url: String? = null) {
+internal fun PhotoBox(label: String, modifier: Modifier = Modifier, url: String? = null, onClick: (() -> Unit)? = null) {
     Box(
         modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(DsRadius.card)).background(Ds.colors.surface)
+            .then(if (onClick != null && url != null) Modifier.dsClickable(onClickLabel = "사진 크게 보기", onClick = onClick) else Modifier)
             .semantics { contentDescription = label },
     ) {
         if (url != null) coil3.compose.AsyncImage(model = url, contentDescription = label, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(180.dp))
     }
 }
+
+/**
+ * 사진 크게 보기: 화면 가득 원본 비율(잘리지 않게)로 보여 주고, 여러 장이면 좌우로 넘긴다.
+ * 사진을 한 번 누르거나 닫기 버튼, 뒤로 가기로 닫는다.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun PhotoViewer(urls: List<String>, startIndex: Int, onDismiss: () -> Unit) {
+    if (urls.isEmpty()) return
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = startIndex.coerceIn(0, urls.lastIndex)) { urls.size }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                coil3.compose.AsyncImage(
+                    model = urls[page],
+                    contentDescription = "사진 ${page + 1}/${urls.size}",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().dsClickable(role = null, onClickLabel = "닫기", onClick = onDismiss),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).statusBarsPadding(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.dasisiheung.android.core.ui.DsIconButton(UiR.drawable.ic_close, contentDescription = "닫기", onClick = onDismiss, tint = Color.White)
+                Spacer(Modifier.weight(1f))
+                if (urls.size > 1) Text("${pager.currentPage + 1} / ${urls.size}", style = DsType.label, color = Color.White)
+                Spacer(Modifier.width(12.dp))
+            }
+        }
+    }
+}
+

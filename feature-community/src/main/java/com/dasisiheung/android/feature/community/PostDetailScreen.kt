@@ -196,7 +196,9 @@ private fun DetailBody(detail: PostDetail) {
             }
         }
         Text(post.body, style = DsType.body, color = c.text)
-        repeat(post.photoCount) { i -> PhotoBox("게시글 사진 ${i + 1}/${post.photoCount}", url = post.photoUrls.getOrNull(i)) }
+        var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
+        repeat(post.photoCount) { i -> PhotoBox("게시글 사진 ${i + 1}/${post.photoCount}", url = post.photoUrls.getOrNull(i), onClick = { viewing = i }) }
+        viewing?.let { PhotoViewer(post.photoUrls, it) { viewing = null } }
         Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
         Text("댓글 ${post.commentCount}", style = DsType.heading, color = c.text)
         if (detail.comments.isEmpty()) {
