@@ -11,10 +11,6 @@
             android:targetActivity=".ProviderPreviewActivity"
             android:exported="true"
             android:label="다시시흥 제공자 테스트">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity-alias>
         <activity android:name=".ServerCheckActivity" android:exported="true" android:label="서버 연결 확인" />
         <activity android:name=".MapCheckActivity" android:exported="true" android:label="지도 확인" />

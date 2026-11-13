@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma Redesign/Icon/Bell (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:pathData="M5 8.333C5 7.00692 5.52678 5.73515 6.46447 4.79747C7.40215 3.85978 8.67392 3.333 10 3.333C11.3261 3.333 12.5979 3.85978 13.5355 4.79747C14.4732 5.73515 15 7.00692 15 8.333C15 14.167 17.5 15.833 17.5 15.833H2.5C2.5 15.833 5 14.167 5 8.333Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8.558 18.333C8.70453 18.5856 8.91487 18.7953 9.16794 18.9411C9.42101 19.0869 9.70794 19.1636 10 19.1636C10.2921 19.1636 10.579 19.0869 10.8321 18.9411C11.0851 18.7953 11.2955 18.5856 11.442 18.333"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
