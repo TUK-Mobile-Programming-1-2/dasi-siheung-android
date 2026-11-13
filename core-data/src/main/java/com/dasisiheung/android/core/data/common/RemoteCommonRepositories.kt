@@ -18,11 +18,13 @@ import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_MAX_BYTES
 import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
 import com.dasisiheung.android.core.data.remote.ConversationResponse
+import com.dasisiheung.android.core.data.remote.FaqCategory
 import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.PostCategory
 import com.dasisiheung.android.core.data.remote.RemoteApplications
 import com.dasisiheung.android.core.data.remote.RemoteCommunity
 import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.RemoteFaqs
 import com.dasisiheung.android.core.data.remote.MyReportResponse
 import com.dasisiheung.android.core.data.remote.RemoteReports
 import com.dasisiheung.android.core.data.remote.ReportReasonCode
@@ -339,11 +341,20 @@ internal fun ConversationResponse.toConversation(today: LocalDate) = Conversatio
 internal fun shortTime(raw: String, today: LocalDate): String =
     if (raw.startsWith(today.toString())) raw.drop(11).take(5) else raw.drop(5).take(5).replace('-', '.')
 
-/** Notices, reports and my reports exist on the server. FAQ, inquiry and blocking do not: those stay pending. */
+private val BUILT_IN_FAQS = listOf(
+    Faq("신청은 언제 확정되나요?", "제공자가 신청을 승인하면 확정돼요. 같은 기간에 겹치는 다른 신청은 자동으로 마감 처리돼요."),
+    Faq("신청을 취소할 수 있나요?", "내 활동 > 신청 내역에서 신청을 취소할 수 있어요. 취소 사유를 함께 남겨 주세요."),
+    Faq("가격 협의는 어떻게 하나요?", "공간 상세에서 제공자에게 채팅으로 문의하면 대화방에서 가격을 제안하고 주고받을 수 있어요."),
+    Faq("후기는 어디서 쓰나요?", "이용이 끝난 신청은 내 활동 > 신청 내역에서 별점과 후기를 남길 수 있어요."),
+    Faq("사진 신고는 어떻게 하나요?", "공간·게시글·댓글·회원 화면의 ⋯ 메뉴에서 신고하면 증거 사진을 최대 5장까지 함께 보낼 수 있어요."),
+)
+
+/** Notices, FAQ, reports and my reports exist on the server. Inquiry and blocking do not: those stay pending. */
 class RemoteSupportRepository(
     private val calls: AuthorizedCalls,
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
+    private val faqApi: RemoteFaqs? = null,
 ) : SupportRepository by PendingSupportRepository() {
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
@@ -358,8 +369,14 @@ class RemoteSupportRepository(
         return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.date().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
     }
 
-    // No endpoint: refusing shows "could not load". An empty list would claim "you have no reports" right after one was sent.
-    override suspend fun faqs(): List<Faq> = throw PendingBackendException()
+    // Public endpoint, admin order. A failure surfaces as an error instead of a made-up list; no client without the API keeps the built-in list.
+    override suspend fun faqs(): List<Faq> {
+        val api = faqApi ?: return BUILT_IN_FAQS
+        return api.list().dataOrThrow().mapNotNull { f ->
+            val q = f.question?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            Faq(q, f.answer.orEmpty(), f.id, f.category)
+        }
+    }
     override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
 
     /**

@@ -474,7 +474,8 @@ class NoticeDetailViewModel @Inject constructor(private val support: SupportRepo
 class FaqViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
     private val _state = MutableStateFlow<LoadState<List<Faq>>>(LoadState.Pending)
     val state: StateFlow<LoadState<List<Faq>>> = _state.asStateFlow()
-    init { viewModelScope.loadInto(_state) { support.faqs() } }
+    init { reload() }
+    fun reload() = viewModelScope.loadInto(_state) { support.faqs() }
 }
 
 @HiltViewModel
