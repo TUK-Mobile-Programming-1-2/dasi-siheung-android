@@ -49,7 +49,8 @@ class DasiMessagingService : FirebaseMessagingService() {
         val id = if (isChat) 0 else message.messageId.hashCode()
         val pending = PendingIntent.getActivity(this, conversationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, if (isChat) ChatNotifier.CHANNEL_ID else CHANNEL_ID)
-            .setSmallIcon(com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat)
+            // 채팅은 채팅 아이콘, 그 밖의 서비스 알림은 common이 추가한 상태바용 종 아이콘
+            .setSmallIcon(if (isChat) com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat else R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -40,7 +40,7 @@ data class RecoveryState(
         attempts < DEMO_ATTEMPTS && AuthValidation.isOtp(code)
     val passwordCheck get() = AuthValidation.checkPassword(password)
     val canSave get() = step == RecoveryStep.Password && !busy && verifiedPhone == phone &&
-        verifiedPhone != null && remainingSec > 0 && passwordCheck.ok && password == confirm
+        phone.isNotBlank() && remainingSec > 0 && passwordCheck.ok && password == confirm
     override fun toString() = "RecoveryState(step=$step, busy=$busy)" // never print codes or passwords (audit F2)
 }
 

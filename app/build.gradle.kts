@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// google-services.json is not in git: without it the app still builds, and push stays off.
+if (file("google-services.json").exists()) apply(plugin = libs.plugins.google.services.get().pluginId)
+
 android {
     // Development namespace only; not a confirmed Play application identity.
     namespace = "com.dasisiheung.android"
@@ -54,10 +57,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.kotlinx.serialization.json) // DasiApi의 VoidResult(JsonElement)를 app에서 호출하려면 필요
+    implementation(libs.firebase.analytics)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
 }
-
-// FCM 설정 파일(app/google-services.json, Firebase 콘솔에서 받는다)이 있을 때만 플러그인을 적용한다.
-// 없으면 빌드는 그대로 되고 푸시 토큰 등록만 건너뛴다.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")

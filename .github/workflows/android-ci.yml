@@ -48,6 +48,13 @@ jobs:
       - name: gradlew 실행 권한 부여
         run: chmod +x gradlew
 
+      - name: CI용 mock google-services.json 생성
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            mkdir -p app
+            echo '{"project_info":{"project_number":"0","project_id":"ci-mock"},"client":[{"client_info":{"mobilesdk_app_id":"1:0:android:0","android_client_info":{"package_name":"com.dasisiheung.android"}},"api_key":[{"current_key":"mock"}]}]}' > app/google-services.json
+          fi
+
       - name: 단위 테스트 실행 (Unit Tests)
         run: ./gradlew testDebugUnitTest --continue
 
