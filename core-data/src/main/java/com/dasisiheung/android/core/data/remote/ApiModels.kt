@@ -37,13 +37,22 @@ data class PageDto<T>(
 )
 
 // ───── 인증 ─────
+// 비밀번호·토큰·이메일·전화번호가 들어 있는 모델은 toString()이 값을 드러내지 않는다(로그·크래시 리포트에 남지 않게).
 
-@Serializable data class SignupRequest(val email: String, val password: String, val name: String, val phone: String, val role: String)
-@Serializable data class LoginRequest(val email: String, val password: String)
-@Serializable data class RefreshTokenRequest(val refreshToken: String)
+@Serializable data class SignupRequest(val email: String, val password: String, val name: String, val phone: String, val role: String) {
+    override fun toString() = "SignupRequest(role=$role)"
+}
+@Serializable data class LoginRequest(val email: String, val password: String) {
+    override fun toString() = "LoginRequest()"
+}
+@Serializable data class RefreshTokenRequest(val refreshToken: String) {
+    override fun toString() = "RefreshTokenRequest()"
+}
 
 @Serializable
-data class MemberSummaryDto(val id: Long, val email: String = "", val name: String = "", val role: String = "USER")
+data class MemberSummaryDto(val id: Long, val email: String = "", val name: String = "", val role: String = "USER") {
+    override fun toString() = "MemberSummaryDto(id=$id, role=$role)"
+}
 
 @Serializable
 data class TokenDto(
@@ -53,7 +62,9 @@ data class TokenDto(
     val refreshToken: String,
     val refreshTokenExpiresIn: Long = 0,
     val member: MemberSummaryDto? = null,
-)
+) {
+    override fun toString() = "TokenDto(member=$member)"
+}
 
 // ───── 내 정보 ─────
 
@@ -66,11 +77,17 @@ data class MyProfileDto(
     val role: String = "USER",
     val status: String = "ACTIVE",
     val createdAt: String? = null,
-)
+) {
+    override fun toString() = "MyProfileDto(id=$id, role=$role, status=$status)"
+}
 
 @Serializable data class UpdateProfileRequest(val name: String? = null, val phone: String? = null)
-@Serializable data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
-@Serializable data class WithdrawRequest(val password: String)
+@Serializable data class ChangePasswordRequest(val currentPassword: String, val newPassword: String) {
+    override fun toString() = "ChangePasswordRequest()"
+}
+@Serializable data class WithdrawRequest(val password: String) {
+    override fun toString() = "WithdrawRequest()"
+}
 
 // ───── 공간 ─────
 
