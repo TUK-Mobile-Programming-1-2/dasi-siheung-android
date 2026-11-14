@@ -1,0 +1,13 @@
+{
+  "phase": "after user-assigned cache follow-up",
+  "check": "ProviderMySpaceStateTest only",
+  "tests": 8,
+  "failures": 0,
+  "errors": 0,
+  "sha256": {
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt": "367e21cc6881622b72e771cd8a3febfc528aa551a558467278c5e0353596730d",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/RemoteProviderRepository.kt": "08632faf25883fe80c079f0a8bb7f09545bfed87c7b50e396cba791c51f2f4e7",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderMySpaceStateTest.kt": "52f2e089fb20e619947b12259659abc6f1ddc33352ebf303e2a5f230786e01f3",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderMySpaceRepositoryTest.kt": "55d49797a6e8cecb12587359010b87c2445b13f55824a38af577ddef643f16ef"
+  }
+}

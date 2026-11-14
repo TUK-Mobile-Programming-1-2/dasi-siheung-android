@@ -46,3 +46,19 @@ Required contracts for USR-02:
 2. Space Preview BottomSheet Details (or embedded in list item):
    - spaceId, name, photo URLs (up to 5), activity tags, rating, review count, address, area, capacity, rental fee, verified status.
 Local client implementation will proceed with explicit fake/mock fixtures until endpoints are published in Swagger.
+
+## 2026-11-14 — Counter-offer notification & chat delivery (Issue #91)
+
+Owner: provider session. Per GitHub Issue #91, when a space provider (or applicant) submits a counter-offer via `POST /api/v1/applications/{applicationId}/offers`:
+1. Confirm whether the backend sends a push notification and in-app notification inbox entry to the counterpart (`APPLICANT` or `PROVIDER`) with the `applicationId` deep-link target.
+2. Confirm whether the backend posts a system/offer message to the corresponding 1:1 conversation (`conversationId`), if one exists.
+These are local proposals only; no backend repo modification or GitHub issue was created.
+
+## 2026-11-14 — 1:1 inquiry API (Issue #89)
+
+Owner: provider session (Claude). Checked docs/openapi3.yaml and backend default branch (5b3b234, 2026-11-13): no inquiry endpoint exists. The app's
+inquiry send goes to `PendingSupportRepository` and now tells the user the feature is not ready instead of "try again".
+Requested contract (creator and provider share one screen and one repository):
+1. Create inquiry: title/body, category (`InquiryTypes` in the app), up to 3 image attachments; returns id and createdAt.
+2. My inquiries: paged list with status (waiting/answered), answer text and answeredAt.
+Local proposal only; no backend repository change or GitHub issue was created (policy: external repositories are read-only).
