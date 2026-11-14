@@ -47,6 +47,13 @@ data class Conversation(
     val placeholder: Pair<Long, Long>,
     /** The counterpart's profile photo; null when there is none or they withdrew. */
     val counterpartPhotoUrl: String? = null,
+    /** 신고·차단 대상인 대화 상대 회원 번호. 서버가 안 주면 null(신고·차단을 막고 안내한다). */
+    val counterpartId: String? = null,
+    /** 대화 중인 공간. 대화방 위쪽 배너에서 공간 상세로 간다. 모르면 null(배너를 숨긴다). */
+    val spaceId: String? = null,
+    val spaceThumbnailUrl: String? = null,
+    /** 이 기기에서 차단한 상대인지([LocalBlockList]). */
+    val blocked: Boolean = false,
 ) {
     override fun toString() = "Conversation(id=$id, unread=$unread)" // names and messages stay out of logs
 }

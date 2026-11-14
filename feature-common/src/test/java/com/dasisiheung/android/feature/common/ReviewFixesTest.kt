@@ -199,4 +199,12 @@ class ReviewFixesTest {
         job.cancel(); advanceUntilIdle()
         assertEquals(0, ok); assertEquals(0, bad); assertFalse(vm.busy.value)
     }
+
+    @Test fun inquiryWithoutServerApiSaysNotReadyInsteadOfRetry() = runTest(dispatcher) {
+        val vm = InquiryViewModel(PendingSupportRepository())
+        var message: String? = null; var ok = 0
+        vm.send("계정", "내용", 0, { ok++ }, { message = it }); advanceUntilIdle()
+        assertEquals(0, ok)
+        assertEquals("1:1 문의는 아직 준비 중이라 보낼 수 없어요. 자주 묻는 질문을 먼저 확인해 주세요", message)
+    }
 }

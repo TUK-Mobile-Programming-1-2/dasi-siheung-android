@@ -55,6 +55,8 @@ data class ProviderCommonExits(
     val openReviews: (() -> Unit)? = null,
     /** Host-owned conversation screen; receives only a server conversation id. */
     val openConversation: ((conversationId: String) -> Unit)? = null,
+    /** Chat space banner: that space's detail under 내 공간. */
+    val openSpace: ((spaceId: String) -> Unit)? = null,
 )
 
 /**
@@ -66,4 +68,13 @@ fun ProviderViewModel.commonExits(toProvider: () -> Unit) = ProviderCommonExits(
     openApplicationDetail = { id -> toProvider(); openRequest(id) },
     browseSpaces = { toProvider(); showRoot(ProviderTab.MySpace) },
     openReviews = { toProvider(); openReviews() },
+    // Another space's detail on top is swapped for this one; an open registration/edit flow stays as it is (its draft is
+    // never dropped from a chat link) and is what the provider lands on.
+    openSpace = { id ->
+        toProvider()
+        if (showRoot(ProviderTab.MySpace)) {
+            if ((state.value.screen as? ProviderScreen.SpaceInfo)?.spaceId.let { it != null && it != id }) back()
+            openSpaceDetail(id)
+        }
+    },
 )

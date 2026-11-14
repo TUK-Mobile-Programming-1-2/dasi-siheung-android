@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.ThemeMode
 import com.dasisiheung.android.core.data.ThemeModeRepository
+import com.dasisiheung.android.core.data.common.PendingBackendException
 import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
@@ -202,7 +203,7 @@ class ChatRoomViewModel @Inject constructor(
 
     fun send() {
         val text = _input.value.trim()
-        if (text.isEmpty() || _sending.value || conversationId.isBlank()) return
+        if (text.isEmpty() || _sending.value || conversationId.isBlank() || _conversation.value?.blocked == true) return
         _input.value = ""
         _sending.value = true
         viewModelScope.launch {
@@ -219,6 +220,23 @@ class ChatRoomViewModel @Inject constructor(
             } finally {
                 _sending.value = false
             }
+        }
+    }
+
+    /** 차단하기 → 입력을 막고 [onBlocked]로 완료 토스트. 상대를 모르거나 저장하지 못하면 오류 문구만 보인다. */
+    fun block(onBlocked: () -> Unit) {
+        val c = _conversation.value ?: return
+        viewModelScope.launch {
+            try {
+                chat.block(c)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _error.value = "차단하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+                return@launch
+            }
+            _conversation.value = c.copy(blocked = true)
+            _input.value = ""
+            onBlocked()
         }
     }
 
@@ -533,14 +551,20 @@ class InquiryViewModel @Inject constructor(private val support: SupportRepositor
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    fun send(type: String, content: String, photoCount: Int, onSent: () -> Unit, onFailed: () -> Unit) = viewModelScope.launch {
+    /** [onFailed]는 보여 줄 문구를 받는다. 서버에 문의 API가 없으면(#89) 다시 시도하라고 하지 않는다. */
+    fun send(type: String, content: String, photoCount: Int, onSent: () -> Unit, onFailed: (String) -> Unit) = viewModelScope.launch {
         _busy.value = true
-        val ok = try {
-            attempt { support.sendInquiry(type, content.trim(), photoCount) }.isSuccess
+        val result = try {
+            attempt { support.sendInquiry(type, content.trim(), photoCount) }
         } finally {
             _busy.value = false
         }
-        if (ok) onSent() else onFailed()
+        result.fold(
+            onSuccess = { onSent() },
+            onFailure = { e ->
+                onFailed(if (e is PendingBackendException) "1:1 문의는 아직 준비 중이라 보낼 수 없어요. 자주 묻는 질문을 먼저 확인해 주세요" else "문의를 보내지 못했어요. 다시 시도해 주세요")
+            },
+        )
     }
 }
 

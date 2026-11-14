@@ -118,6 +118,7 @@ internal fun ProviderSignedInHost(
             appVersion = BuildConfig.VERSION_NAME,
             openApplicationDetail = { id -> exits?.openApplicationDetail?.invoke(id) },
             openConversation = { id -> nav.navigate(CommonRoutes.conversation(id)) },
+            openSpace = { id -> exits?.openSpace?.invoke(id) },
         )
     }
 

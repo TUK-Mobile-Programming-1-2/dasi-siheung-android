@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -53,9 +54,12 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomSheet
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
+import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
+import com.dasisiheung.android.core.ui.DsImage
+import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
@@ -73,9 +77,11 @@ import kotlinx.coroutines.delay
 data class ChatRoomActions(
     val onBack: () -> Unit,
     val onReport: (kind: String, id: String, title: String) -> Unit,
+    /** 대화방 위쪽 공간 배너를 누르면 그 공간의 상세로 간다. null이면 배너만 보이고 누를 수 없다. */
+    val onOpenSpace: ((spaceId: String) -> Unit)? = null,
 )
 
-internal enum class ChatRoomOverlay { Menu }
+internal enum class ChatRoomOverlay { Menu, Block }
 
 @Composable
 fun ChatRoomScreen(
@@ -106,6 +112,7 @@ fun ChatRoomScreen(
         actions = actions,
         onInput = viewModel::onInput,
         onSend = viewModel::send,
+        onBlock = viewModel::block,
         onReload = {
             viewModel.loadConversation()
             viewModel.loadMessages()
@@ -124,6 +131,7 @@ internal fun ChatRoomContent(
     actions: ChatRoomActions,
     onInput: (String) -> Unit,
     onSend: () -> Unit,
+    onBlock: (onBlocked: () -> Unit) -> Unit = {},
     onReload: () -> Unit = {},
     error: String? = null,
     onErrorShown: () -> Unit = {},
@@ -144,7 +152,8 @@ internal fun ChatRoomContent(
                 title = conversation?.title ?: "1:1 대화",
                 onBack = actions.onBack,
                 actions = {
-                    DsIconButton(
+                    // 대화 정보를 받기 전에는 신고·차단할 대상이 없어 메뉴를 두지 않는다(창작자 대화방과 같다).
+                    if (conversation != null) DsIconButton(
                         UiR.drawable.ic_more,
                         contentDescription = "대화 메뉴",
                         onClick = { overlay = ChatRoomOverlay.Menu },
@@ -152,7 +161,11 @@ internal fun ChatRoomContent(
                 },
             )
             val contextDesc = conversation?.context
-            if (!contextDesc.isNullOrBlank()) {
+            val spaceId = conversation?.spaceId
+            // 이 대화가 어느 공간에 대한 것인지 보이고, 누르면 공간 상세로 간다(창작자 대화방과 같다).
+            if (spaceId != null) {
+                SpaceBanner(contextDesc?.ifBlank { null } ?: "공간", conversation.spaceThumbnailUrl, actions.onOpenSpace?.let { open -> { open(spaceId) } })
+            } else if (!contextDesc.isNullOrBlank()) {
                 Row(
                     Modifier.fillMaxWidth().background(c.surface).padding(horizontal = DsSpace.gutter, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -176,6 +189,7 @@ internal fun ChatRoomContent(
                         onInput = onInput,
                         onSend = onSend,
                         sending = sending,
+                        blocked = conversation?.blocked == true,
                     )
                 }
                 LoadState.Skeleton, LoadState.Pending -> {
@@ -185,6 +199,7 @@ internal fun ChatRoomContent(
                         onInput = onInput,
                         onSend = onSend,
                         sending = sending,
+                        blocked = conversation?.blocked == true,
                     )
                 }
                 LoadState.Failed -> {
@@ -207,16 +222,32 @@ internal fun ChatRoomContent(
     }
 
     when (overlay) {
-        ChatRoomOverlay.Menu -> DsBottomSheet(onDismiss = { overlay = null }, title = "대화 메뉴") {
+        ChatRoomOverlay.Menu -> DsBottomSheet(onDismiss = { overlay = null }, title = null) {
             SheetActionRow(UiR.drawable.ic_flag, "신고하기") {
                 overlay = null
-                val targetId = conversation?.id.orEmpty()
-                val targetTitle = conversation?.title ?: "대화 상대"
-                actions.onReport(ReportKinds.CHAT, targetId, targetTitle)
+                // 서버 신고 대상에 '채팅' 종류가 없어서 대화 상대 회원을 신고한다(창작자 대화방과 같다).
+                val memberId = conversation?.counterpartId
+                if (conversation != null && memberId != null) actions.onReport(ReportKinds.USER, memberId, conversation.title)
+                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요")
+            }
+            SheetActionRow(UiR.drawable.ic_block, "차단하기", danger = true) {
+                if (conversation?.counterpartId != null) overlay = ChatRoomOverlay.Block
+                else { overlay = null; toast.show("차단할 상대를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요") }
             }
             Spacer(Modifier.height(12.dp))
             DsButton("닫기", { overlay = null }, style = DsButtonStyle.Secondary)
         }
+        ChatRoomOverlay.Block -> DsDialog(
+            title = "이 사용자를 차단할까요?",
+            message = "서로 메시지를 보낼 수 없고 상대의 게시글이 보이지 않아요. 설정 > 차단한 사용자에서 풀 수 있어요.",
+            confirmLabel = "차단하기",
+            onConfirm = {
+                overlay = null
+                onBlock { toast.show("차단했어요. 이제 메시지를 받지 않아요") }
+            },
+            onDismiss = { overlay = null },
+            destructive = true,
+        )
         null -> Unit
     }
 }
@@ -296,16 +327,52 @@ private fun MessageBubble(m: ChatMessage) {
     }
 }
 
+/** 대화 중인 공간. [onClick]이 null이면 누를 수 없는 안내 줄이다. */
+@Composable
+private fun SpaceBanner(title: String, thumbnailUrl: String?, onClick: (() -> Unit)?) {
+    val c = Ds.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = DsSpace.gutter, vertical = 8.dp)
+            .clip(RoundedCornerShape(DsRadius.sm)).background(c.surface)
+            .then(if (onClick != null) Modifier.dsClickable(onClickLabel = "공간 상세 보기", onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DsImage(thumbnailUrl, Modifier.size(40.dp), corner = 8.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("이 공간에 대한 대화", style = DsType.caption, color = c.textSub)
+            Text(title, style = DsType.labelBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onClick != null) {
+            Text("공간 보기", style = DsType.captionStrong, color = c.pointText)
+            DsIcon(UiR.drawable.ic_chevron_right, tint = c.textSub, size = 16.dp)
+        }
+    }
+}
+
 @Composable
 private fun Composer(
     input: String,
     onInput: (String) -> Unit,
     onSend: () -> Unit,
     sending: Boolean,
+    blocked: Boolean = false,
 ) {
     val c = Ds.colors
     val canSend = input.isNotBlank() && !sending
     DsDivider()
+    // 차단한 상대: 입력줄 대신 안내를 보여 준다. 설정 > 차단한 사용자에서 풀면 다시 쓸 수 있다.
+    if (blocked) {
+        Box(
+            Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = DsSpace.gutter, vertical = 18.dp)
+                .semantics { contentDescription = "차단하여 메시지를 주고받을 수 없어요" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("차단하여 메시지를 주고받을 수 없어요", style = DsType.captionStrong, color = c.textSub, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

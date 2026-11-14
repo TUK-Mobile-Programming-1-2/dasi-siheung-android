@@ -266,4 +266,32 @@ class CommonViewModelsTest {
         assertEquals(2L, readMarked)
         assertEquals("", vm.input.value)
     }
+
+    @Test fun `대화 상대를 차단하면 더 보내지 않고, 저장 실패면 차단되지 않는다`() = runTest(dispatcher) {
+        var blockedId: String? = null
+        var sent = 0
+        var fail = true
+        val chat = object : com.dasisiheung.android.core.data.common.ChatRepository by com.dasisiheung.android.core.data.common.PendingChatRepository() {
+            override suspend fun conversation(id: String) = com.dasisiheung.android.core.data.common.Conversation(
+                "c1", "상대방", "", "", 0, AccountRole.CREATOR, "", "", 0L to 0L, counterpartId = "77")
+            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?) = emptyList<com.dasisiheung.android.core.data.common.ChatMessage>()
+            override suspend fun sendMessage(conversationId: String, content: String) =
+                com.dasisiheung.android.core.data.common.ChatMessage("${++sent}", conversationId, 2L, "나", true, content, "")
+            override suspend fun block(conversation: com.dasisiheung.android.core.data.common.Conversation) {
+                if (fail) throw IllegalStateException("disk")
+                blockedId = conversation.counterpartId
+            }
+        }
+        val vm = ChatRoomViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "c1")), chat, FixtureAuthenticatedSession(AccountRole.PROVIDER))
+        advanceUntilIdle()
+        var done = 0
+        vm.block { done++ }; advanceUntilIdle()
+        assertEquals(0, done); assertEquals(false, vm.conversation.value?.blocked); assertEquals("차단하지 못했어요. 잠시 뒤 다시 시도해 주세요.", vm.error.value)
+
+        fail = false
+        vm.block { done++ }; advanceUntilIdle()
+        assertEquals(1, done); assertEquals("77", blockedId); assertEquals(true, vm.conversation.value?.blocked)
+        vm.onInput("안녕"); vm.send(); advanceUntilIdle()
+        assertEquals(0, sent)
+    }
 }
