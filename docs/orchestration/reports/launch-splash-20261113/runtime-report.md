@@ -1,0 +1,21 @@
+# Launch splash runtime QA — 2026-11-13
+
+## Target and environment
+
+- Android `common`, HEAD `bf08fc7b002fb8502dbbff29f64b5ca7284cd27c`, with uncommitted splash changes. The final installed debug APK SHA-256 is `c564cced9fe237a40c51f597147c3adeec3fbe6a81dd64fd37d8bb8d8117a74a`; rechecked after QA. Coordinator reports rebuilding it from these final source hashes: `MainActivity.kt` `39c1fa4579529600154fa2de036eed02447ea1ecf9cbf492f060acce65bee984`; `LaunchSplash.kt` `aaffd9f16729fbc38c9c60ae0e6b02cf3ebe6ebdbf2ad9b32a6d350203fa4793`; `LaunchSplashTest.kt` `0fd661d56adc41c9c2de9217d6c29157b71f8e60a05fef619d077b72c4d828e7`. These source hashes were checked again after QA.
+- Visible `Pixel_3a_API_35` (`emulator-5554`, API 35) launched with isolated copied AVD configuration and fresh userdata under `.gradle/launch-splash-runtime/`; no existing AVD userdata used. Test override 1080×2340 at 480 dpi = 360×780 dp, font scale 1.0, status/navigation insets 72 px (24 dp) each. Window and transition scales 1.0, animator duration scale unset (system default).
+- Notification permission interrupted the initial recording; that recording and `light-repeat.mp4` are not valid splash evidence. The prompt was denied on this isolated guest, then valid recordings were captured. No login or server operations were performed.
+
+## Observations
+
+- Light and dark settled frames: [light](light-settled.png), [dark](dark-settled.png), extracted at 3.5 seconds of their respective recordings. Coordinator compared these against the actual Figma light 1:2 and dark 5:2 and found layout, size and colors consistent with safe-inset adaptation. The dark logo lettering has low contrast in the original Figma design as well; the identical source asset is retained. The app displays its runtime `v0.1.0-dev` instead of the design's `1.0.0`. Existing system font differs from the design's Noto Sans KR baseline.
+- Approximate timing from 250 ms extracted frame samples of [tap recording](tap-during.mp4): Android system launch icon is visible at 1.75 s, the first visible custom bordered logo is at 2.25 s, and the custom splash is nearly faded at 4.25 s, about 2 seconds later. These are video offsets with sample and recording uncertainty, not precise instrumented animation durations. Startup includes the system splash; the timestamps are not measured from the launch command.
+- Tap on the provider card's previously dumped UI-tree center `(540,1309)` during launch left creator selected and provider unchecked in [post-tap UI tree](tap-after-ui.xml). The relevant recording shows the custom splash during this phase; no touch indicator was enabled, so the exact tapped video frame is not independently timestamped.
+- A rotation issued during launch appears in [rotation recording](rotation.mp4): the custom logo is visible before the rotation around 2.25 s, landscape splash around 3 s, and it is nearly faded around 4.5 s. It proceeds to [landscape role selection](rotation-complete-landscape.png), and rotating back after completion leaves [role selection](rotation-return-portrait.png) without splash replay. This sampling supports continuation rather than a full restart, but does not measure frame-perfect remaining time.
+- Back during launch returned to the launcher, with no underlying navigation, as shown in [recording](back-during.mp4) and [post-Back screenshot](back-after.png).
+- With guest animator duration scale set to 0, the app reached role selection ([recording](reduced-motion.mp4), [UI tree](reduced-after-ui.xml)). This confirms forward progress; it is not a comprehensive reduced-motion accessibility audit.
+- The device crash buffer was empty when captured ([logcat](crash-logcat.txt)); no claim is made about untested devices or all possible startup failures.
+
+## Restoration and handoff
+
+Display overrides were reset to physical 1080×2220 / 440 dpi; animator duration scale was restored to unset, rotation to user rotation 0 and accelerometer rotation 1, and light mode selected. The prior night-mode value was not captured before the first test override; light mode is the handoff setting, not a verified restoration of that value. The guest remains visible and running with the app's role-selection screen in the foreground. The runtime QA controller has released the device to the user.

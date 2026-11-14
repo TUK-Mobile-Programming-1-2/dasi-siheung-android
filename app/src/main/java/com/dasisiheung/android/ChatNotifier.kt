@@ -37,9 +37,9 @@ import javax.inject.Singleton
 /**
  * 새 채팅 메시지를 휴대폰 알림으로 알려 준다.
  *
- * 서버(openapi3.yaml)에 푸시(FCM) 기기 등록 API가 없어서, 앱 프로세스가 살아 있는 동안 대화 목록을 주기적으로 불러
- * 안읽은 메시지가 늘었는지 본다. 앱이 화면에 떠 있을 때는 알림을 띄우지 않는다(목록·대화방이 바로 바뀐다).
- * 앱이 완전히 종료된 뒤에도 받으려면 서버가 FCM으로 푸시를 보내야 한다.
+ * 기본은 서버가 보내는 FCM 푸시([DasiMessagingService])다. 여기서는 푸시가 오지 않는 경우를 위한 보조로,
+ * 앱이 **백그라운드이고** 채팅 알림이 켜져 있고 알림 권한이 있을 때만 [POLL_MS]마다 대화 목록을 불러
+ * 안읽은 메시지가 늘었는지 본다. 앱이 화면에 떠 있을 때는 목록·대화방이 바로 바뀌므로 부르지 않는다.
  */
 @Singleton
 class ChatNotifier @Inject constructor(
@@ -48,6 +48,7 @@ class ChatNotifier @Inject constructor(
     private val chat: ChatRepository,
     private val settings: NotificationSettingsRepository,
     private val badge: UnreadBadge,
+    private val center: ChatNotificationCenter,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -55,7 +56,7 @@ class ChatNotifier @Inject constructor(
     private val seen = HashMap<String, Pair<Int, String>>()
 
     @Volatile private var startedActivities = 0
-    private val foreground get() = startedActivities > 0
+    val foreground get() = startedActivities > 0
 
     fun start(app: Application) {
         createChannel()
@@ -63,7 +64,7 @@ class ChatNotifier @Inject constructor(
             override fun onActivityStarted(activity: Activity) {
                 // 앱을 열면 쌓여 있던 채팅 알림은 지운다(목록·대화방에서 바로 보이므로).
                 if (startedActivities++ == 0) {
-                    NotificationManagerCompat.from(context).cancelAll()
+                    center.clearAll()
                     scope.launch { badge.refresh() } // 앱으로 돌아오면 배지부터 바로 맞춘다.
                 }
             }
@@ -91,15 +92,23 @@ class ChatNotifier @Inject constructor(
         }
     }
 
+    /** 알림을 띄울 수 있는 상태일 때만 대화 목록을 부른다. */
+    private fun shouldPoll() = !foreground && chatAllowed(settings.settings.value) && canPost()
+
     private suspend fun pollWhileLoggedIn() {
         var baseline = true
         while (scope.isActive) {
-            val list = tryOrNull { chat.conversations() }
-            if (list != null) {
-                // 처음 한 번은 지금 상태를 기억만 한다(이미 있던 안읽음으로 알림이 쏟아지지 않게).
-                if (!baseline) notifyNew(list)
-                remember(list)
-                baseline = false
+            if (shouldPoll()) {
+                val list = tryOrNull { chat.conversations() }
+                if (list != null) {
+                    // 처음 한 번은 지금 상태를 기억만 한다(이미 있던 안읽음으로 알림이 쏟아지지 않게).
+                    if (!baseline) notifyNew(list)
+                    remember(list)
+                    baseline = false
+                }
+            } else {
+                // 앱이 화면에 있거나 알림을 못 띄우는 동안은 부르지 않는다. 다시 시작할 때 지금 상태를 새로 기억한다.
+                baseline = true
             }
             delay(POLL_MS)
         }
@@ -110,14 +119,14 @@ class ChatNotifier @Inject constructor(
         list.forEach { seen[it.id] = it.unread to it.lastMessage }
     }
 
-    private fun notifyNew(list: List<Conversation>) {
+    private suspend fun notifyNew(list: List<Conversation>) {
         val s = settings.settings.value
         if (foreground || !chatAllowed(s) || !canPost()) return
         list.filter { c ->
             val before = seen[c.id]
             // 안읽은 수가 늘었거나, 읽은 뒤 새 메시지가 와서 마지막 메시지가 바뀐 경우.
             c.unread > 0 && (before == null || c.unread > before.first || c.lastMessage != before.second)
-        }.forEach(::post)
+        }.forEach { post(it) }
     }
 
     /** 설정 > 알림에서 푸시·채팅 알림이 켜져 있고, 방해금지 시간이 아닐 때만. */
@@ -133,31 +142,14 @@ class ChatNotifier @Inject constructor(
     private fun canPost(): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun post(c: Conversation) {
-        val open = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_CONVERSATION_ID, c.id)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val pending = PendingIntent.getActivity(
-            context, c.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val n = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat)
-            .setContentTitle(c.title)
-            .setContentText(c.lastMessage)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(c.lastMessage))
-            .setSubText(c.context)
-            .setNumber(c.unread)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .build()
-        // canPost() was true a moment ago, but the user can revoke the permission meanwhile; a failed post must never stop the poll.
-        try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_TAG, c.id.hashCode(), n)
-        } catch (_: SecurityException) {
-        } catch (_: RuntimeException) {
-        }
+    /** 안 읽은 메시지를 서버에서 불러 알림 하나에 쌓아 보여 준다(못 불러오면 마지막 메시지만). */
+    private suspend fun post(c: Conversation) {
+        val lines = tryOrNull { chat.messages(c.id, size = c.unread.toInt().coerceIn(1, 10)) }.orEmpty()
+            .filter { !it.mine }
+            .map { ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0, it.senderName?.takeIf { n -> n.isNotBlank() } ?: c.title, it.content) }
+            .takeLast(c.unread.coerceAtLeast(1))
+            .ifEmpty { listOf(ChatNotificationCenter.Line(0, c.title, c.lastMessage)) }
+        center.replace(c.id, c.title, c.context, lines)
     }
 
     private fun createChannel() {
@@ -169,9 +161,11 @@ class ChatNotifier @Inject constructor(
 
     companion object {
         const val EXTRA_CONVERSATION_ID = "conversationId"
-        private const val CHANNEL_ID = "chat"
-        private const val NOTIFICATION_TAG = "chat"
-        private const val POLL_MS = 15_000L
+        /** 서버가 채팅 푸시의 `channel_id`로 보내는 값과 같아야 한다. */
+        const val CHANNEL_ID = "chat"
+        /** 서버 푸시의 `android.notification.tag`("conversation-5")와 같은 규칙. */
+        fun conversationTag(conversationId: String) = "conversation-$conversationId"
+        private const val POLL_MS = 60_000L
         private const val BADGE_POLL_MS = 10_000L
     }
 }

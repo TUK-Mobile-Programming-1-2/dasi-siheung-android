@@ -197,8 +197,10 @@ private fun WriteForm(draft: PostDraft, onChange: ((PostDraft) -> PostDraft) -> 
         // 사진(최대 5장)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (draft.photos.size < PostDraft.PHOTO_MAX) AddPhotoBox(draft.photos.size, onAddPhoto)
-            draft.photos.forEach { uri ->
-                AttachedPhoto(uri) { onChange { d -> d.copy(photos = d.photos - uri) } }
+            var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
+            viewing?.let { PhotoViewer(draft.photos, it) { viewing = null } }
+            draft.photos.forEachIndexed { index, uri ->
+                AttachedPhoto(uri, onOpen = { viewing = index }) { onChange { d -> d.copy(photos = d.photos - uri) } }
             }
         }
         if (draft.isComplete) {
@@ -242,8 +244,8 @@ private fun AddPhotoBox(count: Int, onClick: () -> Unit) {
 
 /** 첨부한 사진(80) + 오른쪽 위 빼기 버튼. */
 @Composable
-private fun AttachedPhoto(uri: String, onRemove: () -> Unit) {
-    Box(Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.skeleton)) {
+private fun AttachedPhoto(uri: String, onOpen: () -> Unit, onRemove: () -> Unit) {
+    Box(Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.skeleton).dsClickable(onClickLabel = "사진 크게 보기", onClick = onOpen)) {
         AsyncImage(model = uri, contentDescription = "첨부한 사진", contentScale = ContentScale.Crop, modifier = Modifier.size(80.dp))
         Box(Modifier.align(Alignment.TopEnd), contentAlignment = Alignment.Center) {
             Box(Modifier.size(22.dp).clip(CircleShape).background(Ds.colors.shade))

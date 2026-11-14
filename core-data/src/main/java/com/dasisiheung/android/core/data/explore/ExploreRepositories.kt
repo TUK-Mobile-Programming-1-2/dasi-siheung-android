@@ -74,6 +74,8 @@ interface ChatRoomRepository {
     suspend fun send(roomId: String, text: String): ChatMessage
     /** [afterMessageId] 뒤에 새로 온 메시지(서버는 5초마다 물어보라고 한다). 모의 구현은 새 메시지가 없다. */
     suspend fun newMessages(roomId: String, afterMessageId: String?): List<ChatMessage> = emptyList()
+    /** 상대가 마지막으로 읽은 메시지 번호(읽음 표시용). 서버가 안 주면 null. */
+    suspend fun counterpartLastRead(roomId: String): Long? = null
     /** 가격 제안 보내기(CHAT 가격 제안 보내기). */
     suspend fun proposePrice(roomId: String, price: Int, note: String)
     /** 차단(BLOCK 차단 확인). 차단하면 서로 메시지를 보낼 수 없다. */

@@ -114,6 +114,7 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
                 onChat = { nav.navigate(ExploreRoutes.chat(it)) },
                 onApply = { nav.navigate(ExploreRoutes.applyDate(id)) },
                 onEquipment = { nav.navigate(ExploreRoutes.equipment(id)) },
+                onReport = { spaceId, title -> out.openReport("space", spaceId, title) },
             ),
         )
     }
@@ -191,7 +192,7 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
         ChatRoomScreen(
             ChatRoomActions(
                 onBack = back,
-                onReport = { id, title -> out.openReport("chat", id, title) },
+                onReport = { memberId, name -> out.openReport("user", memberId, name) },
                 onAgreementApplied = { appId, agreement ->
                     nav.navigate(ExploreRoutes.done(DoneKind.PriceAgreed, appId, agreementSummary(agreement.price, agreement.condition)))
                 },
