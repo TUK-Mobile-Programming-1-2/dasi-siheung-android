@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,9 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.DsColors
 import com.dasisiheung.android.core.ui.DsType
+import com.dasisiheung.android.core.ui.DsImage
 
 /**
- * What the server already holds for the edited space. Photos are numbered rows: there is no image loader in this module.
+ * What the server already holds for the edited space. Only public space photos are previewed.
  * Proofs show their name only: the signed link is a bearer secret and has no viewer here.
  */
 @Composable
@@ -31,6 +35,8 @@ internal fun ServerFilesSection(detail: SpaceDetail, enabled: Boolean, c: DsColo
         }
         Text("저장된 현장 사진 ${detail.photos.size}장", style = DsType.label, color = c.text)
         detail.photos.forEachIndexed { i, photo ->
+            DsImage(photo.url, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp),
+                contentDescription = if (i == 0) "저장된 대표 사진" else "저장된 사진 ${i + 1}", corner = 12.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (i == 0) "사진 1 (대표)" else "사진 ${i + 1}", Modifier.weight(1f), style = DsType.caption, color = c.text)
                 FileAction("위로", enabled && i > 0, c) { vm.movePhoto(photo.id, -1) }

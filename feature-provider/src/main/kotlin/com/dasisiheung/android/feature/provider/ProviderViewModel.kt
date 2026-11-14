@@ -37,8 +37,11 @@ data class SpaceConfirmation(val id: String, val action: SpaceAction)
 enum class ServerFileKind { Photo, Proof }
 data class FileDeletion(val kind: ServerFileKind, val fileId: String)
 
+enum class MySpaceFilter(val label: String) { All("전체 공간"), Published("공개 중"), InReview("검수 중"), PendingRequests("대기 신청") }
+
 sealed interface ProviderScreen {
     data object Home : ProviderScreen
+    data class SpaceInfo(val spaceId: String) : ProviderScreen
     data class Requests(val tab: RequestStatus = RequestStatus.Pending) : ProviderScreen
     data class Review(val requestId: String, val confirm: ReviewConfirm? = null) : ProviderScreen
     data class Register(val step: Int = 0) : ProviderScreen
@@ -51,6 +54,13 @@ data class ProviderUiState(
     val error: String? = null,
     val submitting: Boolean = false,
     val spaces: List<Space> = emptyList(),
+    val mySpaceFilter: MySpaceFilter = MySpaceFilter.All,
+    val mySpaceRequestDetails: Map<String, SpaceRequest> = emptyMap(),
+    val mySpaceRequestsLoading: Boolean = false,
+    val mySpaceRequestsFailed: Boolean = false,
+    val spaceInfo: SpaceDetail? = null,
+    val spaceInfoLoading: Boolean = false,
+    val spaceInfoError: String? = null,
     val requests: List<SpaceRequest> = emptyList(),
     val stack: List<ProviderScreen> = listOf(ProviderScreen.Home),
     val draft: SpaceDraft = SpaceDraft(),
@@ -110,6 +120,12 @@ data class ProviderUiState(
         return reviewOffer?.takeIf { it.negotiation == Negotiation.WaitingForProvider &&
             requests.firstOrNull { r -> r.id == id }?.negotiation == Negotiation.WaitingForProvider }
     }
+    /** The provider's own pending offer awaiting the applicant, only while the detail and the list agree that it is their turn. */
+    val sentOfferAmount: Int? get() {
+        val id = (screen as? ProviderScreen.Review)?.requestId
+        return reviewOffer?.takeIf { it.negotiation == Negotiation.WaitingForApplicant &&
+            requests.firstOrNull { r -> r.id == id }?.negotiation == Negotiation.WaitingForApplicant }?.pendingAmount
+    }
     fun choiceState(items: List<ProviderChoice>?): ProviderChoiceState = when {
         optionsLoading -> ProviderChoiceState.Loading
         optionsError -> ProviderChoiceState.Error("선택 목록을 불러오지 못했어요")
@@ -117,6 +133,14 @@ data class ProviderUiState(
         else -> ProviderChoiceState.Content(items).forDisplay()
     }
     val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
+    val mySpaces get() = spaces.filter {
+        when (mySpaceFilter) {
+            MySpaceFilter.All -> true
+            MySpaceFilter.Published -> it.status == SpaceStatus.Published
+            MySpaceFilter.InReview -> it.status?.inReview == true
+            MySpaceFilter.PendingRequests -> requests.any { r -> r.spaceId == it.id && r.status == RequestStatus.Pending }
+        }
+    }
     /** Root tab owning the stack; the bottom bar shows only on that root, never over registration/review flows. */
     val rootTab get() = if (stack.first() is ProviderScreen.Requests) ProviderTab.Requests else ProviderTab.MySpace
     val showsTabBar get() = stack.size == 1
@@ -162,6 +186,8 @@ class ProviderViewModel(
     private var filesJob: Job? = null
     private var reviewsTicket = 0
     private var detailTicket = 0
+    private var mySpaceRequestsJob: Job? = null
+    private var mySpaceRequestsTicket = 0
     private var active = true
     private var initialDraft: SpaceDraft? = saved.get<Any?>("provider_initial_draft") as? SpaceDraft
     private var initialDates: List<String> = initialDraft?.availableDates.orEmpty()
@@ -214,6 +240,8 @@ class ProviderViewModel(
 
     /** 401/403 on a read: what this account saw must not stay on screen. The root shows why and can retry. */
     private fun denied(message: String?) {
+        mySpaceRequestsTicket++
+        mySpaceRequestsJob?.cancel()
         reviewsTicket++
         reviewsJob?.cancel()
         replyJob?.cancel()
@@ -227,6 +255,8 @@ class ProviderViewModel(
         deferredLink = null
         _state.update {
             it.copy(loading = false, submitting = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
+                mySpaceRequestDetails = emptyMap(), mySpaceRequestsLoading = false, mySpaceRequestsFailed = false,
+                spaceInfo = null, spaceInfoLoading = false, spaceInfoError = null,
                 reviewPlan = null, reviewPlanFailed = false, reviewOffer = null, rejectReason = "", rejectError = null, offerAmount = "", offerMessage = "",
                 offerError = null, offerMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
                 reviewsError = null, reviewsFilter = ReviewsFilter(), replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
@@ -295,7 +325,7 @@ class ProviderViewModel(
         if (s.loading || s.error != null) return
         val id = deferredLink ?: return
         deferredLink = null
-        open(ProviderScreen.Review(id))
+        openRequest(id)
     }
 
     /**
@@ -334,12 +364,13 @@ class ProviderViewModel(
         }
     }
 
-    /** A list that hands the open review to this provider says nothing about the amount: only the detail does. */
+    /** A list that hands the open review to either side's turn says nothing about the amount: only the detail does. */
     private fun readOfferIfItsTurnChanged() {
         val s = _state.value
         val id = (s.screen as? ProviderScreen.Review)?.requestId ?: return
         val row = s.requests.firstOrNull { it.id == id } ?: return
-        if (row.negotiation == Negotiation.WaitingForProvider && s.reviewOffer == null && !s.reviewPlanFailed && planJob?.isActive != true) loadReviewPlan(id)
+        val needsOffer = row.negotiation == Negotiation.WaitingForProvider || row.negotiation == Negotiation.WaitingForApplicant
+        if (needsOffer && s.reviewOffer == null && !s.reviewPlanFailed && planJob?.isActive != true) loadReviewPlan(id)
     }
 
     /** An open offer dialog names an amount or ceiling that is no longer known to be current. */
@@ -354,23 +385,40 @@ class ProviderViewModel(
     }
 
     /**
-     * Applies a fetched request list. A review only makes sense for a pending request: one that vanished would render
-     * blank, and one decided elsewhere (decisions stay in the list) would offer actions that do nothing; both are dropped.
+     * Applies a fetched request list. A review that vanished is dropped; a review that was opened while pending
+     * and was decided elsewhere is also dropped so stale action buttons cannot stay on screen. Reviews opened
+     * directly for already-decided (e.g. Approved/Closed) requests stay open as read-only details.
      */
     private fun ProviderUiState.withRequests(fresh: List<SpaceRequest>): ProviderUiState {
-        val gone = stack.filterIsInstance<ProviderScreen.Review>()
-            .filter { s -> fresh.none { r -> r.id == s.requestId && r.status == RequestStatus.Pending } }
+        val gone = stack.filterIsInstance<ProviderScreen.Review>().filter { s ->
+            val wasPending = requests.firstOrNull { it.id == s.requestId }?.status == RequestStatus.Pending
+            val next = fresh.firstOrNull { it.id == s.requestId }
+            next == null || (wasPending && next.status != RequestStatus.Pending)
+        }
         val toast = when {
             gone.isEmpty() -> toast
             gone.any { s -> fresh.any { r -> r.id == s.requestId } } -> "이미 처리된 신청이에요"
             else -> "신청을 찾을 수 없어요"
         }
         val open = (screen as? ProviderScreen.Review)?.requestId
-        val link = requests.firstOrNull { it.id == open }?.conversationId
+        val prev = requests.firstOrNull { it.id == open }
         val row = fresh.firstOrNull { it.id == open }
         val next = copy(stack = stack - gone.toSet(), toast = toast,
-            // The detail may know the conversation when the list row does not.
-            requests = fresh.map { if (it.id == open && it.conversationId == null) it.copy(conversationId = link) else it })
+            // The detail may know fields that the list row omits.
+            requests = fresh.map {
+                if (it.id == open && prev != null) it.copy(
+                    conversationId = it.conversationId ?: prev.conversationId,
+                    plan = it.plan ?: prev.plan,
+                    headcount = it.headcount ?: prev.headcount,
+                    activityType = it.activityType ?: prev.activityType,
+                    listDailyPrice = it.listDailyPrice ?: prev.listDailyPrice,
+                    listTotalPrice = it.listTotalPrice ?: prev.listTotalPrice,
+                    pendingOfferAmount = if (prev.negotiation == it.negotiation) (it.pendingOfferAmount ?: prev.pendingOfferAmount) else it.pendingOfferAmount,
+                    statusReason = it.statusReason ?: prev.statusReason,
+                    decidedAt = it.decidedAt ?: prev.decidedAt,
+                    offers = if (prev.negotiation == it.negotiation) it.offers.ifEmpty { prev.offers } else it.offers,
+                ) else it
+            })
         // Another turn makes the amount on screen someone else's: drop it, and any dialog built on it.
         return if (row != null && reviewOffer != null && reviewOffer.negotiation != row.negotiation) {
             next.withoutOfferDialog().copy(reviewOffer = null, reviewPlanFailed = false)
@@ -381,8 +429,8 @@ class ProviderViewModel(
     fun open(screen: ProviderScreen) {
         val s = _state.value
         if (s.submitting || s.detailLoading || s.screen::class == screen::class) return
-        // A stale row tap can name a request a refresh already removed or decided.
-        if (screen is ProviderScreen.Review && !isPending(screen.requestId)) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
+        // A stale row tap can name a request a refresh already removed.
+        if (screen is ProviderScreen.Review && s.requests.none { it.id == screen.requestId }) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
         if (screen is ProviderScreen.Register && !s.registrationAvailable) return _state.update { it.copy(toast = "공간 등록은 아직 앱에서 준비 중이에요") }
         if (screen !is ProviderScreen.Register) cancelAttachmentWork()
         deferredLink = null
@@ -403,7 +451,7 @@ class ProviderViewModel(
         planJob?.cancel()
         _state.update { it.withoutOfferDialog().copy(reviewPlan = null, reviewPlanFailed = false, reviewOffer = null) }
         val row = _state.value.requests.firstOrNull { it.id == id }
-        if (row?.plan != null && !row.negotiating && (row.conversationId != null || !_state.value.serverBacked)) return
+        if (row?.plan != null && !row.negotiating && !_state.value.serverBacked) return
         fun stillOpen() = (_state.value.screen as? ProviderScreen.Review)?.requestId == id
         planJob = viewModelScope.launch {
             try {
@@ -414,8 +462,22 @@ class ProviderViewModel(
                 }
                 if (stillOpen()) _state.update { state ->
                     state.copy(reviewPlan = detail.plan.orEmpty(), reviewOffer = ReviewOffer(detail.negotiation, detail.pendingOfferAmount, detail.listTotalPrice), requests = state.requests.map {
-                        // The detail is the newer read: its turn and amount must agree with the offer shown beside them.
-                        if (it.id == id) it.copy(conversationId = detail.conversationId, negotiation = detail.negotiation, agreedPrice = detail.agreedPrice) else it
+                        // The detail is the newer read: its turn, amount, and application fields must agree with what is shown.
+                        if (it.id == id) it.copy(
+                            plan = detail.plan,
+                            conversationId = detail.conversationId,
+                            negotiation = detail.negotiation,
+                            agreedPrice = detail.agreedPrice,
+                            pendingOfferAmount = detail.pendingOfferAmount,
+                            listTotalPrice = detail.listTotalPrice,
+                            headcount = detail.headcount,
+                            activityType = detail.activityType ?: it.activityType,
+                            listDailyPrice = detail.listDailyPrice,
+                            statusReason = detail.statusReason ?: it.statusReason,
+                            createdAt = detail.createdAt ?: it.createdAt,
+                            decidedAt = detail.decidedAt ?: it.decidedAt,
+                            offers = detail.offers,
+                        ) else it
                     })
                 }
             } catch (e: CancellationException) {
@@ -446,6 +508,11 @@ class ProviderViewModel(
                 if (top is ProviderScreen.Reviews || top is ProviderScreen.Reply) {
                     reviewsTicket++
                     reviewsJob?.cancel()
+                }
+                if (top is ProviderScreen.SpaceInfo) {
+                    detailTicket++
+                    detailJob?.cancel()
+                    _state.update { it.copy(spaceInfo = null, spaceInfoLoading = false, spaceInfoError = null) }
                 }
                 if (top is ProviderScreen.Register) {
                     cancelAttachmentWork()
@@ -534,6 +601,10 @@ class ProviderViewModel(
         if (!showRoot(ProviderTab.Requests) || !_state.value.showsTabBar) return false
         if (_state.value.loading || _state.value.error != null) {
             deferredLink = requestId
+            return false
+        }
+        if (!isPending(requestId)) {
+            _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
             return false
         }
         open(ProviderScreen.Review(requestId))
@@ -877,6 +948,84 @@ class ProviderViewModel(
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { _state.update { it.copy(optionsError = true) } }
             finally { _state.update { it.copy(optionsLoading = false) } }
+        }
+    }
+
+    fun selectMySpaceFilter(filter: MySpaceFilter) {
+        val s = _state.value
+        if (!active || s.screen != ProviderScreen.Home || s.submitting || s.detailLoading || filter == s.mySpaceFilter) return
+        mySpaceRequestsTicket++
+        mySpaceRequestsJob?.cancel()
+        _state.update { it.copy(mySpaceFilter = filter, mySpaceRequestsLoading = false) }
+        if (filter == MySpaceFilter.PendingRequests) loadMySpaceRequestDetails()
+    }
+
+    /** Headcount exists only in application detail; this read never changes the received-request screen's state. */
+    fun loadMySpaceRequestDetails() {
+        val s = _state.value
+        if (!active || s.screen != ProviderScreen.Home || s.mySpaceFilter != MySpaceFilter.PendingRequests) return
+        val pending = s.requests.filter { it.status == RequestStatus.Pending }.associateBy { it.id }
+        val cached = s.mySpaceRequestDetails.filter { (id, detail) -> pending[id]?.spaceId == detail.spaceId }
+        _state.update { it.copy(mySpaceRequestDetails = cached) }
+        // The running loop picks up new IDs itself; a list refresh must not cancel/restart its current read.
+        if (mySpaceRequestsJob?.isActive == true) return
+        val missing = pending.keys.any { it !in cached }
+        _state.update { it.copy(mySpaceRequestsLoading = missing, mySpaceRequestsFailed = false) }
+        if (!missing) return
+        val ticket = ++mySpaceRequestsTicket
+        fun current() = active && ticket == mySpaceRequestsTicket && _state.value.screen == ProviderScreen.Home &&
+            _state.value.mySpaceFilter == MySpaceFilter.PendingRequests
+        mySpaceRequestsJob = viewModelScope.launch {
+            val attempted = mutableSetOf<String>()
+            try {
+                while (current()) {
+                    val latest = _state.value
+                    val row = latest.requests.firstOrNull { it.status == RequestStatus.Pending && it.id !in attempted &&
+                        it.id !in latest.mySpaceRequestDetails } ?: break
+                    attempted += row.id
+                    try {
+                        val detail = repo.request(row.id)
+                        check(detail.id == row.id && detail.spaceId == row.spaceId)
+                        if (current()) _state.update { state ->
+                            if (state.requests.any { it.id == row.id && it.spaceId == row.spaceId && it.status == RequestStatus.Pending })
+                                state.copy(mySpaceRequestDetails = state.mySpaceRequestDetails + (row.id to detail)) else state
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: ProviderAccessException) { denied(e.message); return@launch }
+                    catch (_: Exception) { if (current()) _state.update { it.copy(mySpaceRequestsFailed = true) } }
+                }
+            } finally {
+                if (ticket == mySpaceRequestsTicket) _state.update { it.copy(mySpaceRequestsLoading = false) }
+            }
+        }
+    }
+
+    fun openSpaceDetail(id: String) {
+        val s = _state.value
+        if (!active || s.screen != ProviderScreen.Home || s.loading || s.error != null || s.submitting || s.detailLoading) return
+        deferredLink = null
+        _state.update { it.copy(stack = it.stack + ProviderScreen.SpaceInfo(id), spaceInfo = null, spaceInfoError = null) }
+        retrySpaceDetail()
+    }
+
+    fun retrySpaceDetail() {
+        val id = (_state.value.screen as? ProviderScreen.SpaceInfo)?.spaceId ?: return
+        if (!active || _state.value.spaceInfoLoading) return
+        detailJob?.cancel()
+        val ticket = ++detailTicket
+        _state.update { it.copy(spaceInfoLoading = true, spaceInfoError = null) }
+        detailJob = viewModelScope.launch {
+            try {
+                val detail = repo.space(id)
+                check(detail.draft.spaceId == id)
+                if (ticket == detailTicket) _state.update { it.copy(spaceInfo = detail) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: ProviderAccessException) { denied(e.message) }
+            catch (_: Exception) {
+                if (ticket == detailTicket) _state.update { it.copy(spaceInfoError = "공간 정보를 불러오지 못했어요. 다시 시도해 주세요") }
+            } finally {
+                if (ticket == detailTicket) _state.update { it.copy(spaceInfoLoading = false) }
+            }
         }
     }
 

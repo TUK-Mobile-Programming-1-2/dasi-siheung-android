@@ -33,6 +33,7 @@ data class Space(
     /** Null: a code this build does not know. The card says so instead of folding it into a known state. */
     val status: SpaceStatus?,
     val fixReason: String? = null,
+    val thumbnailUrl: String? = null,
 ) {
     // Names and reasons are user text; keep them out of logs and crash reports.
     override fun toString() = "Space(id=$id, status=$status)"
@@ -61,6 +62,19 @@ enum class RequestStatus(val serverCode: String, val tabLabel: String) {
 /** Whose answer a price offer waits for. Unknown: a code this build does not know, so nothing is offered and approval stays closed. */
 enum class Negotiation { Settled, WaitingForProvider, WaitingForApplicant, Unknown }
 
+/** One offer entry from the server's application detail; personal text stays out of toString(). */
+data class OfferEntry(
+    val id: String,
+    val proposerSide: String?,
+    val proposerName: String?,
+    val amount: Int?,
+    val message: String?,
+    val createdAt: String? = null,
+    val acceptedAt: String? = null,
+) {
+    override fun toString() = "OfferEntry(id=$id, side=$proposerSide)"
+}
+
 data class SpaceRequest(
     val id: String,
     val spaceId: String,
@@ -82,6 +96,12 @@ data class SpaceRequest(
     /** Detail only: the amount waiting for an answer and the ceiling for an offer. A list row has neither. */
     val pendingOfferAmount: Int? = null,
     val listTotalPrice: Int? = null,
+    val headcount: Int? = null,
+    val activityType: String? = null,
+    val listDailyPrice: Int? = null,
+    val createdAt: String? = null,
+    val decidedAt: String? = null,
+    val offers: List<OfferEntry> = emptyList(),
 ) {
     val negotiating get() = negotiation != Negotiation.Settled
 
@@ -328,8 +348,10 @@ data class ProviderOptions(
     val commercialThemes: List<ProviderChoice>,
 )
 
-/** A photo the server holds. There is no image loader in this module yet, so its public url is not kept. */
-data class ServerPhoto(val id: String, val sortOrder: Int)
+/** Public space photo; private proof links never enter this model. */
+data class ServerPhoto(val id: String, val sortOrder: Int, val url: String? = null) {
+    override fun toString() = "ServerPhoto(id=$id, sortOrder=$sortOrder)"
+}
 
 /** A proof the server holds. Its signed link is a bearer secret and has no viewer here, so it is never mapped. */
 data class ServerProof(val id: String, val typeCode: String?, val name: String?, val sizeBytes: Long) {
@@ -342,6 +364,7 @@ data class SpaceDetail(
     val draft: SpaceDraft,
     val photos: List<ServerPhoto>,
     val proofs: List<ServerProof>,
+    val reviewComment: String? = null,
 ) {
     override fun toString() = "SpaceDetail(id=${draft.spaceId}, status=$status)"
 }
