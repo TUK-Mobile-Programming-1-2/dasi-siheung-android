@@ -125,7 +125,7 @@ class FakeChatRepository : ChatRepository {
                 AccountRole.PROVIDER, "거북섬 마리나 선셋 스튜디오", "🌅", 0xFFC9DEF2 to 0xFF7AA6D3),
             Conversation("c5", "조명공방", "주말 대여 가능해요. 직접 수령 부탁드려요.", "10.10", 0,
                 AccountRole.CREATOR, "거래·대여 · LED 레일등 세트", "💡", 0xFFF3E3B5 to 0xFFD6B25C),
-        ).mapIndexed { i, c -> c.copy(counterpartId = "${101 + i}", spaceId = "${i + 1}").let { it.copy(blocked = it.counterpartId in blockedIds) } }
+        ).mapIndexed { i, c -> c.copy(counterpartId = "${101 + i}", spaceId = "s${i + 1}").let { it.copy(blocked = it.counterpartId in blockedIds) } }
     }
 
     private val blockedIds = mutableSetOf<String>()

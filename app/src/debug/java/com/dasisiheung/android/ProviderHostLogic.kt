@@ -190,6 +190,7 @@ internal fun providerNavigator(
     openConversation = null,
     openChatSearch = null,
     openApplicationDetail = { id -> guard.run(id, exits.openApplicationDetail) },
+    openSpace = exits.openSpace?.let { open -> { id -> guard.run(id, open) } },
 )
 
 /** Stable per-process id so an ownership token saved before process death is never matched against a new process. */
