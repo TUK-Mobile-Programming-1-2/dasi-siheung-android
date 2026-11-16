@@ -4,6 +4,7 @@ import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -27,6 +28,12 @@ interface DasiApi {
     @PATCH("api/v1/members/me") suspend fun updateMe(@Body body: UpdateProfileRequest): ApiResult<MyProfileDto>
     @PATCH("api/v1/members/me/password") suspend fun changePassword(@Body body: ChangePasswordRequest): VoidResult
     @POST("api/v1/members/me/withdraw") suspend fun withdraw(@Body body: WithdrawRequest): VoidResult
+
+    // ───── 푸시(FCM) 기기 토큰 ─────
+    /** 앱 시작·로그인 직후·토큰 갱신 때 호출. 같은 토큰을 반복해도 되고, 마지막 로그인 계정으로 옮겨진다. */
+    @PUT("api/v1/members/me/push-tokens") suspend fun registerPushToken(@Body body: PushTokenRequest): VoidResult
+    /** 로그아웃 전에 호출. 이미 없어도 200. */
+    @DELETE("api/v1/members/me/push-tokens") suspend fun unregisterPushToken(@Query("token") token: String): VoidResult
 
     // ───── 공간 ─────
     @GET("api/v1/spaces")

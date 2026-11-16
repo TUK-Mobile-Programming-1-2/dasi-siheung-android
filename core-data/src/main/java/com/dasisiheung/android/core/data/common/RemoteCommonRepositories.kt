@@ -270,13 +270,20 @@ class RemoteChatRepository(
     private val conversations: RemoteConversations,
     private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
     private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
+    private val blocks: LocalBlockList? = null,
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
         val origin = calls.identity()
         // A new message can move a conversation between page reads, and the list screen keys its rows by id.
-        return completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
-            .distinctBy { it.id }.map { it.toConversation(today()) }
-            .also { list -> badge?.set(list.sumOf { it.unread }) }
+        val list = completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
+        val blocked = blocks?.all()?.map { it.id }?.toSet().orEmpty()
+        return list.distinctBy { it.id }.map { it.toConversation(today()).let { c -> c.copy(blocked = c.counterpartId in blocked) } }
+            .also { rows -> badge?.set(rows.sumOf { it.unread }) }
+    }
+
+    override suspend fun block(conversation: Conversation) {
+        val id = conversation.counterpartId ?: throw PendingBackendException("no counterpart")
+        (blocks ?: throw PendingBackendException()).block(id, conversation.title)
     }
 
     override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
@@ -305,14 +312,16 @@ class RemoteChatRepository(
     override suspend fun openForApplication(applicationId: String): Conversation {
         val origin = calls.identity()
         val res = calls.mutateOnce(origin) { auth -> conversations.openForApplication(auth, applicationId) }.dataOrThrow()
-        return res.toConversation(today())
+        return res.toConversation(today()).withBlocked()
     }
 
     override suspend fun openForSpace(spaceId: Long): Conversation {
         val origin = calls.identity()
         val res = calls.mutateOnce(origin) { auth -> conversations.open(auth, spaceId) }.dataOrThrow()
-        return res.toConversation(today())
+        return res.toConversation(today()).withBlocked()
     }
+
+    private fun Conversation.withBlocked() = copy(blocked = counterpartId?.let { blocks?.isBlocked(it) } ?: false)
 }
 
 internal fun MessageResponse.toChatMessage(today: LocalDate) = ChatMessage(
@@ -338,6 +347,9 @@ internal fun ConversationResponse.toConversation(today: LocalDate) = Conversatio
     context = spaceTitle.orEmpty(),
     emoji = "💬",
     placeholder = 0xFFE5E7EB to 0xFFC9CDD3,
+    counterpartId = counterpart?.id?.toString(),
+    spaceId = spaceId?.takeIf { it != 0L }?.toString(),
+    spaceThumbnailUrl = webImageUrl(spaceThumbnailUrl),
 )
 
 /** The server's Seoul wall clock as text, with or without an offset: "10:35" today, otherwise "10.10". Nothing is converted. */
@@ -358,6 +370,7 @@ class RemoteSupportRepository(
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
     private val faqApi: RemoteFaqs? = null,
+    private val blocks: LocalBlockList? = null,
 ) : SupportRepository by PendingSupportRepository() {
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
@@ -380,7 +393,10 @@ class RemoteSupportRepository(
             Faq(q, f.answer.orEmpty(), f.id, f.category)
         }
     }
-    override suspend fun blockedUsers(): List<BlockedUser> = throw PendingBackendException()
+    /** 서버에 차단 API가 없어 이 기기에 저장한 목록을 보여 준다([LocalBlockList]). */
+    override suspend fun blockedUsers(): List<BlockedUser> = blocks?.all() ?: throw PendingBackendException()
+
+    override suspend fun unblock(userId: String) { (blocks ?: throw PendingBackendException()).unblock(userId) }
 
     /**
      * The caller's own reports, newest first, read from the server only: nothing is cached or kept locally. A failed page

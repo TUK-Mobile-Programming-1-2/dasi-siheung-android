@@ -61,6 +61,14 @@ class SearchConditions @Inject constructor() {
     val dates = MutableStateFlow(defaultDates())
     val people = MutableStateFlow(20)
 
+    /** 로그아웃·계정 전환 때 이전 계정의 검색 조건을 비운다. */
+    fun reset() {
+        filter.value = SpaceFilter()
+        sort.value = SpaceSort.LATEST
+        dates.value = defaultDates()
+        people.value = 20
+    }
+
     private fun defaultDates(): Pair<LocalDate, LocalDate> {
         val sat = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
         return sat to sat.plusDays(2)
@@ -481,6 +489,8 @@ class ChatRoomViewModel @Inject constructor(
         viewModelScope.loadInto(_room) { rooms.room(id) }
         viewModelScope.launch {
             room.collect { s ->
+                // 이전에 차단한 상대면 들어오자마자 입력을 막는다.
+                if ((s as? LoadState.Loaded)?.data?.blocked == true) _blocked.value = true
                 val appId = (s as? LoadState.Loaded)?.data?.applicationId ?: return@collect
                 if (_application.value?.id != appId) _application.value = tryOrNull { applications.application(appId) }
             }
@@ -492,6 +502,13 @@ class ChatRoomViewModel @Inject constructor(
         val loaded = (_room.value as? LoadState.Loaded)?.data ?: return
         val fresh = tryOrNull { rooms.newMessages(id, loaded.messages.lastOrNull()?.id) }.orEmpty()
         if (fresh.isNotEmpty()) appendMessages(fresh)
+        // 내 메시지가 있을 때만 상대의 읽음 위치를 다시 확인한다(서버가 안 주면 null이라 아무 일도 없다).
+        if (loaded.messages.any { it.mine } || fresh.any { it.mine }) {
+            val read = tryOrNull { rooms.counterpartLastRead(id) }
+            if (read != null) _room.update { s ->
+                if (s is LoadState.Loaded && s.data.counterpartLastReadMessageId != read) LoadState.Loaded(s.data.copy(counterpartLastReadMessageId = read)) else s
+            }
+        }
     }
 
     private fun appendMessages(list: List<ChatMessage>) = _room.update { s ->

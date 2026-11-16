@@ -284,7 +284,7 @@ internal fun InquiryContent(
     onBack: () -> Unit,
     onAddPhoto: () -> Unit,
     onRemovePhoto: (String) -> Unit,
-    onSend: (type: String, content: String, onSent: () -> Unit, onFailed: () -> Unit) -> Unit,
+    onSend: (type: String, content: String, onSent: () -> Unit, onFailed: (message: String) -> Unit) -> Unit,
     initialToast: String? = null,
 ) {
     var type by rememberSaveable { mutableStateOf(InquiryTypes.first()) }
@@ -300,7 +300,7 @@ internal fun InquiryContent(
             DsButton("문의 보내기", enabled = content.isNotBlank() && !busy, onClick = {
                 onSend(type, content,
                     { content = ""; toast.show("문의를 보냈어요. 답변이 오면 알려 드릴게요") },
-                    { toast.show("문의를 보내지 못했어요. 다시 시도해 주세요") })
+                    { message -> toast.show(message) })
             })
         },
     ) {

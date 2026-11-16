@@ -18,9 +18,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service
-            android:name=".DasiFirebaseMessagingService"
-            android:exported="false">
+        <receiver android:name=".ChatActionReceiver" android:exported="false" />
+        <service android:name=".DasiMessagingService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>

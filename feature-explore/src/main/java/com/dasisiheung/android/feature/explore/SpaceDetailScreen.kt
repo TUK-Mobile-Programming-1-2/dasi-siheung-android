@@ -46,7 +46,9 @@ import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsAvatar
 import com.dasisiheung.android.core.ui.DsBottomCta
+import com.dasisiheung.android.core.ui.DsBottomSheet
 import com.dasisiheung.android.core.ui.DsButton
+import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsRadius
@@ -74,6 +76,8 @@ data class SpaceDetailActions(
     val onApply: () -> Unit,
     /** '시설 및 비품 전체 n개 >' → 시설·비품 내역 화면. */
     val onEquipment: () -> Unit = {},
+    /** 더보기(⋯) 시트의 '신고하기' → 신고 화면(02 공통 COM-07). */
+    val onReport: (spaceId: String, title: String) -> Unit = { _, _ -> },
 )
 
 /** USR-03 공간 상세 (+ USR-03 공간 상세 12월 일정). 날짜 '변경'은 DateRangePicker를 연다. */
@@ -125,6 +129,8 @@ internal fun SpaceDetailContent(
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
     var picking by rememberSaveable { mutableStateOf(false) }
+    // 더보기(⋯) 시트(REPORT-ENTRY): 신고하기 · 닫기.
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
     // 사진을 눌렀을 때 크게 보는 화면. 눌린 사진 번호(없으면 닫힘).
     var viewerIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     val (start, end) = dates
@@ -151,10 +157,11 @@ internal fun SpaceDetailContent(
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircleButton(UiR.drawable.ic_back, "뒤로", actions.onBack)
                         Spacer(Modifier.weight(1f))
-                        CircleButton(UiR.drawable.ic_share, "공유", onShare)
                         Box(Modifier.size(44.dp).clip(CircleShape).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
                             FavButton(favorite, { onFavorite { toast.show("찜한 공간에 추가했어요") } }, onPhoto = false, iconSize = 20.dp)
                         }
+                        CircleButton(UiR.drawable.ic_share, "공유", onShare)
+                        CircleButton(UiR.drawable.ic_more, "더보기", { menuOpen = true })
                     }
                     if (photos.size > 1) Pill("${pager.currentPage + 1} / ${photos.size}", PillTone.Shade, Modifier.align(Alignment.BottomEnd).padding(14.dp))
                 }
@@ -278,6 +285,16 @@ internal fun SpaceDetailContent(
     }
     viewerIndex?.let { i ->
         PhotoViewerDialog(space.photoUrls, startIndex = i, title = space.name, onDismiss = { viewerIndex = null })
+    }
+    if (menuOpen) {
+        DsBottomSheet(onDismiss = { menuOpen = false }, title = null) {
+            SheetActionRow(UiR.drawable.ic_flag, "신고하기") {
+                menuOpen = false
+                actions.onReport(space.id, space.name)
+            }
+            Spacer(Modifier.height(12.dp))
+            DsButton("닫기", { menuOpen = false }, style = DsButtonStyle.Secondary)
+        }
     }
 }
 

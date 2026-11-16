@@ -14,6 +14,7 @@ import com.dasisiheung.android.core.data.ProviderSpaceSummaryResponse
 import com.dasisiheung.android.core.data.ProviderUpload
 import com.dasisiheung.android.core.data.RejectApplicationRequest
 import com.dasisiheung.android.core.data.SpacePhotoResponse
+import com.dasisiheung.android.core.data.remote.ImageUrls
 import com.dasisiheung.android.core.data.SpaceProofResponse
 import com.dasisiheung.android.core.data.SpaceWriteRequest
 import com.dasisiheung.android.core.data.common.SessionSnapshot
@@ -21,6 +22,7 @@ import com.dasisiheung.android.core.data.remote.EquipmentItem
 import java.io.IOException
 import java.io.InputStream
 import java.math.BigDecimal
+import java.net.URI
 import java.text.NumberFormat
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -224,7 +226,19 @@ class RemoteProviderRepository(
 
 private fun formatWon(value: Int) = NumberFormat.getInstance(Locale.KOREA).format(value)
 
-/** No image loader yet: the card keeps its placeholder, and thumbnailUrl is not read. */
+/** The server supplies remote public photos, never a local file/content URI or URL credentials. */
+internal fun providerPhotoUrl(value: String?): String? {
+    val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val source = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (source.scheme != null && source.scheme !in listOf("https", "http")) return null
+    val resolved = ImageUrls.resolve(raw) ?: return null
+    val uri = runCatching { URI(resolved) }.getOrNull() ?: return null
+    return resolved.takeIf {
+        uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
+    }
+}
+
+/** Carry the server's representative photo into the card. */
 private fun ProviderSpaceSummaryResponse.toSpace(): Space {
     val status = SpaceStatus.fromServer(status)
     return Space(
@@ -233,6 +247,7 @@ private fun ProviderSpaceSummaryResponse.toSpace(): Space {
         summary = "${formatWon(dailyPrice)}원 / 일 · 사진 ${photoCount}장 · 증빙 ${proofCount}건",
         status = status,
         fixReason = reviewComment?.takeIf { status == SpaceStatus.RevisionRequested || status == SpaceStatus.OnHold },
+        thumbnailUrl = providerPhotoUrl(thumbnailUrl),
     )
 }
 
@@ -248,6 +263,8 @@ private fun ApplicationSummaryResponse.toRequest(): SpaceRequest? = RequestStatu
         id.toString(), spaceId.toString(), applicantName ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan = null, status = it, negotiation = negotiationOf(negotiationStatus),
         conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
+        activityType = activityType,
+        createdAt = createdAt,
     )
 }
 
@@ -256,12 +273,18 @@ private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromS
         id.toString(), space?.id?.toString().orEmpty(), applicant?.name ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan.orEmpty(), it, statusReason, negotiationOf(negotiationStatus),
         conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(), pendingOfferAmount = pendingOfferAmount, listTotalPrice = listTotalPrice,
+        headcount = headcount,
+        activityType = activityType,
+        listDailyPrice = listDailyPrice,
+        createdAt = createdAt,
+        decidedAt = decidedAt,
+        offers = offers.map { o -> OfferEntry(o.id.toString(), o.proposerSide, o.proposerName, o.amount, o.message, o.createdAt, o.acceptedAt) },
     )
 }
 
 private fun List<com.dasisiheung.android.core.data.OptionChoice>.choices() = map { ProviderChoice(it.code, it.label) }
 
-private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sortOrder)
+private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sortOrder, providerPhotoUrl(url))
 private fun SpaceProofResponse.toServerProof() = ServerProof(id.toString(), proofType, originalName, fileSize)
 
 /** The signed proof links stop here. Area text is normalized so "33.060" reads as the form's own "33.06". */
@@ -278,6 +301,7 @@ private fun ProviderSpaceResponse.toDetail() = SpaceDetail(
     ),
     photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
     proofs.map { it.toServerProof() },
+    reviewComment = reviewComment,
 )
 
 /** Only ever called on a draft that passed [stepError]. Optional text left empty is left out, which clears it on an update. */

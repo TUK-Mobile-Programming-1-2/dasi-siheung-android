@@ -48,6 +48,8 @@ class ServerSession(
     private val memberApi: RemoteMemberApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val onTokensChanged: ((SessionTokens?) -> Unit)? = null,
+    /** 로그아웃 요청(토큰 폐기) 전에 한 번 부른다. 아직 로그인 상태라 인증이 필요한 정리(푸시 토큰 해제 등)를 여기서 한다. 실패해도 로그아웃은 계속된다. */
+    private val beforeSignOut: (suspend () -> Unit)? = null,
 ) : AuthRepository, AuthenticatedSession, AuthorizedCalls {
     private val state = MutableStateFlow(SessionSnapshot(null, 0L))
     override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
@@ -184,6 +186,9 @@ class ServerSession(
     override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {
         var cleared = false
         return try {
+            if (expected.role != null && state.value == expected) {
+                try { beforeSignOut?.invoke() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            }
             sessions.logout {
                 cleared = expected.role != null && state.value == expected
                 signingOut = cleared
@@ -242,8 +247,9 @@ fun serverSession(
     context: Context,
     baseUrl: String = BuildConfig.API_BASE_URL,
     onTokensChanged: ((SessionTokens?) -> Unit)? = null,
+    beforeSignOut: (suspend () -> Unit)? = null,
 ): ServerSession {
     val retrofit = backendRetrofit(baseUrl, http)
     val store = EncryptedFileSessionStore(File(context.noBackupFilesDir, "session.bin")) { keystoreSessionKey() }
-    return ServerSession(store, retrofit.create(), retrofit.create(), onTokensChanged = onTokensChanged)
+    return ServerSession(store, retrofit.create(), retrofit.create(), onTokensChanged = onTokensChanged, beforeSignOut = beforeSignOut)
 }

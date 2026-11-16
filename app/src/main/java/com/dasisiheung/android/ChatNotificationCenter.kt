@@ -1,0 +1,125 @@
+package com.dasisiheung.android
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * 채팅 알림을 카톡처럼 그린다: 대화방마다 알림 하나에 지금까지 온(안 읽은) 메시지를 쌓아 보여 주고,
+ * 알림에서 바로 "읽음" 처리와 "답장"을 할 수 있다(처리는 [ChatActionReceiver]).
+ * 폴링([ChatNotifier])과 푸시([DasiMessagingService])가 같은 알림(tag `conversation-N`, 번호 0)을 이 클래스로 갱신한다.
+ */
+@Singleton
+class ChatNotificationCenter @Inject constructor(@ApplicationContext private val context: Context) {
+    data class Line(val id: Long, val sender: String, val text: String, val mine: Boolean = false)
+
+    private class Thread(var title: String, var subText: String?, val lines: MutableList<Line> = mutableListOf())
+
+    private val threads = HashMap<String, Thread>()
+
+    /** 서버에서 받은 안 읽은 메시지 목록으로 통째로 바꾼다(폴링). */
+    @Synchronized
+    fun replace(conversationId: String, title: String, subText: String?, lines: List<Line>) {
+        threads[conversationId] = Thread(title, subText, lines.takeLast(MAX_LINES).toMutableList())
+        post(conversationId)
+    }
+
+    /** 새 메시지 하나를 이어 붙인다(푸시, 내가 보낸 답장). 같은 메시지 번호는 한 번만. */
+    @Synchronized
+    fun append(conversationId: String, title: String, subText: String?, line: Line) {
+        val t = threads.getOrPut(conversationId) { Thread(title, subText) }
+        if (line.id != 0L && t.lines.any { it.id == line.id }) return
+        t.lines += line
+        while (t.lines.size > MAX_LINES) t.lines.removeAt(0)
+        post(conversationId)
+    }
+
+    /** 알림만 다시 그린다(답장이 실패했을 때 "보내는 중" 표시를 지우려고). */
+    @Synchronized
+    fun refresh(conversationId: String) = post(conversationId)
+
+    @Synchronized
+    fun lastMessageId(conversationId: String): Long? =
+        threads[conversationId]?.lines?.lastOrNull { !it.mine && it.id != 0L }?.id
+
+    @Synchronized
+    fun clear(conversationId: String) {
+        threads.remove(conversationId)
+        NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+    }
+
+    @Synchronized
+    fun clearAll() {
+        threads.clear()
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    private fun canPost() =
+        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun post(conversationId: String) {
+        val t = threads[conversationId] ?: return
+        if (!canPost()) return
+        val me = Person.Builder().setName("나").build()
+        val style = NotificationCompat.MessagingStyle(me)
+        val base = System.currentTimeMillis() - t.lines.size * 1000L
+        t.lines.forEachIndexed { i, l ->
+            style.addMessage(l.text, base + i * 1000L, if (l.mine) me else Person.Builder().setName(l.sender).build())
+        }
+        val code = conversationId.hashCode()
+        val open = Intent(context, MainActivity::class.java)
+            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val contentIntent = PendingIntent.getActivity(context, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        val readIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_READ)
+            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        val readAction = NotificationCompat.Action.Builder(
+            com.dasisiheung.android.core.ui.R.drawable.ic_check, "읽음",
+            PendingIntent.getBroadcast(context, code, readIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+        ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
+
+        val replyIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_REPLY)
+            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        // 답장 입력은 시스템이 결과를 채워 넣어야 해서 31 이상은 변경 가능(MUTABLE)이어야 한다.
+        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val replyAction = NotificationCompat.Action.Builder(
+            com.dasisiheung.android.core.ui.R.drawable.ic_send, "답장",
+            PendingIntent.getBroadcast(context, code + 1, replyIntent, PendingIntent.FLAG_UPDATE_CURRENT or mutable),
+        ).addRemoteInput(RemoteInput.Builder(ChatActionReceiver.KEY_REPLY).setLabel("답장").build())
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false)
+            .setAllowGeneratedReplies(true).build()
+
+        val n = NotificationCompat.Builder(context, ChatNotifier.CHANNEL_ID)
+            .setSmallIcon(com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat)
+            .setStyle(style)
+            .setSubText(t.subText)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .addAction(replyAction)
+            .addAction(readAction)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(ChatNotifier.conversationTag(conversationId), 0, n)
+        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    private companion object {
+        const val MAX_LINES = 8
+    }
+}

@@ -42,24 +42,32 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
                 Text(state.reviewsError, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 TextButton(onClick = vm::loadReviews) { Text("다시 불러오기") }
             }
+            state.reviews.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
+                    Text("아직 받은 후기가 없어요", style = DsType.body, color = c.textSub)
+                    TextButton(onClick = vm::loadReviews, modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
+                }
+            }
             else -> {
                 TextButton(onClick = vm::loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
                 val filter = state.reviewsFilter
                 val shown = state.reviews.filteredBy(filter)
-                if (state.reviews.isNotEmpty()) ReviewsFilterRow(state.reviews, filter, vm::filterReviews)
-                when {
-                    state.reviews.isEmpty() -> Text("아직 받은 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
-                    shown.isEmpty() -> Text("조건에 맞는 후기가 없어요", color = c.textSub, modifier = Modifier.padding(16.dp))
-                }
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(shown, key = { it.id }) { review ->
-                        Column(Modifier.fillMaxWidth().background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(review.spaceTitle, style = DsType.heading, color = c.text)
-                            Text(review.reviewerName, color = c.textSub)
-                            Text(review.rating?.takeIf { it in 1..5 }?.let { "평점 $it / 5" } ?: "평점 정보 없음", color = c.textSub)
-                            Text(review.content, color = c.text)
-                            review.reply?.let { Text("내 답글\n$it", color = c.textSub) }
-                            TextButton(onClick = { vm.openReply(review.id) }) { Text(if (review.reply == null) "답글 쓰기" else "답글 수정") }
+                ReviewsFilterRow(state.reviews, filter, vm::filterReviews)
+                if (shown.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                        Text("조건에 맞는 후기가 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(shown, key = { it.id }) { review ->
+                            Column(Modifier.fillMaxWidth().background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(review.spaceTitle, style = DsType.heading, color = c.text)
+                                Text(review.reviewerName, color = c.textSub)
+                                Text(review.rating?.takeIf { it in 1..5 }?.let { "평점 $it / 5" } ?: "평점 정보 없음", color = c.textSub)
+                                Text(review.content, color = c.text)
+                                review.reply?.let { Text("내 답글\n$it", color = c.textSub) }
+                                TextButton(onClick = { vm.openReply(review.id) }) { Text(if (review.reply == null) "답글 쓰기" else "답글 수정") }
+                            }
                         }
                     }
                 }

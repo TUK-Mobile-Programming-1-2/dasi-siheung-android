@@ -34,16 +34,18 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object ExploreDataModule {
-    @Provides @Singleton fun tokenStore(@ApplicationContext context: Context) = TokenStore(context)
-    @Provides @Singleton fun dasiApi(tokenStore: TokenStore): DasiApi = ApiClient.create(com.dasisiheung.android.core.data.BuildConfig.API_BASE_URL.trimEnd('/'), tokenStore)
-    @Provides @Singleton fun tabAuth(api: DasiApi, tokenStore: TokenStore) = TabAuthRepository(api, tokenStore)
+    @Provides @Singleton fun tokenStore() = TokenStore()
+    @Provides @Singleton fun dasiApi(calls: com.dasisiheung.android.core.data.AuthorizedCalls): DasiApi = ApiClient.create(com.dasisiheung.android.core.data.BuildConfig.API_BASE_URL.trimEnd('/'), calls)
+    @Provides @Singleton fun tabAuth(tokenStore: TokenStore) = TabAuthRepository(tokenStore)
     @Provides @Singleton fun unreadBadge(api: DasiApi) = UnreadBadge(api)
 
     // 03 탐색·신청
     @Provides @Singleton fun spaceRepository(api: DasiApi, auth: TabAuthRepository): SpaceRepository = RemoteSpaceRepository(api, auth)
     @Provides @Singleton fun applicationRepository(api: DasiApi): ApplicationRepository = RemoteApplicationRepository(api)
     @Provides @Singleton fun inboxRepository(): InboxRepository = RemoteInboxRepository()
-    @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge): ChatRoomRepository = RemoteChatRoomRepository(api, badge)
+    @Provides @Singleton fun blockList(@ApplicationContext context: Context, tokenStore: TokenStore) =
+        com.dasisiheung.android.core.data.common.LocalBlockList(context) { (tokenStore.state.value as? com.dasisiheung.android.core.data.auth.SessionState.LoggedIn)?.memberId ?: 0L }
+    @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge, blocks: com.dasisiheung.android.core.data.common.LocalBlockList): ChatRoomRepository = RemoteChatRoomRepository(api, badge, blocks)
 
     // 05 내 활동(후기). 신청 내역·찜한 공간은 03 저장소를 같이 쓴다.
     @Provides @Singleton fun reviewRepository(api: DasiApi, auth: TabAuthRepository): ReviewRepository = RemoteReviewRepository(api, auth)

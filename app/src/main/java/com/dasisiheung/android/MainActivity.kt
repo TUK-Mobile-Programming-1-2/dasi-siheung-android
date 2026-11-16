@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +24,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +47,7 @@ import com.dasisiheung.android.core.ui.DasiTheme
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.feature.auth.EmailLoginRoute
+import com.dasisiheung.android.feature.auth.LaunchSplash
 import com.dasisiheung.android.feature.auth.RoleSelectionRoute
 import com.dasisiheung.android.feature.auth.SignupRoute
 import com.dasisiheung.android.feature.auth.StartupErrorScreen
@@ -68,6 +73,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var activityTabSelector: com.dasisiheung.android.feature.activity.ActivityTabSelector
     @Inject lateinit var searchConditions: com.dasisiheung.android.feature.explore.SearchConditions
     @Inject lateinit var unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge
+    @Inject lateinit var accountCleaner: AccountStateCleaner
 
     /** 채팅 알림으로 들어온 대화방 id. 열고 나면 비운다. */
     private var pendingConversation by mutableStateOf<String?>(null)
@@ -87,6 +93,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        // 계정이 바뀌면 이전 계정의 알림에서 들어온 대화방은 열지 않는다.
+        lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null } }
         // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -102,6 +110,8 @@ class MainActivity : ComponentActivity() {
             val dark = mode.isDark(systemDark = isSystemInDarkTheme())
             // The stored identity is loaded before anything is shown, so a signed-in user never sees the login screen flash.
             var restored by remember { mutableStateOf(false) }
+            var splash by rememberSaveable { mutableStateOf(true) }
+            val splashState = remember { MutableTransitionState(splash) }.apply { targetState = splash }
             LaunchedEffect(Unit) { session.restore(); restored = true }
             val identity by session.snapshot.collectAsStateWithLifecycle()
             DisposableEffect(dark) {
@@ -116,6 +126,10 @@ class MainActivity : ComponentActivity() {
                 // screen-wide grey veil in dark mode. Also covers the DataStore-loading frame.
                 Box(Modifier.fillMaxSize().background(Ds.colors.bg)) {
                     when {
+                        // Until the splash (fade-out included) is gone the host is not composed at all: no hidden button,
+                        // field, TalkBack node or back callback exists, so back keeps the platform default. Session
+                        // restore and the role read above still run meanwhile.
+                        splashState.currentState || splashState.targetState -> Unit
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
                         identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge) { toLogin ->
@@ -128,6 +142,11 @@ class MainActivity : ComponentActivity() {
                             is StartupRole.Known -> AuthNavHost(s.role, identity.expired, identity.withdrawn)
                         }
                     }
+                    // COM-00 launch animation: plays once, then fades away. `splash` is saveable, so it never replays after
+                    // finishing; mid-play progress is restored inside LaunchSplash.
+                    AnimatedVisibility(splashState, exit = fadeOut(tween(300))) {
+                        LaunchSplash(BuildConfig.VERSION_NAME) { splash = false }
+                    }
                 }
             }
         }
@@ -136,6 +155,7 @@ class MainActivity : ComponentActivity() {
 
 internal object Routes {
     const val ROLE = "role"
+    const val CHANGE_ROLE = "signup/change-role"
     const val EMAIL = "login/email"
     const val SIGNUP = "signup"
 }
@@ -167,11 +187,12 @@ private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderReposi
 @Composable
 private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWithdrawn: Boolean) {
     val nav = rememberNavController()
-    // savedRole updates from DataStore after COM-00; start destination is fixed at first composition.
+    // Login stays first; choosing a signup role is a separate, explicit action.
     val start = remember { authEntryRoute(savedRole) }
     // The role confirmed on COM-00 in this session; signup never falls back to a default role (audit R1).
     var confirmed by rememberSaveable { mutableStateOf<UserRole?>(null) }
-    val role = signupRole(confirmed, savedRole)
+    // Capture a stable State in the graph builder; role publications must not rebuild the graph.
+    val roleState = rememberUpdatedState(signupRole(confirmed, savedRole))
     // 280 ms dissolve (0 ms when the user turned animations off). The opaque host in MainActivity stays under it.
     val transition = if (rememberReduceMotion()) 0 else 280
     NavHost(
@@ -179,27 +200,51 @@ private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWi
         enterTransition = { fadeIn(tween(transition)) }, exitTransition = { fadeOut(tween(transition)) },
         popEnterTransition = { fadeIn(tween(transition)) }, popExitTransition = { fadeOut(tween(transition)) },
     ) {
-        composable(Routes.ROLE) {
+        composable(Routes.ROLE) { entry ->
             RoleSelectionRoute(onConfirmed = {
-                confirmed = it
-                // COM-00 stays below login so back returns to it. Single top: a repeated callback never stacks a second login.
-                nav.navigate(Routes.EMAIL) { launchSingleTop = true }
-            })
+                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                    confirmed = it
+                    nav.navigate(Routes.SIGNUP) {
+                        popUpTo(Routes.ROLE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }, onBack = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack() })
         }
-        composable(Routes.EMAIL) {
-            EmailLoginRoute(onSignup = { nav.navigate(Routes.SIGNUP) { launchSingleTop = true } }, sessionExpired = sessionExpired, accountWithdrawn = accountWithdrawn)
+        composable(Routes.CHANGE_ROLE) { entry ->
+            // Keep the existing signup entry (and its ViewModel / safe draft) underneath the chooser.
+            RoleSelectionRoute(onConfirmed = {
+                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                    confirmed = it
+                    nav.popBackStack()
+                }
+            }, onBack = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack() }, initialRole = roleState.value)
         }
-        composable(Routes.SIGNUP) {
+        composable(Routes.EMAIL) { entry ->
+            EmailLoginRoute(onSignup = {
+                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.ROLE) { launchSingleTop = true }
+            }, sessionExpired = sessionExpired, accountWithdrawn = accountWithdrawn)
+        }
+        composable(Routes.SIGNUP) { entry ->
+            val role = roleState.value
             if (role == null) {
-                LaunchedEffect(Unit) { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } }
+                LaunchedEffect(Unit) { nav.navigate(Routes.ROLE) { popUpTo(Routes.SIGNUP) { inclusive = true }; launchSingleTop = true } }
                 return@composable
             }
             SignupRoute(
                 role = role,
-                onChangeRole = { nav.navigate(Routes.ROLE) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
-                onExit = { nav.popBackStack(Routes.SIGNUP, inclusive = true) },
+                canInteract = { nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED },
+                onChangeRole = {
+                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.CHANGE_ROLE) { launchSingleTop = true }
+                },
+                onExit = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack(Routes.SIGNUP, inclusive = true) },
                 // Signup issues no tokens, so finishing always returns to the single email login root.
-                onFinished = { nav.navigate(Routes.EMAIL) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true } },
+                onFinished = {
+                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.EMAIL) {
+                        popUpTo(Routes.EMAIL) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
     }

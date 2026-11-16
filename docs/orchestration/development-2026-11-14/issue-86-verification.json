@@ -1,0 +1,120 @@
+{
+  "note": "Shared concurrent worktree; hashes record observed final sources, not sole authorship.",
+  "sha256": {
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt": "e34cdaceaae7651878f117ce7d07f6aca75a02425cb0d9f0a2c806fea042b7a3",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt": "dd24dacf2c7c8e7959eee40a88d7daaaa8e925f34ceaba72613ccfd7ce270607",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt": "667001183d4ccbf517feb095fb8086a83990495b8eff723ac2169679f0845169",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/RemoteProviderRepository.kt": "6b54cd93a9e19baf92509a6e430476ea06b47efc77b5541aad8b852853ba75e6",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderSpaceFilesUi.kt": "14f94451afef467f65c8cebf05b5b4c66bc5204069a041081adf56f6d5ea1861",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderMySpaceUi.kt": "27056016f1fe4c553ca804f4d7a585453d979e9486357e4a282c41293d170a12",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderMySpaceStateTest.kt": "83ac6ef62cbbb518db68ac1aa10cfd304a6efc34dada7a61bbf82070dbb92698",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderMySpaceRepositoryTest.kt": "d958344a7874cce51a2cdb1951460a9639c260bee4a94c3895d8c2d34f42975d"
+  },
+  "unit_suites": [
+    {
+      "name": "com.dasisiheung.android.feature.provider.NumberUnitTransformationTest",
+      "tests": "5",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderAttachmentStateTest",
+      "tests": "14",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderAttachmentsTest",
+      "tests": "7",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderChoiceStateTest",
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderHostTest",
+      "tests": "17",
+      "failures": "2",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderMySpaceRepositoryTest",
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderMySpaceStateTest",
+      "tests": "5",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderNavigationTest",
+      "tests": "11",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderNegotiationTest",
+      "tests": "24",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderPresentationTest",
+      "tests": "10",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderRedactionTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderReviewsStateTest",
+      "tests": "17",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderSpaceWritesStateTest",
+      "tests": "38",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.ProviderViewModelTest",
+      "tests": "59",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "com.dasisiheung.android.feature.provider.RemoteProviderRepositoryTest",
+      "tests": "46",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ]
+}

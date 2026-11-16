@@ -37,12 +37,11 @@ object CommonDataModule {
     @Provides @Singleton fun serverSessionInstance(
         @ApplicationContext context: Context,
         tokenStore: TokenStore,
-    ): ServerSession = serverSession(context) { tokens ->
-        if (tokens != null) {
+        pushTokens: com.dasisiheung.android.PushTokenRegistrar,
+    ): ServerSession = serverSession(context, beforeSignOut = { pushTokens.unregisterNow() }, onTokensChanged = { tokens ->
+        if (tokens != null) { // 토큰은 넘기지 않는다: 화면용 계정 정보만 복사
             tokenStore.save(
                 StoredSession(
-                    accessToken = tokens.accessToken,
-                    refreshToken = tokens.refreshToken,
                     memberId = tokens.memberId ?: 0L,
                     name = tokens.name.orEmpty(),
                     email = tokens.email.orEmpty(),
@@ -52,7 +51,7 @@ object CommonDataModule {
         } else {
             tokenStore.clear()
         }
-    }
+    })
     @Provides fun auth(session: ServerSession): AuthRepository = session
     @Provides fun session(session: ServerSession): AuthenticatedSession = session
     @Provides fun authorizedCalls(session: ServerSession): AuthorizedCalls = session // for SessionAuthInterceptor
@@ -61,9 +60,9 @@ object CommonDataModule {
         RemoteAccountRepository(session, session, remote.members, remote.profileImages, context.contentResolver)
     @Provides @Singleton fun notifications(session: ServerSession, remote: MobileRemote): NotificationSettingsRepository =
         RemoteNotificationSettingsRepository(session, remote.members)
-    @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote, badge: com.dasisiheung.android.core.data.remote.UnreadBadge): ChatRepository =
-        RemoteChatRepository(session, remote.conversations, badge = badge)
-    @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs)
+    @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote, badge: com.dasisiheung.android.core.data.remote.UnreadBadge, blocks: com.dasisiheung.android.core.data.common.LocalBlockList): ChatRepository =
+        RemoteChatRepository(session, remote.conversations, badge = badge, blocks = blocks)
+    @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote, blocks: com.dasisiheung.android.core.data.common.LocalBlockList): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs, blocks)
     @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =
         RemotePhotoRecordRepository(session, remote.applications, context.contentResolver)
 }

@@ -12,6 +12,7 @@ class ProviderRedactionTest {
     private val request = SpaceRequest(
         "r1", "s1", "홍길동", "활동", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), 1000,
         plan = "비밀계획", status = RequestStatus.Rejected, statusReason = "거절사유",
+        offers = listOf(OfferEntry("o1", "PROVIDER", "홍길동", 900, "비밀계획")),
     )
     private val attachment = LocalAttachment("content://x", "scan.pdf", "application/pdf", 1, AttachmentKind.Proof)
 
