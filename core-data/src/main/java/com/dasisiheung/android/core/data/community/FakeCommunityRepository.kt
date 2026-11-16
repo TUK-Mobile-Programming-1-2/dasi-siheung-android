@@ -163,6 +163,11 @@ class FakeCommunityRepository(
         return post
     }
 
+    override suspend fun editComment(commentId: String, text: String): Comment {
+        delay(FAKE_LATENCY)
+        return Comment(commentId, FAKE_MY_NICKNAME, text, mine = true, edited = true)
+    }
+
     override suspend fun delete(postId: String) {
         delay(FAKE_LATENCY)
         posts.update { list -> list.filterNot { it.id == postId } }

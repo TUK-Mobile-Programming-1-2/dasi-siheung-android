@@ -526,11 +526,22 @@ class ChatRoomViewModel @Inject constructor(
         if (text.isEmpty() || _blocked.value) return
         _input.value = ""
         viewModelScope.launch {
-            val msg = tryOrNull { rooms.send(id, text) }
+            var blockedMessage: String? = null
+            val msg = try {
+                rooms.send(id, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                // 한 사람이라도 차단했으면 서버가 403 BLOCKED_MEMBER로 막는다(누가 차단했는지는 알려 주지 않는다).
+                if (e.code == "BLOCKED_MEMBER") blockedMessage = e.message
+                null
+            } catch (e: Exception) {
+                null
+            }
             if (msg != null) appendMessages(listOf(msg)) else {
                 // 보내지 못했다: 쓰던 글을 돌려 놓는다.
                 if (_input.value.isEmpty()) _input.value = text
-                _error.value = "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+                _error.value = blockedMessage ?: "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
             }
         }
     }

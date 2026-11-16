@@ -40,6 +40,8 @@ data class Post(
     val placeholder: Pair<Long, Long>? = null,
     /** 내가 쓴 글이면 ⋯ 메뉴가 신고 대신 수정·삭제(POST 내 게시글 메뉴)다. */
     val mine: Boolean = false,
+    /** 글쓴이 회원 번호. 차단한 사용자의 글을 걸러 낼 때 쓴다(서버가 안 주면 null). */
+    val authorId: Long? = null,
 ) {
     /** 분류 피드·상세의 두 번째 꼬리표: 꼬리표 → 분류 이름 순. */
     val subLabel: String get() = tag ?: category.label
@@ -52,6 +54,10 @@ data class Comment(
     val text: String,
     val byPostAuthor: Boolean = false,
     val mine: Boolean = false,
+    /** 댓글 쓴 회원 번호(차단 거르기·신고 대상). */
+    val authorId: Long? = null,
+    /** 고친 적이 있으면 "(수정됨)"을 붙인다. */
+    val edited: Boolean = false,
 )
 
 /** 글 상세(COMM-02): 글 + 댓글. */

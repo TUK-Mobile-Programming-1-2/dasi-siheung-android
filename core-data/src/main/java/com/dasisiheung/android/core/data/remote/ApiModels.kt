@@ -264,7 +264,13 @@ data class ConversationDto(
     val myLastReadMessageId: Long? = null,
     /** 상대가 마지막으로 읽은 메시지 번호. 서버가 아직 안 주면 null(읽음 표시 없음). */
     val counterpartLastReadMessageId: Long? = null,
+    /** 내가 상대를 차단했는지. true면 입력창을 막는다(상대가 나를 차단했는지는 내려주지 않는다). */
+    val blockedByMe: Boolean = false,
 )
+
+/** 차단 목록 한 줄. 탈퇴한 회원은 name이 "탈퇴한 회원"으로 온다. */
+@Serializable
+data class BlockedMemberDto(val id: Long, val name: String = "", val profileImageUrl: String? = null, val blockedAt: String? = null)
 
 @Serializable
 data class MessageDto(
@@ -321,6 +327,8 @@ data class CommentDto(
     val author: AuthorDto? = null,
     val content: String = "",
     val createdAt: String? = null,
+    /** 수정한 시각. 고친 적 없으면 null이고, 값이 있으면 "(수정됨)"을 표시한다. */
+    val editedAt: String? = null,
 )
 
 

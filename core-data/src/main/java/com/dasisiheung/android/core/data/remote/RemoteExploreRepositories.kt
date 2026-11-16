@@ -323,7 +323,7 @@ class RemoteInboxRepository : InboxRepository {
 class RemoteChatRoomRepository(
     private val api: DasiApi,
     private val badge: UnreadBadge,
-    private val blocks: com.dasisiheung.android.core.data.common.LocalBlockList? = null,
+    private val blocks: ServerBlockList? = null,
 ) : ChatRoomRepository, AccountScoped {
     private val conversations = HashMap<String, ConversationDto>()
     private val applicationIds = HashMap<Long, Long>()
@@ -349,7 +349,8 @@ class RemoteChatRoomRepository(
     }
 
     override suspend fun room(id: String): ChatRoom {
-        val conv = resolve(id)
+        // 차단·읽음 위치는 자주 바뀌므로 들어올 때마다 대화 한 건을 새로 받는다(못 받으면 처음 받은 값).
+        val conv = refreshed(resolve(id), id)
         val messages = ApiCall.call { api.messages(conv.id) }
         val app = findApplication(conv.spaceId)
         app?.let { applicationIds[conv.id] = it.id }
@@ -375,9 +376,13 @@ class RemoteChatRoomRepository(
             counterpartLastReadMessageId = conv.counterpartLastReadMessageId,
             counterpartId = conv.counterpart?.id?.toString(),
             counterpartName = conv.counterpart?.name.orEmpty(),
-            blocked = conv.counterpart?.id?.let { blocks?.isBlocked(it.toString()) } ?: false,
+            blocked = conv.blockedByMe,
         )
     }
+
+    private suspend fun refreshed(conv: ConversationDto, ref: String): ConversationDto =
+        runCatching { ApiCall.call { api.conversation(conv.id) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()?.also { conversations[ref] = it } ?: conv
 
     /** 이 공간에 내가 보낸 신청 중 아직 살아 있는 것(검토 중 우선, 그다음 확정). */
     private suspend fun findApplication(spaceId: Long): ApplicationDto? {
@@ -402,11 +407,10 @@ class RemoteChatRoomRepository(
         return list.map { it.toChatMessage() }
     }
 
-    /** 대화 목록을 다시 불러 상대의 읽음 위치만 꺼낸다(대화방 폴링 때 함께 부른다). */
+    /** 대화 한 건(`GET /conversations/{id}`)에서 상대의 읽음 위치를 꺼낸다(대화방 폴링 때 함께 부른다). 읽은 적 없으면 0. */
     override suspend fun counterpartLastRead(roomId: String): Long? {
         val conv = resolve(roomId)
-        return ApiCall.call { api.conversations(size = SERVER_PAGE_MAX) }.content
-            .firstOrNull { it.id == conv.id }?.counterpartLastReadMessageId
+        return ApiCall.call { api.conversation(conv.id) }.counterpartLastReadMessageId
     }
 
     override suspend fun proposePrice(roomId: String, price: Int, note: String) {
@@ -416,10 +420,12 @@ class RemoteChatRoomRepository(
         ApiCall.call { api.offer(appId, PriceOfferRequest(price, note.trim().ifEmpty { null })) }
     }
 
-    /** 서버에 차단 API가 없다. 이 기기에 저장해 입력을 막고, 설정 > 차단한 사용자에 보여 준다. */
+    /** 서버에 차단을 건다(`PUT /members/me/blocks/{memberId}`). 설정 > 차단한 사용자에 나타난다. */
     override suspend fun block(roomId: String) {
-        val counterpart = resolve(roomId).counterpart ?: throw ApiException(400, null, "차단할 상대를 찾지 못했어요.")
-        blocks?.block(counterpart.id.toString(), counterpart.name) ?: throw ApiException(400, null, "차단하지 못했어요.")
+        val conv = resolve(roomId)
+        val counterpart = conv.counterpart ?: throw ApiException(400, null, "차단할 상대를 찾지 못했어요.")
+        (blocks ?: throw ApiException(400, null, "차단하지 못했어요.")).block(counterpart.id)
+        conversations[roomId] = conv.copy(blockedByMe = true)
     }
 }
 

@@ -52,7 +52,7 @@ data class Conversation(
     /** 대화 중인 공간. 대화방 위쪽 배너에서 공간 상세로 간다. 모르면 null(배너를 숨긴다). */
     val spaceId: String? = null,
     val spaceThumbnailUrl: String? = null,
-    /** 이 기기에서 차단한 상대인지([LocalBlockList]). */
+    /** 내가 차단한 상대인지(서버 차단 목록). */
     val blocked: Boolean = false,
 ) {
     override fun toString() = "Conversation(id=$id, unread=$unread)" // names and messages stay out of logs

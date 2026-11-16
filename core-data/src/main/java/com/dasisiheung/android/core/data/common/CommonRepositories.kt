@@ -44,7 +44,7 @@ interface ChatRepository {
     suspend fun openForApplication(applicationId: String): Conversation
     /** 공간에 묶인 대화방 열기 또는 반환. */
     suspend fun openForSpace(spaceId: Long): Conversation
-    /** 대화 상대 차단. 서버에 차단 API가 없어 이 기기에만 저장한다([LocalBlockList]). */
+    /** 대화 상대 차단. 서버에 차단을 건다(PUT /members/me/blocks/{id}). */
     suspend fun block(conversation: Conversation): Unit = throw PendingBackendException()
 }
 

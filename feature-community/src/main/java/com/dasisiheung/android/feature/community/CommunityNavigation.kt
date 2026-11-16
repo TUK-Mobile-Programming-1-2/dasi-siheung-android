@@ -34,7 +34,7 @@ object CommunityRoutes {
 data class CommunityNavigator(
     /** 알림함(03 탐색·신청 NOTI-01). */
     val openNotifications: () -> Unit,
-    /** 통합 신고 센터(02 공통 COM-07). kind는 post. */
+    /** 통합 신고 센터(02 공통 COM-07). kind는 post·comment. */
     val openReport: (kind: String, id: String, title: String) -> Unit,
 )
 
@@ -57,6 +57,7 @@ fun NavGraphBuilder.communityGraph(nav: NavController, out: CommunityNavigator) 
             PostDetailActions(
                 onBack = back,
                 onReport = { id, title -> out.openReport("post", id, title) },
+                onReportComment = { id, title -> out.openReport("comment", id, title) },
                 onEdit = { nav.navigate(CommunityRoutes.write(editId = it)) },
                 onDeleted = back,
             ),

@@ -26,14 +26,17 @@ class ChatActionReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_READ -> {
-                        center.lastMessageId(conversationId)?.let { chat.markRead(conversationId, it) }
+                        // 앱이 죽었다 살아나 쌓인 메시지를 모르면 서버의 가장 최근 메시지까지 읽은 것으로 한다.
+                        val last = center.lastMessageId(conversationId)
+                            ?: chat.messages(conversationId, size = 1).lastOrNull()?.id?.toLongOrNull()
+                        last?.let { chat.markRead(conversationId, it) }
                         center.clear(conversationId)
                     }
                     ACTION_REPLY -> {
                         if (reply.isNullOrEmpty()) return@launch
                         val sent = chat.sendMessage(conversationId, reply)
                         // 답장을 보냈으면 그 대화는 읽은 것으로 본다(카톡과 같다).
-                        center.lastMessageId(conversationId)?.let { runCatching { chat.markRead(conversationId, it) } }
+                        (center.lastMessageId(conversationId) ?: sent.id.toLongOrNull())?.let { runCatching { chat.markRead(conversationId, it) } }
                         center.append(conversationId, "", null, ChatNotificationCenter.Line(sent.id.toLongOrNull() ?: 0, "나", reply, mine = true))
                     }
                 }

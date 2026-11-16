@@ -24,6 +24,7 @@ import retrofit2.http.Query
 data class ConversationResponse(
     val id: Long, val spaceId: Long? = null, val spaceTitle: String? = null, val spaceThumbnailUrl: String? = null, val counterpart: Counterpart? = null,
     val lastMessagePreview: String? = null, val lastMessageAt: String? = null, val unreadCount: Long? = null, val myLastReadMessageId: Long? = null,
+    val counterpartLastReadMessageId: Long? = null, val blockedByMe: Boolean? = null,
 ) {
     override fun toString() = "ConversationResponse(id=$id, unreadCount=$unreadCount)"
 }
