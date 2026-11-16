@@ -42,7 +42,8 @@ enum class MySpaceFilter(val label: String) { All("전체 공간"), Published("�
 sealed interface ProviderScreen {
     data object Home : ProviderScreen
     data class SpaceInfo(val spaceId: String) : ProviderScreen
-    data class Requests(val tab: RequestStatus = RequestStatus.Pending) : ProviderScreen
+    /** [spaceId] limits the list to one space (from that space's card); null shows every space. */
+    data class Requests(val tab: RequestStatus = RequestStatus.Pending, val spaceId: String? = null) : ProviderScreen
     data class Review(val requestId: String, val confirm: ReviewConfirm? = null) : ProviderScreen
     data class Register(val step: Int = 0) : ProviderScreen
     data object Reviews : ProviderScreen
@@ -535,19 +536,28 @@ class ProviderViewModel(
         if (s.submitting || s.screen !is ProviderScreen.Requests || tab !in RequestStatus.tabs) return
         requestsFilter = tab
         deferredLink = null
-        replaceTop(ProviderScreen.Requests(tab))
+        replaceTop(ProviderScreen.Requests(tab, (s.screen as ProviderScreen.Requests).spaceId))
     }
 
     /**
      * "받은 신청 검토" shortcut: always the pending list, not the remembered filter. Root-only like the bar, and the
      * remembered filter changes only when the visible list does, so a refused call leaves no hidden state behind.
+     * [spaceId] (a space card's button) limits the list to that space; null lists every space.
      */
-    fun showPendingRequests() {
+    fun showPendingRequests(spaceId: String? = null) {
         val s = _state.value
         if (s.submitting || s.detailLoading || !s.showsTabBar) return
-        if (s.rootTab == ProviderTab.Requests) return selectRequestTab(RequestStatus.Pending)
         requestsFilter = RequestStatus.Pending
-        selectTab(ProviderTab.Requests)
+        deferredLink = null
+        _state.update { it.copy(stack = listOf(ProviderScreen.Requests(RequestStatus.Pending, spaceId)), draftError = null) }
+    }
+
+    /** Drops the per-space limit of the open received-requests list, keeping its status tab. */
+    fun showAllSpaceRequests() {
+        val s = _state.value
+        val top = s.screen as? ProviderScreen.Requests ?: return
+        if (s.submitting || top.spaceId == null) return
+        replaceTop(top.copy(spaceId = null))
     }
 
     /**

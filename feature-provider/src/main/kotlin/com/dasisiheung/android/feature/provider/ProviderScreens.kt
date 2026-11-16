@@ -120,7 +120,7 @@ fun ProviderRoute(
         // The bar owns the navigation-bar inset while shown; content above it must not pad for it again.
         Box(Modifier.weight(1f).then(if (bar != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
             when (val s = state.screen) {
-                ProviderScreen.Home -> HomeScreen(state, c, viewModel, onOpenNotifications) { viewModel.showPendingRequests() }
+                ProviderScreen.Home -> HomeScreen(state, c, viewModel, onOpenNotifications)
                 is ProviderScreen.SpaceInfo -> ProviderSpaceDetailScreen(state, c, viewModel)
                 is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
                 is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
@@ -226,7 +226,7 @@ private fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel,
 
 // region HST-00 내 공간 (Figma 802:13076)
 @Composable
-private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onNotifications: (() -> Unit)?, onReviewRequests: () -> Unit) =
+private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onNotifications: (() -> Unit)?) =
     StateBox(state, c, vm) {
         val pendingCounts = remember(state.requests) {
             state.requests.filter { it.status == RequestStatus.Pending }.groupingBy { it.spaceId }.eachCount()
@@ -285,7 +285,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
             }
             if (state.mySpaceFilter == MySpaceFilter.PendingRequests) pendingSpaceItems(state, c, vm)
             else items(state.mySpaces, key = { it.id }) { space ->
-                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests,
+                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests = { vm.showPendingRequests(space.id) },
                     onDetail = { vm.openSpaceDetail(space.id) },
                     enabled = !state.submitting && !state.detailLoading, onEdit = { vm.editSpace(space.id) }, onAction = { vm.askSpaceAction(space.id, it) })
             }
@@ -373,19 +373,26 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
 private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, vm: ProviderViewModel, isRoot: Boolean) = Column {
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
     TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
+    val scoped = state.requests.filter { s.spaceId == null || it.spaceId == s.spaceId }
+    s.spaceId?.let { id ->
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${state.spaces.firstOrNull { it.id == id }?.name ?: "선택한 공간"}의 신청만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+            TextButton(vm::showAllSpaceRequests) { Text("전체 공간 보기", color = c.pointText) }
+        }
+    }
     Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RequestStatus.tabs.forEach { tab ->
             val sel = tab == s.tab
             Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
                 Text(
-                    "${tab.tabLabel} ${state.requests.count { it.status == tab }}", style = if (sel) CaptionBold else DsType.captionMedium,
+                    "${tab.tabLabel} ${scoped.count { it.status == tab }}", style = if (sel) CaptionBold else DsType.captionMedium,
                     color = if (sel) c.bg else c.textSub,
                     modifier = Modifier.clip(PillShape).background(if (sel) c.text else c.surface).padding(14.dp, 8.dp),
                 )
             }
         }
     }
-    val list = state.requests.filter { it.status == s.tab }
+    val list = scoped.filter { it.status == s.tab }
     StateBox(state, c, vm) {
         if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
         else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
@@ -497,6 +504,13 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                 }
             }
             Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
+            if (r.offers.isNotEmpty()) {
+                Column(Modifier.padding(16.dp, 24.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("가격 제안 내역", style = DsType.heading, color = c.text, modifier = Modifier.semantics { heading() })
+                    OfferHistory(r.offers.historyRows(), c)
+                }
+                Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
+            }
             if (r.status == RequestStatus.Pending) {
                 Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("승인 전 확인", style = DsType.heading, color = c.text)
@@ -632,6 +646,23 @@ private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewMo
             Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
         }
         else -> Text("제안 금액을 불러오고 있어요", style = DsType.caption, color = c.textSub)
+    }
+}
+
+/** Oldest first. The provider's own offers are tinted, the applicant's are grey, like the creator's history. */
+@Composable
+private fun OfferHistory(rows: List<OfferRow>, c: DsColors) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    rows.forEach { r ->
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (r.fromProvider) c.pointTint else c.surface)
+            .padding(14.dp, 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(r.who, style = CaptionBold, color = c.text)
+                if (r.accepted) Text("합의", style = CaptionBold, color = c.pointText)
+                Text(r.at, Modifier.weight(1f), style = DsType.caption, color = c.textSub, maxLines = 1)
+                Text(r.amount, style = BodyBold, color = c.text)
+            }
+            if (r.message.isNotBlank()) Text(r.message, style = DsType.caption, color = c.textSub)
+        }
     }
 }
 

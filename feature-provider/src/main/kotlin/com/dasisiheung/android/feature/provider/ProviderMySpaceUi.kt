@@ -56,6 +56,7 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
         items(requests, key = { "pending-request-${it.id}" }) { row ->
             val detail = state.mySpaceRequestDetails[row.id]
             Column(Modifier.padding(16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised)
+                .clickable(role = Role.Button, onClickLabel = "신청 상세 보기") { vm.open(ProviderScreen.Review(row.id)) }
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${row.applicant} · 창작자", style = DsType.bodyMedium, color = c.text)
                 Text(row.activity, style = DsType.captionMedium, color = c.text)
