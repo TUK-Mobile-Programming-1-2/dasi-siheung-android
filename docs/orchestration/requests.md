@@ -62,3 +62,13 @@ Requested contract (creator and provider share one screen and one repository):
 1. Create inquiry: title/body, category (`InquiryTypes` in the app), up to 3 image attachments; returns id and createdAt.
 2. My inquiries: paged list with status (waiting/answered), answer text and answeredAt.
 Local proposal only; no backend repository change or GitHub issue was created (policy: external repositories are read-only).
+
+## 2026-11-16 — Shared photo viewer and offer history (Issues #96, #97)
+
+Owner: provider session (Claude). Creator code (feature-explore) is Kim Yeji's, so it was not edited.
+1. `PhotoViewerDialog` is `internal` to feature-explore and `DsOfferHistory` lives only on origin/integration (859394e), so the provider
+   has its own `ProviderPhotoViewer` and `OfferHistory`/`historyRows`. Proposal for the owner: move the viewer and the offer-history
+   list into core-ui (public) and let both sides use them; the provider copies can then be deleted.
+2. Received reviews have no space filter in the spec's list call, so #99 filters on the client by the review's `spaceId` (same as the existing inbox chips).
+   If the backend adds a `spaceId` query to the reviews list, the pinned filter can move server-side.
+Local proposals only; no external repository or GitHub issue was changed.

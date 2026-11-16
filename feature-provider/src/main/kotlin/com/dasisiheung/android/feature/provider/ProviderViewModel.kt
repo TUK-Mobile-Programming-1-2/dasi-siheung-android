@@ -660,15 +660,23 @@ class ProviderViewModel(
         host?.invoke(id) ?: hostUnavailable(ProviderTab.Chat)
     }
 
-    /** Provider-owned received reviews; never discards a registration draft or another open flow. */
-    fun openReviews(): Boolean {
+    /**
+     * Provider-owned received reviews; never discards a registration draft or another open flow. [spaceId] (a space card
+     * or its detail) shows only that space's reviews, filtered here on the payload's spaceId; the detail may open it too.
+     */
+    fun openReviews(spaceId: String? = null): Boolean {
         val s = _state.value
-        if (!active || s.submitting || s.detailLoading || !s.showsTabBar) return false
+        if (!active || s.submitting || s.detailLoading || !(s.showsTabBar || (spaceId != null && s.screen is ProviderScreen.SpaceInfo))) return false
         deferredLink = null
         open(ProviderScreen.Reviews)
-        if (_state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = ReviewsFilter()) }
+        if (_state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = ReviewsFilter(spaceId, pinned = spaceId != null)) }
         loadReviews()
         return _state.value.screen == ProviderScreen.Reviews
+    }
+
+    /** Leaves the one-space view of the received reviews for all spaces; the reply filter stays. */
+    fun showAllSpaceReviews() {
+        if (active && _state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = it.reviewsFilter.copy(spaceId = null, pinned = false)) }
     }
 
     fun filterReviews(filter: ReviewsFilter) {

@@ -53,9 +53,14 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
                 val filter = state.reviewsFilter
                 val shown = state.reviews.filteredBy(filter)
                 ReviewsFilterRow(state.reviews, filter, vm::filterReviews)
+                if (filter.pinned) Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val name = state.spaces.firstOrNull { it.id == filter.spaceId }?.name ?: state.reviews.firstOrNull { it.spaceId == filter.spaceId }?.spaceTitle ?: "선택한 공간"
+                    Text("${name}의 후기만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+                    TextButton(vm::showAllSpaceReviews) { Text("전체 후기 보기") }
+                }
                 if (shown.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                        Text("조건에 맞는 후기가 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
+                        Text(if (filter.pinned && state.reviews.none { it.spaceId == filter.spaceId }) "이 공간에 받은 후기가 없어요" else "조건에 맞는 후기가 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
                     }
                 } else {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -82,8 +87,8 @@ private fun ReviewsFilterRow(reviews: List<ReceivedReview>, filter: ReviewsFilte
     val spaces = reviews.reviewSpaces()
     val space = reviews.filteredSpace(filter)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(filter.unrepliedOnly, { onFilter(ReviewsFilter(space, !filter.unrepliedOnly)) }, { Text("답글 대기만") })
-        if (spaces.size > 1) {
+        FilterChip(filter.unrepliedOnly, { onFilter(filter.copy(unrepliedOnly = !filter.unrepliedOnly)) }, { Text("답글 대기만") })
+        if (spaces.size > 1 && !filter.pinned) {
             FilterChip(space == null, { onFilter(filter.copy(spaceId = null)) }, { Text("전체 공간") })
             spaces.forEach { (id, title) ->
                 key(id) {

@@ -109,6 +109,10 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
                 viewerIndex?.let { i -> ProviderPhotoViewer(detail.photos.mapNotNull { it.url }, detail.photos.take(i).count { it.url != null }, d.name) { viewerIndex = null } }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(d.name, style = DsType.title, color = c.text)
+                    val shownId = (state.screen as? ProviderScreen.SpaceInfo)?.spaceId
+                    if (shownId != null && (detail.status == SpaceStatus.Published || detail.status == SpaceStatus.Paused)) {
+                        TextButton({ vm.openReviews(shownId) }, enabled = !state.submitting) { Text("이 공간 받은 후기 보기", color = c.pointText) }
+                    }
                     DetailField("검수·공개 상태", detail.status?.label ?: "상태 확인 필요", c)
                     detail.reviewComment?.takeIf { it.isNotBlank() }?.let { DetailField("검수 안내", it, c) }
                     DetailField("주소", listOf(d.address, d.buildingName, d.unitNumber).filter { it.isNotBlank() }.joinToString(" "), c)

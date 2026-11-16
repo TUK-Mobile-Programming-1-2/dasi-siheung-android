@@ -285,7 +285,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
             }
             if (state.mySpaceFilter == MySpaceFilter.PendingRequests) pendingSpaceItems(state, c, vm)
             else items(state.mySpaces, key = { it.id }) { space ->
-                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests = { vm.showPendingRequests(space.id) },
+                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests = { vm.showPendingRequests(space.id) }, onReviews = { vm.openReviews(space.id) },
                     onDetail = { vm.openSpaceDetail(space.id) },
                     enabled = !state.submitting && !state.detailLoading, onEdit = { vm.editSpace(space.id) }, onAction = { vm.askSpaceAction(space.id, it) })
             }
@@ -315,7 +315,7 @@ private fun RowScope.Stat(n: Int, label: String, color: Color, c: DsColors, sele
     }
 
 @Composable
-private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests: () -> Unit, onDetail: () -> Unit, enabled: Boolean, onEdit: () -> Unit, onAction: (SpaceAction) -> Unit) {
+private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests: () -> Unit, onReviews: () -> Unit, onDetail: () -> Unit, enabled: Boolean, onEdit: () -> Unit, onAction: (SpaceAction) -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = "공간 상세 보기", onClick = onDetail)) {
@@ -361,6 +361,7 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
             }
             if (space.status == SpaceStatus.Published || space.status == SpaceStatus.Paused) {
                 val action = if (space.status == SpaceStatus.Published) SpaceAction.Pause else SpaceAction.Resume
+                Btn("이 공간 받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled, onClick = onReviews)
                 Btn(action.label, c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled) { onAction(action) }
             }
         }

@@ -383,7 +383,9 @@ data class ReceivedReview(
 }
 
 /** The inbox filter, applied to the reviews already read: one space (null: all) and/or only those waiting for a reply. */
-data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false)
+data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false,
+    /** Opened from one space (card or detail): that space only, even when it has no review or is the only one with any. */
+    val pinned: Boolean = false)
 
 /**
  * The spaces the inbox can narrow to, as (id, chip label) in list order; a review with no space id is never one.
@@ -403,7 +405,7 @@ fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> {
  * chips are hidden then), counts as all, so no hidden chip ever keeps rows out of the inbox.
  */
 fun List<ReceivedReview>.filteredSpace(filter: ReviewsFilter): String? =
-    filter.spaceId?.let { id -> reviewSpaces().takeIf { s -> s.size > 1 && s.any { it.first == id } }?.let { id } }
+    if (filter.pinned) filter.spaceId else filter.spaceId?.let { id -> reviewSpaces().takeIf { s -> s.size > 1 && s.any { it.first == id } }?.let { id } }
 
 fun List<ReceivedReview>.filteredBy(filter: ReviewsFilter): List<ReceivedReview> {
     val space = filteredSpace(filter)
