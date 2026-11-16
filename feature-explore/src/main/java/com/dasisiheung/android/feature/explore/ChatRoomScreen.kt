@@ -260,13 +260,25 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
         // 메시지가 적어도 입력줄 바로 위에 붙도록 아래 정렬.
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
     ) {
-        items(room.messages.asReversed(), key = { it.id }) { m ->
-            Bubble(m, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
+        val reversed = room.messages.asReversed()
+        reversed.forEachIndexed { i, m ->
+            item(key = m.id) {
+                Bubble(m, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
+            }
+            // 역방향 목록이라 이 메시지 '다음'(더 오래된 것)이 다른 날이면 이 메시지 위에 그날 날짜를 붙인다.
+            val older = reversed.getOrNull(i + 1)
+            if (m.date.isNotEmpty() && (older == null || older.date != m.date)) {
+                item(key = "date-${m.id}") { DateDivider(m.date) }
+            }
         }
-        item(key = "date") {
-            Text(room.date, style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        }
+        // 날짜 없는 메시지만 있거나 비어 있을 때는 방 날짜를 맨 위에 보인다.
+        if (room.messages.none { it.date.isNotEmpty() }) item(key = "date") { DateDivider(room.date) }
     }
+}
+
+@Composable
+private fun DateDivider(date: String) {
+    Text(date, style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
 }
 
 /** 말풍선 하나. 내 메시지는 오른쪽 주황, 상대 메시지는 왼쪽 회색. 시간은 말풍선 바깥 아래. */
