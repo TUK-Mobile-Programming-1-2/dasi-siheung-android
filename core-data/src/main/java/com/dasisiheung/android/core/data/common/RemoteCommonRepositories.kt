@@ -391,6 +391,7 @@ class RemoteSupportRepository(
     override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt {
         val api = inquiries ?: throw PendingBackendException()
         val origin = calls.identity()
+        val owner = origin.memberId ?: throw StaleSessionException()
         val category = inquiryCategory(type)
         require(content.isNotBlank() && content.length <= 1000)
         validateInquiryPhotos(photoUris)
@@ -398,7 +399,7 @@ class RemoteSupportRepository(
         withContext(Dispatchers.IO) { photoUris.forEach { inquiryPhotoBody(it) } }
         val result = calls.mutateOnce(origin) { auth -> api.create(auth, com.dasisiheung.android.core.data.remote.InquiryRequest(category, content.trim())) }.dataOrThrow()
         val id = result.id?.takeIf { it > 0 } ?: throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 201))
-        return InquiryReceipt(id, origin.scope)
+        return InquiryReceipt(id, origin.scope, owner)
     }
 
     private fun validateInquiryPhotos(uris: List<String>) {
@@ -410,7 +411,7 @@ class RemoteSupportRepository(
     override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>) {
         val api = inquiries ?: throw PendingBackendException()
         val origin = calls.identity()
-        if (origin.scope != receipt.scope || receipt.id <= 0) throw StaleSessionException()
+        if (receipt.ownerId == null || receipt.ownerId != origin.memberId || receipt.id <= 0) throw StaleSessionException()
         validateInquiryPhotos(photoUris)
         if (photoUris.isEmpty()) return
         // Reconcile an ambiguous previous upload before resending a one-shot request (no duplicate photos).

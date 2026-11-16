@@ -574,7 +574,7 @@ class RemoteCommonRepositoriesTest {
         assertEquals("Bearer old-access", request.headers["Authorization"])
         assertEquals("""{"category":"ACCOUNT","content":"내용"}""", request.body!!.utf8())
         assertEquals(listOf("content://photo/1"), seen)
-        assertEquals(InquiryReceipt(12, s.snapshot.value.scope), receipt)
+        assertEquals(InquiryReceipt(12, s.snapshot.value.scope, 7), receipt)
         assertFalse(com.dasisiheung.android.core.data.remote.InquiryRequest("ACCOUNT", "private text").toString().contains("private text"))
     }
 
@@ -596,7 +596,7 @@ class RemoteCommonRepositoriesTest {
 
     @Test fun inquiryUploadIsExplicitlyRetriedAfterUncommittedFailure() {
         val s = restored(); val repo = inquirySupport(s)
-        val receipt = InquiryReceipt(12, s.snapshot.value.scope)
+        val receipt = InquiryReceipt(12, s.snapshot.value.scope, 7)
         respond(200, inquiryJson()); respond(413, error("FILE_TOO_LARGE"))
         assertThrows(RemoteCallException::class.java) { runBlocking { repo.uploadInquiryPhotos(receipt, listOf("content://photo/1")) } }
         next(); next()
@@ -611,7 +611,7 @@ class RemoteCommonRepositoriesTest {
         assertThrows(UploadRejectedException::class.java) { runBlocking { repo.createInquiry("계정", "내용", List(4) { "content://$it" }) } }
         assertThrows(UploadRejectedException::class.java) { runBlocking { repo.createInquiry("계정", "내용", listOf("content://1")) } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { repo.createInquiry("bad category", "내용", emptyList()) } }
-        assertThrows(StaleSessionException::class.java) { runBlocking { repo.uploadInquiryPhotos(InquiryReceipt(12, s.snapshot.value.scope - 1), listOf("content://1")) } }
+        assertThrows(StaleSessionException::class.java) { runBlocking { repo.uploadInquiryPhotos(InquiryReceipt(12, s.snapshot.value.scope - 1, 8), listOf("content://1")) } }
         assertEquals(before, server.requestCount)
     }
 
@@ -633,6 +633,21 @@ class RemoteCommonRepositoriesTest {
         assertEquals(listOf(12L, 11L), rows.map { it.id }); assertNull(rows.first().photos)
         assertEquals("/api/v1/members/me/inquiries?page=0&size=100", next().target)
         assertEquals("/api/v1/members/me/inquiries?page=1&size=100", next().target)
+    }
+
+    @Test fun restoredNewServerSessionReconcilesReceiptUsingStableOwnerNotOldProcessScope() {
+        // restored() creates a new ServerSession from the stored account; its current scope starts at one.
+        val s = restored(); val repo = inquirySupport(s)
+        assertEquals(7L, s.snapshot.value.memberId)
+        assertEquals(1L, s.snapshot.value.scope)
+        respond(200, inquiryJson(1))
+        runBlocking { repo.uploadInquiryPhotos(InquiryReceipt(12, 9, 7), listOf("content://photo/1")) }
+        assertEquals("/api/v1/inquiries/12", next().target)
+        val before = server.requestCount
+        assertThrows(StaleSessionException::class.java) {
+            runBlocking { repo.uploadInquiryPhotos(InquiryReceipt(12, 1, 8), listOf("content://photo/1")) }
+        }
+        assertEquals(before, server.requestCount)
     }
 
 }

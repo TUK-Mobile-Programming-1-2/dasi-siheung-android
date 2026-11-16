@@ -32,43 +32,31 @@ class DasiMessagingService : FirebaseMessagingService() {
     @Inject lateinit var chatNotifier: ChatNotifier
     @Inject lateinit var center: ChatNotificationCenter
     @Inject lateinit var chatPush: ChatPushLoader
+    @Inject lateinit var generalPush: GeneralPushLoader
 
     override fun onNewToken(token: String) = registrar.onNewToken(token)
 
     override fun onMessageReceived(message: RemoteMessage) {
         if (handleChatData(message)) return
-        val title = message.notification?.title ?: message.data["title"] ?: return
-        val body = message.notification?.body ?: message.data["body"].orEmpty()
+        val loaded = runBlocking { generalPush.load(message.data["type"], message.data[ChatNotifier.EXTRA_APPLICATION_ID], message.data["inquiryId"]) } ?: return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-        val conversationId = message.data[ChatNotifier.EXTRA_CONVERSATION_ID]
-        // 채팅 푸시(type=CHAT_MESSAGE)는 앱이 화면에 있으면 목록·대화방이 바로 갱신되므로 알림을 띄우지 않는다.
-        val isChat = message.data["type"] == "CHAT_MESSAGE" || conversationId != null
-        if (isChat && chatNotifier.foreground) return
         createChannel()
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (conversationId != null) open.putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
-        // 신청 알림(역제안 도착 등): 누르면 그 신청 상세로 간다.
-        message.data[ChatNotifier.EXTRA_APPLICATION_ID]?.let { open.putExtra(ChatNotifier.EXTRA_APPLICATION_ID, it) }
-        val id = if (isChat) 0 else message.messageId.hashCode()
-        val pending = PendingIntent.getActivity(this, conversationId?.hashCode() ?: message.data[ChatNotifier.EXTRA_APPLICATION_ID]?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, if (isChat) ChatNotifier.CHANNEL_ID else CHANNEL_ID)
-            // 채팅은 채팅 아이콘, 그 밖의 서비스 알림은 common이 추가한 상태바용 종 아이콘
-            .setSmallIcon(if (isChat) com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat else R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .build()
+        loaded.applicationId?.let { open.putExtra(ChatNotifier.EXTRA_APPLICATION_ID, it) }
+        val id = message.messageId.hashCode()
+        val pending = PendingIntent.getActivity(this, loaded.applicationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(loaded.title).setContentText(loaded.text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pending).build()
         try {
-            // 채팅은 ChatNotifier와 같은 태그·번호를 써서 폴링 알림과 겹치지 않고 교체된다.
-            NotificationManagerCompat.from(this).notify(if (conversationId != null) ChatNotifier.conversationTag(conversationId) else TAG, id, notification)
-        } catch (_: SecurityException) {
-        }
+            if (!generalPush.current(loaded.identity)) return
+            NotificationManagerCompat.from(this).notify(TAG, id, notification)
+            if (!generalPush.current(loaded.identity)) NotificationManagerCompat.from(this).cancel(TAG, id)
+        } catch (_: SecurityException) { }
     }
 
     /**

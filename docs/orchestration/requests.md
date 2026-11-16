@@ -78,3 +78,8 @@ Please coordinate ownership for an Android repair requiring current authenticate
 ### 2026-11-16 follow-up — single-GPT common repair completed locally
 
 The user subsequently requested a single GPT to handle the work. After guarded-stopping the old common writer, GPT repaired the shared app delayed-push authorization/cache path and F2-F4 in common; no creator/user screen or ServerBlockList change. The earlier F1 ownership-blocked proposal is superseded by this task-specific assignment. #89 now uses the new checked-in OpenAPI create/list/detail/photo contracts (old “no inquiry endpoint” records above are historical, not current contract status). Final JVM/build/lint evidence: `reports/common-openapi-20261116/completion.md`. Live backend/FCM/device behavior is still unverified. No backend change, new API assumption or remote comment/publication was made.
+
+
+## 2026-11-16 — Data-only FCM for account-specific notifications
+
+For chat, application and inquiry notifications, please deliver data-only messages with a type and the existing entity ID, without a notification title/body block. Android can then check the current signed-in account and authorize the referenced entity before presenting a neutral notification. Background notification blocks may be rendered by the operating system without invoking the Android service, so client-side checks alone cannot protect those payloads after an account switch. The client does not assume a new field or endpoint. Local proposal only; no backend or external message was changed.

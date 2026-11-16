@@ -122,7 +122,7 @@ class PendingBackendException(override val message: String = "pending backend in
 class FieldErrorException(val field: String, override val message: String) : Exception(message)
 
 /** An inquiry already created for an identity; never recreate it just to retry attachments. */
-data class InquiryReceipt(val id: Long, val scope: Long)
+data class InquiryReceipt(val id: Long, val scope: Long, val ownerId: Long? = null)
 
 fun inquiryCategory(type: String): String = when (type) {
     "신청·예약", "APPLICATION" -> "APPLICATION"

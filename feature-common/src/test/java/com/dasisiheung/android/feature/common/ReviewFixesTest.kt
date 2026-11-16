@@ -1,6 +1,8 @@
 package com.dasisiheung.android.feature.common
 
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.common.FixtureAuthenticatedSession
+import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.FakeNotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.NotificationSettings
@@ -193,10 +195,10 @@ class ReviewFixesTest {
         val slow = object : SupportRepository by PendingSupportRepository() {
             override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): com.dasisiheung.android.core.data.common.InquiryReceipt {
                 gate.await()
-                return com.dasisiheung.android.core.data.common.InquiryReceipt(12, 1)
+                return com.dasisiheung.android.core.data.common.InquiryReceipt(12, 1, 1)
             }
         }
-        val vm = InquiryViewModel(slow, SavedStateHandle())
+        val vm = InquiryViewModel(slow, SavedStateHandle(), FixtureAuthenticatedSession(AccountRole.CREATOR))
         var ok = 0; var bad = 0
         val job = vm.send("계정", "내용", emptyList(), { ok++ }, { bad++ }); runCurrent()
         job.cancel(); advanceUntilIdle()
@@ -204,7 +206,7 @@ class ReviewFixesTest {
     }
 
     @Test fun inquiryWithoutServerApiSaysNotReadyInsteadOfRetry() = runTest(dispatcher) {
-        val vm = InquiryViewModel(PendingSupportRepository(), SavedStateHandle())
+        val vm = InquiryViewModel(PendingSupportRepository(), SavedStateHandle(), FixtureAuthenticatedSession(AccountRole.CREATOR))
         var message: String? = null; var ok = 0
         vm.send("계정", "내용", emptyList(), { ok++ }, { message = it }); advanceUntilIdle()
         assertEquals(0, ok)

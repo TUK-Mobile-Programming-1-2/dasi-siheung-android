@@ -589,22 +589,27 @@ data class PendingInquiryUpload(
 class InquiryViewModel @Inject constructor(
     private val support: SupportRepository,
     private val saved: SavedStateHandle,
+    private val session: AuthenticatedSession,
 ) : ViewModel() {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
     private val _pending = MutableStateFlow(restorePending())
-    val pending: StateFlow<PendingInquiryUpload?> = _pending.asStateFlow()
+    val pending: StateFlow<PendingInquiryUpload?> = kotlinx.coroutines.flow.combine(_pending, session.snapshot) { draft, identity ->
+        draft?.takeIf { identity.role != null && identity.memberId != null && it.receipt.ownerId == identity.memberId }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private fun restorePending(): PendingInquiryUpload? {
         val id = saved.get<Long>("inquiry.id") ?: return null
         val scope = saved.get<Long>("inquiry.scope") ?: return null
-        return PendingInquiryUpload(com.dasisiheung.android.core.data.common.InquiryReceipt(id, scope),
+        val ownerId = saved.get<Long>("inquiry.owner") ?: return null
+        return PendingInquiryUpload(com.dasisiheung.android.core.data.common.InquiryReceipt(id, scope, ownerId),
             saved["inquiry.type"] ?: "", saved["inquiry.content"] ?: "", saved.get<ArrayList<String>>("inquiry.uris").orEmpty())
     }
 
     private fun rememberPending(value: PendingInquiryUpload?) {
         saved["inquiry.id"] = value?.receipt?.id
         saved["inquiry.scope"] = value?.receipt?.scope
+        saved["inquiry.owner"] = value?.receipt?.ownerId
         saved["inquiry.type"] = value?.type
         saved["inquiry.content"] = value?.content
         saved["inquiry.uris"] = value?.uris?.let(::ArrayList)
@@ -613,7 +618,8 @@ class InquiryViewModel @Inject constructor(
 
     /** The text was already accepted; the user may explicitly finish without the failed attachments. */
     fun finishAcceptedInquiry(onDone: () -> Unit) {
-        if (_busy.value || _pending.value == null) return
+        val draft = _pending.value ?: return
+        if (_busy.value || session.snapshot.value.memberId == null || draft.receipt.ownerId != session.snapshot.value.memberId) return
         rememberPending(null)
         onDone()
     }
@@ -623,6 +629,10 @@ class InquiryViewModel @Inject constructor(
         _busy.value = true
         try {
             var draft = _pending.value
+            if (draft != null && (session.snapshot.value.memberId == null || draft.receipt.ownerId != session.snapshot.value.memberId)) {
+                rememberPending(null)
+                draft = null
+            }
             if (draft == null) {
                 val uris = photos.toList()
                 val receipt = support.createInquiry(type, content.trim(), uris)

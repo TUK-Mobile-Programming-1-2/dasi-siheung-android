@@ -193,7 +193,7 @@ class FakeSupportRepository : SupportRepository {
 
     override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt {
         delay(FAKE_LATENCY)
-        return InquiryReceipt(1L, 0L)
+        return InquiryReceipt(1L, 0L, 1L)
     }
     override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>) = delay(FAKE_LATENCY)
 
@@ -230,11 +230,11 @@ class FakePhotoRecordRepository : PhotoRecordRepository {
 
 /** FIXTURE (debug preview only): a session with a chosen role. It holds no credentials and talks to no server. */
 class FixtureAuthenticatedSession(initial: AccountRole?) : AuthenticatedSession {
-    private val state = MutableStateFlow(SessionSnapshot(initial, 0L))
+    private val state = MutableStateFlow(SessionSnapshot(initial, 0L, memberId = if (initial == null) null else 1L))
     override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
 
     /** Choosing an account in the preview is always a new identity, even for the same role. One atomic update. */
-    fun setRole(role: AccountRole?) { state.update { SessionSnapshot(role, it.scope + 1) } }
+    fun setRole(role: AccountRole?) { state.update { SessionSnapshot(role, it.scope + 1, memberId = if (role == null) null else 1L) } }
 
     override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {
         while (true) {
