@@ -51,12 +51,29 @@ class ProviderApplicationFlowTest {
     @Test fun pendingListRowOpensTheRequestDetailAndBackReturnsHome() = runTest(dispatcher) {
         val vm = ProviderViewModel(twoSpaceRepo()); advanceUntilIdle()
         vm.selectMySpaceFilter(MySpaceFilter.PendingRequests)
-        vm.open(ProviderScreen.Review("b1")); advanceUntilIdle()
+        vm.openPendingRequest("b1"); advanceUntilIdle()
         assertEquals(ProviderScreen.Review("b1"), vm.state.value.screen)
         assertTrue(vm.back())
         assertEquals(ProviderScreen.Home, vm.state.value.screen)
         assertEquals(MySpaceFilter.PendingRequests, vm.state.value.mySpaceFilter)
     }
+
+    @Test fun pendingGroupAndRowActionExcludeTerminalOrMissingRequests() = runTest(dispatcher) {
+        val repo = twoSpaceRepo()
+        repo.requests = repo.requests + reqTerminal()
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        val groups = vm.state.value.requests.pendingBySpace()
+        assertEquals(listOf("a1", "b1"), groups.values.flatten().map { it.id })
+        vm.selectMySpaceFilter(MySpaceFilter.PendingRequests)
+        vm.openPendingRequest("done"); vm.openPendingRequest("missing")
+        assertEquals(ProviderScreen.Home, vm.state.value.screen)
+        vm.openPendingRequest(groups.getValue("s2").single().id); advanceUntilIdle()
+        assertEquals(ProviderScreen.Review("b1"), vm.state.value.screen)
+        assertEquals("나", vm.state.value.requests.single { it.id == "b1" }.applicant)
+        assertTrue(vm.back()); assertEquals(MySpaceFilter.PendingRequests, vm.state.value.mySpaceFilter)
+    }
+
+    private fun reqTerminal() = SpaceRequest("done", "s1", "완료", "전시", d, d, 1_000, "p", status = RequestStatus.Approved)
 
     @Test fun offerHistoryIsOldestFirstWithSideAmountAndAgreement() {
         val rows = listOf(
@@ -75,11 +92,14 @@ class ProviderApplicationFlowTest {
     }
 
     @Test fun availableDatesCollapseIntoContiguousRanges() {
+        val today = LocalDate.of(2026, 11, 16)
         assertEquals(listOf("11/20~11/25", "11/30", "12/2~12/3"),
-            availableDateRanges(listOf("2026-12-03", "2026-11-21", "2026-11-20", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-30", "2026-12-02", "2026-11-21")))
-        assertEquals(emptyList<String>(), availableDateRanges(emptyList()))
-        // Month and year boundaries stay contiguous; a second year adds the year; unreadable text is kept.
-        assertEquals(listOf("25/12/30~26/1/2", "x"), availableDateRanges(listOf("2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "x")))
+            availableDateRanges(today = today, dates = listOf("2026-12-03", "2026-11-21", "2026-11-20", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-30", "2026-12-02", "2026-11-21")))
+        assertEquals(emptyList<String>(), availableDateRanges(emptyList(), today))
+        // Month and year boundaries stay contiguous; any date outside the current year shows its year; unreadable text is kept.
+        assertEquals(listOf("2025/12/30~2026/1/2", "x"), availableDateRanges(listOf("2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "x"), today))
+        assertEquals(listOf("2027/1/5~2027/1/6"), availableDateRanges(listOf("2027-01-05", "2027-01-06"), today))
+        assertEquals(listOf("1/5"), availableDateRanges(listOf("2027-01-05"), LocalDate.of(2027, 3, 1)))
     }
 
     @Test fun zoomStaysInRangeAndPanStopsAtThePhotoEdge() {

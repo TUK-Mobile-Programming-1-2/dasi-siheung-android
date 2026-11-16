@@ -69,6 +69,8 @@ Owner: provider session (Claude). Creator code (feature-explore) is Kim Yeji's, 
 1. `PhotoViewerDialog` is `internal` to feature-explore and `DsOfferHistory` lives only on origin/integration (859394e), so the provider
    has its own `ProviderPhotoViewer` and `OfferHistory`/`historyRows`. Proposal for the owner: move the viewer and the offer-history
    list into core-ui (public) and let both sides use them; the provider copies can then be deleted.
-2. Received reviews have no space filter in the spec's list call, so #99 filters on the client by the review's `spaceId` (same as the existing inbox chips).
-   If the backend adds a `spaceId` query to the reviews list, the pinned filter can move server-side.
+2. Corrected against the new 2026-11-16 OpenAPI: both `GET /api/v1/provider/applications` and
+   `GET /api/v1/provider/reviews` already accept optional `spaceId`. Provider now passes it on every scoped page,
+   including review chip selection and pinned card/detail entry; local filtering is only a defensive check.
+   Explicit all-spaces reset omits `spaceId`; no new backend API is requested.
 Local proposals only; no external repository or GitHub issue was changed.

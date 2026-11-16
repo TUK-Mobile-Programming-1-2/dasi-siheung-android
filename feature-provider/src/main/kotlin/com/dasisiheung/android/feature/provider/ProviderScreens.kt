@@ -374,7 +374,8 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
 private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, vm: ProviderViewModel, isRoot: Boolean) = Column {
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
     TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
-    val scoped = state.requests.filter { s.spaceId == null || it.spaceId == s.spaceId }
+    // Rows of a one-space view were read with the server's spaceId filter (ProviderViewModel.showPendingRequests); this only selects them.
+    val scoped = state.requests.forSpace(s.spaceId)
     s.spaceId?.let { id ->
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("${state.spaces.firstOrNull { it.id == id }?.name ?: "선택한 공간"}의 신청만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)

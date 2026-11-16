@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -34,6 +35,8 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.size.Size
+import coil3.size.Precision
+import coil3.size.Scale
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
@@ -41,6 +44,19 @@ import com.dasisiheung.android.core.ui.R as UiR
 
 private const val MAX_ZOOM = 4f
 private const val DOUBLE_TAP_ZOOM = 2.5f
+
+/** Use the same public web-photo policy as provider cards/detail: resolve server paths, reject local/custom schemes and credentials. */
+internal fun viewerPhotoUrl(raw: String?): String? = providerPhotoUrl(raw)
+
+/** Twice the screen's long edge provides zoom detail with a fixed decoded bitmap bound, including extreme inputs. */
+internal fun viewerDecodePx(screenLongEdgePx: Int): Int = (screenLongEdgePx.toLong() * 2).coerceIn(1024L, 4096L).toInt()
+
+/** The specification used by the actual Coil request; no unbounded original-size path. */
+internal data class ViewerPhotoSpec(val url: String, val decodePx: Int) {
+    override fun toString() = "ViewerPhotoSpec(decodePx=$decodePx)"
+}
+internal fun viewerPhotoSpec(raw: String?, screenLongEdgePx: Int): ViewerPhotoSpec? =
+    viewerPhotoUrl(raw)?.let { ViewerPhotoSpec(it, viewerDecodePx(screenLongEdgePx)) }
 
 /** Next scale and offset for a pinch/pan step: scale stays in 1..[MAX_ZOOM], and the picture cannot be dragged past its own edge. */
 internal fun zoomStep(scale: Float, offset: Offset, zoom: Float, pan: Offset, box: IntSize): Pair<Float, Offset> {
@@ -59,6 +75,7 @@ internal fun zoomStep(scale: Float, offset: Offset, zoom: Float, pan: Offset, bo
  */
 @Composable
 internal fun ProviderPhotoViewer(photos: List<String>, startIndex: Int, title: String, onDismiss: () -> Unit) {
+    @Suppress("NAME_SHADOWING") val photos = photos.mapNotNull(::viewerPhotoUrl)
     if (photos.isEmpty()) return
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, photos.lastIndex)) { photos.size }
@@ -116,7 +133,10 @@ private fun ZoomablePhoto(url: String, description: String, onZoomChange: (Boole
         if (failed) Text("사진을 불러오지 못했어요", style = DsType.body, color = Color.White.copy(alpha = 0.8f))
         else {
             val context = LocalPlatformContext.current
-            val request = remember(url) { ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).build() }
+            val window = LocalWindowInfo.current.containerSize
+            val spec = viewerPhotoSpec(url, maxOf(window.width, window.height)) ?: return@Box
+            val request = remember(spec) { ImageRequest.Builder(context).data(spec.url)
+                .size(Size(spec.decodePx, spec.decodePx)).scale(Scale.FIT).precision(Precision.EXACT).build() }
             AsyncImage(request, description, Modifier.fillMaxSize().semantics { contentDescription = description }
                 .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
                 contentScale = ContentScale.Fit, onError = { failed = true })

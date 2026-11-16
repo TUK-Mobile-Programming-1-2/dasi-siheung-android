@@ -80,13 +80,14 @@ internal fun List<OfferEntry>.historyRows(): List<OfferRow> = sortedBy { it.crea
 private const val MAX_OFFER_NAME = 20
 
 /**
- * Available dates as contiguous runs ("11/20~11/25", a lone day "11/30"). The year shows only when the dates span more
- * than one year. Unparseable strings are kept as they are at the end, so nothing the server sent is hidden.
+ * Available dates as contiguous runs ("11/20~11/25", a lone day "11/30"). The year shows when any date is outside the
+ * current year or the dates span more than one year, so "2027/1/5" is never mistaken for this year. Unparseable strings
+ * are kept as they are at the end, so nothing the server sent is hidden.
  */
-internal fun availableDateRanges(dates: List<String>): List<String> {
+internal fun availableDateRanges(dates: List<String>, today: java.time.LocalDate = java.time.LocalDate.now()): List<String> {
     val parsed = dates.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.distinct().sorted()
     val odd = dates.filter { d -> runCatching { java.time.LocalDate.parse(d) }.isFailure }
-    val fmt = java.time.format.DateTimeFormatter.ofPattern(if (parsed.map { it.year }.distinct().size > 1) "yy/M/d" else "M/d")
+    val fmt = java.time.format.DateTimeFormatter.ofPattern(if (parsed.any { it.year != today.year }) "yyyy/M/d" else "M/d")
     val runs = mutableListOf<MutableList<java.time.LocalDate>>()
     parsed.forEach { d -> if (runs.lastOrNull()?.last()?.plusDays(1) == d) runs.last().add(d) else runs.add(mutableListOf(d)) }
     return runs.map { r -> if (r.size == 1) fmt.format(r[0]) else "${fmt.format(r.first())}~${fmt.format(r.last())}" } + odd

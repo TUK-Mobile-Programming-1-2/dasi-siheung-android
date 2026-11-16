@@ -382,6 +382,13 @@ data class ReceivedReview(
     override fun toString() = "ReceivedReview(id=$id)"
 }
 
+/** Pending rows supplied to the grouped home list; terminal requests never receive a pending-row action. */
+internal fun List<SpaceRequest>.pendingBySpace(): Map<String, List<SpaceRequest>> =
+    filter { it.status == RequestStatus.Pending }.groupBy { it.spaceId }
+
+/** The rows of one space (null: all), as the received-requests screen shows them. */
+fun List<SpaceRequest>.forSpace(spaceId: String?): List<SpaceRequest> = if (spaceId == null) this else filter { it.spaceId == spaceId }
+
 /** The inbox filter, applied to the reviews already read: one space (null: all) and/or only those waiting for a reply. */
 data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false,
     /** Opened from one space (card or detail): that space only, even when it has no review or is the only one with any. */
@@ -400,12 +407,8 @@ fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> {
     return spaces.map { (id, title) -> id to (numbers[id]?.let { "$title ($it)" } ?: title) }
 }
 
-/**
- * The space actually filtered by: one with a chip on screen. A space gone after a reload, or the only one left (its
- * chips are hidden then), counts as all, so no hidden chip ever keeps rows out of the inbox.
- */
-fun List<ReceivedReview>.filteredSpace(filter: ReviewsFilter): String? =
-    if (filter.pinned) filter.spaceId else filter.spaceId?.let { id -> reviewSpaces().takeIf { s -> s.size > 1 && s.any { it.first == id } }?.let { id } }
+/** A selected space remains explicit even when its latest server result is empty; the screen always offers reset. */
+fun List<ReceivedReview>.filteredSpace(filter: ReviewsFilter): String? = filter.spaceId
 
 fun List<ReceivedReview>.filteredBy(filter: ReviewsFilter): List<ReceivedReview> {
     val space = filteredSpace(filter)
@@ -436,6 +439,8 @@ interface ProviderRepository {
     val sessionEnded: Flow<Unit> get() = emptyFlow()
     suspend fun spaces(): List<Space>
     suspend fun requests(): List<SpaceRequest>
+    /** Only [spaceId]'s requests. A server-backed repository sends the server's spaceId filter and pages the scoped result. */
+    suspend fun requestsOf(spaceId: String): List<SpaceRequest> = requests().filter { it.spaceId == spaceId }
     /** One request with its plan. */
     suspend fun request(id: String): SpaceRequest
     /**
@@ -472,6 +477,8 @@ interface ProviderRepository {
     suspend fun deleteProof(id: String, proofId: String)
     /** Until deployed, the inbox reports unavailable rather than an empty successful list. */
     suspend fun reviews(): List<ReceivedReview> = throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
+    /** Only [spaceId]'s reviews; same rule as [requestsOf]. */
+    suspend fun reviewsOf(spaceId: String): List<ReceivedReview> = reviews().filter { it.spaceId == spaceId }
     /** Sending again replaces the reply. */
     suspend fun replyToReview(reviewId: String, content: String): ReviewReply
     /** Reviews still waiting for a reply, for the home badge; null when the count is not available. */

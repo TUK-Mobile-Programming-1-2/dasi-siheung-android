@@ -43,7 +43,7 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
             TextButton(vm::loadMySpaceRequestDetails, enabled = !state.mySpaceRequestsLoading) { Text("다시 시도", color = c.pointText) }
         }
     }
-    state.requests.filter { it.status == RequestStatus.Pending }.groupBy { it.spaceId }.forEach { (spaceId, requests) ->
+    state.requests.pendingBySpace().forEach { (spaceId, requests) ->
         val space = state.spaces.firstOrNull { it.id == spaceId }
         item(key = "pending-space-$spaceId") {
             Row(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -60,7 +60,7 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
         items(requests, key = { "pending-request-${it.id}" }) { row ->
             val detail = state.mySpaceRequestDetails[row.id]
             Column(Modifier.padding(16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised)
-                .clickable(role = Role.Button, onClickLabel = "신청 상세 보기") { vm.open(ProviderScreen.Review(row.id)) }
+                .clickable(role = Role.Button, onClickLabel = "신청 상세 보기") { vm.openPendingRequest(row.id) }
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${row.applicant} · 창작자", style = DsType.bodyMedium, color = c.text)
                 Text(row.activity, style = DsType.captionMedium, color = c.text)
@@ -98,15 +98,15 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
                 var viewerIndex by rememberSaveable { mutableStateOf<Int?>(null) }
                 Box(Modifier.fillMaxWidth().height(260.dp)) {
                     HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
-                        DsImage(photos[i].url, Modifier.fillMaxSize().then(if (photos[i].url == null) Modifier else
+                        DsImage(photos[i].url, Modifier.fillMaxSize().then(if (viewerPhotoUrl(photos[i].url) == null) Modifier else
                             Modifier.clickable(role = Role.Button, onClickLabel = "사진 크게 보기") { viewerIndex = i }),
                             contentDescription = "${d.name} 사진 ${i + 1}/${photos.size}")
                     }
                     if (detail.photos.isNotEmpty()) Text("${pager.currentPage + 1} / ${photos.size}", style = DsType.captionMedium,
                         color = c.text, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(8.dp))
                 }
-                // A photo without a URL cannot be opened, so the viewer's index counts only the ones that have one.
-                viewerIndex?.let { i -> ProviderPhotoViewer(detail.photos.mapNotNull { it.url }, detail.photos.take(i).count { it.url != null }, d.name) { viewerIndex = null } }
+                // A photo without an openable (https) URL is skipped, so the viewer's index counts only the ones that have one.
+                viewerIndex?.let { i -> ProviderPhotoViewer(detail.photos.mapNotNull { viewerPhotoUrl(it.url) }, detail.photos.take(i).count { viewerPhotoUrl(it.url) != null }, d.name) { viewerIndex = null } }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(d.name, style = DsType.title, color = c.text)
                     val shownId = (state.screen as? ProviderScreen.SpaceInfo)?.spaceId

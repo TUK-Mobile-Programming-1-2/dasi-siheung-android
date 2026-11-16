@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** #99: received reviews of one space, filtered here on the review payload's spaceId (the list endpoint has no space filter). */
+/** #99: per-space received reviews use the server filter and an explicit all-spaces reset. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProviderSpaceReviewsTest {
     private val dispatcher = StandardTestDispatcher()
@@ -25,8 +25,8 @@ class ProviderSpaceReviewsTest {
 
     @Test fun pinnedSpaceKeepsOnlyItsReviewsEvenWhenItIsTheOnlyOneOrHasNone() {
         val only = listOf(review("1", "s1"), review("2", "s1"))
-        // Unpinned, a lone space counts as "all"; pinned to another space it must show nothing, never everyone's.
-        assertEquals(2, only.filteredBy(ReviewsFilter("s2")).size)
+        // A selected scope never silently expands to everyone, even after an empty/scoped reload.
+        assertTrue(only.filteredBy(ReviewsFilter("s2")).isEmpty())
         assertTrue(only.filteredBy(ReviewsFilter("s2", pinned = true)).isEmpty())
         val two = only + review("3", "s2") + review("4", null)
         assertEquals(listOf("3"), two.filteredBy(ReviewsFilter("s2", pinned = true)).map { it.id })
@@ -39,7 +39,7 @@ class ProviderSpaceReviewsTest {
         assertTrue(vm.openReviews("s2")); advanceUntilIdle()
         assertEquals(ReviewsFilter("s2", pinned = true), vm.state.value.reviewsFilter)
         vm.filterReviews(vm.state.value.reviewsFilter.copy(unrepliedOnly = true))
-        vm.showAllSpaceReviews()
+        vm.showAllSpaceReviews(); advanceUntilIdle()
         assertEquals(ReviewsFilter(null, unrepliedOnly = true), vm.state.value.reviewsFilter)
         assertEquals(2, vm.state.value.reviews.filteredBy(vm.state.value.reviewsFilter).size)
         // The summary entry at the top still opens everything.
