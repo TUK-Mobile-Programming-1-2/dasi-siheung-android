@@ -62,7 +62,7 @@ object CommonDataModule {
         RemoteNotificationSettingsRepository(session, remote.members)
     @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote, badge: com.dasisiheung.android.core.data.remote.UnreadBadge, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): ChatRepository =
         RemoteChatRepository(session, remote.conversations, badge = badge, blocks = blocks)
-    @Provides @Singleton fun support(session: ServerSession, remote: MobileRemote, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs, blocks)
+    @Provides @Singleton fun support(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs, blocks, remote.inquiries, context.contentResolver)
     @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =
         RemotePhotoRecordRepository(session, remote.applications, context.contentResolver)
 }

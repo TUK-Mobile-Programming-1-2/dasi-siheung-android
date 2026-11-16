@@ -185,7 +185,7 @@ class RemoteCommonRepositoriesTest {
         // faqs() now has a server endpoint: covered in faqsReturnsServerList().
         // myReports() now has a server endpoint: its contract is covered in RemoteMyReportsTest.
         assertThrows(PendingBackendException::class.java) { runBlocking { support.blockedUsers() } }
-        assertThrows(PendingBackendException::class.java) { runBlocking { support.sendInquiry("계정", "x", 0) } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.createInquiry("계정", "x", emptyList()) } }
         assertThrows(PendingBackendException::class.java) { runBlocking { support.unblock("1") } }
         assertEquals(before, server.requestCount)
     }
@@ -317,6 +317,22 @@ class RemoteCommonRepositoriesTest {
             assertEquals("/api/v1/conversations?page=$page&size=100", request.target)
             assertEquals("Bearer old-access", request.headers["Authorization"])
         }
+    }
+
+    @Test fun oneConversationIsReadByIdNotFromTheWholeList() {
+        val s = restored()
+        respond(200, """{"success":true,"data":{"id":7,"counterpart":{"id":3,"name":"상대"},"blockedByMe":true,"counterpartLastReadMessageId":42}}""")
+        val chat = RemoteChatRepository(s, RemoteConversations(retrofit.create()))
+        val c = runBlocking { chat.conversation("7") }!!
+        assertEquals("/api/v1/conversations/7", next().target)
+        assertTrue(c.blocked)
+        assertEquals(42L, c.counterpartLastReadMessageId)
+        respond(404, error("CONVERSATION_NOT_FOUND"))
+        assertNull(runBlocking { chat.conversation("7") }); next()
+        respond(403, error("NOT_CONVERSATION_MEMBER"))
+        assertNull(runBlocking { chat.conversation("7") }); next()
+        respond(500, error("INTERNAL_ERROR"))
+        assertThrows(RemoteCallException::class.java) { runBlocking { chat.conversation("7") } }
     }
 
     @Test fun messagesReadsFromApiAndMapsToChatMessage() {
@@ -540,4 +556,83 @@ class RemoteCommonRepositoriesTest {
             assertNull(bad, webImageUrl(bad))
         }
     }
+    private fun inquirySupport(s: ServerSession, body: (String) -> okhttp3.RequestBody = {
+        "synthetic-photo".toRequestBody("image/jpeg".toMediaType())
+    }) = RemoteSupportRepository(s, RemoteReports(retrofit.create()), RemoteCommunity(retrofit.create()),
+        inquiries = com.dasisiheung.android.core.data.remote.RemoteInquiries(retrofit.create()), inquiryPhotoBody = body)
+
+    private fun inquiryJson(count: Int = 0) = """{"success":true,"data":{"id":12,"category":"ACCOUNT","content":"내용","status":"WAITING","photoCount":$count,"photos":[],"createdAt":"2026-11-16T10:00:00"}}"""
+
+    @Test fun inquiryCreatesWithMappedCategoryAndRealPhotoUrisPrevalidated() {
+        val s = restored()
+        val seen = mutableListOf<String>()
+        val repo = inquirySupport(s) { seen += it; "image".toRequestBody("image/png".toMediaType()) }
+        respond(201, inquiryJson())
+        val receipt = runBlocking { repo.createInquiry("계정", " 내용 ", listOf("content://photo/1")) }
+        val request = next()
+        assertEquals("POST", request.method); assertEquals("/api/v1/inquiries", request.target)
+        assertEquals("Bearer old-access", request.headers["Authorization"])
+        assertEquals("""{"category":"ACCOUNT","content":"내용"}""", request.body!!.utf8())
+        assertEquals(listOf("content://photo/1"), seen)
+        assertEquals(InquiryReceipt(12, s.snapshot.value.scope), receipt)
+        assertFalse(com.dasisiheung.android.core.data.remote.InquiryRequest("ACCOUNT", "private text").toString().contains("private text"))
+    }
+
+    @Test fun inquiryPhotoRetryUsesSameIdAndReconcilesAmbiguousSuccess() {
+        val s = restored(); val repo = inquirySupport(s)
+        respond(201, inquiryJson())
+        val uris = listOf("content://photo/1")
+        val receipt = runBlocking { repo.createInquiry("계정", "내용", uris) }; next()
+        respond(200, inquiryJson()); respond(500, error("INTERNAL_ERROR"))
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.uploadInquiryPhotos(receipt, uris) } }
+        assertEquals("GET", next().method)
+        val failed = next(); assertEquals("/api/v1/inquiries/12/photos", failed.target)
+        assertTrue(failed.body!!.utf8().contains("name=\"files\""))
+        respond(200, inquiryJson(1)) // server already has the photo: previous response may have been lost
+        runBlocking { repo.uploadInquiryPhotos(receipt, uris) }
+        assertEquals("/api/v1/inquiries/12", next().target)
+        assertEquals(4, server.requestCount - 1) // create, detail, upload, reconciliation; no duplicate POST
+    }
+
+    @Test fun inquiryUploadIsExplicitlyRetriedAfterUncommittedFailure() {
+        val s = restored(); val repo = inquirySupport(s)
+        val receipt = InquiryReceipt(12, s.snapshot.value.scope)
+        respond(200, inquiryJson()); respond(413, error("FILE_TOO_LARGE"))
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.uploadInquiryPhotos(receipt, listOf("content://photo/1")) } }
+        next(); next()
+        respond(200, inquiryJson()); respond(200, inquiryJson(1))
+        runBlocking { repo.uploadInquiryPhotos(receipt, listOf("content://photo/1")) }
+        next(); assertEquals("/api/v1/inquiries/12/photos", next().target)
+    }
+
+    @Test fun inquiryRejectsInvalidPhotosBeforeCreationAndNeverUploadsUnderAnotherScope() {
+        val s = restored(); val repo = inquirySupport(s) { throw UploadRejectedException("bad type or size") }
+        val before = server.requestCount
+        assertThrows(UploadRejectedException::class.java) { runBlocking { repo.createInquiry("계정", "내용", List(4) { "content://$it" }) } }
+        assertThrows(UploadRejectedException::class.java) { runBlocking { repo.createInquiry("계정", "내용", listOf("content://1")) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repo.createInquiry("bad category", "내용", emptyList()) } }
+        assertThrows(StaleSessionException::class.java) { runBlocking { repo.uploadInquiryPhotos(InquiryReceipt(12, s.snapshot.value.scope - 1), listOf("content://1")) } }
+        assertEquals(before, server.requestCount)
+    }
+
+    @Test fun inquiryDetailUsesFreshAuthorizedReadAndDoesNotHideForbiddenAsMissing() {
+        val s = restored(); val repo = inquirySupport(s)
+        respond(200, inquiryJson(1)); assertEquals(12L, runBlocking { repo.inquiry(12) }!!.id); next()
+        respond(404, error("INQUIRY_NOT_FOUND")); assertNull(runBlocking { repo.inquiry(12) }); next()
+        respond(403, error("NOT_INQUIRY_OWNER"))
+        assertThrows(RemoteCallException::class.java) { runBlocking { repo.inquiry(12) } }; next()
+        val photo = com.dasisiheung.android.core.data.remote.InquiryPhoto(1, "https://example.com/private?token=secret")
+        assertFalse(photo.toString().contains("secret"))
+    }
+
+    @Test fun myInquiriesPageThroughOwnEndpointWithoutInventingPhotoUrls() {
+        val s = restored(); val repo = inquirySupport(s)
+        fun page(n: Int, hasNext: Boolean, id: Long) = """{"success":true,"data":{"content":[{"id":$id,"category":"ACCOUNT","content":"내용","status":"WAITING","photoCount":0,"photos":null,"createdAt":"2026-11-16T10:00:00"}],"page":$n,"size":100,"totalElements":2,"totalPages":2,"hasNext":$hasNext}}"""
+        respond(200, page(0, true, 12)); respond(200, page(1, false, 11))
+        val rows = runBlocking { repo.myInquiries() }
+        assertEquals(listOf(12L, 11L), rows.map { it.id }); assertNull(rows.first().photos)
+        assertEquals("/api/v1/members/me/inquiries?page=0&size=100", next().target)
+        assertEquals("/api/v1/members/me/inquiries?page=1&size=100", next().target)
+    }
+
 }

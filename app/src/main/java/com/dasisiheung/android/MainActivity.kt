@@ -83,8 +83,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        pendingConversation = intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
-        pendingApplication = intent.getStringExtra(ChatNotifier.EXTRA_APPLICATION_ID)
+        setIntent(intent)
+        val targets = takeNotificationTargets(intent::getStringExtra) { intent.removeExtra(it) }
+        pendingConversation = targets.conversation
+        pendingApplication = targets.application
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PENDING_CHAT, pendingConversation)
+        outState.putString(PENDING_APPLICATION, pendingApplication)
+        super.onSaveInstanceState(outState)
+    }
+
+    private companion object {
+        const val PENDING_CHAT = "pending.notification.chat"
+        const val PENDING_APPLICATION = "pending.notification.application"
     }
 
     /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
@@ -96,8 +109,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
-        pendingApplication = intent?.getStringExtra(ChatNotifier.EXTRA_APPLICATION_ID)
+        val targets = takeNotificationTargets({ intent?.getStringExtra(it) }) { intent?.removeExtra(it) }
+        pendingConversation = if (savedInstanceState == null) targets.conversation else savedInstanceState.getString(PENDING_CHAT)
+        pendingApplication = if (savedInstanceState == null) targets.application else savedInstanceState.getString(PENDING_APPLICATION)
         // 계정이 바뀌면 이전 계정의 알림에서 들어온 대화방은 열지 않는다.
         lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null; pendingApplication = null } }
         // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.

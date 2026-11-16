@@ -1,0 +1,32 @@
+{
+  "baseline": "595ee5b2bc0fffc2ef06090707dd5732c5120b30",
+  "files": {
+    "app/src/main/java/com/dasisiheung/android/ChatActionReceiver.kt": "4b329e53ab3d161432f12a0fec9592e39449dd9dd427e3d784d713af2445e0db",
+    "app/src/main/java/com/dasisiheung/android/ChatNotificationCenter.kt": "91979deb2674741d7671804c365853f2105782f32f8b13318ac44bb0c7886272",
+    "app/src/main/java/com/dasisiheung/android/ChatNotifier.kt": "1789df9cd5d8388d95ac55511e2d16a87470449152fc38cf2f1227974b380fef",
+    "app/src/main/java/com/dasisiheung/android/ChatPushLoader.kt": "721747f8a6bd025a83a032b2e64a6a0a57cca1cab99c12a7b50c32d246b0e81c",
+    "app/src/main/java/com/dasisiheung/android/DasiMessagingService.kt": "04b2407bf4173895ad0d433c3acafe798ca0797540fc8d9b8e4adfa834925d11",
+    "app/src/main/java/com/dasisiheung/android/MainActivity.kt": "f5d74e84621ee255f3328fec9d47be14ef742beed54714426f0d1468eeda0c0b",
+    "app/src/main/java/com/dasisiheung/android/NotificationTargets.kt": "a2efd0471ea4b5b4df907e5a8777fb5e9dd29c044d5436010a6503a683c29765",
+    "app/src/release/java/com/dasisiheung/android/CommonDataModule.kt": "f16a84cc18b29db73d8eb64c53861efd6e498b3aadf29e95ba8d0878fea1e007",
+    "app/src/test/java/com/dasisiheung/android/ChatPushLoaderTest.kt": "bfba9a5494fac5c8d6d78fcf92a6c225d78ea07304fe0836a16911bbe9401734",
+    "app/src/test/java/com/dasisiheung/android/NotificationTargetsTest.kt": "12a09656913bb99d16eedc1d7ee56e72e67040f67440f8323e2a75c6eb3bc823",
+    "core-data/src/debug/java/com/dasisiheung/android/core/data/common/FakeCommonRepositories.kt": "a95377377ce02bf01e1c1d77454568f7eb2fb159d8a3f6f0639a402a895faaf8",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/common/CommonModels.kt": "28dd0964c0181fef95c575820a5b9a2d5ffc53d52b6ac3677623b505e1ced9f7",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/common/CommonRepositories.kt": "4b0bd914ebca3fa60c53ae0315f477362328f0dc11bd352c09f270fff48ddbf6",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/common/PendingCommonRepositories.kt": "147ef0593dfb5156a1083fef6e04b2cc1d72220a44ce5c72ff90b9b9ca20102d",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/common/RemoteCommonRepositories.kt": "b738d4b7a6f6e7c35486048d1f6042c270a4faa7f6269e08d7dbdc5e6819e895",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt": "57d6ed22d5d45a20c99a68bd9fada9e01223624b966e85b695bb92359bab917a",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteInquiries.kt": "65784af807921fe9ee2affade7c98f6a8f680e6f138a44302e5e406a056cf7c1",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteReports.kt": "16f1d5cbc25bce2004edc58099599d468034b2321e8c5282f65e39758df9f9bb",
+    "core-data/src/test/java/com/dasisiheung/android/core/data/common/CommonSessionTest.kt": "8bd472f3a06d581b4729c7b042bdc274b3daca39bffb7b7132413a2bf616f9f8",
+    "core-data/src/test/java/com/dasisiheung/android/core/data/common/RemoteCommonRepositoriesTest.kt": "3539bd627f9b942887df35796dbd1c389c7964ad2bb5be19704db61b748e1ed4",
+    "feature-common/src/main/java/com/dasisiheung/android/feature/common/ChatRoomScreen.kt": "4b4396f44837623b827b1e1db3fb49d9ac645bae28d604206dd6b041ed2f2fa8",
+    "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonViewModels.kt": "140abad56d479c702e32515a2aa9abf89ac2db5baffd4b3354eaf6c81b49ade7",
+    "feature-common/src/main/java/com/dasisiheung/android/feature/common/SupportScreens.kt": "773c8bbe19ce510ce24ef4f3ff1836ba5a883cc5c5cff6ed85eb14d16dd3fa6a",
+    "feature-common/src/test/java/com/dasisiheung/android/feature/common/ChatReadVisibilityTest.kt": "dc92a3f151121452a0b6cffc90592ab4cda688b4f2fff8e528f86579459c8f68",
+    "feature-common/src/test/java/com/dasisiheung/android/feature/common/CommonViewModelsTest.kt": "9a2ad49382011596cd9b094fbcecf7e32d7fcacbdb524f895832176e94a32812",
+    "feature-common/src/test/java/com/dasisiheung/android/feature/common/InquirySubmissionTest.kt": "0c4be59ebde318ad079a7e992ed905076de024a29718c8f86bb2e114a15cb188",
+    "feature-common/src/test/java/com/dasisiheung/android/feature/common/ReviewFixesTest.kt": "c69ab5048d230a86409382a705f08b7aae9aa6e04841a7083896a23803c7a152"
+  }
+}

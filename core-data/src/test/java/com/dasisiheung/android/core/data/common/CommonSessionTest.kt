@@ -60,7 +60,7 @@ class CommonSessionTest {
         val support = PendingSupportRepository()
         assertEquals(emptyList<Notice>(), support.notices()); assertEquals(emptyList<Faq>(), support.faqs())
         assertEquals(emptyList<MyReport>(), support.myReports()); assertEquals(emptyList<BlockedUser>(), support.blockedUsers())
-        assertThrows(PendingBackendException::class.java) { runBlocking { support.sendInquiry("계정", "x", 0) } }
+        assertThrows(PendingBackendException::class.java) { runBlocking { support.createInquiry("계정", "x", emptyList()) } }
         assertThrows(PendingBackendException::class.java) { runBlocking { support.report(ReportTarget("space", "1", "t"), "r", "d") } }
         assertThrows(PendingBackendException::class.java) { runBlocking { PendingPhotoRecordRepository().upload("1", com.dasisiheung.android.core.data.remote.ActivityPhotoPhase.BEFORE, emptyList()) } }
         val notifications = PendingNotificationSettingsRepository()

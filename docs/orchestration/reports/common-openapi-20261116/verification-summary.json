@@ -1,0 +1,86 @@
+{
+  "command": "JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin :core-data:lintDebug :feature-common:lintDebug :app:lintDebug",
+  "exitCode": 0,
+  "tests": {
+    "app": {
+      "tests": 47,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core-data": {
+      "tests": 274,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    "core-ui": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-activity": {
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-auth": {
+      "tests": 47,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-common": {
+      "tests": 85,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-community": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-explore": {
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature-provider": {
+      "tests": 266,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "totals": {
+    "tests": 749,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "lint": {
+    "core-data": {
+      "Fatal": 0,
+      "Error": 0,
+      "Warning": 1
+    },
+    "feature-common": {
+      "Fatal": 0,
+      "Error": 0,
+      "Warning": 1
+    },
+    "app": {
+      "Fatal": 0,
+      "Error": 0,
+      "Warning": 9
+    }
+  },
+  "runtimeVerified": false,
+  "liveBackendVerified": false,
+  "fcmVerified": false
+}

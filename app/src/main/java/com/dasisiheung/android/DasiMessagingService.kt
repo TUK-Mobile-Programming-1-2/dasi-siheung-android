@@ -10,7 +10,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.dasisiheung.android.core.data.common.ChatRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -32,7 +31,7 @@ class DasiMessagingService : FirebaseMessagingService() {
     @Inject lateinit var registrar: PushTokenRegistrar
     @Inject lateinit var chatNotifier: ChatNotifier
     @Inject lateinit var center: ChatNotificationCenter
-    @Inject lateinit var chat: ChatRepository
+    @Inject lateinit var chatPush: ChatPushLoader
 
     override fun onNewToken(token: String) = registrar.onNewToken(token)
 
@@ -80,22 +79,15 @@ class DasiMessagingService : FirebaseMessagingService() {
      */
     private fun handleChatData(message: RemoteMessage): Boolean {
         val data = message.data
-        val conversationId = data[ChatNotifier.EXTRA_CONVERSATION_ID] ?: return false
-        val content = data["content"] ?: return false
-        if (message.notification != null) return false // 시스템이 직접 띄우는 옛 방식은 아래 기존 흐름이 맡는다
-        if (chatNotifier.foreground) return true // 앱이 화면에 있으면 목록·대화방이 바로 갱신된다
-        val sender = data["senderName"]?.takeIf { it.isNotBlank() } ?: "새 메시지"
-        val newLine = ChatNotificationCenter.Line(data["messageId"]?.toLongOrNull() ?: 0L, sender, content)
-        if (center.has(conversationId)) {
-            center.append(conversationId, sender, null, newLine)
-            return true
-        }
-        val conversation = runCatching { runBlocking { chat.conversation(conversationId) } }.getOrNull()
-        val unread = runBlocking { runCatching { chat.messages(conversationId, size = (conversation?.unread ?: 1).coerceIn(1, 10)) }.getOrNull() }
-            .orEmpty().filter { !it.mine }
-            .map { ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0L, it.senderName?.takeIf { n -> n.isNotBlank() } ?: sender, it.content) }
-        val lines = if (unread.any { it.id == newLine.id && newLine.id != 0L }) unread else unread + newLine
-        center.replace(conversationId, conversation?.title ?: sender, conversation?.context, lines)
+        val id = data[ChatNotifier.EXTRA_CONVERSATION_ID]
+        if (id == null && data["type"] != "CHAT_MESSAGE") return false
+        // Handle even malformed/legacy chat pushes here, so the generic path cannot publish their payload.
+        if (id == null || chatNotifier.foreground) return true
+        val loaded = runBlocking { chatPush.load(id) } ?: return true
+        val conversation = loaded.conversation
+        center.replace(id, conversation.title, conversation.context, loaded.messages.map {
+            ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0L, it.senderName ?: conversation.title, it.content)
+        }, loaded.identity)
         return true
     }
 
