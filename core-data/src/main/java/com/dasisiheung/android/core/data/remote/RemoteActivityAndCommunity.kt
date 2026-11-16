@@ -105,6 +105,8 @@ class RemoteCommunityRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
     private val resolver: ContentResolver? = null,
+    /** 있으면 차단한 사용자의 글·댓글을 걸러 낸다(서버는 걸러 주지 않는다). */
+    private val blocks: ServerBlockList? = null,
 ) : CommunityRepository {
     override val neighborhood = "시흥"
 
@@ -122,7 +124,8 @@ class RemoteCommunityRepository(
                 page = page, size = pageSize,
             )
         }
-        return PostPage(res.content.map { it.toPost(myId) }, hasMore = res.hasNext)
+        val blocked = blocks?.refreshIds().orEmpty()
+        return PostPage(res.content.filterNot { it.author?.id?.toString() in blocked }.map { it.toPost(myId) }, hasMore = res.hasNext)
     }
 
     override suspend fun post(id: String): PostDetail? {
@@ -132,7 +135,8 @@ class RemoteCommunityRepository(
             if (e.httpStatus == 404) return null else throw e
         }
         val comments = ApiCall.call { api.comments(id.toLong(), size = 100) }.content
-        return PostDetail(detail.toPost(), comments.map { it.toComment(detail.author?.id, myId) })
+        val blocked = blocks?.refreshIds().orEmpty()
+        return PostDetail(detail.toPost(), comments.filterNot { it.author?.id?.toString() in blocked }.map { it.toComment(detail.author?.id, myId) })
     }
 
     override suspend fun addComment(postId: String, text: String): Comment {
@@ -141,6 +145,9 @@ class RemoteCommunityRepository(
         val post = runCatching { ApiCall.call { api.post(postId.toLong()) } }.getOrNull()
         return dto.toComment(post?.author?.id, myId)
     }
+
+    override suspend fun editComment(commentId: String, text: String): Comment =
+        ApiCall.call { api.editComment(commentId.toLong(), CommentRequest(text.trim())) }.toComment(null, myId)
 
     /** 글(분류·제목·내용)을 먼저 올린 뒤 새로 고른 사진(content://)을 글 번호로 올린다. 이미 올라간 사진(existing://)은 다시 올리지 않는다. */
     override suspend fun submit(draft: PostDraft): Post {
@@ -184,6 +191,7 @@ private fun PostSummaryDto.toPost(myId: Long?): Post = Post(
     commentCount = commentCount,
     photoCount = if (thumbnailUrl.isNullOrBlank()) 0 else 1,
     mine = myId != null && author?.id == myId,
+    authorId = author?.id,
 )
 
 private fun PostDetailDto.toPost(): Post = Post(
@@ -199,6 +207,7 @@ private fun PostDetailDto.toPost(): Post = Post(
     photoCount = photos.size,
     photoUrls = photos.mapNotNull { ImageUrls.resolve(it.url) },
     mine = mine,
+    authorId = author?.id,
 )
 
 private fun CommentDto.toComment(postAuthorId: Long?, myId: Long?): Comment = Comment(
@@ -207,4 +216,6 @@ private fun CommentDto.toComment(postAuthorId: Long?, myId: Long?): Comment = Co
     text = content,
     byPostAuthor = postAuthorId != null && author?.id == postAuthorId,
     mine = myId != null && author?.id == myId,
+    authorId = author?.id,
+    edited = editedAt != null,
 )

@@ -49,6 +49,10 @@ class ChatNotificationCenter @Inject constructor(@ApplicationContext private val
     @Synchronized
     fun refresh(conversationId: String) = post(conversationId)
 
+    /** 이 대화의 알림에 쌓아 둔 메시지가 있는지(앱 프로세스가 죽었다 살아나면 비어 있다). */
+    @Synchronized
+    fun has(conversationId: String): Boolean = threads[conversationId]?.lines?.isNotEmpty() == true
+
     @Synchronized
     fun lastMessageId(conversationId: String): Long? =
         threads[conversationId]?.lines?.lastOrNull { !it.mine && it.id != 0L }?.id

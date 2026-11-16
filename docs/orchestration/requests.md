@@ -62,3 +62,7 @@ Requested contract (creator and provider share one screen and one repository):
 1. Create inquiry: title/body, category (`InquiryTypes` in the app), up to 3 image attachments; returns id and createdAt.
 2. My inquiries: paged list with status (waiting/answered), answer text and answeredAt.
 Local proposal only; no backend repository change or GitHub issue was created (policy: external repositories are read-only).
+
+## 2026-11-16 — #91 creator side wired; push payload the app expects
+Owner: user session. Live spec (`/v3/api-docs`, 80 paths) still has only `POST /applications/{id}/offers` and `POST /applications/{id}/offers/accept` for negotiation: there is **no reject-offer endpoint** (the creator can accept or counter-offer) and no inquiry (#89) or notification-inbox endpoint.
+The creator application detail now shows `offers` + `negotiationStatus`, accept, and counter-offer. For the push on a provider counter-offer the app opens the application when the FCM `data` carries `applicationId` (notification tap or foreground). Please confirm the backend sends `data.applicationId` (and `type`, e.g. `APPLICATION_OFFER`) on that push; otherwise the tap only opens the app.

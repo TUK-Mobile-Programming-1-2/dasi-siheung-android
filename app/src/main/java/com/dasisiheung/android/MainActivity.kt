@@ -78,9 +78,13 @@ class MainActivity : ComponentActivity() {
     /** 채팅 알림으로 들어온 대화방 id. 열고 나면 비운다. */
     private var pendingConversation by mutableStateOf<String?>(null)
 
+    /** 신청 알림(제공자의 가격 제안 등)으로 들어온 신청 id. 열고 나면 비운다. */
+    private var pendingApplication by mutableStateOf<String?>(null)
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         pendingConversation = intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        pendingApplication = intent.getStringExtra(ChatNotifier.EXTRA_APPLICATION_ID)
     }
 
     /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
@@ -93,8 +97,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        pendingApplication = intent?.getStringExtra(ChatNotifier.EXTRA_APPLICATION_ID)
         // 계정이 바뀌면 이전 계정의 알림에서 들어온 대화방은 열지 않는다.
-        lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null } }
+        lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null; pendingApplication = null } }
         // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -133,7 +138,7 @@ class MainActivity : ComponentActivity() {
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
                         identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge) { toLogin ->
-                            CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge)
+                            CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge, pendingApplication, { pendingApplication = null })
                         } }
                         else -> when (val s = startup) {
                             StartupRole.Loading -> Unit

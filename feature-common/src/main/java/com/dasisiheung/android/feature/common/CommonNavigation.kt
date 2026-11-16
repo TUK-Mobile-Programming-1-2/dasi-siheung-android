@@ -59,6 +59,7 @@ object CommonRoutes {
 object ReportKinds {
     const val SPACE = "space"
     const val POST = "post"
+    const val COMMENT = "comment"
     const val CHAT = "chat"
     const val USER = "user"
 }

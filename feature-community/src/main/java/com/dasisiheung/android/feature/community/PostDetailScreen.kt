@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.community
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,8 @@ import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.DsSubmittingOverlay
+import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -69,6 +72,8 @@ data class PostDetailActions(
     val onEdit: (id: String) -> Unit,
     /** 내 글 삭제가 끝나면 피드로 돌아간다. */
     val onDeleted: () -> Unit,
+    /** 남의 댓글을 꾹 눌러 신고하기 → 통합 신고 센터(kind=comment). */
+    val onReportComment: (id: String, text: String) -> Unit = { _, _ -> },
 )
 
 /** 내 글 ⋯ 메뉴에서 뜨는 것: POST 내 게시글 메뉴(하단 시트) → POST 게시글 삭제 확인(가운데 확인창). */
@@ -86,11 +91,22 @@ fun PostDetailScreen(actions: PostDetailActions, viewModel: PostDetailViewModel 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
+    // 수정 중인 내 댓글 번호. 있으면 입력창이 수정 모드가 되고 등록 대신 수정이 간다.
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     PostDetailContent(
         state = state, input = input, sending = sending, deleting = deleting, actions = actions,
         onInput = { input = it.take(COMMENT_MAX) }, // 서버 기준 댓글은 최대 1000자(openapi3.yaml)
-        onSend = { viewModel.sendComment(input) { input = "" } },
+        onSend = {
+            val id = editingId
+            if (id == null) viewModel.sendComment(input) { input = "" }
+            else viewModel.editComment(id, input) { input = ""; editingId = null }
+        },
+        editing = editingId != null,
+        onEditComment = { editingId = it.id; input = it.text },
+        onCancelEdit = { editingId = null; input = "" },
+        message = message, onMessageShown = viewModel::consumeMessage,
         onDelete = { viewModel.delete(actions.onDeleted) },
         onReload = { viewModel.reload() },
     )
@@ -108,9 +124,18 @@ internal fun PostDetailContent(
     onDelete: () -> Unit,
     onReload: () -> Unit,
     initialOverlay: DetailOverlay? = null,
+    editing: Boolean = false,
+    onEditComment: (Comment) -> Unit = {},
+    onCancelEdit: () -> Unit = {},
+    message: String? = null,
+    onMessageShown: () -> Unit = {},
 ) {
     val c = Ds.colors
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
+    // 꾹 누른 댓글 번호. 내 댓글이면 수정하기, 남의 댓글이면 신고하기 메뉴가 뜬다.
+    var commentMenuId by rememberSaveable { mutableStateOf<String?>(null) }
+    val toast = rememberDsToastState()
+    androidx.compose.runtime.LaunchedEffect(message) { message?.let { toast.show(it); onMessageShown() } }
     val detail = (state as? LoadState.Loaded)?.data
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -135,12 +160,29 @@ internal fun PostDetailContent(
                         "게시글을 불러오지 못했어요", "삭제된 글이거나 연결이 불안정해요.\n잠시 뒤 다시 시도해 주세요.",
                         Modifier.fillMaxSize().padding(horizontal = DsSpace.gutter),
                     ) { DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp)) }
-                    is LoadState.Loaded -> DetailBody(state.data)
+                    is LoadState.Loaded -> DetailBody(state.data, onCommentLongPress = { commentMenuId = it.id })
                 }
             }
-            if (detail != null) CommentComposer(input, onInput, onSend, sending)
+            if (detail != null) CommentComposer(input, onInput, onSend, sending, editing, onCancelEdit)
         }
+        DsToastHost(toast, bottomPadding = 84.dp)
         DsSubmittingOverlay(deleting)
+    }
+
+    val menuComment = detail?.comments?.firstOrNull { it.id == commentMenuId }
+    if (menuComment != null) {
+        DsBottomSheet(onDismiss = { commentMenuId = null }, title = null) {
+            if (menuComment.mine) {
+                MenuOption(UiR.drawable.ic_edit, "수정하기", c.text) { commentMenuId = null; onEditComment(menuComment) }
+            } else {
+                MenuOption(UiR.drawable.ic_flag, "신고하기", c.danger) {
+                    commentMenuId = null
+                    actions.onReportComment(menuComment.id, menuComment.text.take(40))
+                }
+            }
+            Box(Modifier.height(8.dp))
+            DsButton("닫기", { commentMenuId = null }, style = DsButtonStyle.Secondary)
+        }
     }
 
     when (overlay) {
@@ -175,7 +217,7 @@ internal fun PostDetailContent(
 
 /** 본문: 꼬리표 → 제목 → 글쓴이 → 본문 → 사진 → 구분 → 댓글 n → 댓글들. 간격 12. */
 @Composable
-private fun DetailBody(detail: PostDetail) {
+private fun DetailBody(detail: PostDetail, onCommentLongPress: (Comment) -> Unit) {
     val c = Ds.colors
     val post = detail.post
     Column(
@@ -204,17 +246,22 @@ private fun DetailBody(detail: PostDetail) {
         if (detail.comments.isEmpty()) {
             Text("아직 댓글이 없어요. 문의가 오면 여기에 보여요.", style = DsType.body, color = c.textSub)
         } else {
-            detail.comments.forEach { CommentRow(it) }
+            detail.comments.forEach { CommentRow(it, onLongPress = onCommentLongPress) }
         }
     }
 }
 
 /** 댓글 한 줄. 방금 단 내 댓글은 color/point-tint 면으로 강조한다(COMM-02 댓글 등록 후). */
 @Composable
-private fun CommentRow(comment: Comment) {
+private fun CommentRow(comment: Comment, onLongPress: (Comment) -> Unit) {
     val c = Ds.colors
     Row(
         Modifier.fillMaxWidth()
+            // 꾹 누르면 내 댓글은 수정하기, 남의 댓글은 신고하기 메뉴.
+            .combinedClickable(
+                onClick = {}, onLongClick = { onLongPress(comment) },
+                onLongClickLabel = if (comment.mine) "댓글 수정" else "댓글 신고",
+            )
             .then(if (comment.mine) Modifier.clip(RoundedCornerShape(14.dp)).background(c.pointTint).padding(10.dp) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -225,16 +272,29 @@ private fun CommentRow(comment: Comment) {
                 if (comment.byPostAuthor) PostTag("작성자")
             }
             Text(comment.text, style = DsType.body, color = c.text)
+            if (comment.edited) Text("(수정됨)", style = DsType.caption, color = c.textSub)
         }
     }
 }
 
 /** 하단 댓글 입력(composer): 회색 알약 입력란(44) + 주황 등록 버튼(48). */
 @Composable
-private fun CommentComposer(input: String, onInput: (String) -> Unit, onSend: () -> Unit, sending: Boolean) {
+private fun CommentComposer(
+    input: String, onInput: (String) -> Unit, onSend: () -> Unit, sending: Boolean,
+    editing: Boolean = false, onCancelEdit: () -> Unit = {},
+) {
     val c = Ds.colors
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        if (editing) {
+            Row(
+                Modifier.fillMaxWidth().background(c.pointTint).padding(horizontal = DsSpace.gutter, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("댓글 수정 중", style = DsType.captionStrong, color = c.text, modifier = Modifier.weight(1f))
+                Text("취소", style = DsType.captionStrong, color = c.textSub, modifier = Modifier.dsClickable(onClick = onCancelEdit, onClickLabel = "댓글 수정 취소").padding(4.dp))
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(start = DsSpace.gutter, end = 8.dp, top = 8.dp, bottom = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -256,15 +316,15 @@ private fun CommentComposer(input: String, onInput: (String) -> Unit, onSend: ()
                             .padding(horizontal = 16.dp, vertical = 11.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (input.isEmpty()) Text("댓글을 입력해 주세요", style = DsType.body, color = c.textSub, maxLines = 1)
+                        if (input.isEmpty()) Text(if (editing) "수정할 내용을 입력해 주세요" else "댓글을 입력해 주세요", style = DsType.body, color = c.textSub, maxLines = 1)
                         inner()
                     }
                 },
             )
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(c.point)
-                    .dsClickable(enabled = input.isNotBlank() && !sending, onClick = onSend, onClickLabel = "댓글 등록")
-                    .semantics { contentDescription = "댓글 등록" },
+                    .dsClickable(enabled = input.isNotBlank() && !sending, onClick = onSend, onClickLabel = if (editing) "댓글 수정 완료" else "댓글 등록")
+                    .semantics { contentDescription = if (editing) "댓글 수정 완료" else "댓글 등록" },
                 contentAlignment = Alignment.Center,
             ) { DsIcon(UiR.drawable.ic_send, tint = c.onPoint, size = 20.dp) }
         }
