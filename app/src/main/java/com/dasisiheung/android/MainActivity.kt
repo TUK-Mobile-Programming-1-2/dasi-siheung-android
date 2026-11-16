@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         splashState.currentState || splashState.targetState -> Unit
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
-                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge) { toLogin ->
+                        identity.role != null && identity.memberId != null && !auth.isDemo -> key(signedInGraphKey(identity)) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge, pendingApplication, { pendingApplication = null }) { toLogin ->
                             CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge, pendingApplication, { pendingApplication = null })
                         } }
                         else -> when (val s = startup) {
@@ -185,8 +185,8 @@ internal object Routes {
  * ponytail: no tab bar or USR-01 yet (owned by other modules); they replace the toast when they join this graph.
  */
 @Composable
-private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, pendingConversation: String?, onPendingOpened: () -> Unit, unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
-    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit, pendingConversation, onPendingOpened, unreadBadge)
+private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, pendingConversation: String?, onPendingOpened: () -> Unit, unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge, pendingApplication: String?, onApplicationOpened: () -> Unit, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
+    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit, pendingConversation, onPendingOpened, unreadBadge, pendingApplication, onApplicationOpened)
     if (identity.role == AccountRole.CREATOR) return creator(toLogin)
     val nav = rememberNavController()
     val context = LocalContext.current

@@ -77,7 +77,7 @@ internal fun activeTabOf(route: String?, providerTab: ProviderTab?, showsProvide
 
 /**
  * Signed-in host of a server-confirmed PROVIDER: provider roots at the bottom of the stack, 마이/채팅 pushed above them.
- * [MainActivity] keys this by the identity scope, and [providerViewModel]'s VM ends itself when that identity does.
+ * [MainActivity] keys the saveable graph by stable member/role, and [providerViewModel]'s VM ends itself when that identity does.
  * The shared bottom navigation bar is hoisted here across both provider roots and common tabs, eliminating duplicate
  * overlapping bars and ghost crossfades when transitioning between tabs.
  */
@@ -90,6 +90,8 @@ internal fun ProviderSignedInHost(
     pendingConversation: String? = null,
     onPendingOpened: () -> Unit = {},
     unreadBadge: UnreadBadge? = null,
+    pendingApplication: String? = null,
+    onApplicationOpened: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     // 채팅 알림을 눌러 들어왔으면 그 대화방을 연다.
@@ -106,6 +108,11 @@ internal fun ProviderSignedInHost(
     val toRoot = remember(nav) { { nav.popBackStack(PROVIDER_ROOT, inclusive = false); Unit } }
     val showCommon = remember(nav) {
         { route: String -> nav.navigate(route) { popUpTo(PROVIDER_ROOT) { inclusive = false }; launchSingleTop = true } }
+    }
+    LaunchedEffect(pendingApplication, viewModel) {
+        deliverProviderApplication(pendingApplication, viewModel?.let { vm ->
+            { id -> toRoot(); vm.openRequest(id); Unit }
+        }, onApplicationOpened)
     }
     val exits by rememberUpdatedState(viewModel?.commonExits(toRoot))
     val latestToLogin by rememberUpdatedState(toLogin)

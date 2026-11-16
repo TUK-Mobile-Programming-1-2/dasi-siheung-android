@@ -23,4 +23,21 @@ class NotificationTargetsTest {
             assertTrue(extras.isEmpty())
         }
     }
+    @Test fun savedGraphIdentitySurvivesNewProcessScopeButSeparatesAccountsAndRoles() {
+        val original = com.dasisiheung.android.core.data.common.SessionSnapshot(com.dasisiheung.android.core.data.common.AccountRole.PROVIDER, 9, memberId = 7)
+        assertEquals(signedInGraphKey(original), signedInGraphKey(original.copy(scope = 1)))
+        assertNotEquals(signedInGraphKey(original), signedInGraphKey(original.copy(memberId = 8)))
+        assertNotEquals(signedInGraphKey(original), signedInGraphKey(original.copy(role = com.dasisiheung.android.core.data.common.AccountRole.CREATOR)))
+    }
+
+    @Test fun providerApplicationWaitsForRootThenHandsOverBeforeConsumption() {
+        val calls = mutableListOf<String>()
+        var target: String? = "12"
+        deliverProviderApplication(target, null) { calls += "consumed"; target = null }
+        assertEquals("12", target); assertTrue(calls.isEmpty())
+        deliverProviderApplication(target, { calls += "open:$it" }) { calls += "consumed"; target = null }
+        deliverProviderApplication(target, { calls += "replayed:$it" }) { calls += "consumed" }
+        assertEquals(listOf("open:12", "consumed"), calls)
+    }
+
 }
