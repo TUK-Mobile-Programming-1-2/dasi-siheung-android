@@ -14,6 +14,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,13 +95,18 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val photos = detail.photos.ifEmpty { listOf(ServerPhoto("empty", 0)) }
                 val pager = rememberPagerState { photos.size }
+                var viewerIndex by rememberSaveable { mutableStateOf<Int?>(null) }
                 Box(Modifier.fillMaxWidth().height(260.dp)) {
                     HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
-                        DsImage(photos[i].url, Modifier.fillMaxSize(), contentDescription = "${d.name} 사진 ${i + 1}/${photos.size}")
+                        DsImage(photos[i].url, Modifier.fillMaxSize().then(if (photos[i].url == null) Modifier else
+                            Modifier.clickable(role = Role.Button, onClickLabel = "사진 크게 보기") { viewerIndex = i }),
+                            contentDescription = "${d.name} 사진 ${i + 1}/${photos.size}")
                     }
                     if (detail.photos.isNotEmpty()) Text("${pager.currentPage + 1} / ${photos.size}", style = DsType.captionMedium,
                         color = c.text, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(8.dp))
                 }
+                // A photo without a URL cannot be opened, so the viewer's index counts only the ones that have one.
+                viewerIndex?.let { i -> ProviderPhotoViewer(detail.photos.mapNotNull { it.url }, detail.photos.take(i).count { it.url != null }, d.name) { viewerIndex = null } }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(d.name, style = DsType.title, color = c.text)
                     DetailField("검수·공개 상태", detail.status?.label ?: "상태 확인 필요", c)
@@ -106,7 +115,7 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
                     DetailField("면적 · 수용 인원", "${d.area}㎡ · ${d.capacity.takeIf { it.isNotBlank() }?.let { "최대 ${it}명" } ?: "인원 제한 없음"}", c)
                     DetailField("공간 소개", d.description, c)
                     DetailField("기본 요금", "${d.pricePerDay.toIntOrNull()?.let { NumberFormat.getInstance(Locale.KOREA).format(it) } ?: "-"}원 / 일 · ${if (d.negotiable) "가격 협의 가능" else "정가로만 신청"}", c)
-                    DetailField("이용 가능 날짜", d.availableDates.joinToString(" · ").ifEmpty { "등록된 날짜 없음" }, c)
+                    DetailField("이용 가능 날짜 (${d.availableDates.size}일)", availableDateRanges(d.availableDates).joinToString("\n").ifEmpty { "등록된 날짜 없음" }, c)
                     fun labels(codes: Set<String>, options: List<ProviderChoice>?) = codes.joinToString(" · ") { code -> options?.firstOrNull { it.code == code }?.label ?: code }
                     DetailField("허용 활동", labels(d.activityCodes, state.options?.activityTypes).ifEmpty { "등록된 활동 없음" }, c)
                     DetailField("시설", labels(d.facilityCodes, state.options?.facilities).ifEmpty { "등록된 시설 없음" }, c)

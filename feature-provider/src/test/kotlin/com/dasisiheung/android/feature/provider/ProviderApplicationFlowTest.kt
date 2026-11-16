@@ -62,14 +62,32 @@ class ProviderApplicationFlowTest {
         val rows = listOf(
             OfferEntry("2", "PROVIDER", "제공자", 90_000, "조정했어요", "2026-11-16T14:30:00", "2026-11-16T15:00:00"),
             OfferEntry("1", "APPLICANT", "이이용", 80_000, null, "2026-11-15T09:05:00"),
-            OfferEntry("3", null, null, null, null),
+            OfferEntry("3", "ADMIN", "이름", null, null),
         ).historyRows()
         // Missing timestamps sort first (stable), then 11.15, then 11.16.
-        assertEquals(listOf("신청자", "이이용", "내 제안"), rows.map { it.who })
+        assertEquals(listOf("제안자 확인 필요", "이이용", "내 제안"), rows.map { it.who })
+        assertEquals(null, rows[0].fromProvider)
         val first = rows.first { it.who == "이이용" }
-        assertEquals("80,000원", first.amount); assertEquals("11.15 09:05", first.at); assertFalse(first.fromProvider); assertFalse(first.accepted)
-        val mine = rows.first { it.fromProvider }
+        assertEquals("80,000원", first.amount); assertEquals("11.15 09:05", first.at); assertEquals(false, first.fromProvider); assertFalse(first.accepted)
+        val mine = rows.first { it.fromProvider == true }
         assertEquals("90,000원", mine.amount); assertTrue(mine.accepted); assertEquals("조정했어요", mine.message)
-        assertEquals("", rows.first { it.who == "신청자" }.at)
+        assertEquals("", rows[0].at)
+    }
+
+    @Test fun availableDatesCollapseIntoContiguousRanges() {
+        assertEquals(listOf("11/20~11/25", "11/30", "12/2~12/3"),
+            availableDateRanges(listOf("2026-12-03", "2026-11-21", "2026-11-20", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-30", "2026-12-02", "2026-11-21")))
+        assertEquals(emptyList<String>(), availableDateRanges(emptyList()))
+        // Month and year boundaries stay contiguous; a second year adds the year; unreadable text is kept.
+        assertEquals(listOf("25/12/30~26/1/2", "x"), availableDateRanges(listOf("2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "x")))
+    }
+
+    @Test fun zoomStaysInRangeAndPanStopsAtThePhotoEdge() {
+        val box = androidx.compose.ui.unit.IntSize(1000, 500)
+        val zero = androidx.compose.ui.geometry.Offset.Zero
+        assertEquals(1f to zero, zoomStep(1f, zero, 0.5f, androidx.compose.ui.geometry.Offset(30f, 30f), box))
+        assertEquals(4f, zoomStep(2f, zero, 10f, zero, box).first)
+        val (s, o) = zoomStep(2f, zero, 1f, androidx.compose.ui.geometry.Offset(900f, -900f), box)
+        assertEquals(2f, s); assertEquals(androidx.compose.ui.geometry.Offset(500f, -250f), o)
     }
 }

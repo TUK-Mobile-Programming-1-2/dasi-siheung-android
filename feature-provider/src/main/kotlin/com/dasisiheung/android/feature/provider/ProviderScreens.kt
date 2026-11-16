@@ -653,10 +653,10 @@ private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewMo
 @Composable
 private fun OfferHistory(rows: List<OfferRow>, c: DsColors) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     rows.forEach { r ->
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (r.fromProvider) c.pointTint else c.surface)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (r.fromProvider == true) c.pointTint else c.surface)
             .padding(14.dp, 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(r.who, style = CaptionBold, color = c.text)
+                Text(r.who, style = CaptionBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (r.accepted) Text("합의", style = CaptionBold, color = c.pointText)
                 Text(r.at, Modifier.weight(1f), style = DsType.caption, color = c.textSub, maxLines = 1)
                 Text(r.amount, style = BodyBold, color = c.text)

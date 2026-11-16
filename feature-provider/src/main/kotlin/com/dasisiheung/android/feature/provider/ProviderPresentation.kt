@@ -54,18 +54,40 @@ internal fun SpaceDraft.withFacility(code: String, selected: Boolean, state: Pro
     else -> this
 }
 
-/** One price-offer line of a request's history, already formatted for display. */
-data class OfferRow(val fromProvider: Boolean, val who: String, val amount: String, val message: String, val at: String, val accepted: Boolean)
+/** One price-offer line of a request's history, already formatted for display. [fromProvider] is null for a side this build does not know. */
+data class OfferRow(val fromProvider: Boolean?, val who: String, val amount: String, val message: String, val at: String, val accepted: Boolean) {
+    // Names, amounts and messages are personal text; keep them out of logs and crash reports.
+    override fun toString() = "OfferRow(fromProvider=$fromProvider, accepted=$accepted)"
+}
 
 /** Oldest first (ISO timestamps sort as text; the sort is stable, so equal or missing times keep the server order). */
 internal fun List<OfferEntry>.historyRows(): List<OfferRow> = sortedBy { it.createdAt.orEmpty() }.map {
-    val provider = it.proposerSide == "PROVIDER"
+    val provider = when (it.proposerSide) { "PROVIDER" -> true; "APPLICANT" -> false; else -> null }
     OfferRow(
         fromProvider = provider,
-        who = if (provider) "내 제안" else it.proposerName?.takeIf(String::isNotBlank) ?: "신청자",
+        who = when (provider) {
+            true -> "내 제안"
+            false -> it.proposerName?.takeIf(String::isNotBlank)?.take(MAX_OFFER_NAME) ?: "신청자"
+            null -> "제안자 확인 필요"
+        },
         amount = it.amount?.let { a -> "${java.text.NumberFormat.getInstance(java.util.Locale.KOREA).format(a)}원" } ?: "금액 확인 필요",
         message = it.message.orEmpty(),
         at = it.createdAt?.takeIf { t -> t.length >= 16 }?.let { t -> "${t.substring(5, 10).replace('-', '.')} ${t.substring(11, 16)}" }.orEmpty(),
         accepted = it.acceptedAt != null,
     )
+}
+
+private const val MAX_OFFER_NAME = 20
+
+/**
+ * Available dates as contiguous runs ("11/20~11/25", a lone day "11/30"). The year shows only when the dates span more
+ * than one year. Unparseable strings are kept as they are at the end, so nothing the server sent is hidden.
+ */
+internal fun availableDateRanges(dates: List<String>): List<String> {
+    val parsed = dates.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.distinct().sorted()
+    val odd = dates.filter { d -> runCatching { java.time.LocalDate.parse(d) }.isFailure }
+    val fmt = java.time.format.DateTimeFormatter.ofPattern(if (parsed.map { it.year }.distinct().size > 1) "yy/M/d" else "M/d")
+    val runs = mutableListOf<MutableList<java.time.LocalDate>>()
+    parsed.forEach { d -> if (runs.lastOrNull()?.last()?.plusDays(1) == d) runs.last().add(d) else runs.add(mutableListOf(d)) }
+    return runs.map { r -> if (r.size == 1) fmt.format(r[0]) else "${fmt.format(r.first())}~${fmt.format(r.last())}" } + odd
 }
