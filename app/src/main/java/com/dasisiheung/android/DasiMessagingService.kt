@@ -51,8 +51,10 @@ class DasiMessagingService : FirebaseMessagingService() {
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (conversationId != null) open.putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        // 신청 알림(역제안 도착 등): 누르면 그 신청 상세로 간다.
+        message.data[ChatNotifier.EXTRA_APPLICATION_ID]?.let { open.putExtra(ChatNotifier.EXTRA_APPLICATION_ID, it) }
         val id = if (isChat) 0 else message.messageId.hashCode()
-        val pending = PendingIntent.getActivity(this, conversationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pending = PendingIntent.getActivity(this, conversationId?.hashCode() ?: message.data[ChatNotifier.EXTRA_APPLICATION_ID]?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, if (isChat) ChatNotifier.CHANNEL_ID else CHANNEL_ID)
             // 채팅은 채팅 아이콘, 그 밖의 서비스 알림은 common이 추가한 상태바용 종 아이콘
             .setSmallIcon(if (isChat) com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat else R.drawable.ic_notification)

@@ -155,6 +155,28 @@ data class InboxItem(val id: String, val kind: InboxKind, val title: String, val
 /** 신청 상태. 정의서: 신청은 제공자가 승인하는 순간에만 확정된다. */
 enum class ApplicationStatus { REVIEWING, CONFIRMED, REJECTED, COMPLETED, AUTO_CLOSED, CANCELED }
 
+/** 가격 협의 상태(서버 negotiationStatus). 신청자(창작자) 기준으로 [WAITING_APPLICANT]면 내가 답할 차례다. */
+enum class NegotiationStatus {
+    NONE, WAITING_PROVIDER, WAITING_APPLICANT, AGREED;
+
+    companion object {
+        fun from(code: String?): NegotiationStatus = entries.firstOrNull { it.name == code } ?: NONE
+    }
+}
+
+/** 가격 제안 내역 한 줄(오래된 순). [fromMe]는 이 화면을 보는 사람(신청자)이 보낸 제안인지다. */
+data class OfferEntry(
+    val id: String,
+    val fromMe: Boolean,
+    val proposerName: String,
+    val amount: Int,
+    val message: String,
+    /** "11.16 14:30" 형태. 모르면 빈 문자열. */
+    val at: String,
+    /** 상대가 수락했는지(합의된 제안). */
+    val accepted: Boolean,
+)
+
 /** 이용 신청 한 건(USR-05 신청 상세). */
 data class Application(
     val id: String,
@@ -185,7 +207,13 @@ data class Application(
     val completedAt: LocalDate? = null,
     /** 공간 대표 사진 주소. 없으면 '이미지 없음'. */
     val thumbnailUrl: String? = null,
+    /** 가격 협의 상태. 목록·상세 배지와 '답할 차례' 표시에 쓴다. */
+    val negotiation: NegotiationStatus = NegotiationStatus.NONE,
+    /** 가격 제안 내역(상세에서만 채워진다). */
+    val offers: List<OfferEntry> = emptyList(),
 ) {
+    /** 제공자의 제안에 내가 답할 차례. */
+    val awaitingMyAnswer: Boolean get() = status == ApplicationStatus.REVIEWING && negotiation == NegotiationStatus.WAITING_APPLICANT
     val days: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
+import com.dasisiheung.android.core.data.explore.NegotiationStatus
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBadge
 import com.dasisiheung.android.core.ui.DsButton
@@ -46,6 +48,10 @@ import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
+import com.dasisiheung.android.core.ui.DsOfferHistory
+import com.dasisiheung.android.core.ui.DsOfferRow
+import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
@@ -95,6 +101,7 @@ fun ApplicationStatusScreen(actions: ApplicationStatusActions, viewModel: Applic
     val app by viewModel.app.collectAsStateWithLifecycle()
     val dialog by viewModel.dialog.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     ApplicationStatusContent(
         app = app,
         dialog = dialog,
@@ -103,6 +110,10 @@ fun ApplicationStatusScreen(actions: ApplicationStatusActions, viewModel: Applic
         onDialog = viewModel::showDialog,
         onConfirmCancelApplication = { viewModel.cancelApplication { actions.onCanceled(DoneKind.ApplicationCanceled) } },
         onConfirmCancelReservation = { viewModel.cancelReservation { actions.onCanceled(DoneKind.ReservationCanceled) } },
+        onAcceptOffer = viewModel::acceptOffer,
+        onCounterOffer = viewModel::counterOffer,
+        message = message,
+        onMessageShown = viewModel::consumeMessage,
     )
 }
 
@@ -115,8 +126,14 @@ internal fun ApplicationStatusContent(
     onDialog: (StatusDialog?) -> Unit,
     onConfirmCancelApplication: () -> Unit,
     onConfirmCancelReservation: () -> Unit,
+    onAcceptOffer: () -> Unit = {},
+    onCounterOffer: (amount: Int, note: String) -> Unit = { _, _ -> },
+    message: String? = null,
+    onMessageShown: () -> Unit = {},
 ) {
     val a = (app as? LoadState.Loaded)?.data
+    val toast = rememberDsToastState()
+    LaunchedEffect(message) { message?.let { toast.show(it); onMessageShown() } }
     Box(Modifier.fillMaxSize()) {
         when {
             a == null -> DsSubScreen(title = "신청 상세", onBack = actions.onBack, scroll = false) {
@@ -129,17 +146,34 @@ internal fun ApplicationStatusContent(
                     else -> Unit
                 }
             }
-            a.status == ApplicationStatus.REVIEWING -> ReviewingBody(a, actions, onCancel = { onDialog(StatusDialog.CancelApplication) })
+            a.status == ApplicationStatus.REVIEWING -> ReviewingBody(
+                a, actions, onCancel = { onDialog(StatusDialog.CancelApplication) },
+                onAccept = { onDialog(StatusDialog.AcceptOffer) }, onCounter = { onDialog(StatusDialog.CounterOffer) },
+            )
             a.status == ApplicationStatus.CONFIRMED -> ConfirmedBody(a, actions, onCancel = { onDialog(StatusDialog.CancelReservation) })
             a.status == ApplicationStatus.REJECTED -> RejectedBody(a, actions)
             a.status == ApplicationStatus.COMPLETED -> CompletedBody(a, actions)
             a.status == ApplicationStatus.AUTO_CLOSED -> AutoClosedBody(a, actions)
             else -> CanceledBody(a, actions)
         }
+        DsToastHost(toast, bottomPadding = 96.dp)
         DsSubmittingOverlay(busy)
     }
 
     when (dialog) {
+        // 제공자의 가격 제안 수락: 합의 금액이 되므로 확인을 한 번 거친다.
+        StatusDialog.AcceptOffer -> DsDialog(
+            title = "제안을 수락할까요?",
+            message = "제공자가 보낸 ${formatWon(a?.proposedPrice ?: 0)}(${a?.days ?: 0}일 전체)이 합의 금액이 돼요.",
+            confirmLabel = "수락", onConfirm = { onDialog(null); onAcceptOffer() },
+            onDismiss = { onDialog(null) }, dismissLabel = "닫기",
+        )
+        // 역제안: 가격 제안 시트를 대화방과 같이 쓴다.
+        StatusDialog.CounterOffer -> ProposalSheet(
+            initialPrice = a?.proposedPrice, application = a,
+            onDismiss = { onDialog(null) },
+            onSend = { price, note -> onDialog(null); onCounterOffer(price, note) },
+        )
         // USR-05 신청 취소 확인: '신청 취소하기'는 반드시 이 확인창을 거친다(Figma 구현 메모).
         StatusDialog.CancelApplication -> DsDialog(
             title = "신청을 취소할까요?",
@@ -169,20 +203,44 @@ internal fun ApplicationStatusContent(
 // ── 검토 중(USR-05 접수 상태) ────────────────────────────────
 
 @Composable
-private fun ReviewingBody(a: Application, actions: ApplicationStatusActions, onCancel: () -> Unit) {
+private fun ReviewingBody(
+    a: Application, actions: ApplicationStatusActions, onCancel: () -> Unit,
+    onAccept: () -> Unit = {}, onCounter: () -> Unit = {},
+) {
     val c = Ds.colors
     DsSubScreen(
         title = "신청 상세",
         onBack = actions.onBack,
         bottomBar = {
-            IconPrimaryButton(UiR.drawable.ic_chat_18, "채팅으로 가격 협의") { actions.onChat(a.conversationId) }
+            // 제공자가 가격을 제안했으면 수락·다시 제안이 먼저, 채팅은 그 아래 보조로 둔다.
+            if (a.awaitingMyAnswer) {
+                DsButton("제안 수락하기", onAccept)
+                DsButton("다시 제안하기", onCounter, style = DsButtonStyle.Secondary)
+                TextLinkButton("채팅으로 협의하기", c.point, { actions.onChat(a.conversationId) }, Modifier.align(Alignment.CenterHorizontally))
+            } else {
+                IconPrimaryButton(UiR.drawable.ic_chat_18, "채팅으로 가격 협의") { actions.onChat(a.conversationId) }
+            }
             TextLinkButton("신청 취소하기", c.textSub, onCancel, Modifier.align(Alignment.CenterHorizontally))
         },
     ) {
         Spacer(Modifier.height(8.dp))
-        StatusBadge("신청 완료 · 검토 중", BadgeTone.Point)
+        StatusBadge(
+            when (a.negotiation) {
+                NegotiationStatus.WAITING_APPLICANT -> "가격 제안 도착 · 답변 필요"
+                NegotiationStatus.WAITING_PROVIDER -> "제안 전달 · 제공자 답변 대기"
+                else -> "신청 완료 · 검토 중"
+            },
+            BadgeTone.Point,
+        )
         Spacer(Modifier.height(10.dp))
-        Text("제공자가 신청서를\n검토하고 있어요", style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() })
+        Text(
+            when (a.negotiation) {
+                NegotiationStatus.WAITING_APPLICANT -> "제공자가 가격을\n제안했어요"
+                NegotiationStatus.WAITING_PROVIDER -> "제공자의 답변을\n기다리고 있어요"
+                else -> "제공자가 신청서를\n검토하고 있어요"
+            },
+            style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() },
+        )
         Spacer(Modifier.height(10.dp))
         Text("${a.appliedAt} 신청 · 신청 번호 ${a.number}", style = DsType.caption, color = c.textSub)
         Spacer(Modifier.height(24.dp))
@@ -207,9 +265,24 @@ private fun ReviewingBody(a: Application, actions: ApplicationStatusActions, onC
                 Text(formatApplyRange(a.start, a.end), style = DsType.captionStrong, color = c.text)
             }
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Text("희망 제안가", style = DsType.caption, color = c.textSub, modifier = Modifier.weight(1f))
+                Text(if (a.awaitingMyAnswer) "제공자 제안가" else "희망 제안가", style = DsType.caption, color = c.textSub, modifier = Modifier.weight(1f))
                 Text(formatWon(a.proposedPrice), style = DsType.bodyBold, color = c.text)
             }
+        }
+        // 가격 제안 내역(누가·얼마를·언제). 제공자 화면과 같은 공통 컴포넌트.
+        if (a.offers.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Text("가격 제안 내역", style = DsType.heading, color = c.text, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(10.dp))
+            DsOfferHistory(
+                a.offers.map {
+                    DsOfferRow(
+                        fromMe = it.fromMe,
+                        who = if (it.fromMe) "내 제안" else it.proposerName.ifBlank { "제공자" },
+                        amount = formatWon(it.amount), message = it.message, at = it.at, accepted = it.accepted,
+                    )
+                },
+            )
         }
         Spacer(Modifier.height(12.dp))
         InfoNote("전후 사진 등록은 승인 후, 후기 작성은 이용이 끝나면 열려요.")

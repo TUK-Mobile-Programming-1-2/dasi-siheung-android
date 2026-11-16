@@ -2,6 +2,8 @@ package com.dasisiheung.android.core.data.remote
 
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.Application
+import com.dasisiheung.android.core.data.explore.NegotiationStatus
+import com.dasisiheung.android.core.data.explore.OfferEntry
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.Equipment
 import com.dasisiheung.android.core.data.explore.EquipmentStatus
@@ -257,8 +259,21 @@ fun ApplicationDto.toApplication(): Application {
         conflictAt = decidedAt.dotDate().takeIf { status == ApplicationStatus.AUTO_CLOSED && it.isNotEmpty() },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
         thumbnailUrl = ImageUrls.resolve(s?.thumbnailUrl),
+        negotiation = NegotiationStatus.from(negotiationStatus),
+        offers = offers.map { it.toOfferEntry() },
     )
 }
+
+/** 제안 내역 한 줄. 신청자가 보낸 제안이 "내 제안"이다(창작자 화면 기준). */
+fun PriceOfferDto.toOfferEntry(): OfferEntry = OfferEntry(
+    id = id.toString(),
+    fromMe = proposerSide == "APPLICANT",
+    proposerName = proposerName,
+    amount = amount,
+    message = message.orEmpty(),
+    at = createdAt.toDateTime()?.let { "%02d.%02d %02d:%02d".format(it.monthValue, it.dayOfMonth, it.hour, it.minute) }.orEmpty(),
+    accepted = acceptedAt != null,
+)
 
 fun ApplicationSummaryDto.toApplication(): Application {
     val start = startDate.toDate() ?: LocalDate.now(seoul)
@@ -283,5 +298,6 @@ fun ApplicationSummaryDto.toApplication(): Application {
         finalPrice = totalPrice.takeIf { agreed },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
         thumbnailUrl = ImageUrls.resolve(thumbnailUrl),
+        negotiation = NegotiationStatus.from(negotiationStatus),
     )
 }

@@ -306,6 +306,13 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
         return CancelResult.CANCELED
     }
 
+    override suspend fun acceptOffer(applicationId: String): Application =
+        ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication()
+
+    /** 역제안(`POST /applications/{id}/offers`). 응답에는 새 협상 상태가 들어 있다. */
+    override suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application =
+        ApiCall.call { api.offer(applicationId.toLong(), PriceOfferRequest(amount, message.trim().ifEmpty { null })) }.toApplication()
+
     /** 제공자가 보낸 가격 제안을 받아들인다. */
     override suspend fun applyAgreement(applicationId: String, agreement: PriceAgreement): Application =
         ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication()

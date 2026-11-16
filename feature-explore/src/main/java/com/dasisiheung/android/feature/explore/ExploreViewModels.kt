@@ -416,7 +416,7 @@ internal fun formErrors(d: ApplicationDraft, negotiable: Boolean = true): Map<St
 // ── USR-05 신청 상태 · CANCEL ───────────────────────────────
 
 /** 신청 상세에서 띄우는 확인창. */
-enum class StatusDialog { CancelApplication, CancelReservation, NeedsNegotiation }
+enum class StatusDialog { CancelApplication, CancelReservation, NeedsNegotiation, AcceptOffer, CounterOffer }
 
 @HiltViewModel
 class ApplicationStatusViewModel @Inject constructor(
@@ -434,6 +434,36 @@ class ApplicationStatusViewModel @Inject constructor(
     init { viewModelScope.loadInto(_app) { checkNotNull(applications.application(id)) } }
 
     fun showDialog(d: StatusDialog?) { _dialog.value = d }
+
+    /** 제안을 수락·역제안했는데 서버가 거절했을 때 화면에 한 번 알릴 문구. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun consumeMessage() { _message.value = null }
+
+    /** 제공자가 보낸 제안 수락. 성공하면 신청을 다시 받아 합의 상태를 보여 준다. */
+    fun acceptOffer() = respond("제안을 수락했어요. 합의한 금액으로 진행돼요.") { applications.acceptOffer(id) }
+
+    /** 제공자의 제안에 다시 제안(역제안). */
+    fun counterOffer(amount: Int, note: String) = respond("다시 제안을 보냈어요. 제공자의 답변을 기다려요.") { applications.counterOffer(id, amount, note) }
+
+    private fun respond(success: String, call: suspend () -> Application) = viewModelScope.launch {
+        if (_busy.value) return@launch
+        _busy.value = true
+        try {
+            call()
+            // 제안 내역·협상 상태는 서버 값으로 다시 받는다.
+            applications.application(id)?.let { _app.value = LoadState.Loaded(it) }
+            _message.value = success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            _message.value = e.message
+        } catch (e: Exception) {
+            _message.value = "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+        } finally {
+            _busy.value = false
+        }
+    }
 
     /** '신청 취소하기' → 확인창 → 취소(CANCEL 신청 취소 완료). */
     fun cancelApplication(onDone: () -> Unit) = viewModelScope.launch {

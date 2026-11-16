@@ -161,6 +161,8 @@ class ChatNotifier @Inject constructor(
 
     companion object {
         const val EXTRA_CONVERSATION_ID = "conversationId"
+        /** 서버 푸시 data의 신청 번호 키(역제안 도착 등). 알림을 누르면 그 신청 상세를 연다. */
+        const val EXTRA_APPLICATION_ID = "applicationId"
         /** 서버가 채팅 푸시의 `channel_id`로 보내는 값과 같아야 한다. */
         const val CHANNEL_ID = "chat"
         /** 서버 푸시의 `android.notification.tag`("conversation-5")와 같은 규칙. */

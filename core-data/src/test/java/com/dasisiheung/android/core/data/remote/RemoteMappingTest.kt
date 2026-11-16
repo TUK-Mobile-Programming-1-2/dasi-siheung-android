@@ -18,6 +18,26 @@ class RemoteMappingTest {
     private inline fun <reified T> decode(json: String): T = ApiJson.decodeFromString(json)
 
     @Test
+    fun `신청 응답의 협상 상태와 제안 내역을 읽는다`() {
+        val dto = decode<ApplicationDto>(
+            """{"id":3,"status":"PENDING","startDate":"2026-12-01","endDate":"2026-12-03","totalPrice":90000,"negotiationStatus":"WAITING_APPLICANT","pendingOfferAmount":90000,
+               "offers":[{"id":1,"proposerSide":"APPLICANT","proposerName":"창작","amount":70000,"createdAt":"2026-11-16T09:05:00"},
+                         {"id":2,"proposerSide":"PROVIDER","proposerName":"제공","amount":90000,"message":"이 금액이 최선이에요","createdAt":"2026-11-16T14:30:00"}]}""",
+        )
+        val app = dto.toApplication()
+        assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.WAITING_APPLICANT, app.negotiation)
+        assertTrue(app.awaitingMyAnswer)
+        assertEquals(listOf(true, false), app.offers.map { it.fromMe })
+        assertEquals("11.16 14:30", app.offers[1].at)
+        assertEquals("이 금액이 최선이에요", app.offers[1].message)
+    }
+
+    @Test
+    fun `모르는 협상 상태는 협상 없음으로 본다`() {
+        assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.NONE, com.dasisiheung.android.core.data.explore.NegotiationStatus.from("NEW_CODE"))
+    }
+
+    @Test
     fun `빈 공간 목록 응답을 읽는다`() {
         val r = decode<ApiResult<PageDto<SpaceSummaryDto>>>(
             """{"success":true,"data":{"content":[],"page":0,"size":2,"totalElements":0,"totalPages":0,"hasNext":false}}""",
