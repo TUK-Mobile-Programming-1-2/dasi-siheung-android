@@ -20,8 +20,7 @@ internal fun signedInGraphKey(identity: com.dasisiheung.android.core.data.common
 }
 
 /** A target stays queued until the provider root exists, then is handed off exactly once. */
-internal fun deliverProviderApplication(target: String?, open: ((String) -> Unit)?, consumed: () -> Unit) {
+internal fun deliverProviderApplication(target: String?, open: ((String) -> Boolean)?, consumed: () -> Unit) {
     if (target == null || open == null) return
-    open(target)
-    consumed()
+    if (open(target)) consumed()
 }

@@ -1,0 +1,7 @@
+# R3 notification acknowledgement correction
+
+The Activity application target is no longer consumed when provider navigation refuses. deliverProviderApplication now takes a Boolean acknowledgement. The provider host waits for showsTabBar with no submission/detail-loading/list-loading/error, and retries on readiness or request-list changes. It calls openRequest before returning from a common route to the provider root and consumes only a successful open. It deliberately keeps the Activity target during loading, rather than relying on VM-only deferred state that cannot survive process death. An inaccessible/missing target can remain queued until a new target or account transition replaces it; it is never treated as successfully opened.
+
+Added a real ProviderViewModel registration-refusal/back/retry test in app tests, plus callback refusal coverage. The app test source uses the already catalog-pinned/cached coroutines-test dependency, also used in provider tests; no production dependency/tool version changed. Source ownership remains common, provider worktree unchanged.
+
+Validation: offline :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin :app:lintDebug with Android Studio JBR exit 0. App XML: {'tests': 55, 'failures': 0, 'errors': 0, 'skipped': 0}. git diff --check passed. No actual rendered notification-tap or OS process-death test performed. S10 is currently absent from port5043; previous update-install outcome remains unknown and must be checked on reconnect. No data clear/uninstall, remote push, PR or merge was performed.

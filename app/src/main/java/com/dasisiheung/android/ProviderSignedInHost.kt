@@ -109,9 +109,13 @@ internal fun ProviderSignedInHost(
     val showCommon = remember(nav) {
         { route: String -> nav.navigate(route) { popUpTo(PROVIDER_ROOT) { inclusive = false }; launchSingleTop = true } }
     }
-    LaunchedEffect(pendingApplication, viewModel) {
-        deliverProviderApplication(pendingApplication, viewModel?.let { vm ->
-            { id -> toRoot(); vm.openRequest(id); Unit }
+    // Retain the Activity target through registration/review/submission and loading. Only a successful open consumes it.
+    val applicationReady = providerState?.let {
+        it.showsTabBar && !it.submitting && !it.detailLoading && !it.loading && it.error == null
+    } == true
+    LaunchedEffect(pendingApplication, viewModel, applicationReady, providerState?.requests) {
+        if (applicationReady) deliverProviderApplication(pendingApplication, viewModel?.let { vm ->
+            { id -> vm.openRequest(id).also { opened -> if (opened) toRoot() } }
         }, onApplicationOpened)
     }
     val exits by rememberUpdatedState(viewModel?.commonExits(toRoot))

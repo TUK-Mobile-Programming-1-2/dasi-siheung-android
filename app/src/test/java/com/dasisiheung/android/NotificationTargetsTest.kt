@@ -35,9 +35,18 @@ class NotificationTargetsTest {
         var target: String? = "12"
         deliverProviderApplication(target, null) { calls += "consumed"; target = null }
         assertEquals("12", target); assertTrue(calls.isEmpty())
-        deliverProviderApplication(target, { calls += "open:$it" }) { calls += "consumed"; target = null }
-        deliverProviderApplication(target, { calls += "replayed:$it" }) { calls += "consumed" }
+        deliverProviderApplication(target, { calls += "open:$it"; true }) { calls += "consumed"; target = null }
+        deliverProviderApplication(target, { calls += "replayed:$it"; true }) { calls += "consumed" }
         assertEquals(listOf("open:12", "consumed"), calls)
+    }
+
+    @Test fun refusedNavigationRetainsTargetForLaterSuccessfulRetry() {
+        var target: String? = "12"
+        var attempts = 0
+        deliverProviderApplication(target, { attempts++; false }) { target = null }
+        assertEquals("12", target)
+        deliverProviderApplication(target, { attempts++; true }) { target = null }
+        assertNull(target); assertEquals(2, attempts)
     }
 
 }
