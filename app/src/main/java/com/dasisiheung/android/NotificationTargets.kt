@@ -40,3 +40,11 @@ internal fun deliverReadyProviderTarget(
     val opened = open(id)
     return opened || !pending
 }
+
+internal fun providerModelKey(generation: Long): String = "provider:$generation"
+
+internal object SignedInProcessEpoch { val id: String = java.util.UUID.randomUUID().toString() }
+internal data class ProviderGenerationState(val generation: Long, val scope: Long, val process: String)
+internal fun advanceProviderGeneration(previous: ProviderGenerationState, scope: Long, process: String): ProviderGenerationState =
+    if (previous.process != process) previous.copy(scope = scope, process = process)
+    else previous.copy(generation = nextProviderGeneration(previous.generation, previous.scope, scope), scope = scope)

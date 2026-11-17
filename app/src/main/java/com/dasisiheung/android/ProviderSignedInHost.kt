@@ -104,13 +104,19 @@ internal fun ProviderSignedInHost(
     }
     val current by nav.currentBackStackEntryAsState()
     val root = remember(current) { runCatching { nav.getBackStackEntry(PROVIDER_ROOT) }.getOrNull() }
-    var generation by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var liveScope by remember { androidx.compose.runtime.mutableLongStateOf(identity.scope) }
-    if (liveScope != identity.scope) {
-        generation = nextProviderGeneration(generation, liveScope, identity.scope)
-        liveScope = identity.scope
+    val generationSaver = remember {
+        androidx.compose.runtime.saveable.listSaver<ProviderGenerationState, Any>(
+            save = { listOf(it.generation, it.scope, it.process) },
+            restore = { ProviderGenerationState(it[0] as Long, it[1] as Long, it[2] as String) },
+        )
     }
-    val viewModel = root?.let { providerViewModel(it, key = "provider:$generation") { repositories.forIdentity(identity) } }
+    var generationState by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = generationSaver) {
+        mutableStateOf(ProviderGenerationState(0L, identity.scope, SignedInProcessEpoch.id))
+    }
+    val currentGeneration = advanceProviderGeneration(generationState, identity.scope, SignedInProcessEpoch.id)
+    if (generationState != currentGeneration) generationState = currentGeneration
+    val generation = currentGeneration.generation
+    val viewModel = root?.let { providerViewModel(it, key = providerModelKey(generation)) { repositories.forIdentity(identity) } }
     val providerState by (viewModel?.state?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
     val toRoot = remember(nav) { { nav.popBackStack(PROVIDER_ROOT, inclusive = false); Unit } }
     val showCommon = remember(nav) {
@@ -182,7 +188,7 @@ internal fun ProviderSignedInHost(
                         onTabSelected = { tab -> showCommon(if (tab == ProviderTab.Chat) CommonRoutes.CHAT_LIST else CommonRoutes.MY) },
                         onOpenChat = { id -> nav.navigate(CommonRoutes.conversation(id)) },
                         onOpenNotifications = { nav.navigate(PROVIDER_INBOX) { launchSingleTop = true } },
-                        viewModel = providerViewModel(entry) { repositories.forIdentity(identity) },
+                        viewModel = viewModel ?: providerViewModel(entry, key = providerModelKey(generation)) { repositories.forIdentity(identity) },
                         bottomBar = null,
                     )
                 }
