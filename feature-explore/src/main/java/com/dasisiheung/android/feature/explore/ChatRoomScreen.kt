@@ -379,7 +379,7 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
 
 /** CHAT 가격 제안 보내기: 제안 금액(천 단위 콤마) + 포함 조건 + 이용 기간. */
 @Composable
-private fun ProposalSheet(initialPrice: Int?, application: Application?, onDismiss: () -> Unit, onSend: (Int, String) -> Unit) {
+internal fun ProposalSheet(initialPrice: Int?, application: Application?, onDismiss: () -> Unit, onSend: (Int, String) -> Unit) {
     val c = Ds.colors
     var price by rememberSaveable { mutableStateOf(initialPrice?.toString().orEmpty()) }
     var note by rememberSaveable { mutableStateOf("") }

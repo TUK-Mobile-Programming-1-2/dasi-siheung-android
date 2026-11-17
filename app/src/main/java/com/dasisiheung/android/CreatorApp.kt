@@ -78,8 +78,17 @@ internal fun CreatorApp(
     pendingConversation: String?,
     onPendingOpened: () -> Unit,
     unreadBadge: UnreadBadge,
+    pendingApplication: String? = null,
+    onApplicationOpened: () -> Unit = {},
 ) {
     val nav = rememberNavController()
+    // 신청 알림(역제안 도착 등)을 눌러 들어왔으면 그 신청 상세를 연다.
+    LaunchedEffect(pendingApplication) {
+        if (pendingApplication != null) {
+            nav.navigate(ExploreRoutes.application(pendingApplication))
+            onApplicationOpened()
+        }
+    }
     // 채팅 알림을 눌러 들어왔으면 로그인된 상태에서 그 대화방을 연다.
     LaunchedEffect(pendingConversation) {
         if (pendingConversation != null) {

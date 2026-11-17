@@ -90,7 +90,7 @@ class RemoteReports(private val api: RemoteReportsApi) {
 class MobileRemote(
     val members: RemoteMemberApi, val spaces: RemoteSpaces, val applications: RemoteApplications, val reviews: RemoteReviews,
     val conversations: RemoteConversations, val community: RemoteCommunity, val reports: RemoteReports,
-    val profileImages: ProfileImageUploadApi, val faqs: RemoteFaqs,
+    val profileImages: ProfileImageUploadApi, val faqs: RemoteFaqs, val inquiries: RemoteInquiries,
 )
 
 fun mobileRemote(baseUrl: String = BuildConfig.API_BASE_URL): MobileRemote {
@@ -99,6 +99,6 @@ fun mobileRemote(baseUrl: String = BuildConfig.API_BASE_URL): MobileRemote {
     return MobileRemote(
         retrofit.create(), RemoteSpaces(retrofit.create()), RemoteApplications(retrofit.create(), uploads.create()), RemoteReviews(retrofit.create()),
         RemoteConversations(retrofit.create()), RemoteCommunity(retrofit.create()), RemoteReports(uploads.create()), uploads.create(),
-        RemoteFaqs(retrofit.create()),
+        RemoteFaqs(retrofit.create()), RemoteInquiries(retrofit.create(), uploads.create()),
     )
 }

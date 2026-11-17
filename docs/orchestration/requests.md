@@ -62,3 +62,24 @@ Requested contract (creator and provider share one screen and one repository):
 1. Create inquiry: title/body, category (`InquiryTypes` in the app), up to 3 image attachments; returns id and createdAt.
 2. My inquiries: paged list with status (waiting/answered), answer text and answeredAt.
 Local proposal only; no backend repository change or GitHub issue was created (policy: external repositories are read-only).
+
+## 2026-11-16 — #91 creator side wired; push payload the app expects
+Owner: user session. Live spec (`/v3/api-docs`, 80 paths) still has only `POST /applications/{id}/offers` and `POST /applications/{id}/offers/accept` for negotiation: there is **no reject-offer endpoint** (the creator can accept or counter-offer) and no inquiry (#89) or notification-inbox endpoint.
+The creator application detail now shows `offers` + `negotiationStatus`, accept, and counter-offer. For the push on a provider counter-offer the app opens the application when the FCM `data` carries `applicationId` (notification tap or foreground). Please confirm the backend sends `data.applicationId` (and `type`, e.g. `APPLICATION_OFFER`) on that push; otherwise the tap only opens the app.
+
+
+## 2026-11-16 — Delayed chat push account isolation (Sol F1, P1)
+
+Owner: common coordinator proposal; affected data-only push code was inherited from Kim Yeji commit 1980325 and is not modified here. Static review of `app/src/main/java/com/dasisiheung/android/DasiMessagingService.kt:89-98` found that a cached thread skips conversation authorization, and failed conversation/message reads still fall back to push sender/content when publishing. A delayed account A push after logout or sign-in as B can therefore publish A text without current-account access. This is a code-path finding, not a device reproduction or backend authorization bypass.
+
+Please coordinate ownership for an Android repair requiring current authenticated identity, successful conversation access and unchanged identity immediately before publication, including identity-scoped cached threads. Drop unauthorized/unresolvable pushes without sensitive payload fallback. Add delayed-push/logout/account-switch and cached-thread regression coverage; obtain Argon security acceptance. Prior instruction prohibits common rewriting this inherited implementation, so no source edits were made. No recipient field or new server endpoint is assumed. Evidence: `reports/common-openapi-20261116/sol-review.md` F1; no external message, issue, repository or session modification performed.
+
+
+### 2026-11-16 follow-up — single-GPT common repair completed locally
+
+The user subsequently requested a single GPT to handle the work. After guarded-stopping the old common writer, GPT repaired the shared app delayed-push authorization/cache path and F2-F4 in common; no creator/user screen or ServerBlockList change. The earlier F1 ownership-blocked proposal is superseded by this task-specific assignment. #89 now uses the new checked-in OpenAPI create/list/detail/photo contracts (old “no inquiry endpoint” records above are historical, not current contract status). Final JVM/build/lint evidence: `reports/common-openapi-20261116/completion.md`. Live backend/FCM/device behavior is still unverified. No backend change, new API assumption or remote comment/publication was made.
+
+
+## 2026-11-16 — Data-only FCM for account-specific notifications
+
+For chat, application and inquiry notifications, please deliver data-only messages with a type and the existing entity ID, without a notification title/body block. Android can then check the current signed-in account and authorize the referenced entity before presenting a neutral notification. Background notification blocks may be rendered by the operating system without invoking the Android service, so client-side checks alone cannot protect those payloads after an account switch. The client does not assume a new field or endpoint. Local proposal only; no backend or external message was changed.

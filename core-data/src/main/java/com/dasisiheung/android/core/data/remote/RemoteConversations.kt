@@ -24,6 +24,7 @@ import retrofit2.http.Query
 data class ConversationResponse(
     val id: Long, val spaceId: Long? = null, val spaceTitle: String? = null, val spaceThumbnailUrl: String? = null, val counterpart: Counterpart? = null,
     val lastMessagePreview: String? = null, val lastMessageAt: String? = null, val unreadCount: Long? = null, val myLastReadMessageId: Long? = null,
+    val counterpartLastReadMessageId: Long? = null, val blockedByMe: Boolean? = null,
 ) {
     override fun toString() = "ConversationResponse(id=$id, unreadCount=$unreadCount)"
 }
@@ -40,6 +41,8 @@ interface RemoteConversationsApi {
     suspend fun openForApplication(@Header("Authorization") authorization: String, @Path("applicationId") applicationId: String): Response<Envelope<ConversationResponse>>
     @GET("api/v1/conversations")
     suspend fun mine(@Header("Authorization") authorization: String, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<PageResponse<ConversationResponse>>>
+    @GET("api/v1/conversations/{conversationId}")
+    suspend fun one(@Header("Authorization") authorization: String, @Path("conversationId") id: Long): Response<Envelope<ConversationResponse>>
     @GET("api/v1/conversations/unread-count")
     suspend fun unreadCount(@Header("Authorization") authorization: String): Response<Envelope<UnreadCountResponse>>
     @GET("api/v1/conversations/{conversationId}/messages")
@@ -56,6 +59,8 @@ class RemoteConversations(private val api: RemoteConversationsApi) {
     /** Opens or returns an existing conversation tied to an application. */
     suspend fun openForApplication(authorization: String, applicationId: String) = apiCall { api.openForApplication(authorization, applicationId) }
     suspend fun mine(authorization: String, query: PageQuery = PageQuery()) = apiCall { api.mine(authorization, query.page, query.size) }
+    /** One conversation: the chat room polls it for the counterpart's read position and block state. 403/404 when not a member or gone. */
+    suspend fun one(authorization: String, id: Long) = apiCall { api.one(authorization, id) }
     /** For the tab badge; the spec asks for every 30 seconds. */
     suspend fun unreadCount(authorization: String) = apiCall { api.unreadCount(authorization) }
     /** Oldest first. [after]: newer than that id (the spec polls every 5 seconds). [before]: older. Neither: the latest. */

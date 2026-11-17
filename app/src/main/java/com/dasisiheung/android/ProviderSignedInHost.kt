@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -77,7 +78,7 @@ internal fun activeTabOf(route: String?, providerTab: ProviderTab?, showsProvide
 
 /**
  * Signed-in host of a server-confirmed PROVIDER: provider roots at the bottom of the stack, 마이/채팅 pushed above them.
- * [MainActivity] keys this by the identity scope, and [providerViewModel]'s VM ends itself when that identity does.
+ * [MainActivity] keys the saveable graph by stable member/role, and [providerViewModel]'s VM ends itself when that identity does.
  * The shared bottom navigation bar is hoisted here across both provider roots and common tabs, eliminating duplicate
  * overlapping bars and ghost crossfades when transitioning between tabs.
  */
@@ -90,6 +91,8 @@ internal fun ProviderSignedInHost(
     pendingConversation: String? = null,
     onPendingOpened: () -> Unit = {},
     unreadBadge: UnreadBadge? = null,
+    pendingApplication: String? = null,
+    onApplicationOpened: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     // 채팅 알림을 눌러 들어왔으면 그 대화방을 연다.
@@ -101,11 +104,33 @@ internal fun ProviderSignedInHost(
     }
     val current by nav.currentBackStackEntryAsState()
     val root = remember(current) { runCatching { nav.getBackStackEntry(PROVIDER_ROOT) }.getOrNull() }
-    val viewModel = root?.let { providerViewModel(it) { repositories.forIdentity(identity) } }
+    val generationSaver = remember {
+        androidx.compose.runtime.saveable.listSaver<ProviderGenerationState, Any>(
+            save = { listOf(it.generation, it.scope, it.process) },
+            restore = { ProviderGenerationState(it[0] as Long, it[1] as Long, it[2] as String) },
+        )
+    }
+    var generationState by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = generationSaver) {
+        mutableStateOf(ProviderGenerationState(0L, identity.scope, SignedInProcessEpoch.id))
+    }
+    val currentGeneration = advanceProviderGeneration(generationState, identity.scope, SignedInProcessEpoch.id)
+    if (generationState != currentGeneration) generationState = currentGeneration
+    val generation = currentGeneration.generation
+    val viewModel = root?.let { providerViewModel(it, key = providerModelKey(generation)) { repositories.forIdentity(identity) } }
     val providerState by (viewModel?.state?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
     val toRoot = remember(nav) { { nav.popBackStack(PROVIDER_ROOT, inclusive = false); Unit } }
     val showCommon = remember(nav) {
         { route: String -> nav.navigate(route) { popUpTo(PROVIDER_ROOT) { inclusive = false }; launchSingleTop = true } }
+    }
+    // Retain the Activity target through registration/review/submission and loading. Only a successful open consumes it.
+    val applicationReady = providerState?.let {
+        it.showsTabBar && !it.submitting && !it.detailLoading && !it.loading && it.error == null && !it.requestsStale
+    } == true
+    LaunchedEffect(pendingApplication, viewModel, applicationReady, providerState?.requests) {
+        if (applicationReady) deliverProviderApplication(pendingApplication, viewModel?.let { vm ->
+            { id -> deliverReadyProviderTarget(id, vm.state.value, vm::openRequest)
+                .also { handled -> if (handled) toRoot() } }
+        }, onApplicationOpened)
     }
     val exits by rememberUpdatedState(viewModel?.commonExits(toRoot))
     val latestToLogin by rememberUpdatedState(toLogin)
@@ -163,7 +188,7 @@ internal fun ProviderSignedInHost(
                         onTabSelected = { tab -> showCommon(if (tab == ProviderTab.Chat) CommonRoutes.CHAT_LIST else CommonRoutes.MY) },
                         onOpenChat = { id -> nav.navigate(CommonRoutes.conversation(id)) },
                         onOpenNotifications = { nav.navigate(PROVIDER_INBOX) { launchSingleTop = true } },
-                        viewModel = providerViewModel(entry) { repositories.forIdentity(identity) },
+                        viewModel = viewModel ?: providerViewModel(entry, key = providerModelKey(generation)) { repositories.forIdentity(identity) },
                         bottomBar = null,
                     )
                 }

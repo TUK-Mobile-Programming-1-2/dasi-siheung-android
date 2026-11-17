@@ -139,6 +139,7 @@ internal fun ReportContent(
 
 private fun targetKindLabel(kind: String) = when (kind) {
     "post" -> "게시글"
+    "comment" -> "댓글"
     "chat" -> "채팅"
     "user" -> "사용자"
     else -> "공간"

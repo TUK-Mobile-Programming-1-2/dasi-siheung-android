@@ -1,6 +1,8 @@
 package com.dasisiheung.android.feature.common
 
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.common.FixtureAuthenticatedSession
+import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.FakeNotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.NotificationSettings
@@ -191,19 +193,22 @@ class ReviewFixesTest {
     @Test fun inquiryCancellationDoesNotReportFailure() = runTest(dispatcher) {
         val gate = CompletableDeferred<Unit>()
         val slow = object : SupportRepository by PendingSupportRepository() {
-            override suspend fun sendInquiry(type: String, content: String, photoCount: Int) = gate.await()
+            override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): com.dasisiheung.android.core.data.common.InquiryReceipt {
+                gate.await()
+                return com.dasisiheung.android.core.data.common.InquiryReceipt(12, 1, 1)
+            }
         }
-        val vm = InquiryViewModel(slow)
+        val vm = InquiryViewModel(slow, SavedStateHandle(), FixtureAuthenticatedSession(AccountRole.CREATOR))
         var ok = 0; var bad = 0
-        val job = vm.send("계정", "내용", 0, { ok++ }, { bad++ }); runCurrent()
+        val job = vm.send("계정", "내용", emptyList(), { ok++ }, { bad++ }); runCurrent()
         job.cancel(); advanceUntilIdle()
         assertEquals(0, ok); assertEquals(0, bad); assertFalse(vm.busy.value)
     }
 
     @Test fun inquiryWithoutServerApiSaysNotReadyInsteadOfRetry() = runTest(dispatcher) {
-        val vm = InquiryViewModel(PendingSupportRepository())
+        val vm = InquiryViewModel(PendingSupportRepository(), SavedStateHandle(), FixtureAuthenticatedSession(AccountRole.CREATOR))
         var message: String? = null; var ok = 0
-        vm.send("계정", "내용", 0, { ok++ }, { message = it }); advanceUntilIdle()
+        vm.send("계정", "내용", emptyList(), { ok++ }, { message = it }); advanceUntilIdle()
         assertEquals(0, ok)
         assertEquals("1:1 문의는 아직 준비 중이라 보낼 수 없어요. 자주 묻는 질문을 먼저 확인해 주세요", message)
     }
