@@ -36,6 +36,13 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
     Column(Modifier.fillMaxSize()) {
         ReviewsHeader("받은 후기", state.submitting, vm)
         if (!state.serverBacked) Text("기기 안의 모의 후기", color = c.textSub, style = DsType.captionMedium, modifier = Modifier.padding(16.dp))
+        val filter = state.reviewsFilter
+        if (filter.spaceId != null) Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val name = state.spaces.firstOrNull { it.id == filter.spaceId }?.name
+                ?: state.reviewSpaceChoices.firstOrNull { it.first == filter.spaceId }?.second ?: "선택한 공간"
+            Text("${name}의 후기만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+            TextButton(vm::showAllSpaceReviews) { Text("전체 후기 보기") }
+        }
         when {
             state.reviewsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
             state.reviewsError != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -44,18 +51,17 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
             }
             state.reviews.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
-                    Text("아직 받은 후기가 없어요", style = DsType.body, color = c.textSub)
+                    Text(if (filter.spaceId != null) "이 공간에 받은 후기가 없어요" else "아직 받은 후기가 없어요", style = DsType.body, color = c.textSub)
                     TextButton(onClick = vm::loadReviews, modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
                 }
             }
             else -> {
                 TextButton(onClick = vm::loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
-                val filter = state.reviewsFilter
                 val shown = state.reviews.filteredBy(filter)
-                ReviewsFilterRow(state.reviews, filter, vm::filterReviews)
+                ReviewsFilterRow(state.reviewSpaceChoices, filter, vm::filterReviews)
                 if (shown.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                        Text("조건에 맞는 후기가 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
+                        Text(if (filter.pinned && state.reviews.none { it.spaceId == filter.spaceId }) "이 공간에 받은 후기가 없어요" else "조건에 맞는 후기가 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
                     }
                 } else {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -78,12 +84,11 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
 
 /** Space chips show only when there is more than one space to choose between. */
 @Composable
-private fun ReviewsFilterRow(reviews: List<ReceivedReview>, filter: ReviewsFilter, onFilter: (ReviewsFilter) -> Unit) {
-    val spaces = reviews.reviewSpaces()
-    val space = reviews.filteredSpace(filter)
+private fun ReviewsFilterRow(spaces: List<Pair<String, String>>, filter: ReviewsFilter, onFilter: (ReviewsFilter) -> Unit) {
+    val space = filter.spaceId
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(filter.unrepliedOnly, { onFilter(ReviewsFilter(space, !filter.unrepliedOnly)) }, { Text("답글 대기만") })
-        if (spaces.size > 1) {
+        FilterChip(filter.unrepliedOnly, { onFilter(filter.copy(unrepliedOnly = !filter.unrepliedOnly)) }, { Text("답글 대기만") })
+        if (spaces.size > 1 && !filter.pinned) {
             FilterChip(space == null, { onFilter(filter.copy(spaceId = null)) }, { Text("전체 공간") })
             spaces.forEach { (id, title) ->
                 key(id) {

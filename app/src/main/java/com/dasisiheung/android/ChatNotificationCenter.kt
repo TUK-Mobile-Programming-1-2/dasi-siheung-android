@@ -11,6 +11,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import com.dasisiheung.android.core.data.common.AuthenticatedSession
+import com.dasisiheung.android.core.data.common.SessionSnapshot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,24 +23,30 @@ import javax.inject.Singleton
  * 폴링([ChatNotifier])과 푸시([DasiMessagingService])가 같은 알림(tag `conversation-N`, 번호 0)을 이 클래스로 갱신한다.
  */
 @Singleton
-class ChatNotificationCenter @Inject constructor(@ApplicationContext private val context: Context) {
+class ChatNotificationCenter @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val session: AuthenticatedSession,
+) {
     data class Line(val id: Long, val sender: String, val text: String, val mine: Boolean = false)
 
-    private class Thread(var title: String, var subText: String?, val lines: MutableList<Line> = mutableListOf())
+    private class Thread(val identity: SessionSnapshot, var title: String, var subText: String?, val lines: MutableList<Line> = mutableListOf())
 
     private val threads = HashMap<String, Thread>()
 
     /** 서버에서 받은 안 읽은 메시지 목록으로 통째로 바꾼다(폴링). */
     @Synchronized
-    fun replace(conversationId: String, title: String, subText: String?, lines: List<Line>) {
-        threads[conversationId] = Thread(title, subText, lines.takeLast(MAX_LINES).toMutableList())
+    fun replace(conversationId: String, title: String, subText: String?, lines: List<Line>, expected: SessionSnapshot = session.snapshot.value) {
+        if (!current(expected)) return
+        threads[conversationId] = Thread(expected, title, subText, lines.takeLast(MAX_LINES).toMutableList())
         post(conversationId)
     }
 
     /** 새 메시지 하나를 이어 붙인다(푸시, 내가 보낸 답장). 같은 메시지 번호는 한 번만. */
     @Synchronized
-    fun append(conversationId: String, title: String, subText: String?, line: Line) {
-        val t = threads.getOrPut(conversationId) { Thread(title, subText) }
+    fun append(conversationId: String, title: String, subText: String?, line: Line, expected: SessionSnapshot = session.snapshot.value) {
+        if (!current(expected)) return
+        if (threads[conversationId]?.identity != expected) threads.remove(conversationId)
+        val t = threads.getOrPut(conversationId) { Thread(expected, title, subText) }
         if (line.id != 0L && t.lines.any { it.id == line.id }) return
         t.lines += line
         while (t.lines.size > MAX_LINES) t.lines.removeAt(0)
@@ -51,11 +59,11 @@ class ChatNotificationCenter @Inject constructor(@ApplicationContext private val
 
     /** 이 대화의 알림에 쌓아 둔 메시지가 있는지(앱 프로세스가 죽었다 살아나면 비어 있다). */
     @Synchronized
-    fun has(conversationId: String): Boolean = threads[conversationId]?.lines?.isNotEmpty() == true
+    fun has(conversationId: String): Boolean = threads[conversationId]?.let { current(it.identity) && it.lines.isNotEmpty() } == true
 
     @Synchronized
     fun lastMessageId(conversationId: String): Long? =
-        threads[conversationId]?.lines?.lastOrNull { !it.mine && it.id != 0L }?.id
+        threads[conversationId]?.takeIf { current(it.identity) }?.lines?.lastOrNull { !it.mine && it.id != 0L }?.id
 
     @Synchronized
     fun clear(conversationId: String) {
@@ -69,12 +77,14 @@ class ChatNotificationCenter @Inject constructor(@ApplicationContext private val
         NotificationManagerCompat.from(context).cancelAll()
     }
 
+    private fun current(expected: SessionSnapshot) = expected.role != null && session.snapshot.value == expected
+
     private fun canPost() =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun post(conversationId: String) {
         val t = threads[conversationId] ?: return
-        if (!canPost()) return
+        if (!current(t.identity) || !canPost()) return
         val me = Person.Builder().setName("나").build()
         val style = NotificationCompat.MessagingStyle(me)
         val base = System.currentTimeMillis() - t.lines.size * 1000L
@@ -117,7 +127,10 @@ class ChatNotificationCenter @Inject constructor(@ApplicationContext private val
             .addAction(readAction)
             .build()
         try {
+            if (!current(t.identity)) return
             NotificationManagerCompat.from(context).notify(ChatNotifier.conversationTag(conversationId), 0, n)
+            // Identity may change during the platform call, before AccountStateCleaner observes it.
+            if (!current(t.identity)) clear(conversationId)
         } catch (_: SecurityException) {
         } catch (_: RuntimeException) {
         }

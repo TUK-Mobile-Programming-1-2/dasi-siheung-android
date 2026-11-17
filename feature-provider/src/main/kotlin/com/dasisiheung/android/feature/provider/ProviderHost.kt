@@ -21,11 +21,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun providerViewModel(
     owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current),
+    key: String? = null,
     repository: () -> ProviderRepository,
 ): ProviderViewModel {
     val attachments = rememberProviderAttachments()
     // Empty DEFAULT_ARGS: host intent extras must not seed provider state; registry state still restores.
-    return viewModel(owner) {
+    return viewModel(owner, key = key) {
         ProviderViewModel(repository(), saved = restoredOrEmpty { MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle() },
             attachmentReader = attachments)
     }

@@ -54,6 +54,8 @@ data class Conversation(
     val spaceThumbnailUrl: String? = null,
     /** 내가 차단한 상대인지(서버 차단 목록). */
     val blocked: Boolean = false,
+    /** 상대가 마지막으로 읽은 메시지 번호. 한 번도 안 읽었으면 0(서버 규칙). */
+    val counterpartLastReadMessageId: Long = 0L,
 ) {
     override fun toString() = "Conversation(id=$id, unread=$unread)" // names and messages stay out of logs
 }
@@ -68,6 +70,8 @@ data class ChatMessage(
     val time: String = "",
 ) {
     val text: String get() = content
+    /** 상대가 읽은 내 메시지인지: 내 메시지 중 번호가 상대 읽음 위치 이하면 "읽음". */
+    fun readBy(counterpartLastReadMessageId: Long): Boolean = mine && id.toLongOrNull()?.let { it > 0 && it <= counterpartLastReadMessageId } == true
     override fun toString() = "ChatMessage(id=$id, mine=$mine)"
 }
 
@@ -116,3 +120,15 @@ class PendingBackendException(override val message: String = "pending backend in
 
 /** 서버 검증 오류(error.fieldErrors)를 화면에 그대로 보여 주기 위한 예외. */
 class FieldErrorException(val field: String, override val message: String) : Exception(message)
+
+/** An inquiry already created for an identity; never recreate it just to retry attachments. */
+data class InquiryReceipt(val id: Long, val scope: Long, val ownerId: Long? = null)
+
+fun inquiryCategory(type: String): String = when (type) {
+    "신청·예약", "APPLICATION" -> "APPLICATION"
+    "결제·환불", "PAYMENT" -> "PAYMENT"
+    "계정", "ACCOUNT" -> "ACCOUNT"
+    "공간 정보", "SPACE" -> "SPACE"
+    "기타", "ETC" -> "ETC"
+    else -> throw IllegalArgumentException("unknown inquiry category")
+}

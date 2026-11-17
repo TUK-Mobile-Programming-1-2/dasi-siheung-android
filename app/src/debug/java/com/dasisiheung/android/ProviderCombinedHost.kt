@@ -95,7 +95,7 @@ internal fun ProviderCombinedHost(
     // Owner = the provider entry: the same ViewModel for every tab round trip, cleared when the entry is popped.
     val bound: BoundEntry? = if (providerEntry != null && providerVm != null && providerScope != null) {
         remember(providerEntry.id) {
-            val guard = port.guardFor(SessionSnapshot(AccountRole.PROVIDER, providerScope), providerEntry.id)
+            val guard = port.guardFor(SessionSnapshot(AccountRole.PROVIDER, providerScope, memberId = 1L), providerEntry.id)
             val toProvider = { nav.backToProvider(); Unit }
             BoundEntry(
                 guard = guard,

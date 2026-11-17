@@ -26,7 +26,11 @@ data class SessionSnapshot(
     val expired: Boolean = false,
     /** Signed out because the server confirmed the account's withdrawal: the login screen says so. */
     val withdrawn: Boolean = false,
-)
+    /** Stable server member ID; published atomically with the in-process scope. */
+    val memberId: Long? = null,
+) {
+    override fun toString() = "SessionSnapshot(role=$role, scope=$scope, expired=$expired, withdrawn=$withdrawn)"
+}
 
 /**
  * Seam between the 02 common screens and the authentication/session layer owned by the auth host.

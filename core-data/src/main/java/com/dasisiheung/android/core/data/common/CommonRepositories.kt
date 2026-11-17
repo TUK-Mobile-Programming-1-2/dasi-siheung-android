@@ -54,7 +54,12 @@ interface SupportRepository {
     /** One notice with its body, or null if it does not exist. */
     suspend fun notice(id: String): Notice? = notices().firstOrNull { it.id == id }
     suspend fun faqs(): List<Faq>
-    suspend fun sendInquiry(type: String, content: String, photoCount: Int)
+    /** Validate attachments before creating. The receipt is retained if the separate photo upload fails. */
+    suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt
+    suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>)
+    suspend fun myInquiries(): List<com.dasisiheung.android.core.data.remote.InquiryResponse> = throw PendingBackendException()
+    /** Fetch afresh on each open; private photo URLs expire after ten minutes. */
+    suspend fun inquiry(id: Long): com.dasisiheung.android.core.data.remote.InquiryResponse? = throw PendingBackendException()
     fun reportReasons(kind: String): List<ReportReason>
     /** [reason] is [ReportReason.code]. */
     suspend fun report(target: ReportTarget, reason: String, detail: String)

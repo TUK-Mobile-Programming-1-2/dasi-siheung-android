@@ -24,7 +24,7 @@ class ProviderHostLogicTest {
     // ---- mappings -------------------------------------------------------------------------------------------
 
     @Test fun onlyAProviderIdentityMountsTheHost() {
-        assertEquals(HostGate.Provider(4), gateFor(SessionSnapshot(provider, 4)))
+        assertEquals(HostGate.Provider(4), gateFor(SessionSnapshot(provider, 4, memberId = 1L)))
         assertEquals(HostGate.SignedOut, gateFor(SessionSnapshot(null, 4)))
         assertEquals(HostGate.Mismatch(AccountRole.CREATOR), gateFor(SessionSnapshot(AccountRole.CREATOR, 4)))
     }
@@ -141,7 +141,7 @@ class ProviderHostLogicTest {
     @Test fun anOwnedFinishClearsTheOwnedIdentityOnly() = runBlocking {
         val s = FixtureAuthenticatedSession(null)
         val a = PreviewOwnership(s).also { it.acquire() }
-        assertEquals(SessionSnapshot(provider, 1), s.snapshot.value)
+        assertEquals(SessionSnapshot(provider, 1, memberId = 1L), s.snapshot.value)
         assertEquals(SignOutOutcome.Done, a.release())
         assertNull(s.snapshot.value.role)
         assertNull("released once", a.release())
@@ -151,9 +151,9 @@ class ProviderHostLogicTest {
         val s = FixtureAuthenticatedSession(null)
         val a = PreviewOwnership(s).also { it.acquire() }          // A owns scope 1
         val b = PreviewOwnership(s).also { it.acquire() }          // B replaces it: PROVIDER scope 2
-        assertEquals(SessionSnapshot(provider, 2), s.snapshot.value)
+        assertEquals(SessionSnapshot(provider, 2, memberId = 1L), s.snapshot.value)
         assertEquals(SignOutOutcome.Stale, a.release())            // A finishes
-        assertEquals("B must stay signed in", SessionSnapshot(provider, 2), s.snapshot.value)
+        assertEquals("B must stay signed in", SessionSnapshot(provider, 2, memberId = 1L), s.snapshot.value)
         assertEquals(SignOutOutcome.Done, b.release())
     }
 
@@ -165,7 +165,7 @@ class ProviderHostLogicTest {
         assertEquals(a.owned, rotated.owned)
         val b = PreviewOwnership(s).also { it.acquire() }
         assertEquals(SignOutOutcome.Stale, rotated.release())
-        assertEquals(SessionSnapshot(provider, 2), s.snapshot.value)
+        assertEquals(SessionSnapshot(provider, 2, memberId = 1L), s.snapshot.value)
         assertEquals(SignOutOutcome.Done, b.release())
         val again = PreviewOwnership(s).also { it.acquire() }
         val rot2 = PreviewOwnership(s).also { it.restore(again.savedScope(), ProcessEpoch.id) }
@@ -178,7 +178,7 @@ class ProviderHostLogicTest {
         val restored = PreviewOwnership(s).also { it.restore(1, ProcessEpoch.id + 1) }
         assertNull(restored.owned); assertNull(restored.release())
         assertNull(PreviewOwnership(s).also { it.restore(null, null) }.release())
-        assertEquals(SessionSnapshot(provider, 1), s.snapshot.value)
+        assertEquals(SessionSnapshot(provider, 1, memberId = 1L), s.snapshot.value)
     }
 
     @Test fun aFixtureStartedLaterByTheSameActivityReplacesItsOwnershipToken() = runBlocking {
@@ -186,7 +186,7 @@ class ProviderHostLogicTest {
         val a = PreviewOwnership(s).also { it.acquire() }
         s.signOut(a.owned!!)                                        // signed out in settings
         a.acquire()                                                 // "새 제공자 미리보기 시작"
-        assertEquals(SessionSnapshot(provider, 3), a.owned)
+        assertEquals(SessionSnapshot(provider, 3, memberId = 1L), a.owned)
         assertEquals(SignOutOutcome.Done, a.release())
         assertNull(s.snapshot.value.role)
     }
@@ -215,7 +215,7 @@ class ProviderHostLogicTest {
         val s: FixtureAuthenticatedSession, val live: Live, scope: Long, val entryId: String, val log: MutableList<String>, name: String,
         val receipts: SignOutReceipts = SignOutReceipts(),
     ) {
-        val guard = SessionPort({ s.snapshot.value }, { live.entryId }).guardFor(SessionSnapshot(AccountRole.PROVIDER, scope), entryId)
+        val guard = SessionPort({ s.snapshot.value }, { live.entryId }).guardFor(SessionSnapshot(AccountRole.PROVIDER, scope, memberId = 1L), entryId)
         val exits = Exits(log, name)
         val navigator = providerNavigator(guard, exits.value, openChatTab = { log += "$name:chatTab" }, receipts = receipts, toLogin = { log += "$name:login:$it" }, appVersion = "v")
         val tabs = HostTabs(guard, showCommon = { log += "$name:show:$it" }, toProvider = { log += "$name:toProvider" }, showProviderRoot = { log += "$name:root:$it" })
@@ -342,7 +342,7 @@ class ProviderHostLogicTest {
         delay(5)
         fixture.setRole(AccountRole.PROVIDER)                        // provider B replaces A before it completes
         assertEquals(SignOutOutcome.Stale, pending.await())
-        assertEquals("B untouched", SessionSnapshot(AccountRole.PROVIDER, 2), fixture.snapshot.value)
+        assertEquals("B untouched", SessionSnapshot(AccountRole.PROVIDER, 2, memberId = 1L), fixture.snapshot.value)
         a.navigator.toLogin(AccountRole.CREATOR)                     // even if something still calls it
         assertEquals(emptyList<String>(), log)
     }
@@ -353,7 +353,7 @@ class ProviderHostLogicTest {
         fixture.setRole(AccountRole.PROVIDER)
         val live = Live().apply { entryId = "eA" }; val log = mutableListOf<String>()
         val a = Bound(fixture, live, scope = 1, entryId = "eA", log = log, name = "A", receipts = receipts)
-        assertEquals(SignOutOutcome.Done, session.signOut(SessionSnapshot(AccountRole.PROVIDER, 1)))
+        assertEquals(SignOutOutcome.Done, session.signOut(SessionSnapshot(AccountRole.PROVIDER, 1, memberId = 1L)))
         fixture.setRole(AccountRole.PROVIDER); live.entryId = "eB"   // B signs in before A's completion is delivered
         a.navigator.toLogin(AccountRole.CREATOR)
         assertEquals("A's late completion must not touch B", emptyList<String>(), log)

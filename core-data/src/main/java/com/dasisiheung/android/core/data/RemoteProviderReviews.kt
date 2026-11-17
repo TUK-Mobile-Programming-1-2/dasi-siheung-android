@@ -26,7 +26,7 @@ interface RemoteProviderReviewsApi {
     /** Backend #47. [replied] false: only reviews waiting for a reply; null: all. An older server's 404 stays "unavailable". */
     @GET("api/v1/provider/reviews")
     suspend fun list(
-        @Header("Authorization") authorization: String, @Query("replied") replied: Boolean?,
+        @Header("Authorization") authorization: String, @Query("replied") replied: Boolean?, @Query("spaceId") spaceId: Long?,
         @Query("page") page: Int, @Query("size") size: Int,
     ): Response<Envelope<PageResponse<ProviderReviewResponse>>>
 
@@ -38,8 +38,8 @@ interface RemoteProviderReviewsApi {
 }
 
 class RemoteProviderReviews(private val api: RemoteProviderReviewsApi, private val replies: RemoteProviderReviewsApi = api) {
-    suspend fun list(authorization: String, query: PageQuery = PageQuery(), replied: Boolean? = null) =
-        apiCall { api.list(authorization, replied, query.page, query.size) }
+    suspend fun list(authorization: String, query: PageQuery = PageQuery(), replied: Boolean? = null, spaceId: Long? = null) =
+        apiCall { api.list(authorization, replied, spaceId, query.page, query.size) }
 
     suspend fun reply(authorization: String, reviewId: Long, content: String) =
         apiCall { replies.reply(authorization, reviewId, ReviewReplyRequest(content)) }

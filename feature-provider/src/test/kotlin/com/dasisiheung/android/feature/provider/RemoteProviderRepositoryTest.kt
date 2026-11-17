@@ -456,6 +456,43 @@ class RemoteProviderRepositoryTest {
         assertNull(repo.requests().single().conversationId)
     }
 
+    @Test fun scopedReadsSendTheSpaceFilterOnEveryPage() = runBlocking {
+        script(requestsKey, 200, page(summaryJson(5), hasNext = true))
+        script(requestsKey, 200, page(summaryJson(6), pageIndex = 1))
+        assertEquals(listOf("5", "6"), repo.requestsOf("1").map { it.id })
+        assertEquals(listOf("/api/v1/provider/applications?spaceId=1&page=0&size=100", "/api/v1/provider/applications?spaceId=1&page=1&size=100"), seen.map { it.target })
+        // A row of another space in the answer is dropped rather than shown under this space.
+        script(requestsKey, 200, page(summaryJson(7)))
+        assertTrue(repo.requestsOf("2").isEmpty())
+        assertThrows(IOException::class.java) { runBlocking { repo.requestsOf("not-a-number") } }
+
+        seen.clear()
+        val key = "GET /api/v1/provider/reviews"
+        script(key, 200, ok("""{"content":[{"id":8,"spaceId":3}],"page":0,"size":100,"totalElements":2,"totalPages":2,"hasNext":true}"""))
+        script(key, 200, ok("""{"content":[{"id":9,"spaceId":3},{"id":10,"spaceId":4}],"page":1,"size":100,"totalElements":2,"totalPages":2,"hasNext":false}"""))
+        assertEquals(listOf("8", "9"), repo.reviewsOf("3").map { it.id })
+        assertEquals(listOf("/api/v1/provider/reviews?spaceId=3&page=0&size=100", "/api/v1/provider/reviews?spaceId=3&page=1&size=100"), seen.map { it.target })
+    }
+
+    @Test fun scopedApplicationAndReviewResultsPastFiftyPagesAreComplete() = runBlocking {
+        val reviewsKey = "GET /api/v1/provider/reviews"
+        for (page in 0..50) {
+            script(requestsKey, 200, page(summaryJson(page + 1L), hasNext = page < 50, pageIndex = page))
+            script(reviewsKey, 200, page("""{"id":${page + 1},"spaceId":1}""", hasNext = page < 50, pageIndex = page))
+        }
+        assertEquals((1..51).map(Int::toString), repo.requestsOf("1").map { it.id })
+        assertEquals((1..51).map(Int::toString), repo.reviewsOf("1").map { it.id })
+        assertEquals(51, count(requestsKey)); assertEquals(51, count(reviewsKey))
+        assertTrue(seen.all { "spaceId=1" in it.target && "size=100" in it.target })
+        assertTrue(seen.any { "page=50" in it.target })
+        seen.clear()
+        for (id in listOf("0", "-1", "invalid")) {
+            assertThrows(IOException::class.java) { runBlocking { repo.requestsOf(id) } }
+            assertThrows(IOException::class.java) { runBlocking { repo.reviewsOf(id) } }
+        }
+        assertTrue(seen.isEmpty())
+    }
+
     @Test fun receivedReviewsReadAllPagesAndKeepUnavailabilityAndAuthorizationFailures() = runBlocking {
         val key = "GET /api/v1/provider/reviews"
         val review = """{"id":8,"spaceId":3,"spaceTitle":"fixture","reviewerName":"fixture author","rating":5,"content":"fixture content","reply":null}"""

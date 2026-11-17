@@ -10,7 +10,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.dasisiheung.android.core.data.common.ChatRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -32,44 +31,32 @@ class DasiMessagingService : FirebaseMessagingService() {
     @Inject lateinit var registrar: PushTokenRegistrar
     @Inject lateinit var chatNotifier: ChatNotifier
     @Inject lateinit var center: ChatNotificationCenter
-    @Inject lateinit var chat: ChatRepository
+    @Inject lateinit var chatPush: ChatPushLoader
+    @Inject lateinit var generalPush: GeneralPushLoader
 
     override fun onNewToken(token: String) = registrar.onNewToken(token)
 
     override fun onMessageReceived(message: RemoteMessage) {
         if (handleChatData(message)) return
-        val title = message.notification?.title ?: message.data["title"] ?: return
-        val body = message.notification?.body ?: message.data["body"].orEmpty()
+        val loaded = runBlocking { generalPush.load(message.data["type"], message.data[ChatNotifier.EXTRA_APPLICATION_ID], message.data["inquiryId"]) } ?: return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-        val conversationId = message.data[ChatNotifier.EXTRA_CONVERSATION_ID]
-        // 채팅 푸시(type=CHAT_MESSAGE)는 앱이 화면에 있으면 목록·대화방이 바로 갱신되므로 알림을 띄우지 않는다.
-        val isChat = message.data["type"] == "CHAT_MESSAGE" || conversationId != null
-        if (isChat && chatNotifier.foreground) return
         createChannel()
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (conversationId != null) open.putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
-        // 신청 알림(역제안 도착 등): 누르면 그 신청 상세로 간다.
-        message.data[ChatNotifier.EXTRA_APPLICATION_ID]?.let { open.putExtra(ChatNotifier.EXTRA_APPLICATION_ID, it) }
-        val id = if (isChat) 0 else message.messageId.hashCode()
-        val pending = PendingIntent.getActivity(this, conversationId?.hashCode() ?: message.data[ChatNotifier.EXTRA_APPLICATION_ID]?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, if (isChat) ChatNotifier.CHANNEL_ID else CHANNEL_ID)
-            // 채팅은 채팅 아이콘, 그 밖의 서비스 알림은 common이 추가한 상태바용 종 아이콘
-            .setSmallIcon(if (isChat) com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat else R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .build()
+        loaded.applicationId?.let { open.putExtra(ChatNotifier.EXTRA_APPLICATION_ID, it) }
+        val id = message.messageId.hashCode()
+        val pending = PendingIntent.getActivity(this, loaded.applicationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(loaded.title).setContentText(loaded.text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pending).build()
         try {
-            // 채팅은 ChatNotifier와 같은 태그·번호를 써서 폴링 알림과 겹치지 않고 교체된다.
-            NotificationManagerCompat.from(this).notify(if (conversationId != null) ChatNotifier.conversationTag(conversationId) else TAG, id, notification)
-        } catch (_: SecurityException) {
-        }
+            if (!generalPush.current(loaded.identity)) return
+            NotificationManagerCompat.from(this).notify(TAG, id, notification)
+            if (!generalPush.current(loaded.identity)) NotificationManagerCompat.from(this).cancel(TAG, id)
+        } catch (_: SecurityException) { }
     }
 
     /**
@@ -80,22 +67,15 @@ class DasiMessagingService : FirebaseMessagingService() {
      */
     private fun handleChatData(message: RemoteMessage): Boolean {
         val data = message.data
-        val conversationId = data[ChatNotifier.EXTRA_CONVERSATION_ID] ?: return false
-        val content = data["content"] ?: return false
-        if (message.notification != null) return false // 시스템이 직접 띄우는 옛 방식은 아래 기존 흐름이 맡는다
-        if (chatNotifier.foreground) return true // 앱이 화면에 있으면 목록·대화방이 바로 갱신된다
-        val sender = data["senderName"]?.takeIf { it.isNotBlank() } ?: "새 메시지"
-        val newLine = ChatNotificationCenter.Line(data["messageId"]?.toLongOrNull() ?: 0L, sender, content)
-        if (center.has(conversationId)) {
-            center.append(conversationId, sender, null, newLine)
-            return true
-        }
-        val conversation = runCatching { runBlocking { chat.conversation(conversationId) } }.getOrNull()
-        val unread = runBlocking { runCatching { chat.messages(conversationId, size = (conversation?.unread ?: 1).coerceIn(1, 10)) }.getOrNull() }
-            .orEmpty().filter { !it.mine }
-            .map { ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0L, it.senderName?.takeIf { n -> n.isNotBlank() } ?: sender, it.content) }
-        val lines = if (unread.any { it.id == newLine.id && newLine.id != 0L }) unread else unread + newLine
-        center.replace(conversationId, conversation?.title ?: sender, conversation?.context, lines)
+        val id = data[ChatNotifier.EXTRA_CONVERSATION_ID]
+        if (id == null && data["type"] != "CHAT_MESSAGE") return false
+        // Handle even malformed/legacy chat pushes here, so the generic path cannot publish their payload.
+        if (id == null || chatNotifier.foreground) return true
+        val loaded = runBlocking { chatPush.load(id) } ?: return true
+        val conversation = loaded.conversation
+        center.replace(id, conversation.title, conversation.context, loaded.messages.map {
+            ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0L, it.senderName ?: conversation.title, it.content)
+        }, loaded.identity)
         return true
     }
 

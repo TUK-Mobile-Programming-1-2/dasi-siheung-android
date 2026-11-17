@@ -1,0 +1,412 @@
+{
+  "source_commit": "245daff7613af562e1b7001166462599d985962d",
+  "initial_head": "b04e7cf76d624bb76407bca6ab8fb8713aa71633",
+  "files_in_source_commit": [
+    "core-data/src/main/java/com/dasisiheung/android/core/data/RemoteProviderReviews.kt",
+    "docs/orchestration/checkpoints/fresh-gpt-provider-20261116.md",
+    "docs/orchestration/requests.md",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderData.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderMySpaceUi.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderPhotoViewer.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderPresentation.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderReviewsUi.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt",
+    "feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/RemoteProviderRepository.kt",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderApplicationFlowTest.kt",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderReviewsStateTest.kt",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderScopedReadsTest.kt",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/ProviderSpaceReviewsTest.kt",
+    "feature-provider/src/test/kotlin/com/dasisiheung/android/feature/provider/RemoteProviderRepositoryTest.kt"
+  ],
+  "launch": {
+    "dispatch": "ctx_3a3c41876f1b",
+    "requested_model": "gpt-6.1-sol",
+    "effective_model": "gpt-6.1-sol",
+    "requested_effort": "high",
+    "effective_effort": "high",
+    "receipt_command": "orca orchestration worker-show --dispatch ctx_3a3c41876f1b --json --full"
+  },
+  "validation": {
+    "cwd": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider",
+    "java_home": "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
+    "command": "./gradlew --offline testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin :feature-provider:lintDebug :core-data:lintDebug :app:lintDebug",
+    "exit_code": 0,
+    "git_diff_check": 0,
+    "test_totals": {
+      "tests": 742,
+      "skipped": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    "passed": 741,
+    "modules": {
+      "app": {
+        "tests": 40,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "core-data": {
+        "tests": 265,
+        "skipped": 1,
+        "failures": 0,
+        "errors": 0
+      },
+      "core-ui": {
+        "tests": 2,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "feature-activity": {
+        "tests": 11,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "feature-auth": {
+        "tests": 47,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "feature-common": {
+        "tests": 75,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "feature-community": {
+        "tests": 6,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "feature-explore": {
+        "tests": 9,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "feature-provider": {
+        "tests": 287,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      }
+    },
+    "skipped_tests": [
+      "com.dasisiheung.android.core.data.SystemRepositoryTest.liveLocalBackend"
+    ],
+    "lint": {
+      "feature-provider": {
+        "counts": {
+          "Warning": 9
+        },
+        "issues": [
+          {
+            "id": "VisibleForTests",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderHost.kt",
+                "line": "40",
+                "column": "52"
+              }
+            ]
+          },
+          {
+            "id": "VisibleForTests",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt",
+                "line": "154",
+                "column": "43"
+              }
+            ]
+          },
+          {
+            "id": "VisibleForTests",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderViewModel.kt",
+                "line": "154",
+                "column": "43"
+              }
+            ]
+          },
+          {
+            "id": "ConfigurationScreenWidthHeight",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/ProviderScreens.kt",
+                "line": "689",
+                "column": "23"
+              }
+            ]
+          },
+          {
+            "id": "VectorPath",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/res/drawable/provider_ph_picture.xml",
+                "line": "5",
+                "column": "86"
+              }
+            ]
+          },
+          {
+            "id": "VectorPath",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/res/drawable/provider_ph_store.xml",
+                "line": "5",
+                "column": "86"
+              }
+            ]
+          },
+          {
+            "id": "UseKtx",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/AndroidProviderAttachments.kt",
+                "line": "33",
+                "column": "34"
+              }
+            ]
+          },
+          {
+            "id": "UseKtx",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/AndroidProviderAttachments.kt",
+                "line": "71",
+                "column": "21"
+              }
+            ]
+          },
+          {
+            "id": "UseKtx",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/feature-provider/src/main/kotlin/com/dasisiheung/android/feature/provider/AndroidProviderAttachments.kt",
+                "line": "82",
+                "column": "27"
+              }
+            ]
+          }
+        ]
+      },
+      "core-data": {
+        "counts": {
+          "Warning": 2
+        },
+        "issues": [
+          {
+            "id": "UseKtx",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/core-data/src/main/java/com/dasisiheung/android/core/data/common/LocalBlockList.kt",
+                "line": "40",
+                "column": "9"
+              }
+            ]
+          },
+          {
+            "id": "UseKtx",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteApplications.kt",
+                "line": "175",
+                "column": "18"
+              }
+            ]
+          }
+        ]
+      },
+      "app": {
+        "counts": {
+          "Warning": 9
+        },
+        "issues": [
+          {
+            "id": "OldTargetApi",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/build.gradle.kts",
+                "line": "20",
+                "column": "9"
+              }
+            ]
+          },
+          {
+            "id": "ObsoleteSdkInt",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/main/java/com/dasisiheung/android/ChatNotifier.kt",
+                "line": "156",
+                "column": "13"
+              }
+            ]
+          },
+          {
+            "id": "ObsoleteSdkInt",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/main/java/com/dasisiheung/android/DasiMessagingService.kt",
+                "line": "69",
+                "column": "13"
+              }
+            ]
+          },
+          {
+            "id": "ObsoleteSdkInt",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/main/res/mipmap-anydpi-v26"
+              }
+            ]
+          },
+          {
+            "id": "UnusedResources",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/main/res/values/strings.xml",
+                "line": "2",
+                "column": "13"
+              }
+            ]
+          },
+          {
+            "id": "IconLauncherShape",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/main/res/mipmap-mdpi/ic_launcher.png"
+              }
+            ]
+          },
+          {
+            "id": "IconLauncherShape",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/main/res/mipmap-mdpi/ic_launcher_round.png"
+              }
+            ]
+          },
+          {
+            "id": "SetTextI18n",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/debug/java/com/dasisiheung/android/MapCheckActivity.kt",
+                "line": "27",
+                "column": "28"
+              }
+            ]
+          },
+          {
+            "id": "SetTextI18n",
+            "severity": "Warning",
+            "locations": [
+              {
+                "file": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/src/debug/java/com/dasisiheung/android/MapCheckActivity.kt",
+                "line": "49",
+                "column": "28"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "logs": {
+      "validation.log": {
+        "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/docs/orchestration/reports/fresh-gpt-provider-20261116/validation.log",
+        "sha256": "010b6d55993f737ead1816f3ff47631e7420afd96f94500bf6f0679709036797",
+        "git_ignored": true
+      },
+      "focused-tests.log": {
+        "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/docs/orchestration/reports/fresh-gpt-provider-20261116/focused-tests.log",
+        "sha256": "2506f3ddc586d9fbc66255c72d50e4439b126a2a5db1991c6525a5e9804b4a59",
+        "git_ignored": true
+      },
+      "final-validation.log": {
+        "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/docs/orchestration/reports/fresh-gpt-provider-20261116/final-validation.log",
+        "sha256": "518158eed82f5e8203c032f74ab78116b01e0cacca439273ccb586a5243926fe",
+        "git_ignored": true
+      }
+    },
+    "iterations": [
+      {
+        "log": "focused-tests.log",
+        "exit_code": 1,
+        "cause": "new test incorrectly expected null badge despite fixture account badge; replaced with explicit fixture account count and exact preservation assertion"
+      },
+      {
+        "log": "validation.log",
+        "exit_code": 0,
+        "notes": "all checks passed; new LocalContextResourcesRead warning was then removed using configuration-aware LocalWindowInfo.containerSize"
+      },
+      {
+        "log": "final-validation.log",
+        "exit_code": 0,
+        "notes": "final source; required checks passed after sizing refinement"
+      }
+    ]
+  },
+  "apk": {
+    "path": "/Users/woojin/orca/workspaces/dasi-siheung-android/provider/app/build/outputs/apk/debug/app-debug.apk",
+    "sha256": "8538a00dbb2e018780a34ea0cce03387d1185c8cac2c3dd4170c9646ccc7a870",
+    "bytes": 59278814,
+    "application_id": "com.dasisiheung.android",
+    "variant": "debug",
+    "version_code": 1,
+    "version_name": "0.1.0-dev",
+    "built_from": "245daff7613af562e1b7001166462599d985962d",
+    "installed": false
+  },
+  "common_review": {
+    "hash": "d03f046766e23a9cbd4fcb92dce0487feef9d405",
+    "parent": "595ee5b2bc0fffc2ef06090707dd5732c5120b30",
+    "contract_sha256": "5c15add8938b05b55bd723b9cedb320a427c688088a26dc3509c8b364630d703",
+    "report": "common-review.md",
+    "findings": [
+      "P1 C2: delayed non-chat notification path publishes title/body without current-identity or entity authorization (inherited code, reviewed perimeter)",
+      "P2 C1: process-local inquiry receipt scope is not valid across a new ServerSession process restore"
+    ],
+    "builds_or_tests_run": false,
+    "message_receipts": [
+      "msg_c753bc235823",
+      "msg_0ac0256386e6"
+    ]
+  },
+  "not_verified": [
+    "independent provider acceptance",
+    "S10 5G/device/emulator UI or gestures",
+    "actual decoded bitmap/peak-memory stress",
+    "Android picker grants/process death/Activity recreation",
+    "live backend mutations/test account flows",
+    "FCM/lock-screen delivery",
+    "TalkBack/visual/Figma parity",
+    "release packaging/signing/install",
+    "integration with common d03f046"
+  ],
+  "forbidden_side_effects_performed": []
+}

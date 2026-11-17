@@ -126,7 +126,7 @@ internal fun unreadLabel(count: Int) = if (count > 99) "99+" else count.toString
 
 // ── COM-06 1:1 대화방 ───────────────────────────────────────
 
-const val CHAT_POLL_MS = 4000L
+const val CHAT_POLL_MS = 5000L
 const val CHAT_LIST_POLL_MS = 5000L
 
 @HiltViewModel
@@ -161,26 +161,20 @@ class ChatRoomViewModel @Inject constructor(
 
     fun loadConversation() {
         if (conversationId.isBlank()) return
-        viewModelScope.launch {
-            try {
-                _conversation.value = chat.conversation(conversationId)
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-            }
-        }
+        viewModelScope.launch { refreshConversation() }
     }
 
     fun loadMessages() {
         if (conversationId.isBlank()) return
         viewModelScope.loadInto(_messages) {
             val list = chat.messages(conversationId)
-            markReadIfPossible(list)
             list
         }
     }
 
     suspend fun pollNewMessages() {
         if (conversationId.isBlank()) return
+        refreshConversation()
         val current = (_messages.value as? LoadState.Loaded)?.data ?: return
         val lastId = current.lastOrNull()?.id?.toLongOrNull()
         try {
@@ -191,12 +185,27 @@ class ChatRoomViewModel @Inject constructor(
                 if (added.isNotEmpty()) {
                     val updated = current + added
                     _messages.value = LoadState.Loaded(updated)
-                    markReadIfPossible(updated)
                 }
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
+        acknowledgeVisibleMessages()
+    }
+
+    /**
+     * 상대 읽음 위치·차단 여부를 대화 한 건(GET /conversations/{id})으로 다시 받는다. 받는 사이 차단하기가 끝났으면
+     * 그 값을 덮지 않는다(compareAndSet). 실패하면 지금 값을 둔다.
+     */
+    private suspend fun refreshConversation() {
+        val before = _conversation.value
+        val fresh = try {
+            chat.conversation(conversationId)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        } ?: return
+        _conversation.compareAndSet(before, fresh)
     }
 
     fun onInput(v: String) { _input.value = v.take(1000) }
@@ -212,11 +221,11 @@ class ChatRoomViewModel @Inject constructor(
                 val current = (_messages.value as? LoadState.Loaded)?.data ?: emptyList()
                 val updated = if (current.none { it.id == msg.id }) current + msg else current
                 _messages.value = LoadState.Loaded(updated)
-                markReadIfPossible(updated)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _input.value = text
-                _error.value = "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+                // 한 사람이라도 차단했으면 서버가 403 BLOCKED_MEMBER로 막는다. 누가 차단했는지 말하지 않는 서버 문구를 그대로 보인다.
+                _error.value = blockedMemberMessage(e) ?: "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
             } finally {
                 _sending.value = false
             }
@@ -240,17 +249,40 @@ class ChatRoomViewModel @Inject constructor(
         }
     }
 
-    private fun markReadIfPossible(messages: List<ChatMessage>) {
-        val lastId = messages.lastOrNull()?.id?.toLongOrNull() ?: return
-        viewModelScope.launch {
+    private var visibleMessageId: Long? = null
+    private var acknowledgedMessageId = 0L
+    private val readMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Called only by the resumed room with IDs intersecting the list viewport; null means the room is hidden. */
+    suspend fun visibleMessagesChanged(lastId: Long?) {
+        visibleMessageId = lastId?.takeIf { id ->
+            id > 0 && (_messages.value as? LoadState.Loaded)?.data?.any { it.id.toLongOrNull() == id } == true
+        }
+        if (lastId != null) acknowledgeVisibleMessages()
+    }
+
+    /** A later resumed poll retries a failed visible watermark, including when no new messages arrive. */
+    private suspend fun acknowledgeVisibleMessages() {
+        readMutex.lock()
+        try {
+            val id = visibleMessageId ?: return
+            if (id <= acknowledgedMessageId) return
             try {
-                chat.markRead(conversationId, lastId)
+                chat.markRead(conversationId, id)
+                acknowledgedMessageId = maxOf(acknowledgedMessageId, id)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                // Keep the watermark pending; never launch a detached retry or mark fetched/off-screen rows.
             }
+        } finally {
+            readMutex.unlock()
         }
     }
+
 }
+
+internal fun blockedMemberMessage(e: Exception): String? =
+    (e as? RemoteCallException)?.failure?.error?.takeIf { it.code == "BLOCKED_MEMBER" }?.message?.takeIf { it.isNotBlank() }
 
 // ── COM-08 설정 ─────────────────────────────────────────────
 
@@ -546,25 +578,83 @@ class BlockedUsersViewModel @Inject constructor(private val support: SupportRepo
     }
 }
 
+data class PendingInquiryUpload(
+    val receipt: com.dasisiheung.android.core.data.common.InquiryReceipt,
+    val type: String, val content: String, val uris: List<String>,
+) {
+    override fun toString() = "PendingInquiryUpload(id=${receipt.id}, photos=${uris.size})"
+}
+
 @HiltViewModel
-class InquiryViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
+class InquiryViewModel @Inject constructor(
+    private val support: SupportRepository,
+    private val saved: SavedStateHandle,
+    private val session: AuthenticatedSession,
+) : ViewModel() {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    private val _pending = MutableStateFlow(restorePending())
+    val pending: StateFlow<PendingInquiryUpload?> = kotlinx.coroutines.flow.combine(_pending, session.snapshot) { draft, identity ->
+        draft?.takeIf { identity.role != null && identity.memberId != null && it.receipt.ownerId == identity.memberId }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** [onFailed]는 보여 줄 문구를 받는다. 서버에 문의 API가 없으면(#89) 다시 시도하라고 하지 않는다. */
-    fun send(type: String, content: String, photoCount: Int, onSent: () -> Unit, onFailed: (String) -> Unit) = viewModelScope.launch {
+    private fun restorePending(): PendingInquiryUpload? {
+        val id = saved.get<Long>("inquiry.id") ?: return null
+        val scope = saved.get<Long>("inquiry.scope") ?: return null
+        val ownerId = saved.get<Long>("inquiry.owner") ?: return null
+        return PendingInquiryUpload(com.dasisiheung.android.core.data.common.InquiryReceipt(id, scope, ownerId),
+            saved["inquiry.type"] ?: "", saved["inquiry.content"] ?: "", saved.get<ArrayList<String>>("inquiry.uris").orEmpty())
+    }
+
+    private fun rememberPending(value: PendingInquiryUpload?) {
+        saved["inquiry.id"] = value?.receipt?.id
+        saved["inquiry.scope"] = value?.receipt?.scope
+        saved["inquiry.owner"] = value?.receipt?.ownerId
+        saved["inquiry.type"] = value?.type
+        saved["inquiry.content"] = value?.content
+        saved["inquiry.uris"] = value?.uris?.let(::ArrayList)
+        _pending.value = value
+    }
+
+    /** The text was already accepted; the user may explicitly finish without the failed attachments. */
+    fun finishAcceptedInquiry(onDone: () -> Unit) {
+        val draft = _pending.value ?: return
+        if (_busy.value || session.snapshot.value.memberId == null || draft.receipt.ownerId != session.snapshot.value.memberId) return
+        rememberPending(null)
+        onDone()
+    }
+
+    fun send(type: String, content: String, photos: List<String>, onSent: () -> Unit, onFailed: (String) -> Unit) = viewModelScope.launch {
+        if (_busy.value) return@launch
         _busy.value = true
-        val result = try {
-            attempt { support.sendInquiry(type, content.trim(), photoCount) }
+        try {
+            var draft = _pending.value
+            if (draft != null && (session.snapshot.value.memberId == null || draft.receipt.ownerId != session.snapshot.value.memberId)) {
+                rememberPending(null)
+                draft = null
+            }
+            if (draft == null) {
+                val uris = photos.toList()
+                val receipt = support.createInquiry(type, content.trim(), uris)
+                draft = PendingInquiryUpload(receipt, type, content.trim(), uris)
+                // Persist before uploading: cancellation/process recreation must not create the same inquiry again.
+                rememberPending(draft)
+            }
+            support.uploadInquiryPhotos(draft.receipt, draft.uris)
+            rememberPending(null)
+            onSent()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val message = when {
+                _pending.value != null -> "문의는 접수됐지만 사진을 확인하지 못했어요. 사진 다시 보내기를 눌러 주세요."
+                e is PendingBackendException -> "1:1 문의는 아직 준비 중이라 보낼 수 없어요. 자주 묻는 질문을 먼저 확인해 주세요"
+                e is UploadRejectedException -> "사진은 JPG·PNG·WEBP 형식으로 한 장당 10MB, 최대 3장까지 보낼 수 있어요."
+                else -> "문의를 보내지 못했어요. 내용을 유지했으니 다시 시도해 주세요."
+            }
+            onFailed(message)
         } finally {
             _busy.value = false
         }
-        result.fold(
-            onSuccess = { onSent() },
-            onFailure = { e ->
-                onFailed(if (e is PendingBackendException) "1:1 문의는 아직 준비 중이라 보낼 수 없어요. 자주 묻는 질문을 먼저 확인해 주세요" else "문의를 보내지 못했어요. 다시 시도해 주세요")
-            },
-        )
     }
 }
 

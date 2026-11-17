@@ -42,7 +42,8 @@ enum class MySpaceFilter(val label: String) { All("전체 공간"), Published("�
 sealed interface ProviderScreen {
     data object Home : ProviderScreen
     data class SpaceInfo(val spaceId: String) : ProviderScreen
-    data class Requests(val tab: RequestStatus = RequestStatus.Pending) : ProviderScreen
+    /** [spaceId] limits the list to one space (from that space's card); null shows every space. */
+    data class Requests(val tab: RequestStatus = RequestStatus.Pending, val spaceId: String? = null) : ProviderScreen
     data class Review(val requestId: String, val confirm: ReviewConfirm? = null) : ProviderScreen
     data class Register(val step: Int = 0) : ProviderScreen
     data object Reviews : ProviderScreen
@@ -97,6 +98,8 @@ data class ProviderUiState(
     /** "2/5" while files go up, one request each. */
     val uploadProgress: String? = null,
     val reviews: List<ReceivedReview> = emptyList(),
+    /** Account-wide chip choices survive a scoped read; a scoped response must not erase other choices. */
+    val reviewSpaceChoices: List<Pair<String, String>> = emptyList(),
     val reviewsLoading: Boolean = false,
     val reviewsError: String? = null,
     val reviewsFilter: ReviewsFilter = ReviewsFilter(),
@@ -202,6 +205,7 @@ class ProviderViewModel(
     /** Ticket of every request-list read (load or refresh) and of the newest one applied, so reads land in start order. */
     private var requestReads = 0
     private var appliedRead = 0
+    private var requestScopeTicket = 0
     /**
      * Request link waiting for a load to settle, so it is judged against a real list. Dropped by any later user
      * navigation; not saved, since a link is a one-shot host event that a recreated host delivers again.
@@ -259,7 +263,7 @@ class ProviderViewModel(
                 spaceInfo = null, spaceInfoLoading = false, spaceInfoError = null,
                 reviewPlan = null, reviewPlanFailed = false, reviewOffer = null, rejectReason = "", rejectError = null, offerAmount = "", offerMessage = "",
                 offerError = null, offerMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
-                reviewsError = null, reviewsFilter = ReviewsFilter(), replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
+                reviewsError = null, reviewsFilter = ReviewsFilter(), reviewSpaceChoices = emptyList(), replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
                 chatOpening = null, pendingChat = null)
         }
     }
@@ -381,7 +385,17 @@ class ProviderViewModel(
 
     /** Retry for a stale request list. Only reads; a decision that already succeeded is never sent again. */
     fun retryRequests() {
-        viewModelScope.launch { refreshRequests() }
+        val space = _state.value.stack.filterIsInstance<ProviderScreen.Requests>().lastOrNull()?.spaceId
+        val scopeTicket = requestScopeTicket
+        viewModelScope.launch { if (space == null) refreshRequests() else refreshSpaceRequests(space, scopeTicket) }
+    }
+
+    /** The home pending-row action rechecks the live row, so a stale tap cannot open a now-terminal request. */
+    fun openPendingRequest(id: String) {
+        val s = _state.value
+        if (s.screen != ProviderScreen.Home || s.mySpaceFilter != MySpaceFilter.PendingRequests ||
+            s.requests.none { it.id == id && it.status == RequestStatus.Pending }) return
+        open(ProviderScreen.Review(id))
     }
 
     /**
@@ -535,19 +549,57 @@ class ProviderViewModel(
         if (s.submitting || s.screen !is ProviderScreen.Requests || tab !in RequestStatus.tabs) return
         requestsFilter = tab
         deferredLink = null
-        replaceTop(ProviderScreen.Requests(tab))
+        replaceTop(ProviderScreen.Requests(tab, (s.screen as ProviderScreen.Requests).spaceId))
     }
 
     /**
      * "받은 신청 검토" shortcut: always the pending list, not the remembered filter. Root-only like the bar, and the
      * remembered filter changes only when the visible list does, so a refused call leaves no hidden state behind.
+     * [spaceId] (a space card's button) limits the list to that space; null lists every space.
      */
-    fun showPendingRequests() {
+    fun showPendingRequests(spaceId: String? = null) {
         val s = _state.value
         if (s.submitting || s.detailLoading || !s.showsTabBar) return
-        if (s.rootTab == ProviderTab.Requests) return selectRequestTab(RequestStatus.Pending)
         requestsFilter = RequestStatus.Pending
-        selectTab(ProviderTab.Requests)
+        deferredLink = null
+        _state.update { it.copy(stack = listOf(ProviderScreen.Requests(RequestStatus.Pending, spaceId)), draftError = null) }
+        val scopeTicket = ++requestScopeTicket
+        if (spaceId != null) viewModelScope.launch { refreshSpaceRequests(spaceId, scopeTicket) }
+    }
+
+    /**
+     * Reads one space's requests with the server's spaceId filter and puts them in place of that space's rows; the other
+     * spaces' rows stay. Ordered against the other request reads like [refreshRequests].
+     */
+    private suspend fun refreshSpaceRequests(spaceId: String, scopeTicket: Int) {
+        if (!active || scopeTicket != requestScopeTicket) return
+        val at = requestsRevision
+        val ticket = ++requestReads
+        fun currentScope() = active && scopeTicket == requestScopeTicket
+        val scoped = try {
+            repo.requestsOf(spaceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderAccessException) {
+            if (currentScope()) denied(e.message)
+            return
+        } catch (_: Exception) {
+            if (currentScope() && at == requestsRevision && ticket > appliedRead) _state.update { it.copy(requestsStale = true, toast = "목록을 새로 불러오지 못했어요") }
+            return
+        }
+        if (currentScope() && claimRead(ticket, at)) {
+            _state.update { it.withRequests(it.requests.filter { r -> r.spaceId != spaceId } + scoped.filter { r -> r.spaceId == spaceId }).copy(requestsStale = false) }
+            readOfferIfItsTurnChanged()
+        }
+    }
+
+    /** Drops the per-space limit of the open received-requests list, keeping its status tab. */
+    fun showAllSpaceRequests() {
+        val s = _state.value
+        val top = s.screen as? ProviderScreen.Requests ?: return
+        if (s.submitting || top.spaceId == null) return
+        requestScopeTicket++
+        replaceTop(top.copy(spaceId = null))
     }
 
     /**
@@ -559,6 +611,7 @@ class ProviderViewModel(
         val s = _state.value
         if (s.submitting || s.detailLoading || !s.showsTabBar || tab == ProviderTab.Chat || tab == ProviderTab.My || tab == s.rootTab) return
         val root = if (tab == ProviderTab.Requests) ProviderScreen.Requests(requestsFilter) else ProviderScreen.Home
+        requestScopeTicket++
         deferredLink = null
         _state.update { it.copy(stack = listOf(root), draftError = null) }
     }
@@ -650,19 +703,32 @@ class ProviderViewModel(
         host?.invoke(id) ?: hostUnavailable(ProviderTab.Chat)
     }
 
-    /** Provider-owned received reviews; never discards a registration draft or another open flow. */
-    fun openReviews(): Boolean {
+    /**
+     * Provider-owned received reviews; never discards a registration draft or another open flow. [spaceId] (a space card
+     * or its detail) shows only that space's reviews, filtered here on the payload's spaceId; the detail may open it too.
+     */
+    fun openReviews(spaceId: String? = null): Boolean {
         val s = _state.value
-        if (!active || s.submitting || s.detailLoading || !s.showsTabBar) return false
+        if (!active || s.submitting || s.detailLoading || !(s.showsTabBar || (spaceId != null && s.screen is ProviderScreen.SpaceInfo))) return false
         deferredLink = null
         open(ProviderScreen.Reviews)
-        if (_state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = ReviewsFilter()) }
+        if (_state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = ReviewsFilter(spaceId, pinned = spaceId != null)) }
         loadReviews()
         return _state.value.screen == ProviderScreen.Reviews
     }
 
+    /** Leaves the one-space view of the received reviews for all spaces; the reply filter stays. */
+    fun showAllSpaceReviews() {
+        if (!active || _state.value.screen != ProviderScreen.Reviews) return
+        _state.update { it.copy(reviewsFilter = it.reviewsFilter.copy(spaceId = null, pinned = false)) }
+        loadReviews()
+    }
+
     fun filterReviews(filter: ReviewsFilter) {
-        if (active && _state.value.screen == ProviderScreen.Reviews) _state.update { it.copy(reviewsFilter = filter) }
+        if (!active || _state.value.screen != ProviderScreen.Reviews) return
+        val scopeChanged = filter.spaceId != _state.value.reviewsFilter.spaceId
+        _state.update { it.copy(reviewsFilter = filter) }
+        if (scopeChanged) loadReviews()
     }
 
     fun loadReviews() {
@@ -671,12 +737,16 @@ class ProviderViewModel(
         reviewsJob?.cancel()
         val ticket = ++reviewsTicket
         _state.update { it.copy(reviewsLoading = true, reviewsError = null) }
+        // A one-space view reads only that space (server filter), so its list must not set the account-wide badge.
+        val scope = s.reviewsFilter.spaceId
         reviewsJob = viewModelScope.launch {
             try {
-                val reviews = repo.reviews()
+                val reviews = if (scope != null) repo.reviewsOf(scope) else repo.reviews()
                 currentCoroutineContext().ensureActive()
                 if (active && ticket == reviewsTicket && _state.value.screen == ProviderScreen.Reviews) {
-                    _state.update { it.copy(reviews = reviews, reviewsLoading = false, unrepliedReviews = reviews.count { r -> r.reply == null }) }
+                    _state.update { it.copy(reviews = reviews.filter { r -> scope == null || r.spaceId == scope }, reviewsLoading = false,
+                        reviewSpaceChoices = if (scope == null) reviews.reviewSpaces() else it.reviewSpaceChoices,
+                        unrepliedReviews = if (scope != null) it.unrepliedReviews else reviews.count { r -> r.reply == null }) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -718,7 +788,10 @@ class ProviderViewModel(
                 if (reply.reviewId != screen.reviewId || reply.reply == null) throw DecisionOutcomeUnknownException("답글 결과를 확인하지 못했어요")
                 _state.update { state ->
                     val reviews = state.reviews.map { if (it.id == reply.reviewId) it.copy(reply = reply.reply) else it }
-                    state.copy(submitting = false, stack = state.stack.dropLast(1), reviews = reviews, unrepliedReviews = reviews.count { it.reply == null },
+                    // A one-space list cannot recount the account: it only takes off the one review that just got its first reply.
+                    val answered = state.reviews.any { it.id == reply.reviewId && it.reply == null }
+                    state.copy(submitting = false, stack = state.stack.dropLast(1), reviews = reviews,
+                    unrepliedReviews = if (state.reviewsFilter.spaceId != null) state.unrepliedReviews?.let { if (answered) maxOf(it - 1, 0) else it } else reviews.count { it.reply == null },
                     replyText = "", replyError = null, replyOutcomeUnknown = false, toast = if (state.serverBacked) "답글을 저장했어요" else "기기 안에서 답글을 모의 저장했어요") }
             } catch (e: CancellationException) {
                 throw e
