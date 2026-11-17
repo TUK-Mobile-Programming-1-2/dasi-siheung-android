@@ -59,6 +59,10 @@ interface ApplicationRepository {
     suspend fun cancelApplication(id: String)
     /** 확정된 예약 취소. 이용 3일 전이 지났으면 [CancelResult.NEEDS_NEGOTIATION]. */
     suspend fun cancelReservation(id: String): CancelResult
+    /** 제공자가 보낸 가격 제안을 수락한다(합의 금액이 된다). 답할 제안이 없으면 서버가 409로 거절한다. */
+    suspend fun acceptOffer(applicationId: String): Application
+    /** 제공자의 제안에 다시 제안(역제안)한다. 금액은 이용 기간 합계(원). */
+    suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application
     /** 대화방 합의안을 신청서에 반영(CHAT 가격 합의 반영). */
     suspend fun applyAgreement(applicationId: String, agreement: PriceAgreement): Application
 }

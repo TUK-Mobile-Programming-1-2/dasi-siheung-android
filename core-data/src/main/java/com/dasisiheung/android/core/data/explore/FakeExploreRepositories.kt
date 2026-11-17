@@ -328,6 +328,20 @@ class FakeApplicationRepository(
         return CancelResult.CANCELED
     }
 
+    override suspend fun acceptOffer(applicationId: String): Application {
+        delay(FAKE_LATENCY)
+        val app = checkNotNull(apps.value[applicationId]).copy(negotiation = NegotiationStatus.AGREED)
+        apps.update { it + (applicationId to app) }
+        return app
+    }
+
+    override suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application {
+        delay(FAKE_LATENCY)
+        val app = checkNotNull(apps.value[applicationId]).copy(proposedPrice = amount, negotiation = NegotiationStatus.WAITING_PROVIDER)
+        apps.update { it + (applicationId to app) }
+        return app
+    }
+
     override suspend fun applyAgreement(applicationId: String, agreement: PriceAgreement): Application {
         delay(FAKE_LATENCY)
         val app = checkNotNull(apps.value[applicationId]).copy(proposedPrice = agreement.price)

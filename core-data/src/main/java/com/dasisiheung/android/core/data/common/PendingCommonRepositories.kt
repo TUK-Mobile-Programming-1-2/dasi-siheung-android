@@ -70,7 +70,8 @@ class PendingChatRepository : ChatRepository {
 class PendingSupportRepository : SupportRepository {
     override suspend fun notices(): List<Notice> = emptyList()
     override suspend fun faqs(): List<Faq> = emptyList()
-    override suspend fun sendInquiry(type: String, content: String, photoCount: Int) = throw PendingBackendException()
+    override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt = throw PendingBackendException()
+    override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>): Unit = throw PendingBackendException()
     override fun reportReasons(kind: String): List<ReportReason> = emptyList()
     override suspend fun report(target: ReportTarget, reason: String, detail: String) = throw PendingBackendException()
     override suspend fun myReports(): List<MyReport> = emptyList()

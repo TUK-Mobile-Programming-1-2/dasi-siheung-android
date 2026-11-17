@@ -270,23 +270,29 @@ class RemoteChatRepository(
     private val conversations: RemoteConversations,
     private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
     private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
-    private val blocks: LocalBlockList? = null,
+    private val blocks: com.dasisiheung.android.core.data.remote.ServerBlockList? = null,
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
         val origin = calls.identity()
         // A new message can move a conversation between page reads, and the list screen keys its rows by id.
         val list = completeList { query -> calls.read(origin) { auth -> conversations.mine(auth, query) } }
-        val blocked = blocks?.all()?.map { it.id }?.toSet().orEmpty()
-        return list.distinctBy { it.id }.map { it.toConversation(today()).let { c -> c.copy(blocked = c.counterpartId in blocked) } }
+        return list.distinctBy { it.id }.map { it.toConversation(today()) }
             .also { rows -> badge?.set(rows.sumOf { it.unread }) }
     }
 
     override suspend fun block(conversation: Conversation) {
         val id = conversation.counterpartId ?: throw PendingBackendException("no counterpart")
-        (blocks ?: throw PendingBackendException()).block(id, conversation.title)
+        (blocks ?: throw PendingBackendException()).block(id.toLongOrNull() ?: throw PendingBackendException("no counterpart"))
     }
 
-    override suspend fun conversation(id: String): Conversation? = conversations().firstOrNull { it.id == id }
+    /** One conversation (`GET /conversations/{id}`), not the whole list. Not a member or gone (403/404): null. */
+    override suspend fun conversation(id: String): Conversation? {
+        val cid = id.toLongOrNull() ?: return null
+        val origin = calls.identity()
+        val result = calls.read(origin) { auth -> conversations.one(auth, cid) }
+        if (result is ApiResult.Failure && result.status in setOf(403, 404)) return null
+        return result.dataOrThrow().toConversation(today())
+    }
 
     override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<ChatMessage> {
         val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
@@ -312,16 +318,15 @@ class RemoteChatRepository(
     override suspend fun openForApplication(applicationId: String): Conversation {
         val origin = calls.identity()
         val res = calls.mutateOnce(origin) { auth -> conversations.openForApplication(auth, applicationId) }.dataOrThrow()
-        return res.toConversation(today()).withBlocked()
+        return res.toConversation(today())
     }
 
     override suspend fun openForSpace(spaceId: Long): Conversation {
         val origin = calls.identity()
         val res = calls.mutateOnce(origin) { auth -> conversations.open(auth, spaceId) }.dataOrThrow()
-        return res.toConversation(today()).withBlocked()
+        return res.toConversation(today())
     }
 
-    private fun Conversation.withBlocked() = copy(blocked = counterpartId?.let { blocks?.isBlocked(it) } ?: false)
 }
 
 internal fun MessageResponse.toChatMessage(today: LocalDate) = ChatMessage(
@@ -348,6 +353,8 @@ internal fun ConversationResponse.toConversation(today: LocalDate) = Conversatio
     emoji = "💬",
     placeholder = 0xFFE5E7EB to 0xFFC9CDD3,
     counterpartId = counterpart?.id?.toString(),
+    blocked = blockedByMe == true,
+    counterpartLastReadMessageId = counterpartLastReadMessageId ?: 0L,
     spaceId = spaceId?.takeIf { it != 0L }?.toString(),
     spaceThumbnailUrl = webImageUrl(spaceThumbnailUrl),
 )
@@ -364,14 +371,77 @@ private val BUILT_IN_FAQS = listOf(
     Faq("사진 신고는 어떻게 하나요?", "공간·게시글·댓글·회원 화면의 ⋯ 메뉴에서 신고하면 증거 사진을 최대 5장까지 함께 보낼 수 있어요."),
 )
 
-/** Notices, FAQ, reports and my reports exist on the server. Inquiry and blocking do not: those stay pending. */
+/** Common support calls use the checked-in OpenAPI; photo creation/upload remain separate one-shot mutations. */
 class RemoteSupportRepository(
     private val calls: AuthorizedCalls,
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
     private val faqApi: RemoteFaqs? = null,
-    private val blocks: LocalBlockList? = null,
+    private val blocks: com.dasisiheung.android.core.data.remote.ServerBlockList? = null,
+    private val inquiries: com.dasisiheung.android.core.data.remote.RemoteInquiries? = null,
+    private val inquiryPhotoBody: (String) -> RequestBody = { throw PendingBackendException() },
 ) : SupportRepository by PendingSupportRepository() {
+    constructor(calls: AuthorizedCalls, reports: RemoteReports, community: RemoteCommunity, faqApi: RemoteFaqs?,
+        blocks: com.dasisiheung.android.core.data.remote.ServerBlockList?,
+        inquiries: com.dasisiheung.android.core.data.remote.RemoteInquiries, resolver: ContentResolver) :
+        this(calls, reports, community, faqApi, blocks, inquiries, { uri ->
+            contentUriBody(resolver, uri, ACTIVITY_PHOTO_TYPES, com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_BYTES)
+        })
+
+    override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt {
+        val api = inquiries ?: throw PendingBackendException()
+        val origin = calls.identity()
+        val owner = origin.memberId ?: throw StaleSessionException()
+        val category = inquiryCategory(type)
+        require(content.isNotBlank() && content.length <= 1000)
+        validateInquiryPhotos(photoUris)
+        // Resolve MIME/known size before creating anything. Streaming enforces the same byte cap during upload.
+        withContext(Dispatchers.IO) { photoUris.forEach { inquiryPhotoBody(it) } }
+        val result = calls.mutateOnce(origin) { auth -> api.create(auth, com.dasisiheung.android.core.data.remote.InquiryRequest(category, content.trim())) }.dataOrThrow()
+        val id = result.id?.takeIf { it > 0 } ?: throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 201))
+        return InquiryReceipt(id, origin.scope, owner)
+    }
+
+    private fun validateInquiryPhotos(uris: List<String>) {
+        if (uris.size > com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_LIMIT || uris.distinct().size != uris.size) {
+            throw com.dasisiheung.android.core.data.remote.UploadRejectedException("invalid inquiry photo count")
+        }
+    }
+
+    override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>) {
+        val api = inquiries ?: throw PendingBackendException()
+        val origin = calls.identity()
+        if (receipt.ownerId == null || receipt.ownerId != origin.memberId || receipt.id <= 0) throw StaleSessionException()
+        validateInquiryPhotos(photoUris)
+        if (photoUris.isEmpty()) return
+        // Reconcile an ambiguous previous upload before resending a one-shot request (no duplicate photos).
+        val current = calls.read(origin) { auth -> api.detail(auth, receipt.id) }.dataOrThrow()
+        if (current.id != receipt.id) throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
+        if (current.photoCount == photoUris.size) return
+        if (current.photoCount != 0) throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
+        val bodies = withContext(Dispatchers.IO) { photoUris.map(inquiryPhotoBody) }
+        val uploaded = calls.mutateOnce(origin) { auth -> api.photos(auth, receipt.id, bodies) }.dataOrThrow()
+        if (uploaded.id != receipt.id || uploaded.photoCount != photoUris.size) {
+            throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
+        }
+    }
+
+    override suspend fun myInquiries(): List<com.dasisiheung.android.core.data.remote.InquiryResponse> {
+        val api = inquiries ?: throw PendingBackendException()
+        val origin = calls.identity()
+        return completeList { page -> calls.read(origin) { auth -> api.mine(auth, page.page, page.size) } }
+    }
+
+    override suspend fun inquiry(id: Long): com.dasisiheung.android.core.data.remote.InquiryResponse? {
+        val api = inquiries ?: throw PendingBackendException()
+        if (id <= 0) return null
+        val result = calls.read(calls.identity()) { auth -> api.detail(auth, id) }
+        if (result is ApiResult.Failure && result.status == 404) return null
+        return result.dataOrThrow().also {
+            if (it.id != id) throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
+        }
+    }
+
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
         .distinctBy { it.id }.map { Notice(it.id.toString(), NOTICE_TAG, it.title.orEmpty(), it.createdAt?.date().orEmpty(), emptyList()) }
@@ -393,10 +463,10 @@ class RemoteSupportRepository(
             Faq(q, f.answer.orEmpty(), f.id, f.category)
         }
     }
-    /** 서버에 차단 API가 없어 이 기기에 저장한 목록을 보여 준다([LocalBlockList]). */
+    /** 서버의 차단 목록(`GET /members/me/blocks`). */
     override suspend fun blockedUsers(): List<BlockedUser> = blocks?.all() ?: throw PendingBackendException()
 
-    override suspend fun unblock(userId: String) { (blocks ?: throw PendingBackendException()).unblock(userId) }
+    override suspend fun unblock(userId: String) { (blocks ?: throw PendingBackendException()).unblock(userId.toLongOrNull() ?: throw PendingBackendException()) }
 
     /**
      * The caller's own reports, newest first, read from the server only: nothing is cached or kept locally. A failed page

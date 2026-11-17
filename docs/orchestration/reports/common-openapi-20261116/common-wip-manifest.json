@@ -1,0 +1,14 @@
+{
+  "head": "595ee5b2bc0fffc2ef06090707dd5732c5120b30",
+  "patchSha256": "98e46ba0d5df56984be1125f6842363478476e3566357e2dce6cc7a1a44bd710",
+  "files": {
+    "core-data/src/debug/java/com/dasisiheung/android/core/data/common/FakeCommonRepositories.kt": "f31f136282ce665464f4f2e2f519f652a42029374e3c236f85a783993fba1f2a",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/common/CommonModels.kt": "822e87faeaef89684df755909bdd133d1c21faa35e9cd50f5eb5d5d4d788ad6f",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/common/RemoteCommonRepositories.kt": "e2b15105cec4192659fe8906767559567e70b13e789b6bd617ca41f696c705c3",
+    "core-data/src/main/java/com/dasisiheung/android/core/data/remote/RemoteConversations.kt": "57d6ed22d5d45a20c99a68bd9fada9e01223624b966e85b695bb92359bab917a",
+    "core-data/src/test/java/com/dasisiheung/android/core/data/common/RemoteCommonRepositoriesTest.kt": "1fbe4e9762e79dcb301c080b6638988f8749c5a818e56f1c252780b48b427748",
+    "feature-common/src/main/java/com/dasisiheung/android/feature/common/ChatRoomScreen.kt": "697a194f0f62e762a1328a69b3b7215e454783668df9acd4c8930952117f31a8",
+    "feature-common/src/main/java/com/dasisiheung/android/feature/common/CommonViewModels.kt": "1394036d2d7c61333f88c1d560a2a6865aa1fa48876f3a6bb2e4ece374cea8d9",
+    "feature-common/src/test/java/com/dasisiheung/android/feature/common/CommonViewModelsTest.kt": "cd38ccb06b33b7d48b8cf93c10436f7724fc50c6c89951ed1d5fbf572e0c2da3"
+  }
+}

@@ -31,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +121,7 @@ fun ChatRoomScreen(
         },
         error = error,
         onErrorShown = viewModel::consumeError,
+        onVisibleMessages = viewModel::visibleMessagesChanged,
     )
 }
 
@@ -135,6 +138,7 @@ internal fun ChatRoomContent(
     onReload: () -> Unit = {},
     error: String? = null,
     onErrorShown: () -> Unit = {},
+    onVisibleMessages: suspend (Long?) -> Unit = {},
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState()
@@ -182,7 +186,7 @@ internal fun ChatRoomContent(
                             Text("대화를 시작해 보세요", style = DsType.body, color = c.textSub)
                         }
                     } else {
-                        MessagesList(messages = messages, modifier = Modifier.weight(1f))
+                        MessagesList(messages = messages, counterpartLastRead = conversation?.counterpartLastReadMessageId ?: 0L, onVisibleMessages = onVisibleMessages, modifier = Modifier.weight(1f))
                     }
                     Composer(
                         input = input,
@@ -269,8 +273,24 @@ private fun SheetActionRow(icon: Int, label: String, danger: Boolean = false, on
 }
 
 @Composable
-private fun MessagesList(messages: List<ChatMessage>, modifier: Modifier) {
+private fun MessagesList(messages: List<ChatMessage>, counterpartLastRead: Long, onVisibleMessages: suspend (Long?) -> Unit, modifier: Modifier) {
     val listState = rememberLazyListState()
+    val owner = LocalLifecycleOwner.current
+    val visibleCallback by androidx.compose.runtime.rememberUpdatedState(onVisibleMessages)
+    LaunchedEffect(listState, owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                snapshotFlow {
+                    val layout = listState.layoutInfo
+                    layout.visibleItemsInfo.filter {
+                        it.size > 0 && it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
+                    }.mapNotNull { it.key.toString().toLongOrNull() }.maxOrNull()
+                }.distinctUntilChanged().collect { visibleCallback(it) }
+            } finally {
+                visibleCallback(null)
+            }
+        }
+    }
     val reduceMotion = rememberReduceMotion()
     val reversed = remember(messages) { messages.asReversed() }
     val latestId = messages.lastOrNull()?.id
@@ -291,13 +311,13 @@ private fun MessagesList(messages: List<ChatMessage>, modifier: Modifier) {
             key = { it.id },
             contentType = { if (it.mine) "mine" else "theirs" },
         ) { message ->
-            MessageBubble(message)
+            MessageBubble(message, read = message.readBy(counterpartLastRead))
         }
     }
 }
 
 @Composable
-private fun MessageBubble(m: ChatMessage) {
+private fun MessageBubble(m: ChatMessage, read: Boolean = false) {
     val c = Ds.colors
     val shape = if (m.mine) {
         RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
@@ -306,13 +326,15 @@ private fun MessageBubble(m: ChatMessage) {
     }
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.content}, ${m.time}"
+            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.content}, ${m.time}${if (read) ", 읽음" else ""}"
         },
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (m.mine) Alignment.End else Alignment.Start),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (m.mine && m.time.isNotBlank()) {
-            Text(m.time, style = DsType.caption, color = c.textSub)
+        if (m.mine) Column(horizontalAlignment = Alignment.End) {
+            // 상대가 읽은 내 메시지에는 시간 위에 "읽음"을 붙인다(창작자 대화방과 같은 모양).
+            if (read) Text("읽음", style = DsType.caption, color = c.point)
+            if (m.time.isNotBlank()) Text(m.time, style = DsType.caption, color = c.textSub)
         }
         Box(
             Modifier.widthIn(max = 256.dp).weight(1f, fill = false).clip(shape)

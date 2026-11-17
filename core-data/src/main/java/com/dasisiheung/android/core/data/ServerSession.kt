@@ -89,7 +89,7 @@ class ServerSession(
             when {
                 tokens == null -> if (current.role == null) current else SessionSnapshot(null, current.scope + 1, expired = expired, withdrawn = withdrawn)
                 sameMember && role == current.role -> current
-                else -> SessionSnapshot(role, current.scope + 1)
+                else -> SessionSnapshot(role, current.scope + 1, memberId = tokens.memberId)
             }
         }
         memberId = tokens?.memberId

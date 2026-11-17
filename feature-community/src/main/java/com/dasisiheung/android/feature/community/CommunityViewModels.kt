@@ -165,6 +165,36 @@ class PostDetailViewModel @Inject constructor(
         }
     }
 
+    /** 댓글을 고쳤는데 서버가 거절했을 때 화면에 한 번 알릴 문구. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun consumeMessage() { _message.value = null }
+
+    /** 내 댓글 수정. 성공하면 목록의 그 댓글만 바꾸고 [onDone]으로 입력창을 비운다. */
+    fun editComment(commentId: String, text: String, onDone: () -> Unit) {
+        if (text.isBlank() || _sending.value) return
+        _sending.value = true
+        viewModelScope.launch {
+            try {
+                val edited = repo.editComment(commentId, text.trim())
+                _state.update { s ->
+                    if (s !is LoadState.Loaded) s else LoadState.Loaded(
+                        s.data.copy(comments = s.data.comments.map { c -> if (c.id == commentId) c.copy(text = edited.text, edited = true) else c }),
+                    )
+                }
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.dasisiheung.android.core.data.remote.ApiException) {
+                _message.value = e.message
+            } catch (e: Exception) {
+                _message.value = "댓글을 수정하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            } finally {
+                _sending.value = false
+            }
+        }
+    }
+
     /** 내 글 삭제(POST 게시글 삭제 확인 → 삭제). */
     fun delete(onDeleted: () -> Unit) {
         if (_deleting.value) return

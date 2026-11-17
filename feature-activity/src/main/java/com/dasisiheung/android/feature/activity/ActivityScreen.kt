@@ -42,6 +42,7 @@ import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.reviewDaysLeft
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
+import com.dasisiheung.android.core.data.explore.NegotiationStatus
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.CreatorNavItem
 import com.dasisiheung.android.core.ui.Ds
@@ -252,10 +253,22 @@ private fun cardSpec(a: Application, state: ActivityState, actions: ActivityActi
     val period = formatPeriod(a.start, a.end)
     val detail = { actions.onApplication(a.id) }
     return when (a.status) {
+        // 진행 중인 가격 협의는 배지로 구분한다. 내가 답할 차례면 버튼도 바로 답하러 가도록 바꾼다.
         ApplicationStatus.REVIEWING -> CardSpec(
-            "신청 완료", c.pointTint, c.pointText, "${shortDate(a.appliedAt)} 신청",
-            "$period · ${formatWon(a.proposedPrice)} 제안", "제공자와 금액 협의",
-            "신청 상세 · 협의 보기", CardButtonStyle.Outline, detail,
+            when (a.negotiation) {
+                NegotiationStatus.WAITING_APPLICANT -> "답변 필요"
+                NegotiationStatus.WAITING_PROVIDER -> "협의 중"
+                else -> "신청 완료"
+            },
+            c.pointTint, c.pointText, "${shortDate(a.appliedAt)} 신청",
+            "$period · ${formatWon(a.proposedPrice)} ${if (a.awaitingMyAnswer) "제안 도착" else "제안"}",
+            when (a.negotiation) {
+                NegotiationStatus.WAITING_APPLICANT -> "제공자가 가격을 제안했어요"
+                NegotiationStatus.WAITING_PROVIDER -> "제공자의 답변을 기다려요"
+                else -> "제공자와 금액 협의"
+            },
+            if (a.awaitingMyAnswer) "제안 확인하고 답하기" else "신청 상세 · 협의 보기",
+            if (a.awaitingMyAnswer) CardButtonStyle.Primary else CardButtonStyle.Outline, detail,
         )
         ApplicationStatus.CONFIRMED -> CardSpec(
             "예약 확정", c.surface, c.success, "${shortDate(a.appliedAt)} 확정",

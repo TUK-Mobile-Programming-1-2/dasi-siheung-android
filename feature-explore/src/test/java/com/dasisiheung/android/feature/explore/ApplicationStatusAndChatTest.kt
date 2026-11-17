@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeChatRoomRepository
+import com.dasisiheung.android.core.data.explore.NegotiationStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -66,6 +67,29 @@ class ApplicationStatusAndChatTest {
         advanceUntilIdle()
         assertTrue(done)
         assertEquals(ApplicationStatus.CANCELED, repo.application("a2")?.status)
+    }
+
+    @Test fun `제안 수락은 합의 상태로 바뀌고 안내 문구를 남긴다`() = runTest(dispatcher) {
+        val repo = FakeApplicationRepository()
+        val vm = statusVm("a1", repo)
+        advanceUntilIdle()
+        vm.acceptOffer()
+        advanceUntilIdle()
+        assertEquals(NegotiationStatus.AGREED, repo.application("a1")?.negotiation)
+        assertEquals(NegotiationStatus.AGREED, (vm.app.value as LoadState.Loaded).data.negotiation)
+        assertTrue(vm.message.value!!.contains("수락"))
+        assertFalse(vm.busy.value)
+    }
+
+    @Test fun `다시 제안하면 제공자 답변 대기가 된다`() = runTest(dispatcher) {
+        val repo = FakeApplicationRepository()
+        val vm = statusVm("a1", repo)
+        advanceUntilIdle()
+        vm.counterOffer(70_000, "조금만 낮춰 주세요")
+        advanceUntilIdle()
+        val app = (vm.app.value as LoadState.Loaded).data
+        assertEquals(NegotiationStatus.WAITING_PROVIDER, app.negotiation)
+        assertEquals(70_000, app.proposedPrice)
     }
 
     @Test fun `자동 마감 겹친 기간은 남은 날짜를 뺀 날`() {

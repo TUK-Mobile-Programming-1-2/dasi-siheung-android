@@ -107,16 +107,16 @@ class FakeNotificationSettingsRepository : NotificationSettingsRepository {
 
 class FakeChatRepository : ChatRepository {
     private val fakeMessages = mutableListOf(
-        ChatMessage("m1", "c1", 101L, "배곧 아브뉴프랑 제공자", false, "안녕하세요! 팝업 공간 신청 문의드립니다.", "10:30"),
-        ChatMessage("m2", "c1", 100L, "나", true, "네 안녕하세요! 빔 프로젝터 사용 가능한가요?", "10:32"),
-        ChatMessage("m3", "c1", 101L, "배곧 아브뉴프랑 제공자", false, "네, 프로젝터 포함 조건 좋아요! 합의안에 동의할게요.", "10:35"),
+        ChatMessage("1", "c1", 101L, "배곧 아브뉴프랑 제공자", false, "안녕하세요! 팝업 공간 신청 문의드립니다.", "10:30"),
+        ChatMessage("2", "c1", 100L, "나", true, "네 안녕하세요! 빔 프로젝터 사용 가능한가요?", "10:32"),
+        ChatMessage("3", "c1", 101L, "배곧 아브뉴프랑 제공자", false, "네, 프로젝터 포함 조건 좋아요! 합의안에 동의할게요.", "10:35"),
     )
 
     override suspend fun conversations(): List<Conversation> {
         delay(FAKE_LATENCY)
         return listOf(
             Conversation("c1", "배곧 아브뉴프랑 제공자", "네, 프로젝터 포함 조건 좋아요! 합의안에 동의할게요.", "10:35", 2,
-                AccountRole.PROVIDER, "배곧 아브뉴프랑 팝업A", "🏬", 0xFFF7D9C2 to 0xFFE7A47C),
+                AccountRole.PROVIDER, "배곧 아브뉴프랑 팝업A", "🏬", 0xFFF7D9C2 to 0xFFE7A47C, counterpartLastReadMessageId = 2L),
             Conversation("c2", "오이도 빨강등대 스튜디오", "이용 신청서 검토 완료되었습니다. 승인 처리합니다.", "어제", 0,
                 AccountRole.PROVIDER, "오이도 바다뷰 2층", "🌊", 0xFFC9DEF2 to 0xFF7AA6D3),
             Conversation("c3", "정왕역 공방 갤러리 제공자", "토요일 오후 4시간 대관 가능해요. 테이블 6개 있어요.", "월요일", 0,
@@ -143,7 +143,7 @@ class FakeChatRepository : ChatRepository {
 
     override suspend fun sendMessage(conversationId: String, content: String): ChatMessage {
         delay(FAKE_LATENCY)
-        val msg = ChatMessage("m${fakeMessages.size + 1}", conversationId, 100L, "나", true, content, "방금")
+        val msg = ChatMessage("${fakeMessages.size + 1}", conversationId, 100L, "나", true, content, "방금")
         fakeMessages.add(msg)
         return msg
     }
@@ -191,7 +191,11 @@ class FakeSupportRepository : SupportRepository {
         )
     }
 
-    override suspend fun sendInquiry(type: String, content: String, photoCount: Int) = delay(FAKE_LATENCY)
+    override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt {
+        delay(FAKE_LATENCY)
+        return InquiryReceipt(1L, 0L, 1L)
+    }
+    override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>) = delay(FAKE_LATENCY)
 
     override fun reportReasons(kind: String): List<ReportReason> = listOf(
         ReportReason("허위 매물·비품 정보 불일치", "사진·비품 정보가 실제와 달라요"),
@@ -226,11 +230,11 @@ class FakePhotoRecordRepository : PhotoRecordRepository {
 
 /** FIXTURE (debug preview only): a session with a chosen role. It holds no credentials and talks to no server. */
 class FixtureAuthenticatedSession(initial: AccountRole?) : AuthenticatedSession {
-    private val state = MutableStateFlow(SessionSnapshot(initial, 0L))
+    private val state = MutableStateFlow(SessionSnapshot(initial, 0L, memberId = if (initial == null) null else 1L))
     override val snapshot: StateFlow<SessionSnapshot> = state.asStateFlow()
 
     /** Choosing an account in the preview is always a new identity, even for the same role. One atomic update. */
-    fun setRole(role: AccountRole?) { state.update { SessionSnapshot(role, it.scope + 1) } }
+    fun setRole(role: AccountRole?) { state.update { SessionSnapshot(role, it.scope + 1, memberId = if (role == null) null else 1L) } }
 
     override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {
         while (true) {
