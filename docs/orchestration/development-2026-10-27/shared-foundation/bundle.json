@@ -1,9 +1,0 @@
-{
-  "local_archive": ".cache/shared-foundation-3edac46.zip",
-  "bytes": 83859,
-  "sha256": "a4a2f12359ce1cbfb96ed409c34922db7467d48ebbe59be08ee59df0bf1cad54",
-  "project_files": 19,
-  "guide_and_manifests": 3,
-  "contains_secrets_or_builds": false,
-  "recipient_branch_modified": false
-}
