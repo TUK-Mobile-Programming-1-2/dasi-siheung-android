@@ -116,7 +116,9 @@ class ChatNotificationCenter @Inject constructor(
             .setAllowGeneratedReplies(true).build()
 
         val n = NotificationCompat.Builder(context, ChatNotifier.CHANNEL_ID)
-            .setSmallIcon(com.dasisiheung.android.core.ui.R.drawable.ic_nav_chat)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ContextCompat.getColor(context, R.color.notification_accent))
+            .setLargeIcon(ChatNotifier.largeIcon(context))
             .setStyle(style)
             .setSubText(t.subText)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
