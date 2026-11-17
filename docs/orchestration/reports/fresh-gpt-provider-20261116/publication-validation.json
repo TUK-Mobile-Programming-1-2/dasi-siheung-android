@@ -390,5 +390,21 @@
     "real FCM/OS-rendered notification privacy",
     "combined PR independent acceptance and merge"
   ],
-  "publication_status": "validation complete; push provider and create provider->test PR pending"
+  "publication_status": "provider pushed; provider->test PR103 open; coordinator review and merge pending",
+  "publication": {
+    "pr": 103,
+    "url": "https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android/pull/103",
+    "base": "test",
+    "head": "provider",
+    "initial_published_head": "140bd7437856c91fd06f748a9ba05088e3d885c0",
+    "push_receipt": "17a058c..140bd74 provider -> provider; exit 0",
+    "merge_performed": false,
+    "auto_merge_enabled": false,
+    "initial_actions_observation": {
+      "run_id": 43993434385,
+      "status": "QUEUED",
+      "conclusion": null
+    },
+    "final_head": "Reported by final worker_done and PR metadata; this receipt commit changes documentation only"
+  }
 }

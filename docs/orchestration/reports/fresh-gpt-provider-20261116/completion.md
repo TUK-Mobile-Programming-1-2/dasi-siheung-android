@@ -1,3 +1,5 @@
+> Provider publication: [PR #103](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-android/pull/103) is open from provider to test, with combined validation recorded in [publication.md](publication.md); no PR merge or auto-merge was performed.
+
 > 2026-11-17 publication follow-up: the historical source-only validation below is superseded for combined publication by [publication.md](publication.md) and [publication-validation.json](publication-validation.json). Common C1/C2/R1–R7 were repaired and independently rechecked at be17a08; coordinator independently reviewed provider245daff. Provider now normally merges test c6d7df5 at 57f2b455cd2e3820254cfec6bc23b48dfbf7a858, with combined validation 784 declared / 783 passed / one skip, debug/release Kotlin and selected lint passed, API contracts 6/6. Root retains combined PR review, device control and merge ownership; historical pending findings/test counts/device limits below apply to their original revision only.
 
 # Provider delivery and fresh common review — 2026-11-16
