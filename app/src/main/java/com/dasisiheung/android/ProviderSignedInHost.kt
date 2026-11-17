@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -103,7 +104,13 @@ internal fun ProviderSignedInHost(
     }
     val current by nav.currentBackStackEntryAsState()
     val root = remember(current) { runCatching { nav.getBackStackEntry(PROVIDER_ROOT) }.getOrNull() }
-    val viewModel = root?.let { providerViewModel(it) { repositories.forIdentity(identity) } }
+    var generation by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var liveScope by remember { androidx.compose.runtime.mutableLongStateOf(identity.scope) }
+    if (liveScope != identity.scope) {
+        generation = nextProviderGeneration(generation, liveScope, identity.scope)
+        liveScope = identity.scope
+    }
+    val viewModel = root?.let { providerViewModel(it, key = "provider:$generation") { repositories.forIdentity(identity) } }
     val providerState by (viewModel?.state?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
     val toRoot = remember(nav) { { nav.popBackStack(PROVIDER_ROOT, inclusive = false); Unit } }
     val showCommon = remember(nav) {
@@ -111,11 +118,12 @@ internal fun ProviderSignedInHost(
     }
     // Retain the Activity target through registration/review/submission and loading. Only a successful open consumes it.
     val applicationReady = providerState?.let {
-        it.showsTabBar && !it.submitting && !it.detailLoading && !it.loading && it.error == null
+        it.showsTabBar && !it.submitting && !it.detailLoading && !it.loading && it.error == null && !it.requestsStale
     } == true
     LaunchedEffect(pendingApplication, viewModel, applicationReady, providerState?.requests) {
         if (applicationReady) deliverProviderApplication(pendingApplication, viewModel?.let { vm ->
-            { id -> vm.openRequest(id).also { opened -> if (opened) toRoot() } }
+            { id -> deliverReadyProviderTarget(id, vm.state.value, vm::openRequest)
+                .also { handled -> if (handled) toRoot() } }
         }, onApplicationOpened)
     }
     val exits by rememberUpdatedState(viewModel?.commonExits(toRoot))

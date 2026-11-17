@@ -24,3 +24,19 @@ internal fun deliverProviderApplication(target: String?, open: ((String) -> Bool
     if (target == null || open == null) return
     if (open(target)) consumed()
 }
+
+/** Durable generation survives process restore but changes when a live account scope is replaced. */
+internal fun nextProviderGeneration(generation: Long, previousScope: Long, currentScope: Long): Long =
+    if (previousScope == currentScope) generation else generation + 1
+
+/** Ready, authoritative lists can reject stale/deleted targets once instead of retaining them forever. */
+internal fun deliverReadyProviderTarget(
+    id: String,
+    state: com.dasisiheung.android.feature.provider.ProviderUiState,
+    open: (String) -> Boolean,
+): Boolean {
+    if (!state.showsTabBar || state.submitting || state.detailLoading || state.loading || state.error != null || state.requestsStale) return false
+    val pending = state.requests.any { it.id == id && it.status == com.dasisiheung.android.feature.provider.RequestStatus.Pending }
+    val opened = open(id)
+    return opened || !pending
+}
