@@ -63,6 +63,18 @@ Requested contract (creator and provider share one screen and one repository):
 2. My inquiries: paged list with status (waiting/answered), answer text and answeredAt.
 Local proposal only; no backend repository change or GitHub issue was created (policy: external repositories are read-only).
 
+## 2026-11-16 — Shared photo viewer and offer history (Issues #96, #97)
+
+Owner: provider session (Claude). Creator code (feature-explore) is Kim Yeji's, so it was not edited.
+1. `PhotoViewerDialog` is `internal` to feature-explore and `DsOfferHistory` lives only on origin/integration (859394e), so the provider
+   has its own `ProviderPhotoViewer` and `OfferHistory`/`historyRows`. Proposal for the owner: move the viewer and the offer-history
+   list into core-ui (public) and let both sides use them; the provider copies can then be deleted.
+2. Corrected against the new 2026-11-16 OpenAPI: both `GET /api/v1/provider/applications` and
+   `GET /api/v1/provider/reviews` already accept optional `spaceId`. Provider now passes it on every scoped page,
+   including review chip selection and pinned card/detail entry; local filtering is only a defensive check.
+   Explicit all-spaces reset omits `spaceId`; no new backend API is requested.
+Local proposals only; no external repository or GitHub issue was changed.
+
 ## 2026-11-16 — #91 creator side wired; push payload the app expects
 Owner: user session. Live spec (`/v3/api-docs`, 80 paths) still has only `POST /applications/{id}/offers` and `POST /applications/{id}/offers/accept` for negotiation: there is **no reject-offer endpoint** (the creator can accept or counter-offer) and no inquiry (#89) or notification-inbox endpoint.
 The creator application detail now shows `offers` + `negotiationStatus`, accept, and counter-offer. For the push on a provider counter-offer the app opens the application when the FCM `data` carries `applicationId` (notification tap or foreground). Please confirm the backend sends `data.applicationId` (and `type`, e.g. `APPLICATION_OFFER`) on that push; otherwise the tap only opens the app.

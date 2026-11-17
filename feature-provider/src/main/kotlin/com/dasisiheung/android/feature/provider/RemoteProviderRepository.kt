@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 
 private const val PAGE_SIZE = 100
-private const val MAX_PAGES = 50
 
 /**
  * The provider screens over the live contract, for ONE server identity ([origin]). Reads may be replayed after a
@@ -54,11 +53,22 @@ class RemoteProviderRepository(
     override suspend fun requests(): List<SpaceRequest> =
         allPages { auth, page -> remote.applications.list(auth, page) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
 
+    override suspend fun requestsOf(spaceId: String): List<SpaceRequest> {
+        val id = spaceId.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("invalid space id")
+        return allPages { auth, page -> remote.applications.list(auth, page, spaceId = id) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
+            .filter { it.spaceId == spaceId }
+    }
+
     override suspend fun request(id: String): SpaceRequest =
         read { remote.applications.detail(it, id.toLong()) }.toRequest() ?: throw IOException("unknown request status")
 
-    override suspend fun reviews(): List<ReceivedReview> = allPages { auth, page ->
-        remote.reviews.list(auth, page).also {
+    override suspend fun reviews(): List<ReceivedReview> = receivedReviews(null)
+
+    override suspend fun reviewsOf(spaceId: String): List<ReceivedReview> =
+        receivedReviews(spaceId.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("invalid space id")).filter { it.spaceId == spaceId }
+
+    private suspend fun receivedReviews(spaceId: Long?): List<ReceivedReview> = allPages { auth, page ->
+        remote.reviews.list(auth, page, spaceId = spaceId).also {
             if (it is ApiResult.Failure && it.status in listOf(404, 405)) {
                 throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
             }
@@ -158,8 +168,8 @@ class RemoteProviderRepository(
         takeIf { it.id == target && it.status == expected && it.spaceId.isNotBlank() } ?: throw outcomeUnknown()
 
     /**
-     * The screens count and overlap over the whole list, so every page is read; past the cap it fails instead of
-     * showing a silently cut list. ponytail: all pages each time, filter by status on the server if lists grow.
+     * Read the entire queried result (including a space-scoped result), never an arbitrary first 50 pages.
+     * Validate progression and refuse malformed pages rather than returning a misleading partial list.
      */
     private suspend fun <T> allPages(fetch: suspend (String, PageQuery) -> ApiResult<PageResponse<T>>): List<T> {
         val items = ArrayList<T>()
@@ -172,7 +182,7 @@ class RemoteProviderRepository(
                 throw IOException("invalid provider page")
             }
             items += current.content
-            if (current.hasNext && page == MAX_PAGES) throw IOException("more pages than the client reads")
+            if (current.hasNext && page == Int.MAX_VALUE) throw IOException("provider page index overflow")
         } while (current.hasNext)
         return items
     }

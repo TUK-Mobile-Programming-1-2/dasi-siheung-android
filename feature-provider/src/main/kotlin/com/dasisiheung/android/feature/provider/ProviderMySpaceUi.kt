@@ -14,6 +14,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +43,7 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
             TextButton(vm::loadMySpaceRequestDetails, enabled = !state.mySpaceRequestsLoading) { Text("다시 시도", color = c.pointText) }
         }
     }
-    state.requests.filter { it.status == RequestStatus.Pending }.groupBy { it.spaceId }.forEach { (spaceId, requests) ->
+    state.requests.pendingBySpace().forEach { (spaceId, requests) ->
         val space = state.spaces.firstOrNull { it.id == spaceId }
         item(key = "pending-space-$spaceId") {
             Row(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -56,6 +60,7 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
         items(requests, key = { "pending-request-${it.id}" }) { row ->
             val detail = state.mySpaceRequestDetails[row.id]
             Column(Modifier.padding(16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised)
+                .clickable(role = Role.Button, onClickLabel = "신청 상세 보기") { vm.openPendingRequest(row.id) }
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${row.applicant} · 창작자", style = DsType.bodyMedium, color = c.text)
                 Text(row.activity, style = DsType.captionMedium, color = c.text)
@@ -90,22 +95,31 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val photos = detail.photos.ifEmpty { listOf(ServerPhoto("empty", 0)) }
                 val pager = rememberPagerState { photos.size }
+                var viewerIndex by rememberSaveable { mutableStateOf<Int?>(null) }
                 Box(Modifier.fillMaxWidth().height(260.dp)) {
                     HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
-                        DsImage(photos[i].url, Modifier.fillMaxSize(), contentDescription = "${d.name} 사진 ${i + 1}/${photos.size}")
+                        DsImage(photos[i].url, Modifier.fillMaxSize().then(if (viewerPhotoUrl(photos[i].url) == null) Modifier else
+                            Modifier.clickable(role = Role.Button, onClickLabel = "사진 크게 보기") { viewerIndex = i }),
+                            contentDescription = "${d.name} 사진 ${i + 1}/${photos.size}")
                     }
                     if (detail.photos.isNotEmpty()) Text("${pager.currentPage + 1} / ${photos.size}", style = DsType.captionMedium,
                         color = c.text, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(8.dp))
                 }
+                // A photo without an openable (https) URL is skipped, so the viewer's index counts only the ones that have one.
+                viewerIndex?.let { i -> ProviderPhotoViewer(detail.photos.mapNotNull { viewerPhotoUrl(it.url) }, detail.photos.take(i).count { viewerPhotoUrl(it.url) != null }, d.name) { viewerIndex = null } }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(d.name, style = DsType.title, color = c.text)
+                    val shownId = (state.screen as? ProviderScreen.SpaceInfo)?.spaceId
+                    if (shownId != null && (detail.status == SpaceStatus.Published || detail.status == SpaceStatus.Paused)) {
+                        TextButton({ vm.openReviews(shownId) }, enabled = !state.submitting) { Text("이 공간 받은 후기 보기", color = c.pointText) }
+                    }
                     DetailField("검수·공개 상태", detail.status?.label ?: "상태 확인 필요", c)
                     detail.reviewComment?.takeIf { it.isNotBlank() }?.let { DetailField("검수 안내", it, c) }
                     DetailField("주소", listOf(d.address, d.buildingName, d.unitNumber).filter { it.isNotBlank() }.joinToString(" "), c)
                     DetailField("면적 · 수용 인원", "${d.area}㎡ · ${d.capacity.takeIf { it.isNotBlank() }?.let { "최대 ${it}명" } ?: "인원 제한 없음"}", c)
                     DetailField("공간 소개", d.description, c)
                     DetailField("기본 요금", "${d.pricePerDay.toIntOrNull()?.let { NumberFormat.getInstance(Locale.KOREA).format(it) } ?: "-"}원 / 일 · ${if (d.negotiable) "가격 협의 가능" else "정가로만 신청"}", c)
-                    DetailField("이용 가능 날짜", d.availableDates.joinToString(" · ").ifEmpty { "등록된 날짜 없음" }, c)
+                    DetailField("이용 가능 날짜 (${d.availableDates.size}일)", availableDateRanges(d.availableDates).joinToString("\n").ifEmpty { "등록된 날짜 없음" }, c)
                     fun labels(codes: Set<String>, options: List<ProviderChoice>?) = codes.joinToString(" · ") { code -> options?.firstOrNull { it.code == code }?.label ?: code }
                     DetailField("허용 활동", labels(d.activityCodes, state.options?.activityTypes).ifEmpty { "등록된 활동 없음" }, c)
                     DetailField("시설", labels(d.facilityCodes, state.options?.facilities).ifEmpty { "등록된 시설 없음" }, c)
