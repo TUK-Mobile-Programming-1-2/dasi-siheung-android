@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 로고의 주황. 알림 작은 아이콘 틴트와 FCM 기본 색으로 쓴다. -->
+    <color name="notification_accent">#F47621</color>
+</resources>
