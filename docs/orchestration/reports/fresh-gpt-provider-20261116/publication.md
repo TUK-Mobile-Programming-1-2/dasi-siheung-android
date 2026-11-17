@@ -10,3 +10,9 @@ Unrelated initial untracked files to preserve (SHA256):
 - `docs/orchestration/development-2026-11-06/pr31-ci-repair/provider-repair.md`: `df92a6943c5a307efd15d38ecaec2853c611e91c6e6c36a0708b49bb2eda6a16`
 - `docs/orchestration/reviews/provider-negotiation-argon-2026-11-07.md`: `2ca8eaac4d9ccd7d59c8c238ded9767bbb01a80927e8a95f3ad98153b13a45fb`
 - `docs/orchestration/reviews/provider-openapi-test-accounts-review-2026-11-05.md`: `0ecd687b612551dbad433b3e72a41fa6210376c5cf20c7bb70f8ba41d7f3f964`
+
+## Repository-access blocker before merge/publication
+
+Local report/scope commit a0d9e0f was created; Android git fetch origin succeeded (exit 0). The connected GitHub plugin returned NOT_FOUND/404 for PR102 and INVALID_ARGUMENT/422 for repository PR search, stating the repository may be missing or inaccessible to that connection. No GitHub write was attempted and no alternate publishing credentials/account were selected. Per the assignment's explicit stop-on-permission-denial condition, merge/validation/publication are paused pending coordinator guidance on the existing authorized publishing route. No source merge or new build/test was performed yet; original unrelated WIP remains untouched.
+
+Coordinator reply msg_5d8427fe2ef2 explicitly approved the already configured gh CLI identity as a tool fallback (same connector 404 encountered by coordinator), with no credential/account/settings change or access-control bypass. Proceeding with provider-only merge/validation/publication; stop if gh itself denies access.
