@@ -50,6 +50,8 @@ class DasiMessagingService : FirebaseMessagingService() {
         val pending = PendingIntent.getActivity(this, loaded.applicationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ContextCompat.getColor(this, R.color.notification_accent))
+            .setLargeIcon(ChatNotifier.largeIcon(this))
             .setContentTitle(loaded.title).setContentText(loaded.text)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pending).build()
         try {
