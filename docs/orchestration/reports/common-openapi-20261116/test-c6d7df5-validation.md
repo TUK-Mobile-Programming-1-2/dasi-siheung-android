@@ -1,0 +1,7 @@
+# Post-merge test acceptance
+
+PR102 merged to test at c6d7df5f5c7c340d9ff02182640c8353739c72cc. Coordinator extracted that exact Git archive into ignored common/build/qa-test-c6d7df5, preserving the assigned common write boundary and all other worktrees/branches. Executed existing offline full testDebugUnitTest, app debug assembly/release Kotlin, feature-provider/core-data/app lintDebug from that snapshot: exit0, BUILD SUCCESSFUL in39s, 549 tasks executed, XML763 declared/762 passed/one live-backend skip, zero failures/errors. Executed snapshot's existing node API contract suite: exit0,6/6pass (public ping/spaces/community; unauthenticated and invalid-token admin denied). No authenticated issue-specific feature API/FCM verification implied.
+
+GitHub run43991289330 had no started steps/runner; annotation reports failed account payments or spending limit. Identical workflow command passed locally; no Actions/billing settings modified or green CI claimed. Explicit SHA-guarded non-auto PR merge used existing user authorization after actual tests passed. No protected branch direct push.
+
+Independent common source review and S10 fixture smoke provenance in sibling final-validation.md and reports/s10-20261117/report.md. Provider changes not yet included in this test revision; next stage is provider normal merge of test, combined validation and independently checked provider→test PR before integration/main.
