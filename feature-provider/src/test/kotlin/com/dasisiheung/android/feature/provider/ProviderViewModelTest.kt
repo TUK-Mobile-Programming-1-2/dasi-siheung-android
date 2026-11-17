@@ -810,5 +810,40 @@ class ProviderViewModelTest {
         assertEquals(ProviderScreen.Requests(RequestStatus.Pending), vm.state.value.screen)
     }
 
+    @Test fun approvedAndClosedRequestsCanBeOpenedAndStayOpenOnReload() = runTest(dispatcher) {
+        val inner = FakeProviderRepository(0).apply {
+            requests = listOf(
+                r("a1", "s1", 0, 1).copy(status = RequestStatus.Approved, plan = null),
+                r("c1", "s1", 2, 3).copy(status = RequestStatus.Closed, plan = null),
+            )
+        }
+        val repo = object : ProviderRepository by inner {
+            override suspend fun request(id: String): SpaceRequest = inner.request(id).copy(
+                plan = "상세 계획 $id",
+                headcount = 12,
+                activityType = "WORKSHOP",
+                listDailyPrice = 50_000,
+                listTotalPrice = 100_000,
+            )
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.selectTab(ProviderTab.Requests)
+        vm.selectRequestTab(RequestStatus.Approved)
+        vm.open(ProviderScreen.Review("a1")); advanceUntilIdle()
+        assertEquals(ProviderScreen.Review("a1"), vm.state.value.screen)
+        val approved = vm.state.value.requests.single { it.id == "a1" }
+        assertEquals("상세 계획 a1", approved.plan)
+        assertEquals(12, approved.headcount)
+        assertEquals("WORKSHOP", approved.activityType)
+        assertEquals(50_000, approved.listDailyPrice)
+        vm.load(); advanceUntilIdle()
+        assertEquals(ProviderScreen.Review("a1"), vm.state.value.screen)
+        vm.back()
+        vm.selectRequestTab(RequestStatus.Closed)
+        vm.open(ProviderScreen.Review("c1")); advanceUntilIdle()
+        assertEquals(ProviderScreen.Review("c1"), vm.state.value.screen)
+        assertEquals("상세 계획 c1", vm.state.value.reviewPlan)
+    }
+
     // endregion
 }

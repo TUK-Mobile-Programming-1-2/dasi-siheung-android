@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
@@ -46,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
+import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsPrimaryButton
 import com.dasisiheung.android.core.ui.DsSwitch
 import com.dasisiheung.android.core.ui.DsType
@@ -120,7 +120,8 @@ fun ProviderRoute(
         // The bar owns the navigation-bar inset while shown; content above it must not pad for it again.
         Box(Modifier.weight(1f).then(if (bar != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
             when (val s = state.screen) {
-                ProviderScreen.Home -> HomeScreen(state, c, viewModel, onOpenNotifications) { viewModel.showPendingRequests() }
+                ProviderScreen.Home -> HomeScreen(state, c, viewModel, onOpenNotifications)
+                is ProviderScreen.SpaceInfo -> ProviderSpaceDetailScreen(state, c, viewModel)
                 is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
                 is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
                 is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilityChoices, useChoices, proofChoices)
@@ -225,10 +226,13 @@ private fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel,
 
 // region HST-00 내 공간 (Figma 802:13076)
 @Composable
-private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onNotifications: (() -> Unit)?, onReviewRequests: () -> Unit) =
+private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onNotifications: (() -> Unit)?) =
     StateBox(state, c, vm) {
         val pendingCounts = remember(state.requests) {
             state.requests.filter { it.status == RequestStatus.Pending }.groupingBy { it.spaceId }.eachCount()
+        }
+        LaunchedEffect(state.requests) {
+            if (state.mySpaceFilter == MySpaceFilter.PendingRequests) vm.loadMySpaceRequestDetails()
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -244,29 +248,45 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                 }
                 Row(
                     Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
-                        .padding(vertical = 16.dp),
+                        .selectableGroup().padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c)
+                    Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c,
+                        state.mySpaceFilter == MySpaceFilter.Published) { vm.selectMySpaceFilter(MySpaceFilter.Published) }
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     // Paused/hidden spaces are neither public nor in review, so they are in neither count.
-                    Stat(state.spaces.count { it.status?.inReview == true }, "검수 중", c.text, c)
+                    Stat(state.spaces.count { it.status?.inReview == true }, "검수 중", c.text, c,
+                        state.mySpaceFilter == MySpaceFilter.InReview) { vm.selectMySpaceFilter(MySpaceFilter.InReview) }
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
-                    Stat(state.pendingCount, "대기 신청", c.pointText, c)
+                    Stat(state.pendingCount, "대기 신청", c.pointText, c,
+                        state.mySpaceFilter == MySpaceFilter.PendingRequests) { vm.selectMySpaceFilter(MySpaceFilter.PendingRequests) }
                 }
             }
             item {
                 Btn(state.unrepliedReviews?.takeIf { it > 0 }?.let { "받은 후기 · 답글 대기 $it" } ?: "받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { vm.openReviews() }
             }
-            if (state.spaces.isEmpty()) item {
-                Column(Modifier.padding(16.dp, 24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("아직 등록한 공간이 없어요", style = Subhead, color = c.text)
-                    Text("첫 공간을 등록하면 검수 후 창작자에게 공개돼요", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.mySpaceFilter.label, Modifier.weight(1f), style = Subhead, color = c.text)
+                    TextButton({ vm.selectMySpaceFilter(MySpaceFilter.All) }) { Text("전체 보기", color = c.pointText) }
                 }
             }
-            items(state.spaces, key = { it.id }) { space ->
-                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests,
+            if (if (state.mySpaceFilter == MySpaceFilter.PendingRequests) state.pendingCount == 0 else state.mySpaces.isEmpty()) item {
+                Column(Modifier.padding(16.dp, 24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(when (state.mySpaceFilter) {
+                        MySpaceFilter.All -> "아직 등록한 공간이 없어요"
+                        MySpaceFilter.Published -> "공개 중인 공간이 없어요"
+                        MySpaceFilter.InReview -> "검수 중인 공간이 없어요"
+                        MySpaceFilter.PendingRequests -> "대기 중인 신청이 없어요"
+                    }, style = Subhead, color = c.text)
+                    if (state.mySpaceFilter == MySpaceFilter.All) Text("첫 공간을 등록하면 검수 후 창작자에게 공개돼요", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
+                }
+            }
+            if (state.mySpaceFilter == MySpaceFilter.PendingRequests) pendingSpaceItems(state, c, vm)
+            else items(state.mySpaces, key = { it.id }) { space ->
+                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests = { vm.showPendingRequests(space.id) }, onReviews = { vm.openReviews(space.id) },
+                    onDetail = { vm.openSpaceDetail(space.id) },
                     enabled = !state.submitting && !state.detailLoading, onEdit = { vm.editSpace(space.id) }, onAction = { vm.askSpaceAction(space.id, it) })
             }
             item {
@@ -286,22 +306,20 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
     }
 
 @Composable
-private fun RowScope.Stat(n: Int, label: String, color: Color, c: DsColors) =
-    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun RowScope.Stat(n: Int, label: String, color: Color, c: DsColors, selected: Boolean, onClick: () -> Unit) =
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (selected) c.pointTint else Color.Transparent)
+        .selectable(selected, role = Role.Tab, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("$n", style = DsType.title, color = color)
         Text(label, style = DsType.captionMedium, color = c.textSub)
     }
 
 @Composable
-private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests: () -> Unit, enabled: Boolean, onEdit: () -> Unit, onAction: (SpaceAction) -> Unit) {
+private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests: () -> Unit, onReviews: () -> Unit, onDetail: () -> Unit, enabled: Boolean, onEdit: () -> Unit, onAction: (SpaceAction) -> Unit) {
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)) {
-        // Photo placeholder gradient from Figma; real photos come from the (unconfirmed) space API.
-        val (from, to, glyph) = if (space.status == SpaceStatus.RevisionRequested) Triple(0xFFE6DAF3, 0xFFAE93D6, R.drawable.provider_ph_picture)
-            else Triple(0xFFF7D9C2, 0xFFE7A47C, R.drawable.provider_ph_store)
-        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.linearGradient(listOf(Color(from), Color(to))))) {
-            // Figma Noto Emoji glyph (monochrome), white at 75% (color/on-media-sub); exported as vectors from 703:13862 / 703:13882.
-            Image(painterResource(glyph), null, Modifier.align(Alignment.Center), alpha = .75f)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)
+        .clickable(enabled = enabled, role = Role.Button, onClickLabel = "공간 상세 보기", onClick = onDetail)) {
+        DsImage(space.thumbnailUrl, Modifier.fillMaxWidth().height(150.dp), contentDescription = "${space.name} 대표 사진") {
             Box(Modifier.padding(12.dp)) {
                 when (val status = space.status) {
                     SpaceStatus.Published -> Pill(status.label, c.surface, c.success)
@@ -312,13 +330,14 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
         Column(Modifier.padding(16.dp, 14.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(space.name, style = Subhead, color = c.text)
             Text(space.summary, style = DsType.caption, color = c.textSub)
+            if (space.status == SpaceStatus.PendingReview) Text("관리자가 공간 정보와 제공 권한 증빙을 검수하고 있어요", style = DsType.caption, color = c.textSub)
             Spacer(Modifier.height(8.dp))
             if (SpaceAction.Resubmit.allowedFrom(space.status)) {
                 if (space.fixReason != null) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.pointTint).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(R.drawable.provider_ic_alert, 16)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("보완 요청 사유", style = CaptionBold, color = c.warning)
+                            Text(if (space.status == SpaceStatus.OnHold) "검수 보류 사유" else "보완 요청 사유", style = CaptionBold, color = c.warning)
                             Text(space.fixReason, style = DsType.captionMedium, color = c.text)
                         }
                     }
@@ -342,6 +361,7 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
             }
             if (space.status == SpaceStatus.Published || space.status == SpaceStatus.Paused) {
                 val action = if (space.status == SpaceStatus.Published) SpaceAction.Pause else SpaceAction.Resume
+                Btn("이 공간 받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled, onClick = onReviews)
                 Btn(action.label, c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled) { onAction(action) }
             }
         }
@@ -354,31 +374,48 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
 private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, vm: ProviderViewModel, isRoot: Boolean) = Column {
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
     TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
+    // Rows of a one-space view were read with the server's spaceId filter (ProviderViewModel.showPendingRequests); this only selects them.
+    val scoped = state.requests.forSpace(s.spaceId)
+    s.spaceId?.let { id ->
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${state.spaces.firstOrNull { it.id == id }?.name ?: "선택한 공간"}의 신청만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+            TextButton(vm::showAllSpaceRequests) { Text("전체 공간 보기", color = c.pointText) }
+        }
+    }
     Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RequestStatus.tabs.forEach { tab ->
             val sel = tab == s.tab
             Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
                 Text(
-                    "${tab.tabLabel} ${state.requests.count { it.status == tab }}", style = if (sel) CaptionBold else DsType.captionMedium,
+                    "${tab.tabLabel} ${scoped.count { it.status == tab }}", style = if (sel) CaptionBold else DsType.captionMedium,
                     color = if (sel) c.bg else c.textSub,
                     modifier = Modifier.clip(PillShape).background(if (sel) c.text else c.surface).padding(14.dp, 8.dp),
                 )
             }
         }
     }
-    val list = state.requests.filter { it.status == s.tab }
+    val list = scoped.filter { it.status == s.tab }
     StateBox(state, c, vm) {
         if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
         else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
             items(list, key = { it.id }) { r ->
                 Row(
                     Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
-                        .clickable(enabled = r.status == RequestStatus.Pending) { vm.open(ProviderScreen.Review(r.id)) }.padding(16.dp),
+                        .clickable { vm.open(ProviderScreen.Review(r.id)) }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${r.applicant} · 창작자", style = LabelBold, color = c.text)
                         Text("${state.spaces.firstOrNull { it.id == r.spaceId }?.name.orEmpty()} · ${r.period()}", style = DsType.caption, color = c.textSub)
+                        if (r.status == RequestStatus.Pending && r.negotiating) {
+                            val badgeText = when (r.negotiation) {
+                                Negotiation.WaitingForApplicant -> "상대 답변 대기 중"
+                                Negotiation.WaitingForProvider -> "제안 답변 필요"
+                                else -> "가격 협의 중"
+                            }
+                            Text(badgeText, style = CaptionBold, color = c.warning)
+                        }
                     }
                     Text("${won.format(r.agreedPrice)}원", style = LabelBold, color = c.text)
                 }
@@ -413,12 +450,31 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                     Text("${r.applicant} · 창작자", style = DsType.heading, color = c.text)
                     Text(r.activity, style = DsType.caption, color = c.textSub)
                 }
-                if (r.negotiating) Pill("가격 협의 중", c.pointTint, c.pointText) else Pill("신규 접수", c.pointTint, c.pointText)
+                when (r.status) {
+                    RequestStatus.Pending -> when (r.negotiation) {
+                        Negotiation.WaitingForApplicant -> Pill("상대 답변 대기 중", c.pointTint, c.warning)
+                        Negotiation.WaitingForProvider -> Pill("가격 협의 중", c.pointTint, c.pointText)
+                        Negotiation.Unknown -> Pill("가격 협의 확인 중", c.pointTint, c.warning)
+                        Negotiation.Settled -> Pill("신규 접수", c.pointTint, c.pointText)
+                    }
+                    RequestStatus.Approved -> Pill("예약 확정", c.pointTint, c.pointText)
+                    RequestStatus.Closed -> Pill("자동 마감", c.surfaceRaised, c.textSub)
+                    RequestStatus.Rejected -> Pill("거절", c.surfaceRaised, c.danger)
+                    RequestStatus.Cancelled -> Pill("신청 취소", c.surfaceRaised, c.textSub)
+                }
             }
             Column(Modifier.padding(16.dp, 0.dp, 16.dp, 24.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 KV("공간", state.spaces.firstOrNull { it.id == r.spaceId }?.name.orEmpty(), c)
                 KV("희망 기간", "${r.start.format(ymd)} ~ ${md.format(r.end)} (${r.end.toEpochDay() - r.start.toEpochDay() + 1}일)", c)
+                r.activityType?.takeIf { it.isNotBlank() }?.let { code ->
+                    val label = state.options?.activityTypes?.firstOrNull { it.code == code }?.label ?: code
+                    KV("활동 종류", label, c)
+                }
+                r.headcount?.let { KV("예상 인원", "${it}명", c) }
+                r.listDailyPrice?.let { KV("1일 이용료", "${won.format(it)}원", c) }
+                r.listTotalPrice?.takeIf { it != r.agreedPrice }?.let { KV("정가 합계", "${won.format(it)}원", c) }
+                r.createdAt?.take(10)?.takeIf { it.isNotBlank() }?.let { KV("신청일", it, c) }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Text(if (r.negotiating) "현재 협의 금액" else "최종 합의 금액", style = CaptionBold, color = c.text)
@@ -430,6 +486,7 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
             // (values tuned against the 360dp overlay in design-qa/compare).
             Column(Modifier.padding(16.dp, 17.dp, 16.dp, 24.dp)) {
                 var expanded by rememberSaveable { mutableStateOf(false) }
+                val plan = r.plan ?: state.reviewPlan
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("활동 계획서", style = DsType.heading, color = c.text, modifier = Modifier.weight(1f))
                     Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
@@ -438,8 +495,8 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                val plan = r.plan ?: state.reviewPlan
                 when {
+                    plan != null && plan.isBlank() -> Text("작성된 활동 계획서가 없어요", style = DsType.caption, color = c.textSub)
                     plan != null -> Text(plan, style = t(13, 18), color = c.text, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("활동 계획서를 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
@@ -449,51 +506,83 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                 }
             }
             Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
-            Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("승인 전 확인", style = DsType.heading, color = c.text)
-                when (r.negotiation) {
-                    Negotiation.Settled -> Unit
-                    Negotiation.WaitingForProvider -> OfferSection(state, c, vm)
-                    Negotiation.WaitingForApplicant -> Text("보낸 제안에 신청자의 답을 기다리고 있어요. 답이 오면 승인할 수 있어요", style = LabelBold, color = c.warning)
-                    Negotiation.Unknown -> Text("가격 협의 상태를 확인하지 못해 승인할 수 없어요", style = LabelBold, color = c.warning)
+            if (r.offers.isNotEmpty()) {
+                Column(Modifier.padding(16.dp, 24.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("가격 제안 내역", style = DsType.heading, color = c.text, modifier = Modifier.semantics { heading() })
+                    OfferHistory(r.offers.historyRows(), c)
                 }
-                if (blockedBy != null) Text("${blockedBy.applicant} 님의 확정 예약(${blockedBy.period()})과 겹쳐 승인할 수 없어요", style = LabelBold, color = c.danger)
-                else if (conflicts.isEmpty()) Text("겹치는 신청이 없어요", style = DsType.caption, color = c.success)
-                else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.pointTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(R.drawable.provider_ic_alert, 18)
-                        Text("승인하면 겹치는 신청 ${conflicts.size}건이 자동 마감돼요", style = LabelBold, color = c.warning)
-                    }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg.copy(alpha = .7f))) {
-                        conflicts.forEachIndexed { i, (o, overlap) ->
-                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("${o.applicant} · 창작자", style = CaptionBold, color = c.text)
-                                    Text(o.period(), style = DsType.caption, color = c.textSub)
-                                }
-                                Pill(overlap.label, c.pointTint, c.warning)
+                Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
+            }
+            if (r.status == RequestStatus.Pending) {
+                Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("승인 전 확인", style = DsType.heading, color = c.text)
+                    when (r.negotiation) {
+                        Negotiation.Settled -> Unit
+                        Negotiation.WaitingForProvider -> OfferSection(state, c, vm)
+                        Negotiation.WaitingForApplicant -> {
+                            Text("상대 답변 대기 중", style = LabelBold, color = c.warning)
+                            Text("보낸 제안에 신청자의 답을 기다리고 있어요. 답이 오면 승인할 수 있어요", style = DsType.caption, color = c.textSub)
+                            state.sentOfferAmount?.let {
+                                KV("보낸 제안 금액", "${won.format(it)}원", c)
                             }
                         }
+                        Negotiation.Unknown -> Text("가격 협의 상태를 확인하지 못해 승인할 수 없어요", style = LabelBold, color = c.warning)
                     }
-                    // CLOSED, not CANCELLED: the server closes these; whether and how applicants are told is not in this slice.
-                    Text("일부만 겹쳐도 마감돼요. 신청자는 남은 날짜를 확인해 다시 신청할 수 있어요.", style = DsType.caption, color = c.warning)
+                    if (blockedBy != null) Text("${blockedBy.applicant} 님의 확정 예약(${blockedBy.period()})과 겹쳐 승인할 수 없어요", style = LabelBold, color = c.danger)
+                    else if (conflicts.isEmpty()) Text("겹치는 신청이 없어요", style = DsType.caption, color = c.success)
+                    else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.pointTint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(R.drawable.provider_ic_alert, 18)
+                            Text("승인하면 겹치는 신청 ${conflicts.size}건이 자동 마감돼요", style = LabelBold, color = c.warning)
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg.copy(alpha = .7f))) {
+                            conflicts.forEachIndexed { i, (o, overlap) ->
+                                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${o.applicant} · 창작자", style = CaptionBold, color = c.text)
+                                        Text(o.period(), style = DsType.caption, color = c.textSub)
+                                    }
+                                    Pill(overlap.label, c.pointTint, c.warning)
+                                }
+                            }
+                        }
+                        // CLOSED, not CANCELLED: the server closes these; whether and how applicants are told is not in this slice.
+                        Text("일부만 겹쳐도 마감돼요. 신청자는 남은 날짜를 확인해 다시 신청할 수 있어요.", style = DsType.caption, color = c.warning)
+                    }
                 }
+            } else {
+                Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("처리 상태", style = DsType.heading, color = c.text)
+                    val (statusText, statusColor) = when (r.status) {
+                        RequestStatus.Approved -> "예약이 확정된 신청이에요" to c.success
+                        RequestStatus.Closed -> "다른 신청이 확정되어 자동 마감된 신청이에요" to c.textSub
+                        RequestStatus.Rejected -> "거절한 신청이에요" to c.danger
+                        RequestStatus.Cancelled -> "신청자가 취소한 신청이에요" to c.textSub
+                        RequestStatus.Pending -> "" to c.textSub
+                    }
+                    Text(statusText, style = LabelBold, color = statusColor)
+                    r.statusReason?.takeIf { it.isNotBlank() }?.let { KV("사유", it, c) }
+                    r.decidedAt?.take(10)?.takeIf { it.isNotBlank() }?.let { KV("처리일", it, c) }
+                }
+                Spacer(Modifier.navigationBarsPadding())
             }
         }
-        Row(Modifier.fillMaxWidth().background(c.surfaceRaised).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-            .navigationBarsPadding().padding(16.dp, 12.dp, 16.dp, 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The provider's turn to answer an offer: the answer buttons replace 승인하기 (disabled until agreed) so they show without scrolling.
-            val answering = r.negotiation == Negotiation.WaitingForProvider
-            Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (answering) 80.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
-            if (answering) {
-                val offer = state.offerToAnswer
-                Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
-                Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                    BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { vm.askAcceptOffer() }
-            } else Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                BodyBold, enabled = !state.submitting && blockedBy == null && !r.negotiating) { vm.askApprove() }
+        if (r.status == RequestStatus.Pending) {
+            Row(Modifier.fillMaxWidth().background(c.surfaceRaised).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+                .navigationBarsPadding().padding(16.dp, 12.dp, 16.dp, 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The provider's turn to answer an offer: the answer buttons replace 승인하기 (disabled until agreed) so they show without scrolling.
+                val answering = r.negotiation == Negotiation.WaitingForProvider
+                Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (answering) 80.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
+                if (answering) {
+                    val offer = state.offerToAnswer
+                    Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
+                    Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
+                        BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { vm.askAcceptOffer() }
+                } else Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
+                    BodyBold, enabled = !state.submitting && blockedBy == null && !r.negotiating) { vm.askApprove() }
+            }
         }
     }
     // Figma "HOST 신청 승인 확인"; M3 dialog supplies the scrim + tap-outside dismiss. Confirm buttons call the guarded VM actions directly.
@@ -559,6 +648,23 @@ private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewMo
             Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
         }
         else -> Text("제안 금액을 불러오고 있어요", style = DsType.caption, color = c.textSub)
+    }
+}
+
+/** Oldest first. The provider's own offers are tinted, the applicant's are grey, like the creator's history. */
+@Composable
+private fun OfferHistory(rows: List<OfferRow>, c: DsColors) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    rows.forEach { r ->
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (r.fromProvider == true) c.pointTint else c.surface)
+            .padding(14.dp, 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(r.who, style = CaptionBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (r.accepted) Text("합의", style = CaptionBold, color = c.pointText)
+                Text(r.at, Modifier.weight(1f), style = DsType.caption, color = c.textSub, maxLines = 1)
+                Text(r.amount, style = BodyBold, color = c.text)
+            }
+            if (r.message.isNotBlank()) Text(r.message, style = DsType.caption, color = c.textSub)
+        }
     }
 }
 
@@ -664,7 +770,8 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                         Summary("빌려주는 비품", d.equipment.takeIf { it.isNotEmpty() }?.joinToString(" · ") { "${it.name.trim()} ${countText(it.quantity)}개" } ?: "없음", c)
                         Summary("가격 협의", if (d.negotiable) "협의 가능" else "정가로만 신청", c)
                         Summary("기본 요금 · 일정", "${d.pricePerDay.toIntOrNull()?.let(won::format) ?: "-"}원/일 · 이용 가능 날짜 ${d.availableDates.size}일", c)
-                        Summary("첨부 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 전", c)
+                        state.detail?.let { Summary("저장된 첨부 자료", "제공 권한 증빙 ${it.proofs.size}건 · 현장 사진 ${it.photos.size}장", c) }
+                        Summary("추가할 첨부 자료", "제공 권한 증빙 ${if (d.proof != null) 1 else 0}건 · 현장 사진 ${d.photos.size}장 · 업로드 전", c)
                     }
                     Text(if (state.serverBacked) "공간 정보를 저장한 뒤 사진·증빙을 차례로 업로드해요. 관리자가 검수 상태를 결정해요." else "검수 요청은 이 기기 안에서만 모의로 처리돼요.", style = DsType.caption, color = c.textSub)
                     if (state.attachmentBusy) Text("선택한 파일을 확인하고 있어요", style = DsType.caption, color = c.textSub)

@@ -1,0 +1,56 @@
+package com.dasisiheung.android
+
+import com.dasisiheung.android.core.data.common.*
+import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
+import com.dasisiheung.android.core.data.remote.InquiryResponse
+import com.dasisiheung.android.feature.provider.FakeProviderRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class GeneralPushLoaderTest {
+    private val session = object : AuthenticatedSession {
+        override val snapshot = MutableStateFlow(SessionSnapshot(AccountRole.CREATOR, 1))
+        override suspend fun signOut(expected: SessionSnapshot): SignOutOutcome {
+            snapshot.value = SessionSnapshot(null, expected.scope + 1); return SignOutOutcome.Done
+        }
+    }
+    private var lookup: suspend (Long) -> InquiryResponse? = { InquiryResponse(id = it, status = "ANSWERED") }
+    private var reads = 0
+    private val support = object : SupportRepository by PendingSupportRepository() {
+        override suspend fun inquiry(id: Long): InquiryResponse? { reads++; return lookup(id) }
+    }
+    private val loader = GeneralPushLoader(session, support, FakeApplicationRepository(), ProviderRepositories { FakeProviderRepository(0) })
+
+    @Test fun delayedInquiryAfterLogoutOrDeniedForOtherAccountIsDropped() = runBlocking {
+        session.signOut(session.snapshot.value)
+        assertNull(loader.load("INQUIRY_ANSWERED", null, "12")); assertEquals(0, reads)
+        session.snapshot.value = SessionSnapshot(AccountRole.CREATOR, 3)
+        lookup = { null }; assertNull(loader.load("INQUIRY_ANSWERED", null, "12"))
+        lookup = { throw IllegalStateException("403") }; assertNull(loader.load("INQUIRY_ANSWERED", null, "12"))
+    }
+
+    @Test fun accountChangeWhileLookingUpEntityIsDropped() = runBlocking {
+        lookup = { session.snapshot.value = SessionSnapshot(AccountRole.PROVIDER, 2); InquiryResponse(id = it, status = "ANSWERED") }
+        assertNull(loader.load("INQUIRY_ANSWERED", null, "12"))
+    }
+
+    @Test fun onlyAuthorizedAnsweredInquiryProducesNeutralMessage() = runBlocking {
+        val result = loader.load("INQUIRY_ANSWERED", null, "12")!!
+        assertEquals("문의 답변", result.title); assertNull(result.applicationId)
+        assertTrue(loader.current(result.identity))
+        session.snapshot.value = SessionSnapshot(AccountRole.PROVIDER, 2)
+        assertFalse(loader.current(result.identity))
+        lookup = { InquiryResponse(id = it, status = "WAITING") }
+        assertNull(loader.load("INQUIRY_ANSWERED", null, "12"))
+        assertNull(loader.load("OTHER", null, null))
+        assertNull(loader.load("INQUIRY_ANSWERED", null, "../12"))
+    }
+
+    @Test fun cancellationPropagates() = runBlocking {
+        lookup = { throw CancellationException() }
+        try { loader.load("INQUIRY_ANSWERED", null, "12"); fail("expected cancellation") } catch (_: CancellationException) { }
+    }
+}

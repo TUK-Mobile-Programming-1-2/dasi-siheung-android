@@ -326,4 +326,20 @@ class ProviderNegotiationTest {
         assertNull(offerAmountError("1", 100)); assertNull(offerAmountError("100", 100)); assertNull(offerAmountError("100", null))
         for (bad in listOf("", "0", "-1", "101", "1.5", "99999999999")) assertNotNull(bad, offerAmountError(bad, 100))
     }
+
+    @Test fun sentOfferAmountDropsOldAmountOnTurnChangeAndWaitsForDetail() = runTest(dispatcher) {
+        val repo = repo(Negotiation.WaitingForProvider)
+        val vm = opened(repo)
+        assertEquals(90_000, vm.state.value.offerToAnswer?.pendingAmount)
+        assertNull(vm.state.value.sentOfferAmount)
+        // Another device sends a counter-offer; list refresh sees WAITING_APPLICANT with no amount yet.
+        repo.inner.requests = listOf(row(Negotiation.WaitingForApplicant, 95_000))
+        repo.detailGate = CompletableDeferred()
+        vm.retryRequests(); runCurrent()
+        assertEquals(Negotiation.WaitingForApplicant, vm.request.negotiation)
+        assertNull(vm.request.pendingOfferAmount)
+        assertNull(vm.state.value.sentOfferAmount)
+        repo.detailGate!!.complete(Unit); repo.detailGate = null; advanceUntilIdle()
+        assertEquals(95_000, vm.state.value.sentOfferAmount)
+    }
 }

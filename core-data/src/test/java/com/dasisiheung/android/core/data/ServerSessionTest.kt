@@ -56,7 +56,7 @@ class ServerSessionTest {
         assertEquals("POST", request.method); assertEquals("/api/v1/auth/login", request.url.encodedPath)
         assertEquals("""{"email":"x@example.com","password":"hello123"}""", request.body?.utf8())
         assertEquals("r1", store.value?.refreshToken); assertEquals("PROVIDER", store.value?.role)
-        assertEquals(SessionSnapshot(AccountRole.PROVIDER, 1), session.snapshot.value)
+        assertEquals(SessionSnapshot(AccountRole.PROVIDER, 1, memberId = 7), session.snapshot.value)
     }
     @Test fun serverUserIsCreatorOnlyInsideTheApp() = runTest {
         respond(200, tokenJson(role = "USER"))

@@ -78,9 +78,26 @@ class MainActivity : ComponentActivity() {
     /** 채팅 알림으로 들어온 대화방 id. 열고 나면 비운다. */
     private var pendingConversation by mutableStateOf<String?>(null)
 
+    /** 신청 알림(제공자의 가격 제안 등)으로 들어온 신청 id. 열고 나면 비운다. */
+    private var pendingApplication by mutableStateOf<String?>(null)
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        pendingConversation = intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        setIntent(intent)
+        val targets = takeNotificationTargets(intent::getStringExtra) { intent.removeExtra(it) }
+        pendingConversation = targets.conversation
+        pendingApplication = targets.application
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PENDING_CHAT, pendingConversation)
+        outState.putString(PENDING_APPLICATION, pendingApplication)
+        super.onSaveInstanceState(outState)
+    }
+
+    private companion object {
+        const val PENDING_CHAT = "pending.notification.chat"
+        const val PENDING_APPLICATION = "pending.notification.application"
     }
 
     /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
@@ -92,9 +109,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        pendingConversation = intent?.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID)
+        val targets = takeNotificationTargets({ intent?.getStringExtra(it) }) { intent?.removeExtra(it) }
+        pendingConversation = if (savedInstanceState == null) targets.conversation else savedInstanceState.getString(PENDING_CHAT)
+        pendingApplication = if (savedInstanceState == null) targets.application else savedInstanceState.getString(PENDING_APPLICATION)
         // 계정이 바뀌면 이전 계정의 알림에서 들어온 대화방은 열지 않는다.
-        lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null } }
+        lifecycleScope.launch { accountCleaner.changed.collect { pendingConversation = null; pendingApplication = null } }
         // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -132,8 +151,8 @@ class MainActivity : ComponentActivity() {
                         splashState.currentState || splashState.targetState -> Unit
                         !restored -> Unit
                         // The guard is the server's role. A debug fixture identity never opens the product host.
-                        identity.role != null && !auth.isDemo -> key(identity.scope) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge) { toLogin ->
-                            CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge)
+                        identity.role != null && identity.memberId != null && !auth.isDemo -> key(signedInGraphKey(identity)) { SignedInHost(identity, providerRepositories, ::rememberRole, ::finish, pendingConversation, { pendingConversation = null }, unreadBadge, pendingApplication, { pendingApplication = null }) { toLogin ->
+                            CreatorApp(toLogin, activityTabSelector, searchConditions, pendingConversation, { pendingConversation = null }, unreadBadge, pendingApplication, { pendingApplication = null })
                         } }
                         else -> when (val s = startup) {
                             StartupRole.Loading -> Unit
@@ -166,8 +185,8 @@ internal object Routes {
  * ponytail: no tab bar or USR-01 yet (owned by other modules); they replace the toast when they join this graph.
  */
 @Composable
-private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, pendingConversation: String?, onPendingOpened: () -> Unit, unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
-    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit, pendingConversation, onPendingOpened, unreadBadge)
+private fun SignedInHost(identity: SessionSnapshot, repositories: ProviderRepositories, toLogin: (AccountRole?) -> Unit, onExit: () -> Unit, pendingConversation: String?, onPendingOpened: () -> Unit, unreadBadge: com.dasisiheung.android.core.data.remote.UnreadBadge, pendingApplication: String?, onApplicationOpened: () -> Unit, creator: @Composable ((AccountRole?) -> Unit) -> Unit) {
+    if (identity.role == AccountRole.PROVIDER) return ProviderSignedInHost(identity, repositories, toLogin, onExit, pendingConversation, onPendingOpened, unreadBadge, pendingApplication, onApplicationOpened)
     if (identity.role == AccountRole.CREATOR) return creator(toLogin)
     val nav = rememberNavController()
     val context = LocalContext.current

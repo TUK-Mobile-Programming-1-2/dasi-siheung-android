@@ -46,3 +46,52 @@ Required contracts for USR-02:
 2. Space Preview BottomSheet Details (or embedded in list item):
    - spaceId, name, photo URLs (up to 5), activity tags, rating, review count, address, area, capacity, rental fee, verified status.
 Local client implementation will proceed with explicit fake/mock fixtures until endpoints are published in Swagger.
+
+## 2026-11-14 — Counter-offer notification & chat delivery (Issue #91)
+
+Owner: provider session. Per GitHub Issue #91, when a space provider (or applicant) submits a counter-offer via `POST /api/v1/applications/{applicationId}/offers`:
+1. Confirm whether the backend sends a push notification and in-app notification inbox entry to the counterpart (`APPLICANT` or `PROVIDER`) with the `applicationId` deep-link target.
+2. Confirm whether the backend posts a system/offer message to the corresponding 1:1 conversation (`conversationId`), if one exists.
+These are local proposals only; no backend repo modification or GitHub issue was created.
+
+## 2026-11-14 — 1:1 inquiry API (Issue #89)
+
+Owner: provider session (Claude). Checked docs/openapi3.yaml and backend default branch (5b3b234, 2026-11-13): no inquiry endpoint exists. The app's
+inquiry send goes to `PendingSupportRepository` and now tells the user the feature is not ready instead of "try again".
+Requested contract (creator and provider share one screen and one repository):
+1. Create inquiry: title/body, category (`InquiryTypes` in the app), up to 3 image attachments; returns id and createdAt.
+2. My inquiries: paged list with status (waiting/answered), answer text and answeredAt.
+Local proposal only; no backend repository change or GitHub issue was created (policy: external repositories are read-only).
+
+## 2026-11-16 — Shared photo viewer and offer history (Issues #96, #97)
+
+Owner: provider session (Claude). Creator code (feature-explore) is Kim Yeji's, so it was not edited.
+1. `PhotoViewerDialog` is `internal` to feature-explore and `DsOfferHistory` lives only on origin/integration (859394e), so the provider
+   has its own `ProviderPhotoViewer` and `OfferHistory`/`historyRows`. Proposal for the owner: move the viewer and the offer-history
+   list into core-ui (public) and let both sides use them; the provider copies can then be deleted.
+2. Corrected against the new 2026-11-16 OpenAPI: both `GET /api/v1/provider/applications` and
+   `GET /api/v1/provider/reviews` already accept optional `spaceId`. Provider now passes it on every scoped page,
+   including review chip selection and pinned card/detail entry; local filtering is only a defensive check.
+   Explicit all-spaces reset omits `spaceId`; no new backend API is requested.
+Local proposals only; no external repository or GitHub issue was changed.
+
+## 2026-11-16 — #91 creator side wired; push payload the app expects
+Owner: user session. Live spec (`/v3/api-docs`, 80 paths) still has only `POST /applications/{id}/offers` and `POST /applications/{id}/offers/accept` for negotiation: there is **no reject-offer endpoint** (the creator can accept or counter-offer) and no inquiry (#89) or notification-inbox endpoint.
+The creator application detail now shows `offers` + `negotiationStatus`, accept, and counter-offer. For the push on a provider counter-offer the app opens the application when the FCM `data` carries `applicationId` (notification tap or foreground). Please confirm the backend sends `data.applicationId` (and `type`, e.g. `APPLICATION_OFFER`) on that push; otherwise the tap only opens the app.
+
+
+## 2026-11-16 — Delayed chat push account isolation (Sol F1, P1)
+
+Owner: common coordinator proposal; affected data-only push code was inherited from Kim Yeji commit 1980325 and is not modified here. Static review of `app/src/main/java/com/dasisiheung/android/DasiMessagingService.kt:89-98` found that a cached thread skips conversation authorization, and failed conversation/message reads still fall back to push sender/content when publishing. A delayed account A push after logout or sign-in as B can therefore publish A text without current-account access. This is a code-path finding, not a device reproduction or backend authorization bypass.
+
+Please coordinate ownership for an Android repair requiring current authenticated identity, successful conversation access and unchanged identity immediately before publication, including identity-scoped cached threads. Drop unauthorized/unresolvable pushes without sensitive payload fallback. Add delayed-push/logout/account-switch and cached-thread regression coverage; obtain Argon security acceptance. Prior instruction prohibits common rewriting this inherited implementation, so no source edits were made. No recipient field or new server endpoint is assumed. Evidence: `reports/common-openapi-20261116/sol-review.md` F1; no external message, issue, repository or session modification performed.
+
+
+### 2026-11-16 follow-up — single-GPT common repair completed locally
+
+The user subsequently requested a single GPT to handle the work. After guarded-stopping the old common writer, GPT repaired the shared app delayed-push authorization/cache path and F2-F4 in common; no creator/user screen or ServerBlockList change. The earlier F1 ownership-blocked proposal is superseded by this task-specific assignment. #89 now uses the new checked-in OpenAPI create/list/detail/photo contracts (old “no inquiry endpoint” records above are historical, not current contract status). Final JVM/build/lint evidence: `reports/common-openapi-20261116/completion.md`. Live backend/FCM/device behavior is still unverified. No backend change, new API assumption or remote comment/publication was made.
+
+
+## 2026-11-16 — Data-only FCM for account-specific notifications
+
+For chat, application and inquiry notifications, please deliver data-only messages with a type and the existing entity ID, without a notification title/body block. Android can then check the current signed-in account and authorize the referenced entity before presenting a neutral notification. Background notification blocks may be rendered by the operating system without invoking the Android service, so client-side checks alone cannot protect those payloads after an account switch. The client does not assume a new field or endpoint. Local proposal only; no backend or external message was changed.

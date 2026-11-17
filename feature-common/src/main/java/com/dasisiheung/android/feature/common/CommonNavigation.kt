@@ -59,6 +59,7 @@ object CommonRoutes {
 object ReportKinds {
     const val SPACE = "space"
     const val POST = "post"
+    const val COMMENT = "comment"
     const val CHAT = "chat"
     const val USER = "user"
 }
@@ -86,6 +87,8 @@ data class CommonNavigator(
     val openConversation: ((String) -> Unit)? = null,
     val openChatSearch: (() -> Unit)? = null,
     val openApplicationDetail: ((String) -> Unit)? = null,
+    /** 대화방 위쪽 공간 배너 → 공간 상세. null이면 배너를 누를 수 없다. */
+    val openSpace: ((spaceId: String) -> Unit)? = null,
 )
 
 /** 02 공통 화면 전체를 그래프에 넣는다. 창작자·제공자 호스트가 같이 쓴다. */
@@ -122,6 +125,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
             actions = ChatRoomActions(
                 onBack = back,
                 onReport = { kind, id, title -> nav.openReport(kind, id, title) },
+                onOpenSpace = out.openSpace,
             ),
         )
     }

@@ -89,6 +89,9 @@ interface DasiApi {
     @GET("api/v1/conversations")
     suspend fun conversations(@Query("page") page: Int = 0, @Query("size") size: Int = 50): ApiResult<PageDto<ConversationDto>>
 
+    /** 대화 한 건(대화방 5초 폴링용): 상대 읽음 위치·차단 여부를 목록 전체 없이 받는다. 참여자가 아니면 403. */
+    @GET("api/v1/conversations/{id}") suspend fun conversation(@Path("id") id: Long): ApiResult<ConversationDto>
+
     @POST("api/v1/spaces/{spaceId}/conversations") suspend fun openConversation(@Path("spaceId") spaceId: Long): ApiResult<ConversationDto>
 
     @GET("api/v1/conversations/{id}/messages")
@@ -127,6 +130,15 @@ interface DasiApi {
     @DELETE("api/v1/community/posts/{id}/photos/{photoId}") suspend fun deletePostPhoto(@Path("id") id: Long, @Path("photoId") photoId: Long): VoidResult
 
     @POST("api/v1/community/posts/{id}/comments") suspend fun writeComment(@Path("id") id: Long, @Body body: CommentRequest): ApiResult<CommentDto>
+    /** 내 댓글만 고칠 수 있다(남의 댓글은 403 NOT_COMMENT_AUTHOR). */
+    @PATCH("api/v1/community/comments/{commentId}") suspend fun editComment(@Path("commentId") commentId: Long, @Body body: CommentRequest): ApiResult<CommentDto>
+
+    // ───── 차단 ─────
+    /** 이미 차단했어도 200. */
+    @PUT("api/v1/members/me/blocks/{memberId}") suspend fun block(@Path("memberId") memberId: Long): ApiResult<BlockedMemberDto>
+    /** 차단하지 않았어도 200. */
+    @DELETE("api/v1/members/me/blocks/{memberId}") suspend fun unblock(@Path("memberId") memberId: Long): VoidResult
+    @GET("api/v1/members/me/blocks") suspend fun blocks(@Query("page") page: Int = 0, @Query("size") size: Int = 100): ApiResult<PageDto<BlockedMemberDto>>
 
     // ───── 신고 ─────
     @Multipart

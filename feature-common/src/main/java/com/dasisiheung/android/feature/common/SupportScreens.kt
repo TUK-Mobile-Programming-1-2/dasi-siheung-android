@@ -257,18 +257,51 @@ const val INQUIRY_PHOTO_MAX = 3
 @Composable
 fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewModel()) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    val photos = remember { mutableStateListOf<String>() }
+    val pending by viewModel.pending.collectAsStateWithLifecycle()
+    var photos by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(INQUIRY_PHOTO_MAX)) { uris ->
-        photos.addAll(uris.map { it.toString() }.take(INQUIRY_PHOTO_MAX - photos.size))
+        if (pending == null && !busy) {
+            val selected = uris.filter { it.toString() !in photos }.take(INQUIRY_PHOTO_MAX - photos.size).map { uri ->
+                try { resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                catch (_: SecurityException) { /* Temporary picker grant still permits this submission. */ }
+                uri.toString()
+            }
+            photos = (photos + selected).distinct().take(INQUIRY_PHOTO_MAX)
+        }
     }
     InquiryContent(
         busy = busy,
-        photos = photos,
+        photos = pending?.uris ?: photos,
+        submitted = pending != null,
+        submittedType = pending?.type,
+        submittedContent = pending?.content,
         onBack = onBack,
-        onAddPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        onRemovePhoto = { uri -> photos.remove(uri) },
+        onAddPhoto = { if (!busy && pending == null) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRemovePhoto = { uri -> if (!busy && pending == null) {
+            try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            catch (_: SecurityException) { }
+            photos = photos.filterNot { it == uri }
+        } },
         onSend = { type, content, onSent, onFailed ->
-            viewModel.send(type, content, photos.size, onSent = { photos.clear(); onSent() }, onFailed = onFailed)
+            val submittedPhotos = pending?.uris ?: photos.toList()
+            viewModel.send(type, content, photos, onSent = {
+                submittedPhotos.forEach { uri ->
+                    try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    catch (_: SecurityException) { }
+                }
+                photos = emptyList(); onSent()
+            }, onFailed = onFailed)
+        },
+        onFinishAcceptedInquiry = { onDone ->
+            val submittedPhotos = pending?.uris.orEmpty()
+            viewModel.finishAcceptedInquiry {
+                submittedPhotos.forEach { uri ->
+                    try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    catch (_: SecurityException) { }
+                }
+                photos = emptyList(); onDone()
+            }
         },
     )
 }
@@ -284,11 +317,15 @@ internal fun InquiryContent(
     onBack: () -> Unit,
     onAddPhoto: () -> Unit,
     onRemovePhoto: (String) -> Unit,
-    onSend: (type: String, content: String, onSent: () -> Unit, onFailed: () -> Unit) -> Unit,
+    onSend: (type: String, content: String, onSent: () -> Unit, onFailed: (message: String) -> Unit) -> Unit,
     initialToast: String? = null,
+    submitted: Boolean = false,
+    submittedType: String? = null,
+    submittedContent: String? = null,
+    onFinishAcceptedInquiry: ((onDone: () -> Unit) -> Unit)? = null,
 ) {
-    var type by rememberSaveable { mutableStateOf(InquiryTypes.first()) }
-    var content by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf(submittedType ?: InquiryTypes.first()) }
+    var content by rememberSaveable { mutableStateOf(submittedContent ?: "") }
     var menuOpen by remember { mutableStateOf(false) }
     val toast = rememberToastState(initialToast)
 
@@ -297,11 +334,16 @@ internal fun InquiryContent(
         onBack = onBack,
         toast = toast,
         bottomBar = {
-            DsButton("문의 보내기", enabled = content.isNotBlank() && !busy, onClick = {
-                onSend(type, content,
-                    { content = ""; toast.show("문의를 보냈어요. 답변이 오면 알려 드릴게요") },
-                    { toast.show("문의를 보내지 못했어요. 다시 시도해 주세요") })
-            })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DsButton(if (submitted) "사진 다시 보내기" else "문의 보내기", enabled = (submitted || content.isNotBlank()) && !busy, onClick = {
+                    onSend(type, content,
+                        { content = ""; toast.show("문의를 보냈어요. 답변이 오면 알려 드릴게요") },
+                        { message -> toast.show(message) })
+                })
+                if (submitted && onFinishAcceptedInquiry != null) DsButton("접수된 문의로 마치기", style = DsButtonStyle.Ghost, enabled = !busy, onClick = {
+                    onFinishAcceptedInquiry { content = ""; toast.show("접수된 문의를 확인했어요") }
+                })
+            }
         },
     ) {
         Spacer(Modifier.height(16.dp))
@@ -311,7 +353,7 @@ internal fun InquiryContent(
             Row(
                 Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(DsRadius.sm))
                     .border(1.dp, Ds.colors.lineStrong, RoundedCornerShape(DsRadius.sm))
-                    .dsClickable(onClick = { menuOpen = true }, onClickLabel = "문의 유형 고르기")
+                    .dsClickable(enabled = !submitted && !busy, onClick = { menuOpen = true }, onClickLabel = "문의 유형 고르기")
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -326,6 +368,7 @@ internal fun InquiryContent(
         Spacer(Modifier.height(16.dp))
         DsInputField(
             content, { content = it.take(INQUIRY_MAX) },
+            enabled = !submitted && !busy,
             label = "문의 내용",
             placeholder = "내용을 자세히 적어 주시면 더 빨리 도와드릴 수 있어요. (최대 1,000자)",
             singleLine = false,
@@ -334,7 +377,7 @@ internal fun InquiryContent(
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (photos.size < INQUIRY_PHOTO_MAX) {
+            if (!submitted && photos.size < INQUIRY_PHOTO_MAX) {
                 DashedAddTile(
                     icon = UiR.drawable.ic_camera,
                     label = "사진 ${photos.size}/$INQUIRY_PHOTO_MAX",
@@ -342,9 +385,13 @@ internal fun InquiryContent(
                     onClick = onAddPhoto,
                 )
             }
-            photos.forEach { uri -> PhotoThumb(uri, size = 88, onRemove = { onRemovePhoto(uri) }) }
+            photos.forEach { uri ->
+                if (submitted) com.dasisiheung.android.core.ui.DsImage(uri, Modifier.size(88.dp), contentDescription = "첨부한 사진", corner = DsRadius.sm)
+                else PhotoThumb(uri, size = 88, onRemove = { onRemovePhoto(uri) })
+            }
         }
         Spacer(Modifier.height(16.dp))
+        if (submitted) Text("문의 내용은 접수됐어요. 선택한 사진의 전송을 다시 확인해 주세요.", style = DsType.caption, color = Ds.colors.textSub)
         Text("평일 10:00~18:00에 순서대로 답변해요. 답변이 오면 알림으로 알려 드려요.", style = DsType.caption, color = Ds.colors.textSub)
     }
     SubmittingOverlay(busy)

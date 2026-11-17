@@ -1,0 +1,19 @@
+{
+  "command": "JAVA_HOME=/Applications/Android Studio.app/Contents/jbr/Contents/Home ./gradlew --offline :core-data:testDebugUnitTest --rerun :feature-common:testDebugUnitTest --rerun :app:assembleDebug :app:compileReleaseKotlin",
+  "exitCode": 0,
+  "sourceManifestUnchanged": true,
+  "results": {
+    "core-data": {
+      "tests": 268,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    "feature-common": {
+      "tests": 77,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  }
+}

@@ -49,6 +49,7 @@ class ChatNotifier @Inject constructor(
     private val settings: NotificationSettingsRepository,
     private val badge: UnreadBadge,
     private val center: ChatNotificationCenter,
+    private val identity: com.dasisiheung.android.core.data.common.AuthenticatedSession,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -99,10 +100,11 @@ class ChatNotifier @Inject constructor(
         var baseline = true
         while (scope.isActive) {
             if (shouldPoll()) {
+                val origin = identity.snapshot.value
                 val list = tryOrNull { chat.conversations() }
                 if (list != null) {
                     // 처음 한 번은 지금 상태를 기억만 한다(이미 있던 안읽음으로 알림이 쏟아지지 않게).
-                    if (!baseline) notifyNew(list)
+                    if (!baseline && identity.snapshot.value == origin) notifyNew(list, origin)
                     remember(list)
                     baseline = false
                 }
@@ -119,14 +121,14 @@ class ChatNotifier @Inject constructor(
         list.forEach { seen[it.id] = it.unread to it.lastMessage }
     }
 
-    private suspend fun notifyNew(list: List<Conversation>) {
+    private suspend fun notifyNew(list: List<Conversation>, origin: com.dasisiheung.android.core.data.common.SessionSnapshot) {
         val s = settings.settings.value
         if (foreground || !chatAllowed(s) || !canPost()) return
         list.filter { c ->
             val before = seen[c.id]
             // 안읽은 수가 늘었거나, 읽은 뒤 새 메시지가 와서 마지막 메시지가 바뀐 경우.
             c.unread > 0 && (before == null || c.unread > before.first || c.lastMessage != before.second)
-        }.forEach { post(it) }
+        }.forEach { post(it, origin) }
     }
 
     /** 설정 > 알림에서 푸시·채팅 알림이 켜져 있고, 방해금지 시간이 아닐 때만. */
@@ -143,13 +145,14 @@ class ChatNotifier @Inject constructor(
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** 안 읽은 메시지를 서버에서 불러 알림 하나에 쌓아 보여 준다(못 불러오면 마지막 메시지만). */
-    private suspend fun post(c: Conversation) {
+    private suspend fun post(c: Conversation, origin: com.dasisiheung.android.core.data.common.SessionSnapshot) {
+        if (origin.role == null) return
         val lines = tryOrNull { chat.messages(c.id, size = c.unread.toInt().coerceIn(1, 10)) }.orEmpty()
             .filter { !it.mine }
             .map { ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0, it.senderName?.takeIf { n -> n.isNotBlank() } ?: c.title, it.content) }
             .takeLast(c.unread.coerceAtLeast(1))
             .ifEmpty { listOf(ChatNotificationCenter.Line(0, c.title, c.lastMessage)) }
-        center.replace(c.id, c.title, c.context, lines)
+        center.replace(c.id, c.title, c.context, lines, origin)
     }
 
     private fun createChannel() {
@@ -161,6 +164,8 @@ class ChatNotifier @Inject constructor(
 
     companion object {
         const val EXTRA_CONVERSATION_ID = "conversationId"
+        /** 서버 푸시 data의 신청 번호 키(역제안 도착 등). 알림을 누르면 그 신청 상세를 연다. */
+        const val EXTRA_APPLICATION_ID = "applicationId"
         /** 서버가 채팅 푸시의 `channel_id`로 보내는 값과 같아야 한다. */
         const val CHANNEL_ID = "chat"
         /** 서버 푸시의 `android.notification.tag`("conversation-5")와 같은 규칙. */

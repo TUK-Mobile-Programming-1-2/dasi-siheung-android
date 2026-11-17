@@ -28,6 +28,7 @@ class AccountStateCleaner @Inject constructor(
     private val spaces: SpaceRepository,
     private val applications: ApplicationRepository,
     private val rooms: ChatRoomRepository,
+    private val blocks: com.dasisiheung.android.core.data.remote.ServerBlockList,
     private val searchConditions: SearchConditions,
     private val chatNotifications: ChatNotificationCenter,
 ) {
@@ -48,7 +49,7 @@ class AccountStateCleaner @Inject constructor(
     }
 
     private fun clear() {
-        listOf<Any>(spaces, applications, rooms).forEach { (it as? AccountScoped)?.clearAccountState() }
+        listOf<Any>(spaces, applications, rooms, blocks).forEach { (it as? AccountScoped)?.clearAccountState() }
         searchConditions.reset()
         chatNotifications.clearAll()
         _changed.tryEmit(Unit)

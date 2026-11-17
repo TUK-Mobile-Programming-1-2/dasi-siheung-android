@@ -257,13 +257,78 @@ class CommonViewModelsTest {
         val vm = ChatRoomViewModel(handle, chat, FixtureAuthenticatedSession(AccountRole.PROVIDER))
         advanceUntilIdle()
         assertEquals(1, (vm.messages.value as LoadState.Loaded).data.size)
+        assertEquals(null, readMarked) // Fetching alone is not viewing.
+        vm.visibleMessagesChanged(1L)
         assertEquals(1L, readMarked)
 
         vm.onInput("반가워요")
         vm.send()
         advanceUntilIdle()
         assertEquals(2, (vm.messages.value as LoadState.Loaded).data.size)
+        assertEquals(1L, readMarked)
+        vm.visibleMessagesChanged(2L)
         assertEquals(2L, readMarked)
         assertEquals("", vm.input.value)
+    }
+
+    @Test fun `대화 상대를 차단하면 더 보내지 않고, 저장 실패면 차단되지 않는다`() = runTest(dispatcher) {
+        var blockedId: String? = null
+        var sent = 0
+        var fail = true
+        val chat = object : com.dasisiheung.android.core.data.common.ChatRepository by com.dasisiheung.android.core.data.common.PendingChatRepository() {
+            override suspend fun conversation(id: String) = com.dasisiheung.android.core.data.common.Conversation(
+                "c1", "상대방", "", "", 0, AccountRole.CREATOR, "", "", 0L to 0L, counterpartId = "77")
+            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?) = emptyList<com.dasisiheung.android.core.data.common.ChatMessage>()
+            override suspend fun sendMessage(conversationId: String, content: String) =
+                com.dasisiheung.android.core.data.common.ChatMessage("${++sent}", conversationId, 2L, "나", true, content, "")
+            override suspend fun block(conversation: com.dasisiheung.android.core.data.common.Conversation) {
+                if (fail) throw IllegalStateException("disk")
+                blockedId = conversation.counterpartId
+            }
+        }
+        val vm = ChatRoomViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "c1")), chat, FixtureAuthenticatedSession(AccountRole.PROVIDER))
+        advanceUntilIdle()
+        var done = 0
+        vm.block { done++ }; advanceUntilIdle()
+        assertEquals(0, done); assertEquals(false, vm.conversation.value?.blocked); assertEquals("차단하지 못했어요. 잠시 뒤 다시 시도해 주세요.", vm.error.value)
+
+        fail = false
+        vm.block { done++ }; advanceUntilIdle()
+        assertEquals(1, done); assertEquals("77", blockedId); assertEquals(true, vm.conversation.value?.blocked)
+        vm.onInput("안녕"); vm.send(); advanceUntilIdle()
+        assertEquals(0, sent)
+    }
+
+    @Test fun `폴링은 대화 한 건으로 차단 상태를 맞추고, 차단 거절은 서버 문구를 그대로 보인다`() = runTest(dispatcher) {
+        var blockedOnServer = false
+        val chat = object : com.dasisiheung.android.core.data.common.ChatRepository by com.dasisiheung.android.core.data.common.PendingChatRepository() {
+            override suspend fun conversation(id: String) = Conversation("c1", "상대방", "", "", 0, AccountRole.CREATOR, "", "", 0L to 0L, blocked = blockedOnServer)
+            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?) = emptyList<com.dasisiheung.android.core.data.common.ChatMessage>()
+            override suspend fun markRead(conversationId: String, lastMessageId: Long) = Unit
+            override suspend fun sendMessage(conversationId: String, content: String): com.dasisiheung.android.core.data.common.ChatMessage =
+                throw com.dasisiheung.android.core.data.common.RemoteCallException(com.dasisiheung.android.core.data.ApiResult.Failure(
+                    com.dasisiheung.android.core.data.ApiResult.Kind.SERVER, 403, com.dasisiheung.android.core.data.ApiError("BLOCKED_MEMBER", "메시지를 보낼 수 없는 상대예요.")))
+        }
+        val vm = ChatRoomViewModel(SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "c1")), chat, FixtureAuthenticatedSession(AccountRole.PROVIDER))
+        advanceUntilIdle()
+        assertEquals(false, vm.conversation.value?.blocked)
+
+        vm.onInput("안녕"); vm.send(); advanceUntilIdle()
+        assertEquals("메시지를 보낼 수 없는 상대예요.", vm.error.value)
+        assertEquals("안녕", vm.input.value)
+
+        blockedOnServer = true
+        vm.pollNewMessages(); advanceUntilIdle()
+        assertEquals(true, vm.conversation.value?.blocked)
+        blockedOnServer = false
+        vm.pollNewMessages(); advanceUntilIdle()
+        assertEquals(false, vm.conversation.value?.blocked)
+    }
+
+    @Test fun `차단 이외의 전송 실패는 기본 문구다`() {
+        assertEquals(null, blockedMemberMessage(IllegalStateException("x")))
+        val other = com.dasisiheung.android.core.data.common.RemoteCallException(com.dasisiheung.android.core.data.ApiResult.Failure(
+            com.dasisiheung.android.core.data.ApiResult.Kind.SERVER, 403, com.dasisiheung.android.core.data.ApiError("FORBIDDEN", "권한 없음")))
+        assertEquals(null, blockedMemberMessage(other))
     }
 }

@@ -19,6 +19,8 @@ interface CommunityRepository {
     suspend fun post(id: String): PostDetail?
     /** 댓글 등록. 등록한 댓글을 돌려준다. */
     suspend fun addComment(postId: String, text: String): Comment
+    /** 내 댓글 수정. 고친 댓글을 돌려준다(남의 댓글이면 서버가 403으로 거절한다). */
+    suspend fun editComment(commentId: String, text: String): Comment
     /** 새 글 등록 또는 [PostDraft.editingId] 글 수정. 실패하면 예외를 던지고 작성 내용은 화면에 그대로 남는다. */
     suspend fun submit(draft: PostDraft): Post
     suspend fun delete(postId: String)

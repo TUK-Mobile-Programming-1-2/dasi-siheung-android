@@ -33,6 +33,7 @@ data class Space(
     /** Null: a code this build does not know. The card says so instead of folding it into a known state. */
     val status: SpaceStatus?,
     val fixReason: String? = null,
+    val thumbnailUrl: String? = null,
 ) {
     // Names and reasons are user text; keep them out of logs and crash reports.
     override fun toString() = "Space(id=$id, status=$status)"
@@ -61,6 +62,19 @@ enum class RequestStatus(val serverCode: String, val tabLabel: String) {
 /** Whose answer a price offer waits for. Unknown: a code this build does not know, so nothing is offered and approval stays closed. */
 enum class Negotiation { Settled, WaitingForProvider, WaitingForApplicant, Unknown }
 
+/** One offer entry from the server's application detail; personal text stays out of toString(). */
+data class OfferEntry(
+    val id: String,
+    val proposerSide: String?,
+    val proposerName: String?,
+    val amount: Int?,
+    val message: String?,
+    val createdAt: String? = null,
+    val acceptedAt: String? = null,
+) {
+    override fun toString() = "OfferEntry(id=$id, side=$proposerSide)"
+}
+
 data class SpaceRequest(
     val id: String,
     val spaceId: String,
@@ -82,6 +96,12 @@ data class SpaceRequest(
     /** Detail only: the amount waiting for an answer and the ceiling for an offer. A list row has neither. */
     val pendingOfferAmount: Int? = null,
     val listTotalPrice: Int? = null,
+    val headcount: Int? = null,
+    val activityType: String? = null,
+    val listDailyPrice: Int? = null,
+    val createdAt: String? = null,
+    val decidedAt: String? = null,
+    val offers: List<OfferEntry> = emptyList(),
 ) {
     val negotiating get() = negotiation != Negotiation.Settled
 
@@ -328,8 +348,10 @@ data class ProviderOptions(
     val commercialThemes: List<ProviderChoice>,
 )
 
-/** A photo the server holds. There is no image loader in this module yet, so its public url is not kept. */
-data class ServerPhoto(val id: String, val sortOrder: Int)
+/** Public space photo; private proof links never enter this model. */
+data class ServerPhoto(val id: String, val sortOrder: Int, val url: String? = null) {
+    override fun toString() = "ServerPhoto(id=$id, sortOrder=$sortOrder)"
+}
 
 /** A proof the server holds. Its signed link is a bearer secret and has no viewer here, so it is never mapped. */
 data class ServerProof(val id: String, val typeCode: String?, val name: String?, val sizeBytes: Long) {
@@ -342,6 +364,7 @@ data class SpaceDetail(
     val draft: SpaceDraft,
     val photos: List<ServerPhoto>,
     val proofs: List<ServerProof>,
+    val reviewComment: String? = null,
 ) {
     override fun toString() = "SpaceDetail(id=${draft.spaceId}, status=$status)"
 }
@@ -359,8 +382,17 @@ data class ReceivedReview(
     override fun toString() = "ReceivedReview(id=$id)"
 }
 
+/** Pending rows supplied to the grouped home list; terminal requests never receive a pending-row action. */
+internal fun List<SpaceRequest>.pendingBySpace(): Map<String, List<SpaceRequest>> =
+    filter { it.status == RequestStatus.Pending }.groupBy { it.spaceId }
+
+/** The rows of one space (null: all), as the received-requests screen shows them. */
+fun List<SpaceRequest>.forSpace(spaceId: String?): List<SpaceRequest> = if (spaceId == null) this else filter { it.spaceId == spaceId }
+
 /** The inbox filter, applied to the reviews already read: one space (null: all) and/or only those waiting for a reply. */
-data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false)
+data class ReviewsFilter(val spaceId: String? = null, val unrepliedOnly: Boolean = false,
+    /** Opened from one space (card or detail): that space only, even when it has no review or is the only one with any. */
+    val pinned: Boolean = false)
 
 /**
  * The spaces the inbox can narrow to, as (id, chip label) in list order; a review with no space id is never one.
@@ -375,12 +407,8 @@ fun List<ReceivedReview>.reviewSpaces(): List<Pair<String, String>> {
     return spaces.map { (id, title) -> id to (numbers[id]?.let { "$title ($it)" } ?: title) }
 }
 
-/**
- * The space actually filtered by: one with a chip on screen. A space gone after a reload, or the only one left (its
- * chips are hidden then), counts as all, so no hidden chip ever keeps rows out of the inbox.
- */
-fun List<ReceivedReview>.filteredSpace(filter: ReviewsFilter): String? =
-    filter.spaceId?.let { id -> reviewSpaces().takeIf { s -> s.size > 1 && s.any { it.first == id } }?.let { id } }
+/** A selected space remains explicit even when its latest server result is empty; the screen always offers reset. */
+fun List<ReceivedReview>.filteredSpace(filter: ReviewsFilter): String? = filter.spaceId
 
 fun List<ReceivedReview>.filteredBy(filter: ReviewsFilter): List<ReceivedReview> {
     val space = filteredSpace(filter)
@@ -411,6 +439,8 @@ interface ProviderRepository {
     val sessionEnded: Flow<Unit> get() = emptyFlow()
     suspend fun spaces(): List<Space>
     suspend fun requests(): List<SpaceRequest>
+    /** Only [spaceId]'s requests. A server-backed repository sends the server's spaceId filter and pages the scoped result. */
+    suspend fun requestsOf(spaceId: String): List<SpaceRequest> = requests().filter { it.spaceId == spaceId }
     /** One request with its plan. */
     suspend fun request(id: String): SpaceRequest
     /**
@@ -447,6 +477,8 @@ interface ProviderRepository {
     suspend fun deleteProof(id: String, proofId: String)
     /** Until deployed, the inbox reports unavailable rather than an empty successful list. */
     suspend fun reviews(): List<ReceivedReview> = throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
+    /** Only [spaceId]'s reviews; same rule as [requestsOf]. */
+    suspend fun reviewsOf(spaceId: String): List<ReceivedReview> = reviews().filter { it.spaceId == spaceId }
     /** Sending again replaces the reply. */
     suspend fun replyToReview(reviewId: String, content: String): ReviewReply
     /** Reviews still waiting for a reply, for the home badge; null when the count is not available. */

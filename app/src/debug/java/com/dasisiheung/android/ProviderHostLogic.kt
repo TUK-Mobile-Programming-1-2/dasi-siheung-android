@@ -190,6 +190,7 @@ internal fun providerNavigator(
     openConversation = null,
     openChatSearch = null,
     openApplicationDetail = { id -> guard.run(id, exits.openApplicationDetail) },
+    openSpace = exits.openSpace?.let { open -> { id -> guard.run(id, open) } },
 )
 
 /** Stable per-process id so an ownership token saved before process death is never matched against a new process. */
@@ -214,7 +215,7 @@ internal class PreviewOwnership(private val session: FixtureAuthenticatedSession
     fun savedScope(): Long? = owned?.scope
 
     fun restore(savedScope: Long?, savedEpoch: Long?, currentEpoch: Long = ProcessEpoch.id) {
-        owned = if (savedScope != null && savedEpoch == currentEpoch) SessionSnapshot(AccountRole.PROVIDER, savedScope) else null
+        owned = if (savedScope != null && savedEpoch == currentEpoch) SessionSnapshot(AccountRole.PROVIDER, savedScope, memberId = 1L) else null
     }
 
     /** On finish: signs out only the owned identity. Stale (replaced by a newer one, or already signed out) changes nothing. */

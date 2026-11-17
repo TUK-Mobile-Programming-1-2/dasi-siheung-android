@@ -14,6 +14,7 @@ import com.dasisiheung.android.core.data.ProviderSpaceSummaryResponse
 import com.dasisiheung.android.core.data.ProviderUpload
 import com.dasisiheung.android.core.data.RejectApplicationRequest
 import com.dasisiheung.android.core.data.SpacePhotoResponse
+import com.dasisiheung.android.core.data.remote.ImageUrls
 import com.dasisiheung.android.core.data.SpaceProofResponse
 import com.dasisiheung.android.core.data.SpaceWriteRequest
 import com.dasisiheung.android.core.data.common.SessionSnapshot
@@ -21,6 +22,7 @@ import com.dasisiheung.android.core.data.remote.EquipmentItem
 import java.io.IOException
 import java.io.InputStream
 import java.math.BigDecimal
+import java.net.URI
 import java.text.NumberFormat
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -30,7 +32,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 
 private const val PAGE_SIZE = 100
-private const val MAX_PAGES = 50
 
 /**
  * The provider screens over the live contract, for ONE server identity ([origin]). Reads may be replayed after a
@@ -52,11 +53,22 @@ class RemoteProviderRepository(
     override suspend fun requests(): List<SpaceRequest> =
         allPages { auth, page -> remote.applications.list(auth, page) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
 
+    override suspend fun requestsOf(spaceId: String): List<SpaceRequest> {
+        val id = spaceId.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("invalid space id")
+        return allPages { auth, page -> remote.applications.list(auth, page, spaceId = id) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
+            .filter { it.spaceId == spaceId }
+    }
+
     override suspend fun request(id: String): SpaceRequest =
         read { remote.applications.detail(it, id.toLong()) }.toRequest() ?: throw IOException("unknown request status")
 
-    override suspend fun reviews(): List<ReceivedReview> = allPages { auth, page ->
-        remote.reviews.list(auth, page).also {
+    override suspend fun reviews(): List<ReceivedReview> = receivedReviews(null)
+
+    override suspend fun reviewsOf(spaceId: String): List<ReceivedReview> =
+        receivedReviews(spaceId.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("invalid space id")).filter { it.spaceId == spaceId }
+
+    private suspend fun receivedReviews(spaceId: Long?): List<ReceivedReview> = allPages { auth, page ->
+        remote.reviews.list(auth, page, spaceId = spaceId).also {
             if (it is ApiResult.Failure && it.status in listOf(404, 405)) {
                 throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
             }
@@ -156,8 +168,8 @@ class RemoteProviderRepository(
         takeIf { it.id == target && it.status == expected && it.spaceId.isNotBlank() } ?: throw outcomeUnknown()
 
     /**
-     * The screens count and overlap over the whole list, so every page is read; past the cap it fails instead of
-     * showing a silently cut list. ponytail: all pages each time, filter by status on the server if lists grow.
+     * Read the entire queried result (including a space-scoped result), never an arbitrary first 50 pages.
+     * Validate progression and refuse malformed pages rather than returning a misleading partial list.
      */
     private suspend fun <T> allPages(fetch: suspend (String, PageQuery) -> ApiResult<PageResponse<T>>): List<T> {
         val items = ArrayList<T>()
@@ -170,7 +182,7 @@ class RemoteProviderRepository(
                 throw IOException("invalid provider page")
             }
             items += current.content
-            if (current.hasNext && page == MAX_PAGES) throw IOException("more pages than the client reads")
+            if (current.hasNext && page == Int.MAX_VALUE) throw IOException("provider page index overflow")
         } while (current.hasNext)
         return items
     }
@@ -224,7 +236,19 @@ class RemoteProviderRepository(
 
 private fun formatWon(value: Int) = NumberFormat.getInstance(Locale.KOREA).format(value)
 
-/** No image loader yet: the card keeps its placeholder, and thumbnailUrl is not read. */
+/** The server supplies remote public photos, never a local file/content URI or URL credentials. */
+internal fun providerPhotoUrl(value: String?): String? {
+    val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val source = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (source.scheme != null && source.scheme !in listOf("https", "http")) return null
+    val resolved = ImageUrls.resolve(raw) ?: return null
+    val uri = runCatching { URI(resolved) }.getOrNull() ?: return null
+    return resolved.takeIf {
+        uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
+    }
+}
+
+/** Carry the server's representative photo into the card. */
 private fun ProviderSpaceSummaryResponse.toSpace(): Space {
     val status = SpaceStatus.fromServer(status)
     return Space(
@@ -233,6 +257,7 @@ private fun ProviderSpaceSummaryResponse.toSpace(): Space {
         summary = "${formatWon(dailyPrice)}원 / 일 · 사진 ${photoCount}장 · 증빙 ${proofCount}건",
         status = status,
         fixReason = reviewComment?.takeIf { status == SpaceStatus.RevisionRequested || status == SpaceStatus.OnHold },
+        thumbnailUrl = providerPhotoUrl(thumbnailUrl),
     )
 }
 
@@ -248,6 +273,8 @@ private fun ApplicationSummaryResponse.toRequest(): SpaceRequest? = RequestStatu
         id.toString(), spaceId.toString(), applicantName ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan = null, status = it, negotiation = negotiationOf(negotiationStatus),
         conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(),
+        activityType = activityType,
+        createdAt = createdAt,
     )
 }
 
@@ -256,12 +283,18 @@ private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromS
         id.toString(), space?.id?.toString().orEmpty(), applicant?.name ?: "이름 없음", activityTitle ?: activityType.orEmpty(),
         LocalDate.parse(startDate), LocalDate.parse(endDate), totalPrice, plan.orEmpty(), it, statusReason, negotiationOf(negotiationStatus),
         conversationId = conversationId?.takeIf { id -> id > 0 }?.toString(), pendingOfferAmount = pendingOfferAmount, listTotalPrice = listTotalPrice,
+        headcount = headcount,
+        activityType = activityType,
+        listDailyPrice = listDailyPrice,
+        createdAt = createdAt,
+        decidedAt = decidedAt,
+        offers = offers.map { o -> OfferEntry(o.id.toString(), o.proposerSide, o.proposerName, o.amount, o.message, o.createdAt, o.acceptedAt) },
     )
 }
 
 private fun List<com.dasisiheung.android.core.data.OptionChoice>.choices() = map { ProviderChoice(it.code, it.label) }
 
-private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sortOrder)
+private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sortOrder, providerPhotoUrl(url))
 private fun SpaceProofResponse.toServerProof() = ServerProof(id.toString(), proofType, originalName, fileSize)
 
 /** The signed proof links stop here. Area text is normalized so "33.060" reads as the form's own "33.06". */
@@ -278,6 +311,7 @@ private fun ProviderSpaceResponse.toDetail() = SpaceDetail(
     ),
     photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
     proofs.map { it.toServerProof() },
+    reviewComment = reviewComment,
 )
 
 /** Only ever called on a draft that passed [stepError]. Optional text left empty is left out, which clears it on an update. */

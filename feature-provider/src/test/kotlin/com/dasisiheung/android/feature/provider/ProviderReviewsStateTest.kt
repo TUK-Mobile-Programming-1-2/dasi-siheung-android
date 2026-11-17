@@ -321,14 +321,14 @@ class ProviderReviewsStateTest {
         assertEquals(listOf("1", "3"), rows.filteredBy(ReviewsFilter(spaceId = "10")).map { it.id })
         assertEquals(listOf("1", "4"), rows.filteredBy(ReviewsFilter(unrepliedOnly = true)).map { it.id })
         assertEquals(listOf("1"), rows.filteredBy(ReviewsFilter("10", true)).map { it.id })
-        assertEquals("a space gone after a reload means all", 4, rows.filteredBy(ReviewsFilter(spaceId = "99")).size)
+        assertTrue("a missing selected space stays empty until explicit reset", rows.filteredBy(ReviewsFilter(spaceId = "99")).isEmpty())
         val twins = listOf(ReceivedReview("5", "카페", "w", 5, "c", null, spaceId = "30"),
             ReceivedReview("6", "카페", "w", 5, "c", null, spaceId = "4"), ReceivedReview("7", "B", "w", 5, "c", null, spaceId = "20"))
         assertEquals("same titles are numbered by id, not by list order", listOf("30" to "카페 (2)", "4" to "카페 (1)", "20" to "B"), twins.reviewSpaces())
         val oneSpaceLeft = rows.filter { it.spaceId != "20" }
-        assertEquals("the only space left has no chip, so it filters nothing", 3, oneSpaceLeft.filteredBy(ReviewsFilter(spaceId = "10")).size)
+        assertEquals("a scoped response must retain its explicit scope", 2, oneSpaceLeft.filteredBy(ReviewsFilter(spaceId = "10")).size)
 
-        vm.filterReviews(ReviewsFilter("10", true)); vm.openReply("1"); vm.editReply("thanks"); vm.sendReply(); advanceUntilIdle()
+        vm.filterReviews(ReviewsFilter("10", true)); advanceUntilIdle(); vm.openReply("1"); vm.editReply("thanks"); vm.sendReply(); advanceUntilIdle()
         assertEquals(ReviewsFilter("10", true), vm.state.value.reviewsFilter)
         assertTrue("a replied review leaves the waiting list", vm.state.value.reviews.filteredBy(vm.state.value.reviewsFilter).isEmpty())
         vm.back(); vm.filterReviews(ReviewsFilter(unrepliedOnly = true))
