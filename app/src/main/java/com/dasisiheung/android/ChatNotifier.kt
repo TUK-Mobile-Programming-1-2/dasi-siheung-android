@@ -172,8 +172,8 @@ class ChatNotifier @Inject constructor(
         const val CHANNEL_ID = "chat"
         /** 서버 푸시의 `android.notification.tag`("conversation-5")와 같은 규칙. */
         fun conversationTag(conversationId: String) = "conversation-$conversationId"
-        /** 알림 오른쪽의 컬러 로고. 작은 아이콘은 단색 실루엣만 되므로 컬러는 여기서 보여 준다. */
-        fun largeIcon(context: Context): Bitmap? = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+        /** 알림 오른쪽의 컬러 로고. 작은 아이콘은 단색 실루엣만 되므로 컬러는 여기서 보여 준다. 어댑티브 아이콘(mipmap)은 비트맵으로 못 읽어 PNG를 따로 둔다. */
+        fun largeIcon(context: Context): Bitmap? = BitmapFactory.decodeResource(context.resources, R.drawable.ic_notification_logo)
         private const val POLL_MS = 60_000L
         private const val BADGE_POLL_MS = 10_000L
     }
