@@ -63,7 +63,9 @@ class PushTokenRegistrar @Inject constructor(
         delete = { ApiCall.callUnit { api.unregisterPushToken(it) } },
         loadBound = { prefs.getBoolean(KEY_BOUND, false) },
         saveBound = { prefs.edit().putBoolean(KEY_BOUND, it).apply() },
-        // 네트워크·401 등: 등록은 다음 앱 시작이나 로그인 때 다시 한다. 원인 확인용으로 응답 코드를 남긴다.
+        // PUT /members/me/push-tokens는 멱등이지만 mutateOnce를 타므로, 만료 토큰으로 시작해 401→리프레시가 일어났다면 세션이 유지된 경우 1회 재시도한다.
+        retryPut = { e -> e is ApiException && e.httpStatus == 401 },
+        // 네트워크·재시도 후 401 등: 등록은 다음 앱 시작이나 로그인 때 다시 한다. 원인 확인용으로 응답 코드를 남긴다.
         warn = { what, e -> Log.w(TAG, "푸시 토큰 $what 실패: ${describe(e)}") },
     )
 
@@ -145,6 +147,7 @@ internal class PushTokenSync(
     private val delete: suspend (String) -> Unit,
     private val loadBound: () -> Boolean,
     private val saveBound: (Boolean) -> Unit,
+    private val retryPut: (Exception) -> Boolean = { false },
     private val warn: (String, Exception) -> Unit = { _, _ -> },
 ) {
     private val lock = Mutex()
@@ -170,6 +173,17 @@ internal class PushTokenSync(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (retryPut(e) && signedIn()) {
+                try {
+                    put(token)
+                    return@withLock
+                } catch (e2: CancellationException) {
+                    throw e2
+                } catch (e2: Exception) {
+                    warn("등록", e2)
+                    return@withLock
+                }
+            }
             warn("등록", e)
         }
     }

@@ -628,6 +628,19 @@ class InquiryViewModel @Inject constructor(
         _pending.value = value
     }
 
+    @Volatile
+    private var activeSendJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 전송이 진행 중이면 끝날 때(완료·실패·취소) [onDone]을 실행하고 true를 반환한다.
+     * 진행 중인 전송이 없으면 false를 반환한다.
+     */
+    internal fun runWhenSendEnds(onDone: () -> Unit): Boolean {
+        val job = activeSendJob?.takeIf { it.isActive } ?: return false
+        job.invokeOnCompletion { onDone() }
+        return true
+    }
+
     /** The text was already accepted; the user may explicitly finish without the failed attachments. */
     fun finishAcceptedInquiry(onDone: () -> Unit) {
         val draft = _pending.value ?: return
@@ -638,6 +651,8 @@ class InquiryViewModel @Inject constructor(
 
     fun send(type: String, content: String, photos: List<String>, onSent: () -> Unit, onFailed: (String) -> Unit) = viewModelScope.launch {
         if (_busy.value) return@launch
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        activeSendJob = job
         _busy.value = true
         try {
             var draft = _pending.value
@@ -665,6 +680,7 @@ class InquiryViewModel @Inject constructor(
             }
             onFailed(message)
         } finally {
+            if (activeSendJob === job) activeSendJob = null
             _busy.value = false
         }
     }

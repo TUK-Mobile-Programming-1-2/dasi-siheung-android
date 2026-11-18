@@ -54,9 +54,57 @@ class ChatNotificationCenter @Inject constructor(
         post(conversationId)
     }
 
-    /** 알림만 다시 그린다(답장이 실패했을 때 "보내는 중" 표시를 지우려고). */
+    /** 알림만 다시 그린다(읽음 처리 실패 시 기존 알림 복구). */
     @Synchronized
     fun refresh(conversationId: String) = post(conversationId)
+
+    /**
+     * 답장 전송이 실패했을 때 시스템 알림의 "보내는 중" 상태를 지운다.
+     * 프로세스 재시작 등으로 메모리에 기존 메시지가 없더라도, 같은 계정 세션이면 다시 시도 안내 알림으로 교체하고
+     * 세션이 만료·전환되었으면 다른 계정의 활성 알림이 없을 때만 기존 알림을 취소한다.
+     */
+    @Synchronized
+    internal fun notifyReplyFailed(conversationId: String, tap: NotificationTap) {
+        val currentIdentity = session.snapshot.value
+        val activeForCurrent = threads[conversationId]?.takeIf { current(it.identity) }
+        val action = decideReplyFailureAction(
+            hasInMemoryThreadForCurrentSession = activeForCurrent != null,
+            hasPostableLines = activeForCurrent?.lines?.isNotEmpty() == true,
+            tapOwnedByCurrentSession = currentIdentity.role != null && tap.ownedBy(currentIdentity),
+            canPost = canPost(),
+        )
+        when (action) {
+            ReplyFailureAction.RESTORE_THREAD -> post(conversationId)
+            ReplyFailureAction.POST_RETRY_NOTIFICATION -> postReplyFailedFallback(conversationId, currentIdentity)
+            ReplyFailureAction.CANCEL_STALE_NOTIFICATION -> {
+                threads.remove(conversationId)
+                NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+            }
+            ReplyFailureAction.NO_OP -> Unit
+        }
+    }
+
+    /** 빈 답장 또는 소유 계정이 아닌 알림에서 답장을 보낸 경우 "보내는 중" 상태를 정리한다. */
+    @Synchronized
+    internal fun clearReplySpinner(conversationId: String, tap: NotificationTap) {
+        val currentIdentity = session.snapshot.value
+        val activeForCurrent = threads[conversationId]?.takeIf { current(it.identity) }
+        val action = decideReplyFailureAction(
+            hasInMemoryThreadForCurrentSession = activeForCurrent != null,
+            hasPostableLines = activeForCurrent?.lines?.isNotEmpty() == true,
+            tapOwnedByCurrentSession = currentIdentity.role != null && tap.ownedBy(currentIdentity),
+            canPost = canPost(),
+            postRetryOnEmpty = false,
+        )
+        when (action) {
+            ReplyFailureAction.RESTORE_THREAD -> post(conversationId)
+            ReplyFailureAction.CANCEL_STALE_NOTIFICATION -> {
+                threads.remove(conversationId)
+                NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+            }
+            ReplyFailureAction.POST_RETRY_NOTIFICATION, ReplyFailureAction.NO_OP -> Unit
+        }
+    }
 
     /** 이 대화의 알림에 쌓아 둔 메시지가 있는지(앱 프로세스가 죽었다 살아나면 비어 있다). */
     @Synchronized
@@ -137,7 +185,52 @@ class ChatNotificationCenter @Inject constructor(
         }
     }
 
+    private fun postReplyFailedFallback(conversationId: String, expected: SessionSnapshot) {
+        if (!current(expected) || !canPost()) return
+        val tap = NotificationTap.of(NotificationDestination.CHAT, conversationId, expected) ?: return
+        val contentIntent = NotificationTapActivity.pendingIntent(context, tap)
+        val n = NotificationCompat.Builder(context, ChatNotifier.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ContextCompat.getColor(context, R.color.notification_accent))
+            .setLargeIcon(ChatNotifier.largeIcon(context))
+            .setContentTitle("답장을 보내지 못했어요")
+            .setContentText("눌러서 대화방에서 다시 보내 주세요.")
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+        try {
+            if (!current(expected)) return
+            NotificationManagerCompat.from(context).notify(ChatNotifier.conversationTag(conversationId), 0, n)
+            if (!current(expected)) NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
+        }
+    }
+
     private companion object {
         const val MAX_LINES = 8
     }
+}
+
+internal enum class ReplyFailureAction {
+    RESTORE_THREAD,
+    POST_RETRY_NOTIFICATION,
+    CANCEL_STALE_NOTIFICATION,
+    NO_OP,
+}
+
+internal fun decideReplyFailureAction(
+    hasInMemoryThreadForCurrentSession: Boolean,
+    hasPostableLines: Boolean,
+    tapOwnedByCurrentSession: Boolean,
+    canPost: Boolean,
+    postRetryOnEmpty: Boolean = true,
+): ReplyFailureAction = when {
+    !tapOwnedByCurrentSession && hasInMemoryThreadForCurrentSession -> ReplyFailureAction.NO_OP
+    !tapOwnedByCurrentSession -> ReplyFailureAction.CANCEL_STALE_NOTIFICATION
+    hasInMemoryThreadForCurrentSession && hasPostableLines -> ReplyFailureAction.RESTORE_THREAD
+    postRetryOnEmpty && canPost -> ReplyFailureAction.POST_RETRY_NOTIFICATION
+    else -> ReplyFailureAction.CANCEL_STALE_NOTIFICATION
 }
