@@ -1,15 +1,38 @@
 package com.dasisiheung.android
 
-internal data class NotificationTargets(val conversation: String? = null, val application: String? = null)
+import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.SessionSnapshot
 
-/** Drain extras when queued, so consuming Compose state cannot leave an old target on the stored Activity intent. */
-internal fun takeNotificationTargets(read: (String) -> String?, remove: (String) -> Unit): NotificationTargets {
-    fun take(key: String): String? {
-        val value = read(key)
-        remove(key)
-        return value?.toLongOrNull()?.takeIf { it > 0 }?.toString()
+/** Where a tap on a notification this app posted leads. */
+internal enum class NotificationDestination(val path: String) { CHAT("chat"), APPLICATION("application") }
+
+/**
+ * A tap target tied to the account that posted the notification. It travels as Intent data, never extras: PendingIntent
+ * identity compares data (so a chat and an application with the same number never share one), and a mutable reply
+ * PendingIntent's sender can fill extras but not data that is already set.
+ */
+internal data class NotificationTap(val destination: NotificationDestination, val id: String, val memberId: Long, val role: AccountRole) {
+    fun uri() = "$SCHEME://${destination.path}/$id?member=$memberId&role=${role.name}"
+
+    /** Only the posting account may follow it; nobody signed in counts as a mismatch. */
+    fun ownedBy(identity: SessionSnapshot) = identity.memberId == memberId && identity.role == role
+
+    companion object {
+        const val SCHEME = "dasi-notification"
+        private val FORMAT = Regex("$SCHEME://(chat|application)/([1-9][0-9]{0,18})\\?member=([1-9][0-9]{0,18})&role=(CREATOR|PROVIDER)")
+
+        /** Null without a posting identity: the tap then only opens the app. */
+        fun of(destination: NotificationDestination, id: String, identity: SessionSnapshot): NotificationTap? {
+            val target = id.toLongOrNull()?.takeIf { it > 0 } ?: return null
+            return NotificationTap(destination, target.toString(), identity.memberId?.takeIf { it > 0 } ?: return null, identity.role ?: return null)
+        }
+
+        fun parse(uri: String?): NotificationTap? {
+            val (path, id, member, role) = FORMAT.matchEntire(uri ?: return null)?.destructured ?: return null
+            id.toLongOrNull() ?: return null // 19 digits can still overflow
+            return NotificationTap(NotificationDestination.entries.first { it.path == path }, id, member.toLongOrNull() ?: return null, AccountRole.valueOf(role))
+        }
     }
-    return NotificationTargets(take(ChatNotifier.EXTRA_CONVERSATION_ID), take(ChatNotifier.EXTRA_APPLICATION_ID))
 }
 
 /** Saveable graph identity survives process recreation; request scope continues to fence in-flight work. */

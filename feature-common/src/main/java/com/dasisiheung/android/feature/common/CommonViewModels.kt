@@ -95,12 +95,24 @@ class ChatListViewModel @Inject constructor(private val chat: ChatRepository, se
 
     init { reload() }
 
-    fun reload() = viewModelScope.loadInto(_state) { chat.conversations() }
+    /** reload·조용한 새로고침이 겹칠 때 늦게 끝난 쪽의 결과를 버리기 위한 세대 번호. */
+    private var generation = 0
 
-    /** 화면 깜빡임 없이 목록(마지막 메시지 미리보기·안읽음 수)만 새로 맞춘다. 실패하면 지금 목록을 그대로 둔다. */
+    fun reload() {
+        generation++
+        viewModelScope.loadInto(_state) { chat.conversations() }
+    }
+
+    /**
+     * 화면 깜빡임 없이 목록(마지막 메시지 미리보기·안읽음 수)만 새로 맞춘다. 실패하면 지금 목록을 그대로 둔다.
+     * 첫 불러오기·다시 시도가 진행 중이면(Pending·Skeleton) 같은 요청을 또 보내지 않는다.
+     */
     suspend fun refreshQuietly() {
+        if (_state.value == LoadState.Pending || _state.value == LoadState.Skeleton) return
+        val mine = generation
         try {
-            _state.value = LoadState.Loaded(chat.conversations())
+            val list = chat.conversations()
+            if (mine == generation) _state.value = LoadState.Loaded(list)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }

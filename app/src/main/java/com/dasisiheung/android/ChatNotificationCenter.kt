@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -91,26 +92,24 @@ class ChatNotificationCenter @Inject constructor(
         t.lines.forEachIndexed { i, l ->
             style.addMessage(l.text, base + i * 1000L, if (l.mine) me else Person.Builder().setName(l.sender).build())
         }
-        val code = conversationId.hashCode()
-        val open = Intent(context, MainActivity::class.java)
-            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val contentIntent = PendingIntent.getActivity(context, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // The conversation and the posting account travel as data: unique per conversation and account, and fixed even in
+        // the mutable reply intent. Without a full posting identity nothing is posted.
+        val tap = NotificationTap.of(NotificationDestination.CHAT, conversationId, t.identity) ?: return
+        val data = Uri.parse(tap.uri())
+        val contentIntent = NotificationTapActivity.pendingIntent(context, tap)
 
-        val readIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_READ)
-            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        val readIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_READ).setData(data)
         val readAction = NotificationCompat.Action.Builder(
             com.dasisiheung.android.core.ui.R.drawable.ic_check, "읽음",
-            PendingIntent.getBroadcast(context, code, readIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+            PendingIntent.getBroadcast(context, 0, readIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
         ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
 
-        val replyIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_REPLY)
-            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        val replyIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_REPLY).setData(data)
         // 답장 입력은 시스템이 결과를 채워 넣어야 해서 31 이상은 변경 가능(MUTABLE)이어야 한다.
         val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val replyAction = NotificationCompat.Action.Builder(
             com.dasisiheung.android.core.ui.R.drawable.ic_send, "답장",
-            PendingIntent.getBroadcast(context, code + 1, replyIntent, PendingIntent.FLAG_UPDATE_CURRENT or mutable),
+            PendingIntent.getBroadcast(context, 0, replyIntent, PendingIntent.FLAG_UPDATE_CURRENT or mutable),
         ).addRemoteInput(RemoteInput.Builder(ChatActionReceiver.KEY_REPLY).setLabel("답장").build())
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false)
             .setAllowGeneratedReplies(true).build()
