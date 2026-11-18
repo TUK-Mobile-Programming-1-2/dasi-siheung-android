@@ -3,8 +3,6 @@ package com.dasisiheung.android
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -23,6 +21,7 @@ import kotlinx.coroutines.runBlocking
  * 이 서비스는 앱이 화면에 떠 있을 때의 `notification` 메시지와 `data`만 있는 메시지를 알림으로 만든다.
  * 서버(백엔드 PR #56) 채팅 푸시: notification{title=보낸 사람, body=앞 100자}, data{type=CHAT_MESSAGE, conversationId, messageId},
  * android{channel_id=chat, tag=conversation-N}. 백그라운드에서는 시스템이 "chat" 채널로 띄우고, 탭하면 data가 인텐트 extra로 MainActivity에 전달된다.
+ * 그 extra는 출처를 확인할 수 없어 앱만 열고 이동하지 않는다. 이동은 이 앱이 띄운 알림([NotificationTapActivity])으로만 한다.
  * 서버가 `notification` 블록을 빼고 data만 보내면(senderName·content·createdAt) [handleChatData]가 알림을 만든다.
  * 수신 여부·방해금지 시간은 서버가 설정(`/members/me/notification-settings`)을 보고 지킨다.
  */
@@ -43,11 +42,9 @@ class DasiMessagingService : FirebaseMessagingService() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         createChannel()
-        val open = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        loaded.applicationId?.let { open.putExtra(ChatNotifier.EXTRA_APPLICATION_ID, it) }
         val id = message.messageId.hashCode()
-        val pending = PendingIntent.getActivity(this, loaded.applicationId?.hashCode() ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val tap = loaded.applicationId?.let { NotificationTap.of(NotificationDestination.APPLICATION, it, loaded.identity) }
+        val pending = NotificationTapActivity.pendingIntent(this, tap)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(this, R.color.notification_accent))

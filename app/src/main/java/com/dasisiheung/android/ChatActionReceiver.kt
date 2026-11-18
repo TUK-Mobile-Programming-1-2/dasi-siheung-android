@@ -20,14 +20,17 @@ class ChatActionReceiver : BroadcastReceiver() {
     @Inject lateinit var session: com.dasisiheung.android.core.data.common.AuthenticatedSession
 
     override fun onReceive(context: Context, intent: Intent) {
-        val conversationId = intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID) ?: return
+        // Data, not extras: the mutable reply intent's sender can fill extras but not data that is already set.
+        val tap = NotificationTap.parse(intent.dataString)?.takeIf { it.destination == NotificationDestination.CHAT } ?: return
+        val conversationId = tap.id
         val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()?.trim()
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 session.restore()
                 val origin = session.snapshot.value
-                if (origin.role == null) return@launch
+                // Only the account that posted the notification may act on it, never a later or absent one.
+                if (!tap.ownedBy(origin)) return@launch
                 when (intent.action) {
                     ACTION_READ -> {
                         // 앱이 죽었다 살아나 쌓인 메시지를 모르면 서버의 가장 최근 메시지까지 읽은 것으로 한다.

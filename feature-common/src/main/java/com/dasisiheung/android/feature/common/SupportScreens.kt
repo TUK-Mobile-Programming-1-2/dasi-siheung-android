@@ -259,14 +259,36 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     var photos by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    // Grants this screen took itself. A URI that was already persisted (e.g. by another feature) is never ours to release.
+    var owned by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    fun release(uris: Collection<String>) {
+        uris.filter { it in owned }.forEach { uri ->
+            try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            catch (_: SecurityException) { }
+        }
+        owned = owned - uris.toSet()
+    }
+    // Rotation and process death keep these grants for the retry; back and an account change (the draft is dropped) release them.
+    fun releaseAll() { release(owned.toList()); photos = emptyList() }
+    var hadPending by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(pending) {
+        if (pending != null) hadPending = true
+        else if (hadPending && !busy) { hadPending = false; releaseAll() }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(INQUIRY_PHOTO_MAX)) { uris ->
         if (pending == null && !busy) {
+            val persisted = resolver.persistedUriPermissions.map { it.uri }.toSet()
+            val newlyOwned = mutableListOf<String>()
             val selected = uris.filter { it.toString() !in photos }.take(INQUIRY_PHOTO_MAX - photos.size).map { uri ->
-                try { resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                catch (_: SecurityException) { /* Temporary picker grant still permits this submission. */ }
+                val alreadyPersisted = uri in persisted
+                try {
+                    resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (!alreadyPersisted) newlyOwned += uri.toString()
+                } catch (_: SecurityException) { /* Temporary picker grant still permits this submission. */ }
                 uri.toString()
             }
+            owned = owned + newlyOwned
             photos = (photos + selected).distinct().take(INQUIRY_PHOTO_MAX)
         }
     }
@@ -276,32 +298,17 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
         submitted = pending != null,
         submittedType = pending?.type,
         submittedContent = pending?.content,
-        onBack = onBack,
+        onBack = { if (!busy) releaseAll(); onBack() },
         onAddPhoto = { if (!busy && pending == null) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemovePhoto = { uri -> if (!busy && pending == null) {
-            try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            catch (_: SecurityException) { }
+            release(listOf(uri))
             photos = photos.filterNot { it == uri }
         } },
         onSend = { type, content, onSent, onFailed ->
-            val submittedPhotos = pending?.uris ?: photos.toList()
-            viewModel.send(type, content, photos, onSent = {
-                submittedPhotos.forEach { uri ->
-                    try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    catch (_: SecurityException) { }
-                }
-                photos = emptyList(); onSent()
-            }, onFailed = onFailed)
+            viewModel.send(type, content, photos, onSent = { releaseAll(); onSent() }, onFailed = onFailed)
         },
         onFinishAcceptedInquiry = { onDone ->
-            val submittedPhotos = pending?.uris.orEmpty()
-            viewModel.finishAcceptedInquiry {
-                submittedPhotos.forEach { uri ->
-                    try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    catch (_: SecurityException) { }
-                }
-                photos = emptyList(); onDone()
-            }
+            viewModel.finishAcceptedInquiry { releaseAll(); onDone() }
         },
     )
 }

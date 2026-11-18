@@ -20,6 +20,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".NotificationTapActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay" />
         <receiver android:name=".ChatActionReceiver" android:exported="false" />
         <service android:name=".DasiMessagingService" android:exported="false">
             <intent-filter>
