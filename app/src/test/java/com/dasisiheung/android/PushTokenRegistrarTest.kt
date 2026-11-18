@@ -105,4 +105,69 @@ class PushTokenRegistrarTest {
         assertEquals(listOf("put:t1"), d.calls)
         assertTrue(d.bound)
     }
+
+    @Test fun expiredAccessToken401RetriesPutOnceWhenSessionRemainsSignedIn() = runTest {
+        var attempts = 0
+        val warnings = mutableListOf<String>()
+        val sync = PushTokenSync(
+            signedIn = { true },
+            fcmToken = { "t1" },
+            invalidate = { true },
+            put = {
+                attempts++
+                if (attempts == 1) throw IllegalStateException("401")
+            },
+            delete = {},
+            loadBound = { false },
+            saveBound = {},
+            retryPut = { it is IllegalStateException },
+            warn = { what, _ -> warnings += what },
+        )
+        sync.register()
+        assertEquals(2, attempts)
+        assertTrue(warnings.isEmpty())
+    }
+
+    @Test fun expiredRefreshToken401DoesNotRetryOnceSessionIsClearedAndRetriesAreCappedAtOne() = runTest {
+        var signedIn = true
+        var clearedAttempts = 0
+        val warnings = mutableListOf<String>()
+        val clearedSync = PushTokenSync(
+            signedIn = { signedIn },
+            fcmToken = { "t1" },
+            invalidate = { true },
+            put = {
+                clearedAttempts++
+                signedIn = false // refresh failed and cleared the session
+                throw IllegalStateException("401")
+            },
+            delete = {},
+            loadBound = { false },
+            saveBound = {},
+            retryPut = { it is IllegalStateException },
+            warn = { what, _ -> warnings += what },
+        )
+        clearedSync.register()
+        assertEquals(1, clearedAttempts)
+        assertEquals(listOf("등록"), warnings)
+
+        var repeatedAttempts = 0
+        val repeatedSync = PushTokenSync(
+            signedIn = { true },
+            fcmToken = { "t1" },
+            invalidate = { true },
+            put = {
+                repeatedAttempts++
+                throw IllegalStateException("401")
+            },
+            delete = {},
+            loadBound = { false },
+            saveBound = {},
+            retryPut = { it is IllegalStateException },
+            warn = { what, _ -> warnings += what },
+        )
+        repeatedSync.register()
+        assertEquals(2, repeatedAttempts)
+        assertEquals(listOf("등록", "등록"), warnings)
+    }
 }

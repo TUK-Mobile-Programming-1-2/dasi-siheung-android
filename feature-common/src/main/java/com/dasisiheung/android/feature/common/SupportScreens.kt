@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.common
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -22,11 +25,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -261,20 +267,36 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
     var photos by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     // Grants this screen took itself. A URI that was already persisted (e.g. by another feature) is never ours to release.
     var owned by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    val context = LocalContext.current
+    val resolver = remember(context) { (context.applicationContext ?: context).contentResolver }
     fun release(uris: Collection<String>) {
-        uris.filter { it in owned }.forEach { uri ->
-            try { resolver.releasePersistableUriPermission(uri.toUri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            catch (_: SecurityException) { }
+        val remaining = releasePersistableReadGrants(uris, owned.toSet()) { uri ->
+            resolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        owned = owned - uris.toSet()
+        owned = owned.filter { it in remaining }
     }
     // Rotation and process death keep these grants for the retry; back and an account change (the draft is dropped) release them.
     fun releaseAll() { release(owned.toList()); photos = emptyList() }
-    var hadPending by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(pending) {
+    var hadPending by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pending) {
         if (pending != null) hadPending = true
         else if (hadPending && !busy) { hadPending = false; releaseAll() }
+    }
+    val latestOwned by rememberUpdatedState(owned)
+    DisposableEffect(viewModel, resolver, context) {
+        onDispose {
+            val changingConfigurations = context.findActivity()?.isChangingConfigurations == true
+            val remaining = latestOwned
+            if (shouldReleaseInquiryGrantsOnDispose(changingConfigurations) && remaining.isNotEmpty()) {
+                val releaseOnStop = {
+                    releasePersistableReadGrants(remaining, remaining.toSet()) { uri ->
+                        resolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    Unit
+                }
+                if (!viewModel.runWhenSendEnds(releaseOnStop)) releaseOnStop()
+            }
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(INQUIRY_PHOTO_MAX)) { uris ->
         if (pending == null && !busy) {
@@ -283,7 +305,7 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
             val selected = uris.filter { it.toString() !in photos }.take(INQUIRY_PHOTO_MAX - photos.size).map { uri ->
                 val alreadyPersisted = uri in persisted
                 try {
-                    resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     if (!alreadyPersisted) newlyOwned += uri.toString()
                 } catch (_: SecurityException) { /* Temporary picker grant still permits this submission. */ }
                 uri.toString()
@@ -311,6 +333,31 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
             viewModel.finishAcceptedInquiry { releaseAll(); onDone() }
         },
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+internal fun shouldReleaseInquiryGrantsOnDispose(changingConfigurations: Boolean): Boolean =
+    !changingConfigurations
+
+internal fun releasePersistableReadGrants(
+    uris: Collection<String>,
+    owned: Set<String>,
+    releaseUri: (String) -> Unit,
+): Set<String> {
+    if (owned.isEmpty() || uris.isEmpty()) return owned
+    val targets = uris.filterTo(LinkedHashSet()) { it in owned }
+    targets.forEach { uri ->
+        try {
+            releaseUri(uri)
+        } catch (_: SecurityException) {
+        }
+    }
+    return owned - targets
 }
 
 /**
