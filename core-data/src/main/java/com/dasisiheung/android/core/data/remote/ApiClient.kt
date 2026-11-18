@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import retrofit2.HttpException
 import retrofit2.Retrofit
@@ -93,6 +94,15 @@ object ApiClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
+            // 연결·읽기가 각각 제때여도 서버가 조금씩 응답하면 끝나지 않으므로 호출 전체에도 상한을 둔다(401 갱신 포함).
+            // ponytail: 체인은 호출 상한을 요청별로 못 바꿔 사진 올리기(multipart) 기준 120초로 통일. 일반 호출 상한을 줄이려면 클라이언트를 나눈다.
+            .callTimeout(120, TimeUnit.SECONDS)
+            // 사진 올리기(multipart)만 읽기·쓰기를 더 길게 준다. 응용 인터셉터라 SessionAuthInterceptor보다 먼저 한도를 늘린다.
+            .addInterceptor { chain ->
+                if (chain.request().body is MultipartBody) {
+                    chain.withReadTimeout(60, TimeUnit.SECONDS).withWriteTimeout(60, TimeUnit.SECONDS).proceed(chain.request())
+                } else chain.proceed(chain.request())
+            }
             // 토큰은 ServerSession 한 곳에서만 받는다(첨부·401 갱신·계정 일치 검증). 변경 요청이 저절로 다시 나가지 않게 한다.
             .addInterceptor(SessionAuthInterceptor(calls))
             .retryOnConnectionFailure(false)

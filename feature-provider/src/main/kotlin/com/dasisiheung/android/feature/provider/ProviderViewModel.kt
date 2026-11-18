@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.take
@@ -1050,7 +1051,9 @@ class ProviderViewModel(
             _state.value.mySpaceFilter == MySpaceFilter.PendingRequests
         mySpaceRequestsJob = viewModelScope.launch {
             val attempted = mutableSetOf<String>()
-            try {
+            // Each reader takes the next unread row in list order from the latest state. Readers share [attempted]
+            // safely because they all run on the main thread and only pick a row between suspensions.
+            suspend fun readNext() {
                 while (current()) {
                     val latest = _state.value
                     val row = latest.requests.firstOrNull { it.status == RequestStatus.Pending && it.id !in attempted &&
@@ -1064,9 +1067,13 @@ class ProviderViewModel(
                                 state.copy(mySpaceRequestDetails = state.mySpaceRequestDetails + (row.id to detail)) else state
                         }
                     } catch (e: CancellationException) { throw e }
-                    catch (e: ProviderAccessException) { denied(e.message); return@launch }
+                    catch (e: ProviderAccessException) { denied(e.message); return }
                     catch (_: Exception) { if (current()) _state.update { it.copy(mySpaceRequestsFailed = true) } }
                 }
+            }
+            try {
+                // ponytail: no list-level headcount in the contract, so one detail read per pending row, a few at a time.
+                coroutineScope { repeat(MY_SPACE_DETAIL_READS) { launch { readNext() } } }
             } finally {
                 if (ticket == mySpaceRequestsTicket) _state.update { it.copy(mySpaceRequestsLoading = false) }
             }
@@ -1522,6 +1529,8 @@ class ProviderViewModel(
         const val ATTACHMENT_STEP = 3
         /** Technical input bounds (not product rules): free text per field, and the digits of a positive Int. */
         const val MAX_TEXT = 1000
+        /** Pending-request detail reads in flight at once on the home pending filter. */
+        private const val MY_SPACE_DETAIL_READS = 4
         val MAX_DIGITS = Int.MAX_VALUE.toString().length
         private const val KEY_DRAFT = "provider_draft"
         private const val KEY_STEP = "provider_register_step"

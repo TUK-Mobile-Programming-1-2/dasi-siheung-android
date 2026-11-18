@@ -103,4 +103,43 @@ class InquirySubmissionTest {
         assertEquals(12L, model.pending.value!!.receipt.id)
     }
 
+    @Test fun disposalWhileSendingDefersUriReleaseUntilSendFinishesOrCancels() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val support = object : SupportRepository by PendingSupportRepository() {
+            override suspend fun createInquiry(type: String, content: String, photoUris: List<String>) =
+                InquiryReceipt(12, 1, 1)
+            override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>) { gate.await() }
+        }
+        val model = InquiryViewModel(support, SavedStateHandle(), FixtureAuthenticatedSession(AccountRole.CREATOR))
+        var idleHookRan = false
+        assertFalse(model.runWhenSendEnds { idleHookRan = true })
+        assertFalse(idleHookRan)
+
+        val job = model.send("계정", "내용", listOf("content://photo/1"), {}, {})
+        runCurrent()
+
+        var released = 0
+        assertTrue(model.runWhenSendEnds { released++ })
+        assertEquals(0, released)
+
+        job.cancelAndJoin()
+        assertEquals(1, released)
+        assertFalse(model.runWhenSendEnds { released++ })
+    }
+
+    @Test fun disposeReleasesOnlyOwnedReadGrantsAndPreservesThemAcrossConfigChanges() {
+        assertFalse(shouldReleaseInquiryGrantsOnDispose(changingConfigurations = true))
+        assertTrue(shouldReleaseInquiryGrantsOnDispose(changingConfigurations = false))
+
+        val released = mutableListOf<String>()
+        val remaining = releasePersistableReadGrants(
+            uris = listOf("content://owned/1", "content://owned/2", "content://external/3"),
+            owned = setOf("content://owned/1", "content://owned/2", "content://owned/keep"),
+        ) { uri ->
+            released += uri
+            if (uri == "content://owned/1") throw SecurityException("already revoked")
+        }
+        assertEquals(listOf("content://owned/1", "content://owned/2"), released)
+        assertEquals(setOf("content://owned/keep"), remaining)
+    }
 }

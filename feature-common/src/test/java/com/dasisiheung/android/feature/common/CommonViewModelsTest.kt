@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -331,4 +332,27 @@ class CommonViewModelsTest {
             com.dasisiheung.android.core.data.ApiResult.Kind.SERVER, 403, com.dasisiheung.android.core.data.ApiError("FORBIDDEN", "권한 없음")))
         assertEquals(null, blockedMemberMessage(other))
     }
+
+    @Test fun chatListFirstResumeDoesNotRepeatTheInitialLoadAndAStaleQuietResultIsDropped() = runTest(dispatcher) {
+        val gates = ArrayDeque<CompletableDeferred<List<Conversation>>>()
+        var calls = 0
+        val chat = object : com.dasisiheung.android.core.data.common.ChatRepository by com.dasisiheung.android.core.data.common.PendingChatRepository() {
+            override suspend fun conversations(): List<Conversation> { calls++; return CompletableDeferred<List<Conversation>>().also { gates += it }.await() }
+        }
+        val vm = ChatListViewModel(chat, FixtureAuthenticatedSession(AccountRole.CREATOR))
+        runCurrent()
+        vm.refreshQuietly() // first RESUMED poll while the init load is still in flight
+        assertEquals(1, calls)
+        gates.removeFirst().complete(emptyList()); runCurrent()
+        assertTrue(vm.state.value is LoadState.Loaded)
+        val stale = launch { vm.refreshQuietly() }; runCurrent()
+        assertEquals(2, calls)
+        vm.reload(); runCurrent() // manual retry supersedes the quiet request
+        gates.removeFirst().complete(listOf(sampleConversation("old"))); stale.join()
+        assertTrue(vm.state.value !is LoadState.Loaded)
+        gates.removeFirst().complete(listOf(sampleConversation("new"))); runCurrent()
+        assertEquals("new", (vm.state.value as LoadState.Loaded).data.single().id)
+    }
+
+    private fun sampleConversation(id: String) = Conversation(id, "상대방", "안녕", "10:00", 0, AccountRole.PROVIDER, "", "", 0L to 0L)
 }
