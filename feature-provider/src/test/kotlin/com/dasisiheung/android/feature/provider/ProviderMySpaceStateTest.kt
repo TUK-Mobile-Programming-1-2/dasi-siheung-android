@@ -212,4 +212,55 @@ class ProviderMySpaceStateTest {
         assertEquals(setOf("a", "b"), vm.state.value.mySpaceRequestDetails.keys)
         assertFalse(vm.state.value.mySpaceRequestsLoading)
     }
+
+    @Test fun pendingDetailsReadAFewAtATimeInListOrderAndApplyAsEachArrives() = runTest(dispatcher) {
+        val ids = (1..6).map { "r$it" }
+        val inner = FakeProviderRepository(0).apply { requests = ids.map { row(it) } }
+        val gates = ids.associateWith { CompletableDeferred<Unit>() }
+        val reads = mutableListOf<String>()
+        val repo = object : ProviderRepository by inner {
+            override suspend fun request(id: String): SpaceRequest {
+                reads += id
+                gates.getValue(id).await()
+                if (id == "r3") error("offline")
+                return row(id).copy(headcount = 2)
+            }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.selectMySpaceFilter(MySpaceFilter.PendingRequests); runCurrent()
+        assertEquals(listOf("r1", "r2", "r3", "r4"), reads)
+        // r2 answers first and shows at once; r1 is dropped from the list while in flight and must not be added.
+        gates.getValue("r2").complete(Unit); runCurrent()
+        assertEquals(setOf("r2"), vm.state.value.mySpaceRequestDetails.keys)
+        assertTrue(vm.state.value.mySpaceRequestsLoading)
+        assertEquals(listOf("r1", "r2", "r3", "r4", "r5"), reads)
+        inner.requests = ids.drop(1).map { row(it) }
+        vm.load(); runCurrent()
+        gates.getValue("r1").complete(Unit); gates.getValue("r3").complete(Unit); runCurrent()
+        assertFalse("r1" in vm.state.value.mySpaceRequestDetails)
+        assertTrue(vm.state.value.mySpaceRequestsFailed)
+        gates.values.forEach { it.complete(Unit) }; advanceUntilIdle()
+        assertEquals(ids, reads)
+        assertEquals(setOf("r2", "r4", "r5", "r6"), vm.state.value.mySpaceRequestDetails.keys)
+        assertFalse(vm.state.value.mySpaceRequestsLoading)
+        assertEquals(ids.drop(1), vm.state.value.requests.map { it.id })
+    }
+
+    @Test fun leavingThePendingFilterCancelsEveryDetailReadInFlight() = runTest(dispatcher) {
+        val inner = FakeProviderRepository(0).apply { requests = (1..3).map { row("r$it") } }
+        val never = CompletableDeferred<Unit>()
+        var cancelled = 0
+        val repo = object : ProviderRepository by inner {
+            override suspend fun request(id: String): SpaceRequest {
+                try { never.await() } catch (e: kotlinx.coroutines.CancellationException) { cancelled++; throw e }
+                return inner.request(id)
+            }
+        }
+        val vm = ProviderViewModel(repo); advanceUntilIdle()
+        vm.selectMySpaceFilter(MySpaceFilter.PendingRequests); runCurrent()
+        vm.selectMySpaceFilter(MySpaceFilter.All); advanceUntilIdle()
+        assertEquals(3, cancelled)
+        assertTrue(vm.state.value.mySpaceRequestDetails.isEmpty())
+        assertFalse(vm.state.value.mySpaceRequestsLoading)
+    }
 }

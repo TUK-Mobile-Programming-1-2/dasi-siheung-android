@@ -523,6 +523,25 @@ class RemoteProviderRepositoryTest {
         assertThrows(IOException::class.java) { runBlocking { repo.spaces() } }
     }
 
+    @Test fun pagedConversionKeepsWholeListFailurePrecedence() {
+        val badDate = summaryJson(5).replace("2026-12-01", "not-a-date")
+        // A bad row or duplicate on an earlier page still yields to a later page's failure.
+        script(requestsKey, 200, page(badDate, hasNext = true)); script(requestsKey, 403, refused("FORBIDDEN", "m"))
+        assertThrows(ProviderAccessException::class.java) { runBlocking { repo.requests() } }
+        script(requestsKey, 200, page(summaryJson(5) + "," + summaryJson(5), hasNext = true)); script(requestsKey, 200, page("", hasNext = true, pageIndex = 1))
+        assertThrows(IOException::class.java) { runBlocking { repo.requests() } }
+        // A bad row beats a duplicate, wherever each appears; the duplicate alone is the generic IOException.
+        script(requestsKey, 200, page(summaryJson(5), hasNext = true)); script(requestsKey, 200, page(summaryJson(5) + "," + badDate, pageIndex = 1))
+        assertThrows(java.time.format.DateTimeParseException::class.java) { runBlocking { repo.requests() } }
+        script(requestsKey, 200, page(summaryJson(5), hasNext = true)); script(requestsKey, 200, page(summaryJson(5), pageIndex = 1))
+        val duplicate = assertThrows(IOException::class.java) { runBlocking { repo.requests() } }
+        assertEquals("duplicate provider rows", duplicate.message)
+        // Rows without a known status are dropped before the ID check, so they never count as duplicates.
+        script(requestsKey, 200, page(summaryJson(5) + "," + summaryJson(6, "FUTURE_STATUS"), hasNext = true))
+        script(requestsKey, 200, page(summaryJson(6, "FUTURE_STATUS") + "," + summaryJson(7), pageIndex = 1))
+        assertEquals(listOf("5", "7"), runBlocking { repo.requests() }.map { it.id })
+    }
+
     @Test fun registrationIsAvailableOnlyThroughTheRemoteContract() {
         load()
         val vm = vm(); vm.loaded()
