@@ -47,15 +47,15 @@ class RemoteProviderRepository(
     override val sessionEnded: Flow<Unit> = calls.snapshot.filter { it != origin }.map { }
 
     override suspend fun spaces(): List<Space> =
-        allPages { auth, page -> remote.spaces.list(auth, query = page) }.map { it.toSpace() }.uniqueIds { it.id }
+        allPages({ auth, page -> remote.spaces.list(auth, query = page) }, { it.toSpace() }) { it.id }
 
     /** A status this build does not know has no tab and no action, so that row is not shown. */
     override suspend fun requests(): List<SpaceRequest> =
-        allPages { auth, page -> remote.applications.list(auth, page) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
+        allPages({ auth, page -> remote.applications.list(auth, page) }, { it.toRequest() }) { it.id }
 
     override suspend fun requestsOf(spaceId: String): List<SpaceRequest> {
         val id = spaceId.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("invalid space id")
-        return allPages { auth, page -> remote.applications.list(auth, page, spaceId = id) }.mapNotNull { it.toRequest() }.uniqueIds { it.id }
+        return allPages({ auth, page -> remote.applications.list(auth, page, spaceId = id) }, { it.toRequest() }) { it.id }
             .filter { it.spaceId == spaceId }
     }
 
@@ -67,17 +67,17 @@ class RemoteProviderRepository(
     override suspend fun reviewsOf(spaceId: String): List<ReceivedReview> =
         receivedReviews(spaceId.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("invalid space id")).filter { it.spaceId == spaceId }
 
-    private suspend fun receivedReviews(spaceId: Long?): List<ReceivedReview> = allPages { auth, page ->
+    private suspend fun receivedReviews(spaceId: Long?): List<ReceivedReview> = allPages({ auth, page ->
         remote.reviews.list(auth, page, spaceId = spaceId).also {
             if (it is ApiResult.Failure && it.status in listOf(404, 405)) {
                 throw ProviderFeatureUnavailableException("받은 후기 API는 아직 연결되지 않았어요")
             }
         }
-    }.map {
+    }, {
         if (it.id <= 0) throw IOException("invalid review id")
         ReceivedReview(it.id.toString(), it.spaceTitle ?: "이름 없는 공간", it.reviewerName ?: "이름 없음", it.rating, it.content.orEmpty(), it.reply,
             it.spaceId?.takeIf { id -> id > 0 }?.toString())
-    }.uniqueIds { it.id }
+    }) { it.id }
 
     /** Backend #47 badge: replied=false with size 1, read for its totalElements only. */
     override suspend fun unrepliedReviewCount(): Int? =
@@ -170,9 +170,18 @@ class RemoteProviderRepository(
     /**
      * Read the entire queried result (including a space-scoped result), never an arbitrary first 50 pages.
      * Validate progression and refuse malformed pages rather than returning a misleading partial list.
+     * Rows are converted (null = no row) and ID-checked page by page so raw pages are not kept, but a bad row or a
+     * duplicate ID is thrown only after the last page: a later page's failure still wins, as with whole-list conversion.
      */
-    private suspend fun <T> allPages(fetch: suspend (String, PageQuery) -> ApiResult<PageResponse<T>>): List<T> {
-        val items = ArrayList<T>()
+    private suspend fun <T, R : Any> allPages(
+        fetch: suspend (String, PageQuery) -> ApiResult<PageResponse<T>>,
+        convert: (T) -> R?,
+        id: (R) -> String,
+    ): List<R> {
+        val items = ArrayList<R>()
+        val ids = HashSet<String>()
+        var badRow: Exception? = null
+        var duplicate = false
         var page = 0
         do {
             val requested = page++
@@ -181,15 +190,16 @@ class RemoteProviderRepository(
                 current.totalElements < 0 || current.totalPages < 0 || (current.hasNext && current.content.isEmpty())) {
                 throw IOException("invalid provider page")
             }
-            items += current.content
+            if (badRow == null) try {
+                for (row in current.content) convert(row)?.let { if (ids.add(id(it))) items += it else duplicate = true }
+            } catch (e: Exception) {
+                badRow = e; items.clear(); ids.clear()
+            }
             if (current.hasNext && page == Int.MAX_VALUE) throw IOException("provider page index overflow")
         } while (current.hasNext)
+        badRow?.let { throw it }
+        if (duplicate) throw IOException("duplicate provider rows")
         return items
-    }
-
-    private fun <T> List<T>.uniqueIds(id: (T) -> String): List<T> {
-        if (map(id).distinct().size != size) throw IOException("duplicate provider rows")
-        return this
     }
 
     private suspend fun <T> read(call: suspend (String) -> ApiResult<T>): T = when (val result = calls.read(origin, call)) {
