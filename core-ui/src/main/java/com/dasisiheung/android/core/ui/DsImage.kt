@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -37,16 +38,19 @@ fun DsImage(
 ) {
     val c = Ds.colors
     var failed by remember(url) { mutableStateOf(false) }
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(corner)).background(c.surface)) {
+    Box(modifier.clip(RoundedCornerShape(corner)).background(c.surface)) {
         if (url.isNullOrBlank() || failed) {
-            val roomy = maxWidth >= 72.dp
-            Column(
-                Modifier.fillMaxSize().clearAndSetSemantics {},
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-            ) {
-                DsIcon(R.drawable.ic_image, tint = c.textSub, size = if (roomy) 28.dp else 20.dp)
-                if (roomy) Text("이미지 없음", style = DsType.caption, color = c.textSub)
+            // 칸 너비는 대체 화면에서만 필요하다. 정상 사진 경로에는 하위 구성을 만들지 않는다.
+            BoxWithConstraints {
+                val roomy = maxWidth >= 72.dp
+                Column(
+                    Modifier.fillMaxSize().clearAndSetSemantics {},
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                ) {
+                    DsIcon(R.drawable.ic_image, tint = c.textSub, size = if (roomy) 28.dp else 20.dp)
+                    if (roomy) Text("이미지 없음", style = DsType.caption, color = c.textSub)
+                }
             }
         } else {
             AsyncImage(
