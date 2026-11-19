@@ -18,16 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,26 +56,39 @@ fun DsSkeleton(modifier: Modifier, shape: DsSkeletonShape = DsSkeletonShape.Line
         DsSkeletonShape.Box -> RoundedCornerShape(DsRadius.sm)
     }
     val reduce = rememberReduceMotion()
-    val progress by rememberInfiniteTransition(label = "shine").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-        label = "shine",
-    )
+    // 애니메이션 삭제 상태에서는 무한 전환을 만들지 않는다.
+    val progress = if (reduce) {
+        null
+    } else {
+        rememberInfiniteTransition(label = "shine").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+            label = "shine",
+        )
+    }
+    val shine = c.skeletonShine
     Box(
-        modifier.clip(clip).background(c.skeleton).drawWithContent {
-            if (!reduce) {
-                val w = size.width
-                val x = -w + progress * 2 * w
-                drawRect(
-                    Brush.linearGradient(
-                        listOf(Color.Transparent, c.skeletonShine, Color.Transparent),
-                        start = Offset(x, 0f),
-                        end = Offset(x + w, 0f),
-                    ),
-                )
-            }
-        },
+        modifier.clip(clip).background(c.skeleton).then(
+            if (progress == null) {
+                Modifier
+            } else {
+                // 그라데이션은 크기·색이 바뀔 때만 만들고, 프레임마다 읽는 값은 이동량뿐이다.
+                Modifier.drawWithCache {
+                    val w = size.width
+                    val brush = Brush.linearGradient(
+                        listOf(Color.Transparent, shine, Color.Transparent),
+                        start = Offset.Zero,
+                        end = Offset(w, 0f),
+                    )
+                    onDrawBehind {
+                        clipRect {
+                            translate(left = -w + progress.value * 2 * w) { drawRect(brush) }
+                        }
+                    }
+                }
+            },
+        ),
     )
 }
 
