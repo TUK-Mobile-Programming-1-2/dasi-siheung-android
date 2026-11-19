@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +77,7 @@ import com.dasisiheung.android.core.ui.R as UiR
 
 /** 목록 상태 공통 처리: 스켈레톤·실패·내용. */
 @Composable
-private fun <T> LoadContent(
+internal fun <T> LoadContent(
     state: LoadState<T>, onRetry: (() -> Unit)? = null,
     failedText: String = "불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", content: @Composable (T) -> Unit,
 ) {
@@ -261,13 +262,14 @@ const val INQUIRY_PHOTO_MAX = 3
 
 /** SET-07 1:1 문의 (+ TOAST 문의 전송). 평일 10:00~18:00 답변, 사진은 3장까지. */
 @Composable
-fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewModel()) {
+fun InquiryScreen(onBack: () -> Unit, onOpenHistory: () -> Unit, viewModel: InquiryViewModel = hiltViewModel()) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     var photos by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     // Grants this screen took itself. A URI that was already persisted (e.g. by another feature) is never ours to release.
     var owned by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val resolver = remember(context) { (context.applicationContext ?: context).contentResolver }
     fun release(uris: Collection<String>) {
         val remaining = releasePersistableReadGrants(uris, owned.toSet()) { uri ->
@@ -321,6 +323,10 @@ fun InquiryScreen(onBack: () -> Unit, viewModel: InquiryViewModel = hiltViewMode
         submittedType = pending?.type,
         submittedContent = pending?.content,
         onBack = { if (!busy) releaseAll(); onBack() },
+        onOpenHistory = {
+            focus.clearFocus()
+            onOpenHistory()
+        },
         onAddPhoto = { if (!busy && pending == null) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemovePhoto = { uri -> if (!busy && pending == null) {
             release(listOf(uri))
@@ -377,6 +383,7 @@ internal fun InquiryContent(
     submittedType: String? = null,
     submittedContent: String? = null,
     onFinishAcceptedInquiry: ((onDone: () -> Unit) -> Unit)? = null,
+    onOpenHistory: (() -> Unit)? = null,
 ) {
     var type by rememberSaveable { mutableStateOf(submittedType ?: InquiryTypes.first()) }
     var content by rememberSaveable { mutableStateOf(submittedContent ?: "") }
@@ -401,6 +408,10 @@ internal fun InquiryContent(
         },
     ) {
         Spacer(Modifier.height(16.dp))
+        if (onOpenHistory != null) {
+            DsButton("내 문의 내역", onOpenHistory, enabled = !busy, style = DsButtonStyle.Secondary)
+            Spacer(Modifier.height(16.dp))
+        }
         Text("문의 유형", style = DsType.labelBold, color = Ds.colors.text)
         Spacer(Modifier.height(8.dp))
         Box {

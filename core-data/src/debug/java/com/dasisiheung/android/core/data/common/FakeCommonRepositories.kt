@@ -1,6 +1,7 @@
 package com.dasisiheung.android.core.data.common
 
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
+import com.dasisiheung.android.core.data.remote.InquiryResponse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,6 +158,13 @@ class FakeChatRepository : ChatRepository {
 
 class FakeSupportRepository : SupportRepository {
     private val blocked = MutableStateFlow<List<BlockedUser>>(emptyList())
+    private val previewInquiries = listOf(
+        InquiryResponse(id = 3, category = "APPLICATION", content = "시연용 문의 · 예약 가능 날짜가 궁금해요.",
+            status = "WAITING", createdAt = "2026-11-19T12:00:00"),
+        InquiryResponse(id = 2, category = "ACCOUNT", content = "시연용 문의 · 연락처를 변경하고 싶어요.",
+            status = "ANSWERED", createdAt = "2026-11-18T09:00:00", answeredAt = "2026-11-18T12:00:00",
+            answer = "마이 > 설정에서 연락처를 변경할 수 있어요."),
+    )
 
     override suspend fun notices(): List<Notice> {
         delay(FAKE_LATENCY)
@@ -196,6 +204,16 @@ class FakeSupportRepository : SupportRepository {
         return InquiryReceipt(1L, 0L, 1L)
     }
     override suspend fun uploadInquiryPhotos(receipt: InquiryReceipt, photoUris: List<String>) = delay(FAKE_LATENCY)
+
+    override suspend fun myInquiries(): List<InquiryResponse> {
+        delay(FAKE_LATENCY)
+        return previewInquiries
+    }
+
+    override suspend fun inquiry(id: Long): InquiryResponse? {
+        delay(FAKE_LATENCY)
+        return previewInquiries.firstOrNull { it.id == id }
+    }
 
     override fun reportReasons(kind: String): List<ReportReason> = listOf(
         ReportReason("허위 매물·비품 정보 불일치", "사진·비품 정보가 실제와 달라요"),
