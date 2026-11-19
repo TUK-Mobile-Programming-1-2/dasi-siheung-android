@@ -3,10 +3,12 @@ package com.dasisiheung.android.feature.common
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
 import com.dasisiheung.android.core.data.common.AccountRole
 
@@ -25,6 +27,8 @@ object CommonRoutes {
     const val NOTICE = "common/notices/{id}"
     const val FAQ = "common/faq"
     const val INQUIRY = "common/inquiry"
+    internal const val INQUIRY_HISTORY = "common/inquiry/history"
+    internal const val INQUIRY_DETAIL = "$INQUIRY_HISTORY/{id}"
     const val MY_REPORTS = "common/reports"
     const val MY_REPORT = "common/reports/{id}"
     const val DOC = "common/doc/{doc}"
@@ -169,7 +173,23 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
     composable(CommonRoutes.NOTICES) { NoticesScreen(onBack = back, onOpen = { nav.navigate(CommonRoutes.notice(it)) }) }
     composable(CommonRoutes.NOTICE) { entry -> NoticeDetailScreen(entry.arguments?.getString("id").orEmpty(), onBack = back) }
     composable(CommonRoutes.FAQ) { FaqScreen(onBack = back) }
-    composable(CommonRoutes.INQUIRY) { InquiryScreen(onBack = back) }
+    composable(CommonRoutes.INQUIRY) {
+        InquiryScreen(onBack = back, onOpenHistory = { nav.navigate(CommonRoutes.INQUIRY_HISTORY) { launchSingleTop = true } })
+    }
+    // Floating destinations retain the form's composition and its unsent photo grants.
+    val inquiryWindow = DialogProperties(usePlatformDefaultWidth = false)
+    dialog(CommonRoutes.INQUIRY_HISTORY, dialogProperties = inquiryWindow) {
+        InquiryHistoryScreen(onBack = back, onOpen = { id ->
+            nav.navigate("${CommonRoutes.INQUIRY_HISTORY}/$id") { launchSingleTop = true }
+        })
+    }
+    dialog(
+        CommonRoutes.INQUIRY_DETAIL,
+        arguments = listOf(navArgument(CommonRoutes.ARG_ID) { type = NavType.LongType }),
+        dialogProperties = inquiryWindow,
+    ) {
+        InquiryHistoryScreen(onBack = back)
+    }
     composable(CommonRoutes.MY_REPORTS) { MyReportsScreen(onBack = back, onOpen = { nav.navigate(CommonRoutes.myReport(it)) }) }
     composable(CommonRoutes.MY_REPORT) { MyReportDetailScreen(onBack = back) }
     composable(CommonRoutes.DOC) { entry ->
