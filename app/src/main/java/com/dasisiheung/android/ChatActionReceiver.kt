@@ -20,14 +20,22 @@ class ChatActionReceiver : BroadcastReceiver() {
     @Inject lateinit var session: com.dasisiheung.android.core.data.common.AuthenticatedSession
 
     override fun onReceive(context: Context, intent: Intent) {
-        val conversationId = intent.getStringExtra(ChatNotifier.EXTRA_CONVERSATION_ID) ?: return
+        // Data, not extras: the mutable reply intent's sender can fill extras but not data that is already set.
+        val tap = NotificationTap.parse(intent.dataString)?.takeIf { it.destination == NotificationDestination.CHAT } ?: return
+        val conversationId = tap.id
         val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()?.trim()
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
+            var origin: com.dasisiheung.android.core.data.common.SessionSnapshot? = null
             try {
                 session.restore()
-                val origin = session.snapshot.value
-                if (origin.role == null) return@launch
+                val restored = session.snapshot.value
+                origin = restored
+                // Only the account that posted the notification may act on it, never a later or absent one.
+                if (!tap.ownedBy(restored)) {
+                    if (intent.action == ACTION_REPLY) center.clearReplySpinner(conversationId, tap)
+                    return@launch
+                }
                 when (intent.action) {
                     ACTION_READ -> {
                         // 앱이 죽었다 살아나 쌓인 메시지를 모르면 서버의 가장 최근 메시지까지 읽은 것으로 한다.
@@ -37,18 +45,25 @@ class ChatActionReceiver : BroadcastReceiver() {
                         center.clear(conversationId)
                     }
                     ACTION_REPLY -> {
-                        if (reply.isNullOrEmpty()) return@launch
+                        if (reply.isNullOrEmpty()) {
+                            center.clearReplySpinner(conversationId, tap)
+                            return@launch
+                        }
                         val sent = chat.sendMessage(conversationId, reply)
                         // 답장을 보냈으면 그 대화는 읽은 것으로 본다(카톡과 같다).
                         (center.lastMessageId(conversationId) ?: sent.id.toLongOrNull())?.let { runCatching { chat.markRead(conversationId, it) } }
-                        center.append(conversationId, "", null, ChatNotificationCenter.Line(sent.id.toLongOrNull() ?: 0, "나", reply, mine = true), origin)
+                        center.append(conversationId, "", null, ChatNotificationCenter.Line(sent.id.toLongOrNull() ?: 0, "나", reply, mine = true), restored)
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // 실패하면 알림을 그대로 다시 그려 "보내는 중" 표시를 지운다. 사용자는 앱에서 다시 보낼 수 있다.
-                center.refresh(conversationId)
+                // 실패하면 "보내는 중" 표시를 지운다. 프로세스가 재시작돼 기존 알림 목록이 비어도 대체 알림·취소로 정리한다.
+                if (intent.action == ACTION_REPLY) {
+                    center.notifyReplyFailed(conversationId, tap)
+                } else if (origin?.let(tap::ownedBy) == true) {
+                    center.refresh(conversationId)
+                }
             } finally {
                 pending.finish()
             }

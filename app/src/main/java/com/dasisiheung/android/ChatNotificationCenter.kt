@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -53,9 +54,57 @@ class ChatNotificationCenter @Inject constructor(
         post(conversationId)
     }
 
-    /** 알림만 다시 그린다(답장이 실패했을 때 "보내는 중" 표시를 지우려고). */
+    /** 알림만 다시 그린다(읽음 처리 실패 시 기존 알림 복구). */
     @Synchronized
     fun refresh(conversationId: String) = post(conversationId)
+
+    /**
+     * 답장 전송이 실패했을 때 시스템 알림의 "보내는 중" 상태를 지운다.
+     * 프로세스 재시작 등으로 메모리에 기존 메시지가 없더라도, 같은 계정 세션이면 다시 시도 안내 알림으로 교체하고
+     * 세션이 만료·전환되었으면 다른 계정의 활성 알림이 없을 때만 기존 알림을 취소한다.
+     */
+    @Synchronized
+    internal fun notifyReplyFailed(conversationId: String, tap: NotificationTap) {
+        val currentIdentity = session.snapshot.value
+        val activeForCurrent = threads[conversationId]?.takeIf { current(it.identity) }
+        val action = decideReplyFailureAction(
+            hasInMemoryThreadForCurrentSession = activeForCurrent != null,
+            hasPostableLines = activeForCurrent?.lines?.isNotEmpty() == true,
+            tapOwnedByCurrentSession = currentIdentity.role != null && tap.ownedBy(currentIdentity),
+            canPost = canPost(),
+        )
+        when (action) {
+            ReplyFailureAction.RESTORE_THREAD -> post(conversationId)
+            ReplyFailureAction.POST_RETRY_NOTIFICATION -> postReplyFailedFallback(conversationId, currentIdentity)
+            ReplyFailureAction.CANCEL_STALE_NOTIFICATION -> {
+                threads.remove(conversationId)
+                NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+            }
+            ReplyFailureAction.NO_OP -> Unit
+        }
+    }
+
+    /** 빈 답장 또는 소유 계정이 아닌 알림에서 답장을 보낸 경우 "보내는 중" 상태를 정리한다. */
+    @Synchronized
+    internal fun clearReplySpinner(conversationId: String, tap: NotificationTap) {
+        val currentIdentity = session.snapshot.value
+        val activeForCurrent = threads[conversationId]?.takeIf { current(it.identity) }
+        val action = decideReplyFailureAction(
+            hasInMemoryThreadForCurrentSession = activeForCurrent != null,
+            hasPostableLines = activeForCurrent?.lines?.isNotEmpty() == true,
+            tapOwnedByCurrentSession = currentIdentity.role != null && tap.ownedBy(currentIdentity),
+            canPost = canPost(),
+            postRetryOnEmpty = false,
+        )
+        when (action) {
+            ReplyFailureAction.RESTORE_THREAD -> post(conversationId)
+            ReplyFailureAction.CANCEL_STALE_NOTIFICATION -> {
+                threads.remove(conversationId)
+                NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+            }
+            ReplyFailureAction.POST_RETRY_NOTIFICATION, ReplyFailureAction.NO_OP -> Unit
+        }
+    }
 
     /** 이 대화의 알림에 쌓아 둔 메시지가 있는지(앱 프로세스가 죽었다 살아나면 비어 있다). */
     @Synchronized
@@ -91,26 +140,24 @@ class ChatNotificationCenter @Inject constructor(
         t.lines.forEachIndexed { i, l ->
             style.addMessage(l.text, base + i * 1000L, if (l.mine) me else Person.Builder().setName(l.sender).build())
         }
-        val code = conversationId.hashCode()
-        val open = Intent(context, MainActivity::class.java)
-            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val contentIntent = PendingIntent.getActivity(context, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // The conversation and the posting account travel as data: unique per conversation and account, and fixed even in
+        // the mutable reply intent. Without a full posting identity nothing is posted.
+        val tap = NotificationTap.of(NotificationDestination.CHAT, conversationId, t.identity) ?: return
+        val data = Uri.parse(tap.uri())
+        val contentIntent = NotificationTapActivity.pendingIntent(context, tap)
 
-        val readIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_READ)
-            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        val readIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_READ).setData(data)
         val readAction = NotificationCompat.Action.Builder(
             com.dasisiheung.android.core.ui.R.drawable.ic_check, "읽음",
-            PendingIntent.getBroadcast(context, code, readIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+            PendingIntent.getBroadcast(context, 0, readIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
         ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
 
-        val replyIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_REPLY)
-            .putExtra(ChatNotifier.EXTRA_CONVERSATION_ID, conversationId)
+        val replyIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_REPLY).setData(data)
         // 답장 입력은 시스템이 결과를 채워 넣어야 해서 31 이상은 변경 가능(MUTABLE)이어야 한다.
         val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val replyAction = NotificationCompat.Action.Builder(
             com.dasisiheung.android.core.ui.R.drawable.ic_send, "답장",
-            PendingIntent.getBroadcast(context, code + 1, replyIntent, PendingIntent.FLAG_UPDATE_CURRENT or mutable),
+            PendingIntent.getBroadcast(context, 0, replyIntent, PendingIntent.FLAG_UPDATE_CURRENT or mutable),
         ).addRemoteInput(RemoteInput.Builder(ChatActionReceiver.KEY_REPLY).setLabel("답장").build())
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false)
             .setAllowGeneratedReplies(true).build()
@@ -138,7 +185,52 @@ class ChatNotificationCenter @Inject constructor(
         }
     }
 
+    private fun postReplyFailedFallback(conversationId: String, expected: SessionSnapshot) {
+        if (!current(expected) || !canPost()) return
+        val tap = NotificationTap.of(NotificationDestination.CHAT, conversationId, expected) ?: return
+        val contentIntent = NotificationTapActivity.pendingIntent(context, tap)
+        val n = NotificationCompat.Builder(context, ChatNotifier.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ContextCompat.getColor(context, R.color.notification_accent))
+            .setLargeIcon(ChatNotifier.largeIcon(context))
+            .setContentTitle("답장을 보내지 못했어요")
+            .setContentText("눌러서 대화방에서 다시 보내 주세요.")
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+        try {
+            if (!current(expected)) return
+            NotificationManagerCompat.from(context).notify(ChatNotifier.conversationTag(conversationId), 0, n)
+            if (!current(expected)) NotificationManagerCompat.from(context).cancel(ChatNotifier.conversationTag(conversationId), 0)
+        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
+        }
+    }
+
     private companion object {
         const val MAX_LINES = 8
     }
+}
+
+internal enum class ReplyFailureAction {
+    RESTORE_THREAD,
+    POST_RETRY_NOTIFICATION,
+    CANCEL_STALE_NOTIFICATION,
+    NO_OP,
+}
+
+internal fun decideReplyFailureAction(
+    hasInMemoryThreadForCurrentSession: Boolean,
+    hasPostableLines: Boolean,
+    tapOwnedByCurrentSession: Boolean,
+    canPost: Boolean,
+    postRetryOnEmpty: Boolean = true,
+): ReplyFailureAction = when {
+    !tapOwnedByCurrentSession && hasInMemoryThreadForCurrentSession -> ReplyFailureAction.NO_OP
+    !tapOwnedByCurrentSession -> ReplyFailureAction.CANCEL_STALE_NOTIFICATION
+    hasInMemoryThreadForCurrentSession && hasPostableLines -> ReplyFailureAction.RESTORE_THREAD
+    postRetryOnEmpty && canPost -> ReplyFailureAction.POST_RETRY_NOTIFICATION
+    else -> ReplyFailureAction.CANCEL_STALE_NOTIFICATION
 }

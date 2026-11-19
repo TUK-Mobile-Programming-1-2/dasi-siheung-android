@@ -95,12 +95,24 @@ class ChatListViewModel @Inject constructor(private val chat: ChatRepository, se
 
     init { reload() }
 
-    fun reload() = viewModelScope.loadInto(_state) { chat.conversations() }
+    /** reload·조용한 새로고침이 겹칠 때 늦게 끝난 쪽의 결과를 버리기 위한 세대 번호. */
+    private var generation = 0
 
-    /** 화면 깜빡임 없이 목록(마지막 메시지 미리보기·안읽음 수)만 새로 맞춘다. 실패하면 지금 목록을 그대로 둔다. */
+    fun reload() {
+        generation++
+        viewModelScope.loadInto(_state) { chat.conversations() }
+    }
+
+    /**
+     * 화면 깜빡임 없이 목록(마지막 메시지 미리보기·안읽음 수)만 새로 맞춘다. 실패하면 지금 목록을 그대로 둔다.
+     * 첫 불러오기·다시 시도가 진행 중이면(Pending·Skeleton) 같은 요청을 또 보내지 않는다.
+     */
     suspend fun refreshQuietly() {
+        if (_state.value == LoadState.Pending || _state.value == LoadState.Skeleton) return
+        val mine = generation
         try {
-            _state.value = LoadState.Loaded(chat.conversations())
+            val list = chat.conversations()
+            if (mine == generation) _state.value = LoadState.Loaded(list)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
@@ -616,6 +628,19 @@ class InquiryViewModel @Inject constructor(
         _pending.value = value
     }
 
+    @Volatile
+    private var activeSendJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 전송이 진행 중이면 끝날 때(완료·실패·취소) [onDone]을 실행하고 true를 반환한다.
+     * 진행 중인 전송이 없으면 false를 반환한다.
+     */
+    internal fun runWhenSendEnds(onDone: () -> Unit): Boolean {
+        val job = activeSendJob?.takeIf { it.isActive } ?: return false
+        job.invokeOnCompletion { onDone() }
+        return true
+    }
+
     /** The text was already accepted; the user may explicitly finish without the failed attachments. */
     fun finishAcceptedInquiry(onDone: () -> Unit) {
         val draft = _pending.value ?: return
@@ -626,6 +651,8 @@ class InquiryViewModel @Inject constructor(
 
     fun send(type: String, content: String, photos: List<String>, onSent: () -> Unit, onFailed: (String) -> Unit) = viewModelScope.launch {
         if (_busy.value) return@launch
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        activeSendJob = job
         _busy.value = true
         try {
             var draft = _pending.value
@@ -653,6 +680,7 @@ class InquiryViewModel @Inject constructor(
             }
             onFailed(message)
         } finally {
+            if (activeSendJob === job) activeSendJob = null
             _busy.value = false
         }
     }

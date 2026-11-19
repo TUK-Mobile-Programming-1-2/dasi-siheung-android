@@ -32,7 +32,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            // Release is unsigned unless production signing is configured elsewhere; CI therefore builds it unsigned.
+            // Local phone QA only: ./gradlew assembleRelease -Pdasi.debugSignRelease=true installs with the debug key (never distribute).
+            if (providers.gradleProperty("dasi.debugSignRelease").orNull == "true") signingConfig = signingConfigs.getByName("debug")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -58,6 +60,8 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.kotlinx.serialization.json) // DasiApi의 VoidResult(JsonElement)를 app에서 호출하려면 필요
     implementation(libs.firebase.analytics)
+    // Firebase Measurement still brings guava 31.1-android, which has published advisories; 33.7.2-android is the first fix of all three.
+    constraints { implementation("com.google.guava:guava:33.7.2-android") { because("GHSA-xxph-c9ww-hj94 and related advisories") } }
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
