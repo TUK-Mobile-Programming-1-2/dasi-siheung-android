@@ -336,15 +336,25 @@ fun PermissionGuideScreen(onBack: () -> Unit, onBrowseWithout: () -> Unit) {
         },
     ) {
         Spacer(Modifier.height(24.dp))
-        Text("위치 권한이 꺼져 있어요", style = DsType.titleL, color = Ds.colors.text)
+        Text("앱에서 사용하는 접근 권한", style = DsType.titleL, color = Ds.colors.text)
         Spacer(Modifier.height(8.dp))
-        Text("가까운 공간을 찾으려면 기기 설정에서 위치 권한을 허용해 주세요.", style = DsType.body, color = Ds.colors.textSub)
-        Spacer(Modifier.height(24.dp))
+        Text("다시, 시흥은 꼭 필요한 선택 권한만 요청해요. 기기 설정에서 언제든 바꿀 수 있어요.", style = DsType.body, color = Ds.colors.textSub)
+        Spacer(Modifier.height(20.dp))
         DsInfoBox {
-            Text("권한을 켜지 않아도 괜찮아요", style = DsType.captionStrong, color = Ds.colors.text)
-            Text("지역 선택·지도 이동으로 둘러보기", style = DsType.headingL, color = Ds.colors.text)
-            Text("지역 칩이나 지도를 움직여 시흥시 전역의 공간을 찾아볼 수 있어요.", style = DsType.body, color = Ds.colors.textSub)
+            Text("위치 (선택)", style = DsType.labelBold, color = Ds.colors.text)
+            Text("내 주변 빈 상가를 지도에 표시할 때 사용해요. 켜지 않아도 지역 칩과 지도 이동으로 시흥시 공간을 찾아볼 수 있어요.", style = DsType.body, color = Ds.colors.textSub)
         }
+        Spacer(Modifier.height(12.dp))
+        DsInfoBox {
+            Text("알림 (선택)", style = DsType.labelBold, color = Ds.colors.text)
+            Text("새 채팅 메시지, 이용 신청·협상, 문의 답변 알림을 받을 때 사용해요.", style = DsType.body, color = Ds.colors.textSub)
+        }
+        Spacer(Modifier.height(12.dp))
+        DsInfoBox {
+            Text("사진·파일 (전체 보관함 권한 없음)", style = DsType.labelBold, color = Ds.colors.text)
+            Text("전체 갤러리 접근 권한을 요청하지 않아요. 프로필, 문의, 커뮤니티 글쓰기, 증빙 첨부 시 시스템 선택기에서 고른 항목만 불러와요.", style = DsType.body, color = Ds.colors.textSub)
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

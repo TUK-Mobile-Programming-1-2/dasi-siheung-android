@@ -101,4 +101,4 @@ jobs:
       # debug와 release 소스셋이 따로 있는 코드는 release 컴파일로만 어긋남을 잡는다.
       - name: release 빌드
         if: ${{ !cancelled() }}
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew :app:assembleRelease :app:bundleRelease
