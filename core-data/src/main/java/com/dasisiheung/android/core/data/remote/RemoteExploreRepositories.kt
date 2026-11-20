@@ -438,5 +438,5 @@ class RemoteChatRoomRepository(
 
 private fun MessageDto.toChatMessage(): ChatMessage {
     val t = createdAt.toDateTime()
-    return ChatMessage(id.toString(), mine, content, t?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty())
+    return ChatMessage(id.toString(), mine, content, t?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty(), createdAt.dotDate())
 }

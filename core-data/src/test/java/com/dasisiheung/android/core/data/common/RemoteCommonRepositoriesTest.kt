@@ -33,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import retrofit2.create
+import com.dasisiheung.android.core.data.remote.MessageResponse
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
@@ -298,6 +299,10 @@ class RemoteCommonRepositoriesTest {
         assertEquals(AccountRole.PROVIDER, ConversationResponse(1, counterpart = Counterpart(2, "p", "PROVIDER")).toConversation(today).counterpartRole)
         assertEquals("", ConversationResponse(1).toConversation(today).time)
         assertEquals("10.10", shortTime("2026-10-10T09:00:00+09:00", today))
+        // 메시지는 날짜와 상관없이 말풍선 옆에 시각을 보이고, 날짜는 따로 담는다(대화방 날짜 구분선 기준).
+        val old = MessageResponse(id = 1, content = "안녕", createdAt = "2026-10-10T09:05:00+09:00").toChatMessage(today)
+        assertEquals("09:05", old.time); assertEquals("2026.10.10", old.date)
+        assertEquals("", MessageResponse(id = 2).toChatMessage(today).date)
     }
 
     @Test fun aFailedListIsAFailureNotAnEmptyList() {

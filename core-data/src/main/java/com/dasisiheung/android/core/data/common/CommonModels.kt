@@ -68,6 +68,8 @@ data class ChatMessage(
     val mine: Boolean = false,
     val content: String = "",
     val time: String = "",
+    /** "2026.11.16". 날짜 구분선을 넣는 기준이다. 모르면 빈 문자열. */
+    val date: String = "",
 ) {
     val text: String get() = content
     /** 상대가 읽은 내 메시지인지: 내 메시지 중 번호가 상대 읽음 위치 이하면 "읽음". */
