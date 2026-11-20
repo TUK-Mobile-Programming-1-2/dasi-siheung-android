@@ -87,7 +87,6 @@ class DasiMessagingService : FirebaseMessagingService() {
     }
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT < 26) return
         val channel = NotificationChannel(CHANNEL_ID, "알림", NotificationManager.IMPORTANCE_HIGH)
             .apply { description = "이용 신청 도착·승인 등 서비스 알림" }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

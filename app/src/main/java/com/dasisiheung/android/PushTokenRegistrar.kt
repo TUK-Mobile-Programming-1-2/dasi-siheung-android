@@ -2,6 +2,7 @@ package com.dasisiheung.android
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.dasisiheung.android.core.data.remote.ApiException
 import com.dasisiheung.android.core.data.auth.SessionState
 import com.dasisiheung.android.core.data.auth.TokenStore
@@ -62,7 +63,7 @@ class PushTokenRegistrar @Inject constructor(
         put = { ApiCall.callUnit { api.registerPushToken(PushTokenRequest(it)) }; Log.i(TAG, "푸시 토큰 등록 성공 (200)") },
         delete = { ApiCall.callUnit { api.unregisterPushToken(it) } },
         loadBound = { prefs.getBoolean(KEY_BOUND, false) },
-        saveBound = { prefs.edit().putBoolean(KEY_BOUND, it).apply() },
+        saveBound = { prefs.edit { putBoolean(KEY_BOUND, it) } },
         // PUT /members/me/push-tokens는 멱등이지만 mutateOnce를 타므로, 만료 토큰으로 시작해 401→리프레시가 일어났다면 세션이 유지된 경우 1회 재시도한다.
         retryPut = { e -> e is ApiException && e.httpStatus == 401 },
         // 네트워크·재시도 후 401 등: 등록은 다음 앱 시작이나 로그인 때 다시 한다. 원인 확인용으로 응답 코드를 남긴다.

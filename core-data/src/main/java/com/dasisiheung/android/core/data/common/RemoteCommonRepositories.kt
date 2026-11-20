@@ -193,6 +193,7 @@ class RemoteAccountRepository internal constructor(
         val result = calls.mutateOnce(origin) { auth -> apiCall { members.withdraw(auth, WithdrawRequest(password)) } }
         if (result is ApiResult.Failure) when (result.error?.code) {
             "PASSWORD_MISMATCH" -> return@withContext WithdrawResult.WrongPassword
+            "WITHDRAWAL_BLOCKED_BY_APPLICATION" -> return@withContext WithdrawResult.BlockedByReservation
             MEMBER_NOT_FOUND -> Unit // an earlier attempt whose reply was lost already removed the account
             else -> return@withContext WithdrawResult.Unavailable
         }

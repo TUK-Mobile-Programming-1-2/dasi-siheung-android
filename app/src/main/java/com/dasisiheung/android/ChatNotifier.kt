@@ -158,7 +158,6 @@ class ChatNotifier @Inject constructor(
     }
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT < 26) return
         val channel = NotificationChannel(CHANNEL_ID, "채팅 알림", NotificationManager.IMPORTANCE_HIGH)
             .apply { description = "공간 제공자와 주고받는 새 메시지" }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

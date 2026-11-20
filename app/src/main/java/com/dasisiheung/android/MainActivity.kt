@@ -1,11 +1,16 @@
 package com.dasisiheung.android
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -24,15 +29,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.OnboardingRepository
 import com.dasisiheung.android.core.data.ThemeMode
@@ -51,6 +59,8 @@ import com.dasisiheung.android.feature.auth.StartupErrorScreen
 import com.dasisiheung.android.feature.auth.StartupRole
 import com.dasisiheung.android.feature.auth.StartupRoleState
 import com.dasisiheung.android.feature.auth.signupRole
+import com.dasisiheung.android.feature.common.CommonDoc
+import com.dasisiheung.android.feature.common.DocumentScreen
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -100,10 +110,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A recreated Activity (also after process death) keeps its unopened tap; the owner check below still applies.
         pendingTap = NotificationTapInbox.take() ?: NotificationTap.parse(savedInstanceState?.getString(PENDING_TAP))
-        // Android 13+: 알림 권한을 허용해야 채팅 알림이 뜬다.
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         setContent {
             // Loading until a read succeeds; Unavailable after 3 s without one (audit S1). "다시 시도" bumps the attempt,
             // which creates a fresh holder and re-subscribes the read.
@@ -128,6 +134,23 @@ class MainActivity : ComponentActivity() {
             val application = owned?.takeIf { it.destination == NotificationDestination.APPLICATION }?.id
             val chatOpened = { if (pendingTap?.destination == NotificationDestination.CHAT) pendingTap = null }
             val applicationOpened = { if (pendingTap?.destination == NotificationDestination.APPLICATION) pendingTap = null }
+            var notificationPrompted by rememberSaveable { mutableStateOf(false) }
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission(),
+            ) { }
+            // Android 13+: 로그인 후 실제 홈이 열릴 때만 알림 권한을 요청한다(스플래시·로그인 화면 차단 방지).
+            val hostVisible = !splashState.currentState && !splashState.targetState &&
+                restored && identity.memberId != null && !auth.isDemo && identity.role != null
+            LaunchedEffect(hostVisible, notificationPrompted) {
+                if (hostVisible && !notificationPrompted) {
+                    notificationPrompted = true
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
             DisposableEffect(dark) {
                 val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
@@ -178,6 +201,9 @@ internal object Routes {
     const val CHANGE_ROLE = "signup/change-role"
     const val EMAIL = "login/email"
     const val SIGNUP = "signup"
+    const val DOC = "auth/doc/{doc}"
+
+    fun doc(doc: CommonDoc) = "auth/doc/${doc.route}"
 }
 
 /** Pre-login graph (no tab bar). */
@@ -218,9 +244,16 @@ private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWi
             }, onBack = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack() }, initialRole = roleState.value)
         }
         composable(Routes.EMAIL) { entry ->
-            EmailLoginRoute(onSignup = {
-                if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.ROLE) { launchSingleTop = true }
-            }, sessionExpired = sessionExpired, accountWithdrawn = accountWithdrawn)
+            val active = { nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED }
+            EmailLoginRoute(
+                onSignup = {
+                    if (active()) nav.navigate(Routes.ROLE) { launchSingleTop = true }
+                },
+                sessionExpired = sessionExpired,
+                accountWithdrawn = accountWithdrawn,
+                onOpenPrivacy = { if (active()) nav.navigate(Routes.doc(CommonDoc.Privacy)) { launchSingleTop = true } },
+                onOpenTerms = { if (active()) nav.navigate(Routes.doc(CommonDoc.Terms)) { launchSingleTop = true } },
+            )
         }
         composable(Routes.SIGNUP) { entry ->
             val role = roleState.value
@@ -228,18 +261,39 @@ private fun AuthNavHost(savedRole: UserRole?, sessionExpired: Boolean, accountWi
                 LaunchedEffect(Unit) { nav.navigate(Routes.ROLE) { popUpTo(Routes.SIGNUP) { inclusive = true }; launchSingleTop = true } }
                 return@composable
             }
+            val active = { nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED }
             SignupRoute(
                 role = role,
-                canInteract = { nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED },
+                canInteract = active,
                 onChangeRole = {
-                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.CHANGE_ROLE) { launchSingleTop = true }
+                    if (active()) nav.navigate(Routes.CHANGE_ROLE) { launchSingleTop = true }
                 },
-                onExit = { if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.popBackStack(Routes.SIGNUP, inclusive = true) },
+                onExit = { if (active()) nav.popBackStack(Routes.SIGNUP, inclusive = true) },
                 // Signup issues no tokens, so finishing always returns to the single email login root.
                 onFinished = {
-                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) nav.navigate(Routes.EMAIL) {
+                    if (active()) nav.navigate(Routes.EMAIL) {
                         popUpTo(Routes.EMAIL) { inclusive = false }
                         launchSingleTop = true
+                    }
+                },
+                onViewTerm = { term ->
+                    val doc = termToCommonDoc(term)
+                    if (doc != null && active()) nav.navigate(Routes.doc(doc)) { launchSingleTop = true }
+                },
+                onOpenPrivacy = { if (active()) nav.navigate(Routes.doc(CommonDoc.Privacy)) { launchSingleTop = true } },
+                onOpenTerms = { if (active()) nav.navigate(Routes.doc(CommonDoc.Terms)) { launchSingleTop = true } },
+            )
+        }
+        composable(
+            Routes.DOC,
+            arguments = listOf(navArgument("doc") { type = NavType.StringType }),
+        ) { entry ->
+            val doc = CommonDoc.entries.firstOrNull { it.route == entry.arguments?.getString("doc") } ?: CommonDoc.Terms
+            DocumentScreen(
+                doc = doc,
+                onBack = {
+                    if (nav.currentBackStackEntry == entry && entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                        nav.popBackStack()
                     }
                 },
             )
