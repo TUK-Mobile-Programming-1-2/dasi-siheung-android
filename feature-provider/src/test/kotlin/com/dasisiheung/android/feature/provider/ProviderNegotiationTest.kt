@@ -33,7 +33,7 @@ class ProviderNegotiationTest {
 
     /** Like the server: a list row has no offer amount, only the detail does. */
     private class Repo(val inner: FakeProviderRepository) : ProviderRepository by inner {
-        var accepts = 0; var counters = 0; var sent: Pair<Int, String?>? = null
+        var accepts = 0; var rejects = 0; var counters = 0; var sent: Pair<Int, String?>? = null; var sentRejectMessage: String? = null
         var failure: Exception? = null; var detailFailure: Exception? = null; var gate: CompletableDeferred<Unit>? = null
         var listReads = 0
         override suspend fun requests(): List<SpaceRequest> { listReads++; return inner.requests().map { it.copy(plan = null, pendingOfferAmount = null, listTotalPrice = null) } }
@@ -46,6 +46,9 @@ class ProviderNegotiationTest {
         }
         override suspend fun acceptOffer(id: String): SpaceRequest {
             accepts++; gate?.await(); failure?.let { throw it }; return inner.acceptOffer(id)
+        }
+        override suspend fun rejectOffer(id: String, message: String?): SpaceRequest {
+            rejects++; sentRejectMessage = message; gate?.await(); failure?.let { throw it }; return inner.rejectOffer(id, message)
         }
         override suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest {
             counters++; sent = amount to message; gate?.await(); failure?.let { throw it }; return inner.counterOffer(id, amount, message)
@@ -341,5 +344,30 @@ class ProviderNegotiationTest {
         assertNull(vm.state.value.sentOfferAmount)
         repo.detailGate!!.complete(Unit); repo.detailGate = null; advanceUntilIdle()
         assertEquals(95_000, vm.state.value.sentOfferAmount)
+    }
+
+    @Test fun rejectingAnOfferMovesToOfferRejectedAndAllowsApproveOrReoffer() = runTest(dispatcher) {
+        val repo = repo(Negotiation.WaitingForProvider); val vm = opened(repo)
+        vm.askRejectOffer(); assertEquals(ReviewConfirm.RejectOffer, vm.confirm)
+        vm.editOfferRejectMessage("가".repeat(MAX_OFFER_MESSAGE + 1))
+        assertEquals(0, vm.state.value.offerRejectMessage.length)
+        assertNotNull(vm.state.value.offerRejectMessageError)
+        vm.editOfferRejectMessage("  정가로 진행하고 싶어요  ")
+        vm.confirmRejectOffer(); advanceUntilIdle()
+        assertEquals(1, repo.rejects)
+        assertEquals("정가로 진행하고 싶어요", repo.sentRejectMessage)
+        assertEquals(Negotiation.OfferRejected, vm.request.negotiation)
+        assertEquals(RequestStatus.Pending, vm.request.status)
+        assertEquals("", vm.state.value.offerRejectMessage)
+
+        vm.askApprove(); assertEquals(ReviewConfirm.Approve, vm.confirm)
+        vm.cancelConfirm()
+        vm.askCounterOffer(); assertEquals(ReviewConfirm.CounterOffer, vm.confirm)
+
+        val rows = listOf(
+            OfferEntry("1", "APPLICANT", "창작자", 90_000, "부탁해요", "2026-11-20T01:00:00", rejectedAt = "2026-11-20T02:00:00", rejectionMessage = "정가로 진행하고 싶어요"),
+        ).historyRows()
+        assertTrue(rows.single().rejected)
+        assertEquals("정가로 진행하고 싶어요", rows.single().rejectionMessage)
     }
 }

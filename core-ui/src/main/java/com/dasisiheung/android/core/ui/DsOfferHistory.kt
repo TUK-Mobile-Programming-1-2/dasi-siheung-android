@@ -30,6 +30,9 @@ data class DsOfferRow(
     val at: String = "",
     /** 상대가 수락한 제안이면 "합의" 꼬리표를 붙인다. */
     val accepted: Boolean = false,
+    /** 상대가 거절한 제안이면 "거절" 꼬리표와 사유를 붙인다. */
+    val rejected: Boolean = false,
+    val rejectionMessage: String = "",
 )
 
 /** 가격 제안 내역(오래된 순). 비어 있으면 아무것도 그리지 않는다. */
@@ -49,10 +52,12 @@ fun DsOfferHistory(rows: List<DsOfferRow>, modifier: Modifier = Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(r.who, style = DsType.captionStrong, color = c.text)
                     if (r.accepted) DsBadge("합의", color = c.pointText)
+                    if (r.rejected) DsBadge("거절", color = c.danger)
                     Text(r.at, style = DsType.caption, color = c.textSub, modifier = Modifier.weight(1f), maxLines = 1)
                     Text(r.amount, style = DsType.bodyBold, color = c.text)
                 }
                 if (r.message.isNotBlank()) Text(r.message, style = DsType.caption, color = c.textSub)
+                if (r.rejectionMessage.isNotBlank()) Text("거절 사유: ${r.rejectionMessage}", style = DsType.caption, color = c.danger)
             }
         }
     }

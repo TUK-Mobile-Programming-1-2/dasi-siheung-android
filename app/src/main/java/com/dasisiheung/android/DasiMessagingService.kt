@@ -37,7 +37,15 @@ class DasiMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         if (handleChatData(message)) return
-        val loaded = runBlocking { generalPush.load(message.data["type"], message.data[ChatNotifier.EXTRA_APPLICATION_ID], message.data["inquiryId"]) } ?: return
+        val loaded = runBlocking {
+            generalPush.load(
+                message.data["type"],
+                message.data[ChatNotifier.EXTRA_APPLICATION_ID],
+                message.data["inquiryId"],
+                message.data["title"],
+                message.data["body"],
+            )
+        } ?: return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return

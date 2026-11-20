@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +51,7 @@ import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsOfferHistory
 import com.dasisiheung.android.core.ui.DsOfferRow
 import com.dasisiheung.android.core.ui.DsToastHost
@@ -111,6 +115,7 @@ fun ApplicationStatusScreen(actions: ApplicationStatusActions, viewModel: Applic
         onConfirmCancelApplication = { viewModel.cancelApplication { actions.onCanceled(DoneKind.ApplicationCanceled) } },
         onConfirmCancelReservation = { viewModel.cancelReservation { actions.onCanceled(DoneKind.ReservationCanceled) } },
         onAcceptOffer = viewModel::acceptOffer,
+        onRejectOffer = viewModel::rejectOffer,
         onCounterOffer = viewModel::counterOffer,
         message = message,
         onMessageShown = viewModel::consumeMessage,
@@ -127,12 +132,15 @@ internal fun ApplicationStatusContent(
     onConfirmCancelApplication: () -> Unit,
     onConfirmCancelReservation: () -> Unit,
     onAcceptOffer: () -> Unit = {},
+    onRejectOffer: (note: String) -> Unit = {},
     onCounterOffer: (amount: Int, note: String) -> Unit = { _, _ -> },
     message: String? = null,
     onMessageShown: () -> Unit = {},
 ) {
     val a = (app as? LoadState.Loaded)?.data
     val toast = rememberDsToastState()
+    var rejectNote by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(dialog) { if (dialog != StatusDialog.RejectOffer) rejectNote = "" }
     LaunchedEffect(message) { message?.let { toast.show(it); onMessageShown() } }
     Box(Modifier.fillMaxSize()) {
         when {
@@ -148,7 +156,9 @@ internal fun ApplicationStatusContent(
             }
             a.status == ApplicationStatus.REVIEWING -> ReviewingBody(
                 a, actions, onCancel = { onDialog(StatusDialog.CancelApplication) },
-                onAccept = { onDialog(StatusDialog.AcceptOffer) }, onCounter = { onDialog(StatusDialog.CounterOffer) },
+                onAccept = { onDialog(StatusDialog.AcceptOffer) },
+                onRejectOffer = { onDialog(StatusDialog.RejectOffer) },
+                onCounter = { onDialog(StatusDialog.CounterOffer) },
             )
             a.status == ApplicationStatus.CONFIRMED -> ConfirmedBody(a, actions, onCancel = { onDialog(StatusDialog.CancelReservation) })
             a.status == ApplicationStatus.REJECTED -> RejectedBody(a, actions)
@@ -168,6 +178,31 @@ internal fun ApplicationStatusContent(
             confirmLabel = "수락", onConfirm = { onDialog(null); onAcceptOffer() },
             onDismiss = { onDialog(null) }, dismissLabel = "닫기",
         )
+        // 제공자의 가격 제안 거절: 신청은 검토 중으로 남고 양쪽 모두 다시 제안할 수 있다.
+        StatusDialog.RejectOffer -> DsDialog(
+            title = "가격 제안을 거절할까요?",
+            message = "제안 금액(${formatWon(a?.proposedPrice ?: 0)})은 반영되지 않고 신청은 검토 중으로 남아요. 다시 가격을 제안할 수 있어요.",
+            confirmLabel = "제안 거절",
+            destructive = true,
+            onConfirm = {
+                val note = rejectNote
+                rejectNote = ""
+                onDialog(null)
+                onRejectOffer(note)
+            },
+            onDismiss = { rejectNote = ""; onDialog(null) },
+            dismissLabel = "닫기",
+        ) {
+            DsInputField(
+                value = rejectNote,
+                onValueChange = { if (it.length <= 300) rejectNote = it },
+                label = "거절 사유 (선택)",
+                placeholder = "예: 예산 범위와 조금 차이가 있어요",
+                singleLine = false,
+                minHeight = 76.dp,
+                helper = "${rejectNote.trim().length} / 300",
+            )
+        }
         // 역제안: 가격 제안 시트를 대화방과 같이 쓴다.
         StatusDialog.CounterOffer -> ProposalSheet(
             initialPrice = a?.proposedPrice, application = a,
@@ -205,20 +240,28 @@ internal fun ApplicationStatusContent(
 @Composable
 private fun ReviewingBody(
     a: Application, actions: ApplicationStatusActions, onCancel: () -> Unit,
-    onAccept: () -> Unit = {}, onCounter: () -> Unit = {},
+    onAccept: () -> Unit = {}, onRejectOffer: () -> Unit = {}, onCounter: () -> Unit = {},
 ) {
     val c = Ds.colors
     DsSubScreen(
         title = "신청 상세",
         onBack = actions.onBack,
         bottomBar = {
-            // 제공자가 가격을 제안했으면 수락·다시 제안이 먼저, 채팅은 그 아래 보조로 둔다.
-            if (a.awaitingMyAnswer) {
-                DsButton("제안 수락하기", onAccept)
-                DsButton("다시 제안하기", onCounter, style = DsButtonStyle.Secondary)
-                TextLinkButton("채팅으로 협의하기", c.point, { actions.onChat(a.conversationId) }, Modifier.align(Alignment.CenterHorizontally))
-            } else {
-                IconPrimaryButton(UiR.drawable.ic_chat_18, "채팅으로 가격 협의") { actions.onChat(a.conversationId) }
+            // 제공자가 가격을 제안했으면 수락·다시 제안·거절이 먼저, 채팅은 보조로 둔다.
+            when {
+                a.awaitingMyAnswer -> {
+                    DsButton("제안 수락하기", onAccept)
+                    DsButton("다시 제안하기", onCounter, style = DsButtonStyle.Secondary)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextLinkButton("제안 거절하기", c.danger, onRejectOffer)
+                        TextLinkButton("채팅으로 협의하기", c.point, { actions.onChat(a.conversationId) })
+                    }
+                }
+                a.canCounterOffer -> {
+                    DsButton("다시 제안하기", onCounter)
+                    DsButton("채팅으로 가격 협의", { actions.onChat(a.conversationId) }, style = DsButtonStyle.Secondary)
+                }
+                else -> IconPrimaryButton(UiR.drawable.ic_chat_18, "채팅으로 가격 협의") { actions.onChat(a.conversationId) }
             }
             TextLinkButton("신청 취소하기", c.textSub, onCancel, Modifier.align(Alignment.CenterHorizontally))
         },
@@ -228,7 +271,9 @@ private fun ReviewingBody(
             when (a.negotiation) {
                 NegotiationStatus.WAITING_APPLICANT -> "가격 제안 도착 · 답변 필요"
                 NegotiationStatus.WAITING_PROVIDER -> "제안 전달 · 제공자 답변 대기"
-                else -> "신청 완료 · 검토 중"
+                NegotiationStatus.OFFER_REJECTED -> "가격 제안 거절 · 재제안 가능"
+                NegotiationStatus.AGREED -> "가격 합의 완료 · 승인 대기"
+                NegotiationStatus.NONE -> "신청 완료 · 검토 중"
             },
             BadgeTone.Point,
         )
@@ -237,7 +282,9 @@ private fun ReviewingBody(
             when (a.negotiation) {
                 NegotiationStatus.WAITING_APPLICANT -> "제공자가 가격을\n제안했어요"
                 NegotiationStatus.WAITING_PROVIDER -> "제공자의 답변을\n기다리고 있어요"
-                else -> "제공자가 신청서를\n검토하고 있어요"
+                NegotiationStatus.OFFER_REJECTED -> "가격 제안이 거절되어\n다시 협의할 수 있어요"
+                NegotiationStatus.AGREED -> "합의한 금액으로\n승인을 기다리고 있어요"
+                NegotiationStatus.NONE -> "제공자가 신청서를\n검토하고 있어요"
             },
             style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() },
         )
@@ -265,7 +312,13 @@ private fun ReviewingBody(
                 Text(formatApplyRange(a.start, a.end), style = DsType.captionStrong, color = c.text)
             }
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (a.awaitingMyAnswer) "제공자 제안가" else "희망 제안가", style = DsType.caption, color = c.textSub, modifier = Modifier.weight(1f))
+                val priceLabel = when {
+                    a.awaitingMyAnswer -> "제공자 제안가"
+                    a.negotiation == NegotiationStatus.OFFER_REJECTED -> "현재 신청 금액"
+                    a.negotiation == NegotiationStatus.AGREED -> "합의 금액"
+                    else -> "희망 제안가"
+                }
+                Text(priceLabel, style = DsType.caption, color = c.textSub, modifier = Modifier.weight(1f))
                 Text(formatWon(a.proposedPrice), style = DsType.bodyBold, color = c.text)
             }
         }
@@ -279,7 +332,12 @@ private fun ReviewingBody(
                     DsOfferRow(
                         fromMe = it.fromMe,
                         who = if (it.fromMe) "내 제안" else it.proposerName.ifBlank { "제공자" },
-                        amount = formatWon(it.amount), message = it.message, at = it.at, accepted = it.accepted,
+                        amount = formatWon(it.amount),
+                        message = it.message,
+                        at = it.at,
+                        accepted = it.accepted,
+                        rejected = it.rejected,
+                        rejectionMessage = it.rejectionMessage,
                     )
                 },
             )

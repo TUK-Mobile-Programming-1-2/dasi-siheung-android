@@ -326,4 +326,47 @@ class RemoteMappingTest {
             server.close()
         }
     }
+
+    @Test
+    fun `제안 거절 상태와 거절 사유 및 알림함 매핑을 읽는다`() {
+        val dto = decode<ApplicationDto>(
+            """{"id":9,"status":"PENDING","startDate":"2026-12-01","endDate":"2026-12-02","totalPrice":100000,
+               "negotiationStatus":"OFFER_REJECTED","respondingSide":null,"offerableSides":["APPLICANT","PROVIDER"],
+               "offers":[{"id":1,"proposerSide":"PROVIDER","proposerName":"제공자","amount":90000,"rejectedAt":"2026-11-20T01:10:00","rejectionMessage":"정가로 부탁해요","createdAt":"2026-11-20T01:00:00"}]}""",
+        )
+        val app = dto.toApplication()
+        assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.OFFER_REJECTED, app.negotiation)
+        assertFalse(app.awaitingMyAnswer)
+        assertTrue(app.canCounterOffer)
+        assertEquals(setOf("APPLICANT", "PROVIDER"), app.offerableSides)
+        assertTrue(app.offers.single().rejected)
+        assertEquals("정가로 부탁해요", app.offers.single().rejectionMessage)
+
+        val now = LocalDateTime.of(2026, 11, 20, 10, 30)
+        val offerNoti = NotificationDto(
+            id = 5,
+            type = "PRICE_OFFER_REJECTED",
+            title = "가격 제안 거절",
+            body = "상대가 제안을 거절했습니다.",
+            applicationId = 9,
+            read = false,
+            createdAt = "2026-11-20T10:20:00",
+        ).toInboxItem(now)
+        assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.PRICE_OFFER, offerNoti.kind)
+        assertEquals("9", offerNoti.targetId)
+        assertTrue(offerNoti.unread)
+        assertEquals("10분 전", offerNoti.time)
+
+        val approvedNoti = NotificationDto(
+            id = 6,
+            type = "APPLICATION_APPROVED",
+            title = "승인 완료",
+            body = "예약이 확정되었습니다.",
+            applicationId = 9,
+            read = true,
+            createdAt = "2026-11-20T10:25:00",
+        ).toInboxItem(now)
+        assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.CONFIRMED, approvedNoti.kind)
+        assertFalse(approvedNoti.unread)
+    }
 }

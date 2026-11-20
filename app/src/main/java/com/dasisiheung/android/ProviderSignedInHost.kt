@@ -192,11 +192,15 @@ internal fun ProviderSignedInHost(
                         bottomBar = null,
                     )
                 }
-                // 창작자와 같은 알림함(03 NOTI). 서버에 알림 목록 API가 생기면 InboxRepository만 바꾸면 된다.
+                // 창작자와 같은 알림함(03 NOTI).
                 composable(PROVIDER_INBOX) {
                     InboxScreen(onBack = { nav.popBackStack() }, onOpen = { item ->
+                        if (item.targetId.isBlank()) return@InboxScreen
                         if (item.kind == InboxKind.MESSAGE) nav.navigate(CommonRoutes.conversation(item.targetId))
-                        else exits?.openApplicationDetail?.invoke(item.targetId)
+                        else {
+                            nav.popBackStack()
+                            exits?.openApplicationDetail?.invoke(item.targetId)
+                        }
                     })
                 }
                 commonGraph(nav, navigator)

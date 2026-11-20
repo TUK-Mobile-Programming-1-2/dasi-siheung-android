@@ -44,6 +44,8 @@ import com.dasisiheung.android.core.data.explore.ReviewSummary
 import com.dasisiheung.android.core.data.explore.ThemeArea
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsAvatar
+import com.dasisiheung.android.core.ui.DsButton
+import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsChip
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
@@ -232,14 +234,46 @@ private fun ReviewRow(r: Review) {
 @Composable
 fun InboxScreen(onBack: () -> Unit, onOpen: (InboxItem) -> Unit, viewModel: InboxViewModel = hiltViewModel()) {
     val items by viewModel.items.collectAsStateWithLifecycle()
-    InboxContent(items, onBack, onOpen)
+    InboxContent(
+        items = items,
+        onBack = onBack,
+        onOpen = { item ->
+            viewModel.markRead(item)
+            onOpen(item)
+        },
+        onMarkAllRead = viewModel::markAllRead,
+        onRetry = viewModel::reload,
+    )
 }
 
 @Composable
-internal fun InboxContent(items: LoadState<List<InboxItem>>, onBack: () -> Unit, onOpen: (InboxItem) -> Unit) {
+internal fun InboxContent(
+    items: LoadState<List<InboxItem>>,
+    onBack: () -> Unit,
+    onOpen: (InboxItem) -> Unit,
+    onMarkAllRead: () -> Unit = {},
+    onRetry: () -> Unit = {},
+) {
     val c = Ds.colors
+    val hasUnread = (items as? LoadState.Loaded)?.data?.any { it.unread } == true
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        DsTopBar(title = "알림", onBack = onBack)
+        DsTopBar(
+            title = "알림",
+            onBack = onBack,
+            actions = {
+                if (hasUnread) {
+                    Text(
+                        "모두 읽음",
+                        style = DsType.captionStrong,
+                        color = c.pointText,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DsRadius.sm))
+                            .dsClickable(onClick = onMarkAllRead)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            },
+        )
         when (items) {
             is LoadState.Loaded -> if (items.data.isEmpty()) {
                 Text("새 알림이 없어요.", style = DsType.body, color = c.textSub, modifier = Modifier.padding(DsSpace.gutter))
@@ -247,7 +281,10 @@ internal fun InboxContent(items: LoadState<List<InboxItem>>, onBack: () -> Unit,
                 items(items.data, key = { it.id }) { InboxRow(it) { onOpen(it) } }
             }
             LoadState.Skeleton -> Column(Modifier.padding(DsSpace.gutter).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(20.dp)) { repeat(5) { DsSkeletonListRow(avatar = 40.dp) } }
-            LoadState.Failed -> Text("알림을 불러오지 못했어요.", style = DsType.body, color = c.textSub, modifier = Modifier.padding(DsSpace.gutter))
+            LoadState.Failed -> Column(Modifier.padding(DsSpace.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("알림을 불러오지 못했어요.", style = DsType.body, color = c.textSub)
+                DsButton("다시 불러오기", onRetry, style = DsButtonStyle.Secondary)
+            }
             LoadState.Pending -> Unit
         }
     }
@@ -262,7 +299,7 @@ private fun InboxRow(item: InboxItem, onClick: () -> Unit) {
         InboxKind.MESSAGE -> UiR.drawable.ic_chat
         InboxKind.REJECTED, InboxKind.AUTO_CANCELED -> UiR.drawable.ic_close
         InboxKind.REVIEW_REQUEST -> UiR.drawable.ic_star
-        InboxKind.PRICE_CHANGED -> UiR.drawable.ic_bell
+        InboxKind.PRICE_CHANGED, InboxKind.PRICE_OFFER -> UiR.drawable.ic_bell
     }
     Column(Modifier.fillMaxWidth().background(if (item.unread) c.surface else c.bg).dsClickable(onClick = onClick)) {
         Row(

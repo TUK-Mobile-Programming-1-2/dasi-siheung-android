@@ -190,8 +190,12 @@ data class PriceOfferDto(
     val amount: Int = 0,
     val message: String? = null,
     val acceptedAt: String? = null,
+    val rejectedAt: String? = null,
+    val rejectionMessage: String? = null,
     val createdAt: String? = null,
-)
+) {
+    override fun toString() = "PriceOfferDto(id=$id, proposerSide=$proposerSide, amount=$amount)"
+}
 
 @Serializable
 data class ApplicationDto(
@@ -214,6 +218,8 @@ data class ApplicationDto(
     /** 신청자 ↔ 제공자 1:1 대화 번호. 아직 없으면 null(POST /applications/{id}/conversation 으로 연다). */
     val conversationId: Long? = null,
     val pendingOfferAmount: Int? = null,
+    val respondingSide: String? = null,
+    val offerableSides: List<String> = emptyList(),
     val offers: List<PriceOfferDto> = emptyList(),
     val createdAt: String? = null,
     val decidedAt: String? = null,
@@ -285,6 +291,21 @@ data class MessageDto(
 )
 
 @Serializable data class UnreadCountDto(val count: Long = 0)
+
+@Serializable
+data class NotificationDto(
+    val id: Long,
+    val type: String = "",
+    val title: String = "",
+    val body: String = "",
+    val applicationId: Long? = null,
+    val read: Boolean = false,
+    val readAt: String? = null,
+    val createdAt: String? = null,
+) {
+    // 알림 본문 등 개인 내용을 로그에 남기지 않는다.
+    override fun toString() = "NotificationDto(id=$id, type=$type, read=$read)"
+}
 
 // ───── 커뮤니티 ─────
 

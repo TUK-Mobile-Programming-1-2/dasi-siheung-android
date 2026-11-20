@@ -408,10 +408,11 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${r.applicant} · 창작자", style = LabelBold, color = c.text)
                         Text("${state.spaces.firstOrNull { it.id == r.spaceId }?.name.orEmpty()} · ${r.period()}", style = DsType.caption, color = c.textSub)
-                        if (r.status == RequestStatus.Pending && r.negotiating) {
+                        if (r.status == RequestStatus.Pending && r.negotiation != Negotiation.Settled) {
                             val badgeText = when (r.negotiation) {
                                 Negotiation.WaitingForApplicant -> "상대 답변 대기 중"
                                 Negotiation.WaitingForProvider -> "제안 답변 필요"
+                                Negotiation.OfferRejected -> "가격 제안 거절됨"
                                 else -> "가격 협의 중"
                             }
                             Text(badgeText, style = CaptionBold, color = c.warning)
@@ -454,6 +455,7 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                     RequestStatus.Pending -> when (r.negotiation) {
                         Negotiation.WaitingForApplicant -> Pill("상대 답변 대기 중", c.pointTint, c.warning)
                         Negotiation.WaitingForProvider -> Pill("가격 협의 중", c.pointTint, c.pointText)
+                        Negotiation.OfferRejected -> Pill("제안 거절", c.pointTint, c.warning)
                         Negotiation.Unknown -> Pill("가격 협의 확인 중", c.pointTint, c.warning)
                         Negotiation.Settled -> Pill("신규 접수", c.pointTint, c.pointText)
                     }
@@ -526,6 +528,10 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                                 KV("보낸 제안 금액", "${won.format(it)}원", c)
                             }
                         }
+                        Negotiation.OfferRejected -> {
+                            Text("가격 제안이 거절됐어요", style = LabelBold, color = c.warning)
+                            Text("현재 금액(${won.format(r.agreedPrice)}원)으로 바로 승인하거나 다시 가격을 제안할 수 있어요", style = DsType.caption, color = c.textSub)
+                        }
                         Negotiation.Unknown -> Text("가격 협의 상태를 확인하지 못해 승인할 수 없어요", style = LabelBold, color = c.warning)
                     }
                     if (blockedBy != null) Text("${blockedBy.applicant} 님의 확정 예약(${blockedBy.period()})과 겹쳐 승인할 수 없어요", style = LabelBold, color = c.danger)
@@ -569,19 +575,36 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
             }
         }
         if (r.status == RequestStatus.Pending) {
-            Row(Modifier.fillMaxWidth().background(c.surfaceRaised).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-                .navigationBarsPadding().padding(16.dp, 12.dp, 16.dp, 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The provider's turn to answer an offer: the answer buttons replace 승인하기 (disabled until agreed) so they show without scrolling.
-                val answering = r.negotiation == Negotiation.WaitingForProvider
-                Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (answering) 80.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
+            val answering = r.negotiation == Negotiation.WaitingForProvider
+            val canReoffer = !answering && r.negotiation != Negotiation.WaitingForApplicant && r.negotiation != Negotiation.Unknown &&
+                (r.negotiation == Negotiation.OfferRejected || "PROVIDER" in r.offerableSides || "PROVIDER" in state.reviewOffer?.offerableSides.orEmpty()) &&
+                state.reviewOffer?.listTotal != null
+            Column(
+                Modifier.fillMaxWidth().background(c.surfaceRaised).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+                    .navigationBarsPadding().padding(16.dp, 12.dp, 16.dp, 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (answering) {
                     val offer = state.offerToAnswer
-                    Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
-                    Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                        BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { vm.askAcceptOffer() }
-                } else Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                    BodyBold, enabled = !state.submitting && blockedBy == null && !r.negotiating) { vm.askApprove() }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 50, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
+                        Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 50, 14,
+                            BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { vm.askAcceptOffer() }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn("신청 거절", c.surfaceRaised, c.danger, Modifier.weight(1f), 42, 13, BodyBold, c.line, !state.submitting) { vm.askReject() }
+                        Btn("제안 거절", c.surfaceRaised, c.text, Modifier.weight(1f), 42, 13, BodyBold, c.line, !state.submitting && offer != null) { vm.askRejectOffer() }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (canReoffer) 84.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
+                        if (canReoffer) {
+                            Btn("다시 제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting) { vm.askCounterOffer() }
+                        }
+                        Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
+                            BodyBold, enabled = !state.submitting && blockedBy == null && r.approvable) { vm.askApprove() }
+                    }
+                }
             }
         }
     }
@@ -617,6 +640,19 @@ private fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: Ds
                 dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
             )
         }
+        ReviewConfirm.RejectOffer -> AlertDialog(
+            onDismissRequest = vm::cancelConfirm,
+            title = { Text("가격 제안을 거절할까요?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("제안을 거절해도 신청은 검토 중으로 남고, 양쪽 모두 다시 제안할 수 있어요.")
+                    DsTextField("거절 사유 (선택)", state.offerRejectMessage, vm::editOfferRejectMessage, enabled = !state.submitting,
+                        error = state.offerRejectMessageError, helper = "${state.offerRejectMessage.trim().length} / $MAX_OFFER_MESSAGE")
+                }
+            },
+            confirmButton = { TextButton(vm::confirmRejectOffer, enabled = !state.submitting) { Text("제안 거절", color = c.danger) } },
+            dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+        )
         ReviewConfirm.CounterOffer -> AlertDialog(
             onDismissRequest = vm::cancelConfirm,
             title = { Text("역제안을 보낼까요?") },
@@ -660,10 +696,12 @@ private fun OfferHistory(rows: List<OfferRow>, c: DsColors) = Column(Modifier.fi
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(r.who, style = CaptionBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (r.accepted) Text("합의", style = CaptionBold, color = c.pointText)
+                if (r.rejected) Text("거절", style = CaptionBold, color = c.danger)
                 Text(r.at, Modifier.weight(1f), style = DsType.caption, color = c.textSub, maxLines = 1)
                 Text(r.amount, style = BodyBold, color = c.text)
             }
             if (r.message.isNotBlank()) Text(r.message, style = DsType.caption, color = c.textSub)
+            if (r.rejectionMessage.isNotBlank()) Text("거절 사유: ${r.rejectionMessage}", style = DsType.caption, color = c.danger)
         }
     }
 }
