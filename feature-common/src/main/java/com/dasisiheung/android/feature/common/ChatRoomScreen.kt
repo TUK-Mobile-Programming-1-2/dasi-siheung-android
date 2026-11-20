@@ -306,14 +306,25 @@ private fun MessagesList(messages: List<ChatMessage>, counterpartLastRead: Long,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(DsSpace.gutter),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
     ) {
-        items(
-            items = reversed,
-            key = { it.id },
-            contentType = { if (it.mine) "mine" else "theirs" },
-        ) { message ->
-            MessageBubble(message, read = message.readBy(counterpartLastRead))
+        reversed.forEachIndexed { i, message ->
+            item(key = message.id, contentType = if (message.mine) "mine" else "theirs") {
+                MessageBubble(message, read = message.readBy(counterpartLastRead))
+            }
+            // 역방향 목록이라 '다음'(더 오래된) 메시지가 다른 날이면 이 메시지 위에 그날 날짜를 붙인다.
+            val older = reversed.getOrNull(i + 1)
+            if (message.date.isNotEmpty() && (older == null || older.date != message.date)) {
+                item(key = "date-${message.id}", contentType = "date") { DateDivider(message.date) }
+            }
         }
     }
+}
+
+@Composable
+private fun DateDivider(date: String) {
+    Text(
+        date, style = DsType.caption, color = Ds.colors.textSub, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
 }
 
 @Composable

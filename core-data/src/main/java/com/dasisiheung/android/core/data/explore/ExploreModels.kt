@@ -246,7 +246,7 @@ data class ApplicationDraft(
 enum class CancelResult { CANCELED, NEEDS_NEGOTIATION }
 
 /** 대화방 메시지(USR-06). */
-data class ChatMessage(val id: String, val mine: Boolean, val text: String, val time: String)
+data class ChatMessage(val id: String, val mine: Boolean, val text: String, val time: String, val date: String = "")
 
 /**
  * 대화방 위 '최종 합의안' 띠. [condition]은 결과 화면 문구('85,000원 · 빔 프로젝터 포함 조건으로')에 쓰는 짧은 조건이다.

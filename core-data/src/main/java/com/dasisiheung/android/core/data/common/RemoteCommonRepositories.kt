@@ -354,8 +354,16 @@ internal fun MessageResponse.toChatMessage(today: LocalDate) = ChatMessage(
     senderName = senderName,
     mine = mine ?: false,
     content = content.orEmpty(),
-    time = createdAt?.let { shortTime(it, today) }.orEmpty(),
+    // 말풍선 옆에는 날짜와 상관없이 항상 시각을 보인다. 날짜는 대화방의 날짜 구분선이 맡는다.
+    time = createdAt?.let { clockTime(it) }.orEmpty(),
+    date = createdAt?.let { dayLabel(it) }.orEmpty(),
 )
+
+/** 서울 벽시계 그대로의 "10:35"(변환 없음). 형식이 안 맞으면 빈 문자열. */
+internal fun clockTime(raw: String): String = raw.drop(11).take(5).takeIf { it.length == 5 && it[2] == ':' }.orEmpty()
+
+/** 서울 벽시계 그대로의 "2026.11.16"(변환 없음). 형식이 안 맞으면 빈 문자열. */
+internal fun dayLabel(raw: String): String = raw.take(10).takeIf { it.length == 10 && it[4] == '-' && it[7] == '-' }?.replace('-', '.').orEmpty()
 
 private val SEOUL = ZoneId.of("Asia/Seoul")
 
