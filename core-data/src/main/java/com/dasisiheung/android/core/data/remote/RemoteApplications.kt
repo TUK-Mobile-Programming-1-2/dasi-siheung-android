@@ -1,6 +1,8 @@
 package com.dasisiheung.android.core.data.remote
 
 import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.dasisiheung.android.core.data.Envelope
@@ -10,9 +12,11 @@ import com.dasisiheung.android.core.data.apiCall
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import retrofit2.Response
 import retrofit2.http.Body
@@ -24,6 +28,7 @@ import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 
@@ -180,4 +185,62 @@ fun contentUriBody(resolver: ContentResolver, uri: String, allowedTypes: Set<Str
     } catch (_: Exception) { null }
     checkUpload(type, size, allowedTypes, maxBytes)
     return StreamBody(type?.toMediaTypeOrNull(), size ?: -1L, maxBytes) { resolver.openInputStream(parsed) }
+}
+
+private const val ACTIVITY_PHOTO_MAX_DIMENSION = 2048
+
+/**
+ * Prepares a picked photo URI for activity photo upload.
+ * JPG/PNG/WEBP within [maxBytes] streams directly; HEIC/HEIF, legacy `image/jpg`, missing MIME, or oversized camera
+ * photos are downsampled and JPEG-reencoded so Android photo-picker items do not fail locally before upload.
+ */
+fun activityPhotoUriBody(resolver: ContentResolver, uri: String, maxBytes: Long = ACTIVITY_PHOTO_MAX_BYTES): RequestBody {
+    val parsed = Uri.parse(uri)
+    if (parsed.scheme != "content") throw UploadRejectedException("unsupported URI scheme")
+    val type = try { resolver.getType(parsed) } catch (_: Exception) { null }
+    val size = try {
+        resolver.query(parsed, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    } catch (_: Exception) { null }
+    if (type in ACTIVITY_PHOTO_TYPES && size != null && size in 1..maxBytes) {
+        return contentUriBody(resolver, uri, ACTIVITY_PHOTO_TYPES, maxBytes)
+    }
+    if (type != null && (!type.startsWith("image/", ignoreCase = true) ||
+            type.equals("image/gif", ignoreCase = true) ||
+            type.equals("image/svg+xml", ignoreCase = true))
+    ) {
+        throw UploadRejectedException("unsupported file type")
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    try {
+        resolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    } catch (_: Exception) {
+        throw UploadRejectedException("unreadable file")
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw UploadRejectedException("unsupported file type")
+    var sample = 1
+    while ((bounds.outWidth / sample) > ACTIVITY_PHOTO_MAX_DIMENSION || (bounds.outHeight / sample) > ACTIVITY_PHOTO_MAX_DIMENSION) {
+        sample *= 2
+    }
+    val decoded = try {
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        resolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    } catch (_: Exception) {
+        null
+    } ?: throw UploadRejectedException("unsupported file type")
+    val encoded = try {
+        compressWithinLimit(decoded, maxBytes)
+    } finally {
+        decoded.recycle()
+    } ?: throw UploadRejectedException("invalid file size")
+    return encoded.toRequestBody("image/jpeg".toMediaType())
+}
+
+private fun compressWithinLimit(bitmap: Bitmap, maxBytes: Long): ByteArray? {
+    for (quality in intArrayOf(88, 75)) {
+        val out = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)) return null
+        val bytes = out.toByteArray()
+        if (bytes.size <= maxBytes) return bytes
+    }
+    return null
 }

@@ -15,6 +15,10 @@ import com.dasisiheung.android.core.data.common.FakeAccountRepository
 import com.dasisiheung.android.core.data.common.FixtureAuthenticatedSession
 import com.dasisiheung.android.core.data.common.FakePhotoRecordRepository
 import com.dasisiheung.android.core.data.common.FakeSupportRepository
+import com.dasisiheung.android.core.data.common.RecordedPhoto
+import com.dasisiheung.android.core.data.ApiError
+import com.dasisiheung.android.core.data.ApiResult
+import com.dasisiheung.android.core.data.common.RemoteCallException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -352,6 +356,52 @@ class CommonViewModelsTest {
         assertTrue(vm.state.value !is LoadState.Loaded)
         gates.removeFirst().complete(listOf(sampleConversation("new"))); runCurrent()
         assertEquals("new", (vm.state.value as LoadState.Loaded).data.single().id)
+    }
+
+    @Test fun `내 정보 불러오기 실패와 재시도 상태를 반영한다`() = runTest(dispatcher) {
+        val base = PendingAccountRepository(FixtureAuthenticatedSession(AccountRole.CREATOR))
+        val failedFlow = MutableStateFlow(true)
+        val account = object : AccountRepository by base {
+            override val profileLoadFailed = failedFlow
+            override suspend fun refresh() { failedFlow.value = false }
+        }
+        val vm = MyViewModel(account)
+        assertTrue(vm.loadFailed.value)
+        vm.refresh(); advanceUntilIdle()
+        assertFalse(vm.loadFailed.value)
+    }
+
+    @Test fun `저장된 활동 사진을 포함해 10장을 제한하고 서버 오류와 삭제를 반영한다`() = runTest(dispatcher) {
+        val stored = (1..8).map {
+            RecordedPhoto(id = it.toLong(), phase = ActivityPhotoPhase.BEFORE, url = "https://cdn.example.com/$it.jpg")
+        }.toMutableList()
+        val deletedIds = mutableListOf<Long>()
+        val photos = object : PhotoRecordRepository {
+            override suspend fun list(applicationId: String) = stored.toList()
+            override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+                throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.SERVER, 409, ApiError("ACTIVITY_PHOTO_NOT_ALLOWED")))
+            }
+            override suspend fun delete(applicationId: String, photoId: Long) {
+                deletedIds += photoId
+                stored.removeAll { it.id == photoId }
+            }
+        }
+        val vm = PhotoRecordViewModel(photos, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "7")))
+        advanceUntilIdle()
+        assertEquals(8, vm.state.value.uploadedBefore.size)
+
+        vm.add(listOf("n1", "n2", "n3"))
+        assertEquals(2, vm.state.value.before.size)
+        assertEquals(PHOTO_MAX, vm.state.value.currentTotalCount)
+
+        vm.save(); advanceUntilIdle()
+        assertEquals(PhotoPhase.Failed, vm.state.value.phase)
+        assertTrue(vm.state.value.errorMessage?.contains("이용 전 사진") == true)
+
+        vm.backToEditing()
+        vm.deleteUploaded(1L); advanceUntilIdle()
+        assertEquals(listOf(1L), deletedIds)
+        assertEquals(7, vm.state.value.uploadedBefore.size)
     }
 
     private fun sampleConversation(id: String) = Conversation(id, "상대방", "안녕", "10:00", 0, AccountRole.PROVIDER, "", "", 0L to 0L)
