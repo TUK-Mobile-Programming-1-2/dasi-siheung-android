@@ -61,6 +61,8 @@ interface ApplicationRepository {
     suspend fun cancelReservation(id: String): CancelResult
     /** 제공자가 보낸 가격 제안을 수락한다(합의 금액이 된다). 답할 제안이 없으면 서버가 409로 거절한다. */
     suspend fun acceptOffer(applicationId: String): Application
+    /** 제공자가 보낸 가격 제안을 거절한다(신청은 검토 중 유지, 다시 제안 가능). */
+    suspend fun rejectOffer(applicationId: String, message: String = ""): Application
     /** 제공자의 제안에 다시 제안(역제안)한다. 금액은 이용 기간 합계(원). */
     suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application
     /** 대화방 합의안을 신청서에 반영(CHAT 가격 합의 반영). */
@@ -70,6 +72,9 @@ interface ApplicationRepository {
 /** 알림함(NOTI-01). */
 interface InboxRepository {
     suspend fun items(): List<InboxItem>
+    suspend fun unreadCount(): Int = items().count { it.unread }
+    suspend fun markRead(id: String) {}
+    suspend fun markAllRead() {}
 }
 
 /** 창작자 1:1 대화방(USR-06). 대화 목록(COM-06)은 02 공통 ChatRepository가 맡는다. */

@@ -17,7 +17,13 @@ class GeneralPushLoader @Inject constructor(
 ) {
     data class Loaded(val identity: SessionSnapshot, val applicationId: String?, val title: String, val text: String)
 
-    suspend fun load(type: String?, applicationId: String?, inquiryId: String?): Loaded? = try {
+    suspend fun load(
+        type: String?,
+        applicationId: String?,
+        inquiryId: String?,
+        pushTitle: String? = null,
+        pushBody: String? = null,
+    ): Loaded? = try {
         session.restore()
         val origin = session.snapshot.value
         if (origin.role == null) return null
@@ -36,7 +42,18 @@ class GeneralPushLoader @Inject constructor(
                     else -> false
                 }
                 if (!found) return null
-                Loaded(origin, id, "신청 알림", "신청 내역을 확인해 주세요.")
+                val (defaultTitle, defaultBody) = when (type) {
+                    "PRICE_OFFER_RECEIVED" -> "가격 제안 도착" to "새로운 가격 제안이 도착했어요. 신청 내역을 확인해 주세요."
+                    "PRICE_OFFER_ACCEPTED" -> "가격 제안 수락" to "상대가 가격 제안을 수락했어요."
+                    "PRICE_OFFER_REJECTED" -> "가격 제안 거절" to "상대가 가격 제안을 거절했어요. 다시 제안할 수 있어요."
+                    else -> "신청 알림" to "신청 내역을 확인해 주세요."
+                }
+                Loaded(
+                    origin,
+                    id,
+                    pushTitle?.trim()?.takeIf { it.isNotEmpty() } ?: defaultTitle,
+                    pushBody?.trim()?.takeIf { it.isNotEmpty() } ?: defaultBody,
+                )
             }
             else -> null // Unknown hints do not carry enough information to authorize.
         }

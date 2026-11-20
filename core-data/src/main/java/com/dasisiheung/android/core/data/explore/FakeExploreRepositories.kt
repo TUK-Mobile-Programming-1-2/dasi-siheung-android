@@ -339,14 +339,43 @@ class FakeApplicationRepository(
 
     override suspend fun acceptOffer(applicationId: String): Application {
         delay(FAKE_LATENCY)
-        val app = checkNotNull(apps.value[applicationId]).copy(negotiation = NegotiationStatus.AGREED)
+        val app = checkNotNull(apps.value[applicationId]).copy(
+            negotiation = NegotiationStatus.AGREED,
+            respondingSide = null,
+            offerableSides = emptySet(),
+        )
+        apps.update { it + (applicationId to app) }
+        return app
+    }
+
+    override suspend fun rejectOffer(applicationId: String, message: String): Application {
+        delay(FAKE_LATENCY)
+        val cur = checkNotNull(apps.value[applicationId])
+        val trimmed = message.trim()
+        val updatedOffers = if (cur.offers.isNotEmpty()) {
+            val idx = cur.offers.indexOfLast { !it.accepted && !it.rejected }
+            if (idx >= 0) cur.offers.mapIndexed { i, o ->
+                if (i == idx) o.copy(rejected = true, rejectionMessage = trimmed) else o
+            } else cur.offers
+        } else cur.offers
+        val app = cur.copy(
+            negotiation = NegotiationStatus.OFFER_REJECTED,
+            respondingSide = null,
+            offerableSides = setOf("APPLICANT", "PROVIDER"),
+            offers = updatedOffers,
+        )
         apps.update { it + (applicationId to app) }
         return app
     }
 
     override suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application {
         delay(FAKE_LATENCY)
-        val app = checkNotNull(apps.value[applicationId]).copy(proposedPrice = amount, negotiation = NegotiationStatus.WAITING_PROVIDER)
+        val app = checkNotNull(apps.value[applicationId]).copy(
+            proposedPrice = amount,
+            negotiation = NegotiationStatus.WAITING_PROVIDER,
+            respondingSide = "PROVIDER",
+            offerableSides = setOf("PROVIDER"),
+        )
         apps.update { it + (applicationId to app) }
         return app
     }
@@ -360,9 +389,26 @@ class FakeApplicationRepository(
 }
 
 class FakeInboxRepository : InboxRepository {
+    private val itemsState = MutableStateFlow(FakeInbox)
+
     override suspend fun items(): List<InboxItem> {
         delay(FAKE_LATENCY)
-        return FakeInbox
+        return itemsState.value
+    }
+
+    override suspend fun unreadCount(): Int {
+        delay(FAKE_LATENCY)
+        return itemsState.value.count { it.unread }
+    }
+
+    override suspend fun markRead(id: String) {
+        delay(FAKE_LATENCY)
+        itemsState.update { list -> list.map { if (it.id == id) it.copy(unread = false) else it } }
+    }
+
+    override suspend fun markAllRead() {
+        delay(FAKE_LATENCY)
+        itemsState.update { list -> list.map { it.copy(unread = false) } }
     }
 }
 

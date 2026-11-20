@@ -787,4 +787,22 @@ class RemoteProviderRepositoryTest {
         }
         assertEquals("기타 건축물 용도: 공백일 수 없습니다", refused.message)
     }
+
+    @Test fun rejectOfferDecodesOfferRejectedFieldsAndUsesNonRetryingDecisionsClient() = runBlocking {
+        val rejectOfferKey = "POST /api/v1/applications/5/offers/reject"
+        val rejectedJson = detailJson(5).replace("\"negotiationStatus\":\"NONE\"",
+            "\"negotiationStatus\":\"OFFER_REJECTED\",\"respondingSide\":null,\"offerableSides\":[\"APPLICANT\",\"PROVIDER\"],\"offers\":[{\"id\":1,\"proposerSide\":\"APPLICANT\",\"amount\":80000,\"rejectedAt\":\"2026-11-20T02:00:00\",\"rejectionMessage\":\"어렵습니다\"}]")
+        script(rejectOfferKey, 200, ok(rejectedJson))
+        val updated = repo.rejectOffer("5", "  어렵습니다  ")
+        assertEquals(Negotiation.OfferRejected, updated.negotiation)
+        assertTrue(updated.approvable)
+        assertFalse(updated.negotiating)
+        assertEquals(setOf("APPLICANT", "PROVIDER"), updated.offerableSides)
+        assertEquals("어렵습니다", updated.offers.single().rejectionMessage)
+        assertEquals("""{"message":"어렵습니다"}""", seen.last().body)
+
+        script(rejectOfferKey, 409, refused("NO_PENDING_OFFER", "거절할 제안이 없습니다"))
+        val blocked = assertThrows(ApprovalBlockedException::class.java) { runBlocking { repo.rejectOffer("5") } }
+        assertEquals("거절할 제안이 없습니다", blocked.message)
+    }
 }

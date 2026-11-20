@@ -60,7 +60,7 @@ enum class RequestStatus(val serverCode: String, val tabLabel: String) {
 }
 
 /** Whose answer a price offer waits for. Unknown: a code this build does not know, so nothing is offered and approval stays closed. */
-enum class Negotiation { Settled, WaitingForProvider, WaitingForApplicant, Unknown }
+enum class Negotiation { Settled, WaitingForProvider, WaitingForApplicant, OfferRejected, Unknown }
 
 /** One offer entry from the server's application detail; personal text stays out of toString(). */
 data class OfferEntry(
@@ -71,6 +71,8 @@ data class OfferEntry(
     val message: String?,
     val createdAt: String? = null,
     val acceptedAt: String? = null,
+    val rejectedAt: String? = null,
+    val rejectionMessage: String? = null,
 ) {
     override fun toString() = "OfferEntry(id=$id, side=$proposerSide)"
 }
@@ -101,9 +103,12 @@ data class SpaceRequest(
     val listDailyPrice: Int? = null,
     val createdAt: String? = null,
     val decidedAt: String? = null,
+    val respondingSide: String? = null,
+    val offerableSides: Set<String> = emptySet(),
     val offers: List<OfferEntry> = emptyList(),
 ) {
-    val negotiating get() = negotiation != Negotiation.Settled
+    val negotiating get() = negotiation == Negotiation.WaitingForProvider || negotiation == Negotiation.WaitingForApplicant || negotiation == Negotiation.Unknown
+    val approvable get() = negotiation == Negotiation.Settled || negotiation == Negotiation.OfferRejected
 
     // Applicant, plan and reasons are personal text; keep them out of logs and crash reports.
     override fun toString() = "SpaceRequest(id=$id, spaceId=$spaceId, status=$status)"
@@ -153,7 +158,7 @@ class DecisionOutcomeUnknownException(message: String) : IllegalStateException(m
 fun approve(id: String, all: List<SpaceRequest>): List<SpaceRequest> {
     val target = all.firstOrNull { it.id == id } ?: throw ApprovalBlockedException("신청을 찾을 수 없어요")
     if (target.status != RequestStatus.Pending) throw ApprovalBlockedException("이미 처리된 신청이에요")
-    if (target.negotiating) throw ApprovalBlockedException("가격 협의가 끝나야 승인할 수 있어요")
+    if (!target.approvable) throw ApprovalBlockedException("가격 협의가 끝나야 승인할 수 있어요")
     confirmedOverlap(target, all)?.let { throw ApprovalBlockedException("${it.applicant} 님의 확정 예약과 날짜가 겹쳐 승인할 수 없어요") }
     val closed = conflictsOf(target, all).map { it.first.id }.toSet()
     return all.map {
@@ -524,7 +529,9 @@ interface ProviderRepository {
     suspend fun reject(id: String, reason: String): SpaceRequest
     /** Agrees on the applicant's waiting offer. The request stays pending: approval is still a separate decision. */
     suspend fun acceptOffer(id: String): SpaceRequest
-    /** Answers the applicant's waiting offer with another total; the applicant answers next. */
+    /** Rejects the applicant's waiting offer while keeping the application pending so both sides can re-offer or approve. */
+    suspend fun rejectOffer(id: String, message: String? = null): SpaceRequest
+    /** Answers the applicant's waiting offer (or re-offers after rejection) with another total. */
     suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest
     /** Registers the space without its files and returns the new id; they go up afterwards, as the server requires. */
     suspend fun submit(draft: SpaceDraft): String

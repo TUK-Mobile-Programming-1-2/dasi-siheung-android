@@ -78,9 +78,18 @@ internal fun SpaceDraft.withFacility(code: String, selected: Boolean, state: Pro
 }
 
 /** One price-offer line of a request's history, already formatted for display. [fromProvider] is null for a side this build does not know. */
-data class OfferRow(val fromProvider: Boolean?, val who: String, val amount: String, val message: String, val at: String, val accepted: Boolean) {
+data class OfferRow(
+    val fromProvider: Boolean?,
+    val who: String,
+    val amount: String,
+    val message: String,
+    val at: String,
+    val accepted: Boolean,
+    val rejected: Boolean = false,
+    val rejectionMessage: String = "",
+) {
     // Names, amounts and messages are personal text; keep them out of logs and crash reports.
-    override fun toString() = "OfferRow(fromProvider=$fromProvider, accepted=$accepted)"
+    override fun toString() = "OfferRow(fromProvider=$fromProvider, accepted=$accepted, rejected=$rejected)"
 }
 
 /** Oldest first (ISO timestamps sort as text; the sort is stable, so equal or missing times keep the server order). */
@@ -97,6 +106,8 @@ internal fun List<OfferEntry>.historyRows(): List<OfferRow> = sortedBy { it.crea
         message = it.message.orEmpty(),
         at = it.createdAt?.takeIf { t -> t.length >= 16 }?.let { t -> "${t.substring(5, 10).replace('-', '.')} ${t.substring(11, 16)}" }.orEmpty(),
         accepted = it.acceptedAt != null,
+        rejected = it.rejectedAt != null,
+        rejectionMessage = it.rejectionMessage.orEmpty(),
     )
 }
 

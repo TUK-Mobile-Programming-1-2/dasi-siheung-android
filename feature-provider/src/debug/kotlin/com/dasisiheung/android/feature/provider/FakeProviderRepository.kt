@@ -67,18 +67,49 @@ class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderReposi
         step()
         val target = requests.firstOrNull { it.id == id && it.status == RequestStatus.Pending && it.negotiation == Negotiation.WaitingForProvider && it.pendingOfferAmount != null }
             ?: throw ApprovalBlockedException("수락할 가격 제안이 없어요")
-        val agreed = target.copy(agreedPrice = target.pendingOfferAmount!!, pendingOfferAmount = null, negotiation = Negotiation.Settled)
+        val agreed = target.copy(agreedPrice = target.pendingOfferAmount!!, pendingOfferAmount = null, negotiation = Negotiation.Settled, respondingSide = null, offerableSides = emptySet())
         requests = requests.map { if (it.id == id) agreed else it }
         return agreed
     }
 
-    override suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest {
+    override suspend fun rejectOffer(id: String, message: String?): SpaceRequest {
         step()
         val target = requests.firstOrNull { it.id == id && it.status == RequestStatus.Pending && it.negotiation == Negotiation.WaitingForProvider }
-            ?: throw ApprovalBlockedException("상대방의 답변을 기다리는 중이에요")
+            ?: throw ApprovalBlockedException("거절할 가격 제안이 없어요")
+        val trimmed = message?.trim()?.takeIf { it.isNotEmpty() }
+        if ((trimmed?.length ?: 0) > MAX_OFFER_MESSAGE) throw ApprovalBlockedException("한마디는 ${MAX_OFFER_MESSAGE}자까지 쓸 수 있어요")
+        val updatedOffers = if (target.offers.isNotEmpty()) {
+            val idx = target.offers.indexOfLast { it.acceptedAt == null && it.rejectedAt == null }
+            if (idx >= 0) target.offers.mapIndexed { i, o ->
+                if (i == idx) o.copy(rejectedAt = "2026-11-20T12:00:00", rejectionMessage = trimmed) else o
+            } else target.offers
+        } else target.offers
+        val rejected = target.copy(
+            pendingOfferAmount = null,
+            negotiation = Negotiation.OfferRejected,
+            respondingSide = null,
+            offerableSides = setOf("APPLICANT", "PROVIDER"),
+            offers = updatedOffers,
+        )
+        requests = requests.map { if (it.id == id) rejected else it }
+        return rejected
+    }
+
+    override suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest {
+        step()
+        val target = requests.firstOrNull {
+            it.id == id && it.status == RequestStatus.Pending &&
+                (it.negotiation == Negotiation.WaitingForProvider || it.negotiation == Negotiation.OfferRejected || "PROVIDER" in it.offerableSides) &&
+                it.negotiation != Negotiation.WaitingForApplicant
+        } ?: throw ApprovalBlockedException("상대방의 답변을 기다리는 중이에요")
         offerAmountError(amount.toString(), target.listTotalPrice)?.let { throw ApprovalBlockedException(it) }
         if ((message?.length ?: 0) > MAX_OFFER_MESSAGE) throw ApprovalBlockedException("한마디는 ${MAX_OFFER_MESSAGE}자까지 쓸 수 있어요")
-        val countered = target.copy(pendingOfferAmount = amount, negotiation = Negotiation.WaitingForApplicant)
+        val countered = target.copy(
+            pendingOfferAmount = amount,
+            negotiation = Negotiation.WaitingForApplicant,
+            respondingSide = "APPLICANT",
+            offerableSides = setOf("APPLICANT"),
+        )
         requests = requests.map { if (it.id == id) countered else it }
         return countered
     }

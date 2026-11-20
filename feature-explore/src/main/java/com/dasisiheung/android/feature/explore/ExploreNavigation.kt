@@ -128,9 +128,9 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
     composable(ExploreRoutes.INBOX) {
         InboxScreen(onBack = back, onOpen = { item ->
             when (item.kind) {
-                InboxKind.MESSAGE -> nav.navigate(ExploreRoutes.chat(item.targetId))
-                InboxKind.PRICE_CHANGED -> openSpace(item.targetId)
-                else -> nav.navigate(ExploreRoutes.application(item.targetId))
+                InboxKind.MESSAGE -> if (item.targetId.isNotBlank()) nav.navigate(ExploreRoutes.chat(item.targetId))
+                InboxKind.PRICE_CHANGED -> if (item.targetId.isNotBlank()) openSpace(item.targetId)
+                else -> if (item.targetId.isNotBlank()) nav.navigate(ExploreRoutes.application(item.targetId))
             }
         })
     }
