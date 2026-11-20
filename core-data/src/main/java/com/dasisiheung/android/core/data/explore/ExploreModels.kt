@@ -153,7 +153,7 @@ data class ThemeArea(
 )
 
 /** 알림함(NOTI-01) 종류. 아이콘이 종류마다 다르다. */
-enum class InboxKind { CONFIRMED, MESSAGE, REJECTED, AUTO_CANCELED, REVIEW_REQUEST, PRICE_CHANGED }
+enum class InboxKind { CONFIRMED, MESSAGE, REJECTED, AUTO_CANCELED, REVIEW_REQUEST, PRICE_CHANGED, PRICE_OFFER }
 
 data class InboxItem(val id: String, val kind: InboxKind, val title: String, val body: String, val time: String, val unread: Boolean, val targetId: String)
 
@@ -162,7 +162,7 @@ enum class ApplicationStatus { REVIEWING, CONFIRMED, REJECTED, COMPLETED, AUTO_C
 
 /** 가격 협의 상태(서버 negotiationStatus). 신청자(창작자) 기준으로 [WAITING_APPLICANT]면 내가 답할 차례다. */
 enum class NegotiationStatus {
-    NONE, WAITING_PROVIDER, WAITING_APPLICANT, AGREED;
+    NONE, WAITING_PROVIDER, WAITING_APPLICANT, OFFER_REJECTED, AGREED;
 
     companion object {
         fun from(code: String?): NegotiationStatus = entries.firstOrNull { it.name == code } ?: NONE
@@ -180,6 +180,10 @@ data class OfferEntry(
     val at: String,
     /** 상대가 수락했는지(합의된 제안). */
     val accepted: Boolean,
+    /** 상대가 거절했는지(거절된 제안). */
+    val rejected: Boolean = false,
+    /** 거절할 때 남긴 한마디(선택). */
+    val rejectionMessage: String = "",
 )
 
 /** 이용 신청 한 건(USR-05 신청 상세). */
@@ -214,11 +218,23 @@ data class Application(
     val thumbnailUrl: String? = null,
     /** 가격 협의 상태. 목록·상세 배지와 '답할 차례' 표시에 쓴다. */
     val negotiation: NegotiationStatus = NegotiationStatus.NONE,
+    /** 지금 답할 차례인 쪽("APPLICANT" | "PROVIDER"). 없으면 null. */
+    val respondingSide: String? = null,
+    /** 지금 새 제안·재제안을 보낼 수 있는 쪽("APPLICANT", "PROVIDER"). */
+    val offerableSides: Set<String> = emptySet(),
     /** 가격 제안 내역(상세에서만 채워진다). */
     val offers: List<OfferEntry> = emptyList(),
 ) {
     /** 제공자의 제안에 내가 답할 차례. */
-    val awaitingMyAnswer: Boolean get() = status == ApplicationStatus.REVIEWING && negotiation == NegotiationStatus.WAITING_APPLICANT
+    val awaitingMyAnswer: Boolean
+        get() = status == ApplicationStatus.REVIEWING &&
+            (negotiation == NegotiationStatus.WAITING_APPLICANT || respondingSide == "APPLICANT")
+
+    /** 제안 거절 뒤 다시 제안하거나, 서버가 신청자의 제안을 허용한 경우. */
+    val canCounterOffer: Boolean
+        get() = status == ApplicationStatus.REVIEWING &&
+            (awaitingMyAnswer || negotiation == NegotiationStatus.OFFER_REJECTED || "APPLICANT" in offerableSides)
+
     val days: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 }
 

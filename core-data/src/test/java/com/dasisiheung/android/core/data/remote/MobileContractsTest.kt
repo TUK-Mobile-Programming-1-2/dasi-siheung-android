@@ -103,6 +103,8 @@ class MobileContractsTest {
         exchange("POST", "/api/v1/applications/3/cancel", auth, "{}", detail) { applications.cancel(auth, 3) }
         exchange("POST", "/api/v1/applications/3/offers", auth, """{"amount":1000,"message":"m"}""", detail) { applications.offer(auth, 3, PriceOfferRequest(1000, "m")) }
         exchange("POST", "/api/v1/applications/3/offers/accept", auth, null, detail) { applications.acceptOffer(auth, 3) }
+        exchange("POST", "/api/v1/applications/3/offers/reject", auth, """{"message":"예산 초과"}""", detail) { applications.rejectOffer(auth, 3, "예산 초과") }
+        exchange("POST", "/api/v1/applications/3/offers/reject", auth, "{}", detail) { applications.rejectOffer(auth, 3) }
         exchange("GET", "/api/v1/applications/3/activity-photos", auth, null, """{"success":true,"data":[]}""") { applications.photos(auth, 3) }
         exchange("DELETE", "/api/v1/applications/3/activity-photos/8", auth, null, """{"success":true}""") { applications.deletePhoto(auth, 3, 8) }
     }
@@ -201,8 +203,14 @@ class MobileContractsTest {
         assertNull(detail.ratingAverage); assertEquals(listOf("WIFI", "FUTURE"), detail.facilities); assertNull(detail.description)
 
         val application = exchange("GET", "/api/v1/applications/3", auth, null, """{"success":true,"data":{"id":3,"status":"FUTURE","space":{"id":5,"thumbnailUrl":null},"applicant":{"id":6,"name":"n"},
-            "negotiationStatus":"WAITING_PROVIDER","pendingOfferAmount":null,"offers":[{"id":1,"proposerSide":"APPLICANT","amount":10,"acceptedAt":null,"createdAt":"2026-11-05T10:00:00"}],"conversationId":12,"decidedAt":null}}""") { applications.detail(auth, 3) }!!
+            "negotiationStatus":"OFFER_REJECTED","pendingOfferAmount":null,"respondingSide":null,"offerableSides":["APPLICANT","PROVIDER"],
+            "offers":[{"id":1,"proposerSide":"APPLICANT","amount":10,"acceptedAt":null,"rejectedAt":"2026-11-20T01:00:00","rejectionMessage":"예산 부족","createdAt":"2026-11-05T10:00:00"}],"conversationId":12,"decidedAt":null}}""") { applications.detail(auth, 3) }!!
         assertEquals("FUTURE", application.status); assertEquals(1, application.offers.size); assertEquals(12L, application.conversationId)
+        assertEquals("OFFER_REJECTED", application.negotiationStatus)
+        assertNull(application.respondingSide)
+        assertEquals(listOf("APPLICANT", "PROVIDER"), application.offerableSides)
+        assertEquals("2026-11-20T01:00:00", application.offers.single().rejectedAt)
+        assertEquals("예산 부족", application.offers.single().rejectionMessage)
         assertEquals("2026-11-05T10:00:00", application.offers.single().createdAt); assertNull(application.decidedAt)
 
         val summaryPage = exchange("GET", "/api/v1/applications?page=0&size=20", auth, null, page("""{"id":9,"status":"PENDING","conversationId":15}""")) { applications.mine(auth) }!!
@@ -381,6 +389,38 @@ class MobileContractsTest {
         withContext(Dispatchers.IO) { assertTrue(started.await(5, TimeUnit.SECONDS)) }
         job.cancelAndJoin()
         assertTrue(closed.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test fun notificationsAndRedaction() {
+        val dasi = retrofit.create<DasiApi>()
+        val inbox = RemoteInboxRepository(dasi)
+        respond(200, """{"success":true,"data":{"content":[{"id":12,"type":"PRICE_OFFER_RECEIVED","title":"공간 제공자의 역제안","body":"비밀 내용","applicationId":31,"read":false,"createdAt":"2026-11-20T01:00:00"}],"page":0,"size":100,"totalElements":1,"totalPages":1,"hasNext":false}}""")
+        val items = runBlocking { inbox.items() }
+        assertEquals("GET", next().method)
+        assertEquals(1, items.size)
+        assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.PRICE_OFFER, items.single().kind)
+        assertEquals("31", items.single().targetId)
+        assertTrue(items.single().unread)
+
+        respond(200, """{"success":true,"data":{"count":4}}""")
+        assertEquals(4, runBlocking { inbox.unreadCount() })
+        assertEquals("/api/v1/notifications/unread-count", next().target)
+
+        respond(200, """{"success":true,"data":{"id":12,"type":"PRICE_OFFER_RECEIVED","title":"제목","body":"본문","applicationId":31,"read":true}}""")
+        runBlocking { inbox.markRead("12") }
+        val readReq = next()
+        assertEquals("POST", readReq.method); assertEquals("/api/v1/notifications/12/read", readReq.target)
+
+        respond(200, """{"success":true,"data":{"count":3}}""")
+        runBlocking { inbox.markAllRead() }
+        val readAllReq = next()
+        assertEquals("POST", readAllReq.method); assertEquals("/api/v1/notifications/read-all", readAllReq.target)
+
+        val printed = listOf(
+            NotificationDto(1, "PRICE_OFFER_RECEIVED", "비공개 제목", "비공개 본문"),
+            RejectOfferRequest("사유비밀"),
+        ).joinToString()
+        listOf("비공개 제목", "비공개 본문", "사유비밀").forEach { assertFalse(it, printed.contains(it)) }
     }
 
     @Test fun anOptionalTokenIsOmittedNotSentAsNull() {

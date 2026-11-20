@@ -76,5 +76,18 @@ class GeneralPushLoaderTest {
         val providerLoaded = offerLoader.load("APPLICATION_OFFER", "42", null)!!
         assertEquals("42", providerLoaded.applicationId)
         assertNull(offerLoader.load("APPLICATION_OFFER", "99", null))
+
+        val customPush = offerLoader.load("PRICE_OFFER_REJECTED", "42", null, "가격 제안 거절", "제안이 거절되었어요.")!!
+        assertEquals("42", customPush.applicationId)
+        assertEquals("가격 제안 거절", customPush.title)
+        assertEquals("제안이 거절되었어요.", customPush.text)
+
+        val fallbackPush = offerLoader.load("PRICE_OFFER_ACCEPTED", "42", null)!!
+        assertEquals("가격 제안 수락", fallbackPush.title)
+
+        session.snapshot.value = SessionSnapshot(AccountRole.CREATOR, 1)
+        val receivedPush = offerLoader.load("PRICE_OFFER_RECEIVED", "42", null, "공간 제공자의 역제안", "역제안이 도착했습니다.")!!
+        assertEquals("공간 제공자의 역제안", receivedPush.title)
+        assertNull(offerLoader.load("PRICE_OFFER_RECEIVED", "99", null))
     }
 }

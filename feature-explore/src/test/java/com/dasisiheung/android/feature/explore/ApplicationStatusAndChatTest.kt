@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeChatRoomRepository
+import com.dasisiheung.android.core.data.explore.FakeInboxRepository
 import com.dasisiheung.android.core.data.explore.NegotiationStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -132,5 +133,38 @@ class ApplicationStatusAndChatTest {
         vm.send()
         advanceUntilIdle()
         assertEquals(before + 1, (vm.room.value as LoadState.Loaded).data.messages.size)
+    }
+
+    @Test fun `가격 제안 거절은 신청을 유지하고 재제안 가능 상태가 된다`() = runTest(dispatcher) {
+        val repo = FakeApplicationRepository()
+        val vm = statusVm("a1", repo)
+        advanceUntilIdle()
+        vm.rejectOffer("예산 범위와 달라요")
+        advanceUntilIdle()
+        val app = (vm.app.value as LoadState.Loaded).data
+        assertEquals(ApplicationStatus.REVIEWING, app.status)
+        assertEquals(NegotiationStatus.OFFER_REJECTED, app.negotiation)
+        assertTrue(app.canCounterOffer)
+        assertFalse(app.awaitingMyAnswer)
+        assertTrue(vm.message.value!!.contains("거절"))
+    }
+
+    @Test fun `알림함 읽음과 모두 읽음은 서버 상태와 화면을 함께 갱신한다`() = runTest(dispatcher) {
+        val repo = FakeInboxRepository()
+        val vm = InboxViewModel(repo)
+        advanceUntilIdle()
+        val loaded = (vm.items.value as LoadState.Loaded).data
+        val firstUnread = loaded.first { it.unread }
+        vm.markRead(firstUnread)
+        advanceUntilIdle()
+        val afterOne = (vm.items.value as LoadState.Loaded).data
+        assertFalse(afterOne.first { it.id == firstUnread.id }.unread)
+        assertFalse(repo.items().first { it.id == firstUnread.id }.unread)
+
+        vm.markAllRead()
+        advanceUntilIdle()
+        val afterAll = (vm.items.value as LoadState.Loaded).data
+        assertTrue(afterAll.none { it.unread })
+        assertEquals(0, repo.unreadCount())
     }
 }

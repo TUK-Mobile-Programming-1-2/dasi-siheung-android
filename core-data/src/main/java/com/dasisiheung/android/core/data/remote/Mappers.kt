@@ -8,6 +8,8 @@ import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.Equipment
 import com.dasisiheung.android.core.data.explore.EquipmentStatus
 import com.dasisiheung.android.core.data.explore.Facility
+import com.dasisiheung.android.core.data.explore.InboxItem
+import com.dasisiheung.android.core.data.explore.InboxKind
 import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.data.explore.Review
 import com.dasisiheung.android.core.data.explore.Space
@@ -262,6 +264,8 @@ fun ApplicationDto.toApplication(): Application {
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
         thumbnailUrl = ImageUrls.resolve(s?.thumbnailUrl),
         negotiation = NegotiationStatus.from(negotiationStatus),
+        respondingSide = respondingSide,
+        offerableSides = offerableSides.toSet(),
         offers = offers.map { it.toOfferEntry() },
     )
 }
@@ -275,7 +279,31 @@ fun PriceOfferDto.toOfferEntry(): OfferEntry = OfferEntry(
     message = message.orEmpty(),
     at = createdAt.toDateTime()?.let { "%02d.%02d %02d:%02d".format(it.monthValue, it.dayOfMonth, it.hour, it.minute) }.orEmpty(),
     accepted = acceptedAt != null,
+    rejected = rejectedAt != null,
+    rejectionMessage = rejectionMessage.orEmpty(),
 )
+
+/** 알림 종류 코드 → 앱 알림함 분류. 가격 제안 관련 알림은 항상 신청 상세(PRICE_OFFER)로 이동한다. */
+fun NotificationDto.toInboxItem(now: LocalDateTime = LocalDateTime.now(seoul)): InboxItem {
+    val kind = when (type) {
+        "PRICE_OFFER_RECEIVED", "PRICE_OFFER_ACCEPTED", "PRICE_OFFER_REJECTED" -> InboxKind.PRICE_OFFER
+        "APPLICATION_APPROVED" -> InboxKind.CONFIRMED
+        "APPLICATION_REJECTED" -> InboxKind.REJECTED
+        "APPLICATION_CLOSED" -> InboxKind.AUTO_CANCELED
+        "REVIEW_REQUEST" -> InboxKind.REVIEW_REQUEST
+        "CHAT_MESSAGE" -> InboxKind.MESSAGE
+        else -> InboxKind.PRICE_OFFER
+    }
+    return InboxItem(
+        id = id.toString(),
+        kind = kind,
+        title = title.ifBlank { "신청 알림" },
+        body = body,
+        time = createdAt.agoLabel(now),
+        unread = !read,
+        targetId = applicationId?.takeIf { it > 0 }?.toString().orEmpty(),
+    )
+}
 
 fun ApplicationSummaryDto.toApplication(): Application {
     val start = startDate.toDate() ?: LocalDate.now(seoul)

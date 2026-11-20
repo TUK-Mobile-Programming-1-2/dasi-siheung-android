@@ -535,7 +535,41 @@ class InboxViewModel @Inject constructor(private val inbox: InboxRepository) : V
     private val _items = MutableStateFlow<LoadState<List<InboxItem>>>(LoadState.Pending)
     val items: StateFlow<LoadState<List<InboxItem>>> = _items.asStateFlow()
 
-    init { viewModelScope.loadInto(_items) { inbox.items() } }
+    init { reload() }
+
+    fun reload() {
+        viewModelScope.loadInto(_items) { inbox.items() }
+    }
+
+    fun markRead(item: InboxItem) {
+        if (!item.unread) return
+        _items.update { state ->
+            if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id == item.id) it.copy(unread = false) else it }) else state
+        }
+        viewModelScope.launch {
+            try {
+                inbox.markRead(item.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun markAllRead() {
+        val loaded = (_items.value as? LoadState.Loaded)?.data ?: return
+        if (loaded.none { it.unread }) return
+        _items.value = LoadState.Loaded(loaded.map { it.copy(unread = false) })
+        viewModelScope.launch {
+            try {
+                inbox.markAllRead()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                reload()
+            }
+        }
+    }
 }
 
 // ── APP-01~03 이용 신청 ─────────────────────────────────────
@@ -692,7 +726,7 @@ private fun applySubmitErrorMessage(t: Throwable): String {
 // ── USR-05 신청 상태 · CANCEL ───────────────────────────────
 
 /** 신청 상세에서 띄우는 확인창. */
-enum class StatusDialog { CancelApplication, CancelReservation, NeedsNegotiation, AcceptOffer, CounterOffer }
+enum class StatusDialog { CancelApplication, CancelReservation, NeedsNegotiation, AcceptOffer, RejectOffer, CounterOffer }
 
 @HiltViewModel
 class ApplicationStatusViewModel @Inject constructor(
@@ -718,6 +752,11 @@ class ApplicationStatusViewModel @Inject constructor(
 
     /** 제공자가 보낸 제안 수락. 성공하면 신청을 다시 받아 합의 상태를 보여 준다. */
     fun acceptOffer() = respond("제안을 수락했어요. 합의한 금액으로 진행돼요.") { applications.acceptOffer(id) }
+
+    /** 제공자가 보낸 제안 거절. 신청은 검토 중으로 남고 다시 제안할 수 있다. */
+    fun rejectOffer(note: String = "") = respond("제안을 거절했어요. 새 가격을 제안하거나 대화로 조율할 수 있어요.") {
+        applications.rejectOffer(id, note)
+    }
 
     /** 제공자의 제안에 다시 제안(역제안). */
     fun counterOffer(amount: Int, note: String) = respond("다시 제안을 보냈어요. 제공자의 답변을 기다려요.") { applications.counterOffer(id, amount, note) }

@@ -258,14 +258,18 @@ private fun cardSpec(a: Application, state: ActivityState, actions: ActivityActi
             when (a.negotiation) {
                 NegotiationStatus.WAITING_APPLICANT -> "답변 필요"
                 NegotiationStatus.WAITING_PROVIDER -> "협의 중"
-                else -> "신청 완료"
+                NegotiationStatus.OFFER_REJECTED -> "제안 거절"
+                NegotiationStatus.AGREED -> "합의 완료"
+                NegotiationStatus.NONE -> "신청 완료"
             },
             c.pointTint, c.pointText, "${shortDate(a.appliedAt)} 신청",
             "$period · ${formatWon(a.proposedPrice)} ${if (a.awaitingMyAnswer) "제안 도착" else "제안"}",
             when (a.negotiation) {
                 NegotiationStatus.WAITING_APPLICANT -> "제공자가 가격을 제안했어요"
                 NegotiationStatus.WAITING_PROVIDER -> "제공자의 답변을 기다려요"
-                else -> "제공자와 금액 협의"
+                NegotiationStatus.OFFER_REJECTED -> "제안이 거절되어 다시 제안할 수 있어요"
+                NegotiationStatus.AGREED -> "가격 합의를 마쳤어요"
+                NegotiationStatus.NONE -> "제공자와 금액 협의"
             },
             if (a.awaitingMyAnswer) "제안 확인하고 답하기" else "신청 상세 · 협의 보기",
             if (a.awaitingMyAnswer) CardButtonStyle.Primary else CardButtonStyle.Outline, detail,

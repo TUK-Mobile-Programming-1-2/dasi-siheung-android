@@ -17,13 +17,18 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
-enum class ReviewConfirm { Approve, Reject, AcceptOffer, CounterOffer }
+enum class ReviewConfirm { Approve, Reject, AcceptOffer, RejectOffer, CounterOffer }
 
 /**
  * What the open review's detail says about the offer; a list row has neither value. [negotiation] is the turn it was read
  * at: after a provider's own counter-offer [pendingAmount] is the provider's amount, which must never read as the applicant's.
  */
-data class ReviewOffer(val negotiation: Negotiation, val pendingAmount: Int?, val listTotal: Int?)
+data class ReviewOffer(
+    val negotiation: Negotiation,
+    val pendingAmount: Int?,
+    val listTotal: Int?,
+    val offerableSides: Set<String> = emptySet(),
+)
 enum class SpaceAction(val label: String) {
     Pause("공개 중단"), Resume("공개 재개"), Resubmit("다시 검수 요청");
 
@@ -86,6 +91,9 @@ data class ProviderUiState(
     val offerMessage: String = "",
     val offerError: String? = null,
     val offerMessageError: String? = null,
+    /** Offer rejection optional message dialog input; cleared on success or another review. */
+    val offerRejectMessage: String = "",
+    val offerRejectMessageError: String? = null,
     val registrationAvailable: Boolean = true,
     val serverBacked: Boolean = false,
     val options: ProviderOptions? = null,
@@ -274,7 +282,7 @@ class ProviderViewModel(
                 spaceInfo = null, spaceInfoLoading = false, spaceInfoError = null,
                 geocoding = false, geocodeError = null, lastGeocodedAddress = null, manualCoordinatesOpen = false,
                 reviewPlan = null, reviewPlanFailed = false, reviewOffer = null, rejectReason = "", rejectError = null, offerAmount = "", offerMessage = "",
-                offerError = null, offerMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
+                offerError = null, offerMessageError = null, offerRejectMessage = "", offerRejectMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
                 reviewsError = null, reviewsFilter = ReviewsFilter(), reviewSpaceChoices = emptyList(), replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
                 chatOpening = null, pendingChat = null)
         }
@@ -385,14 +393,18 @@ class ProviderViewModel(
         val s = _state.value
         val id = (s.screen as? ProviderScreen.Review)?.requestId ?: return
         val row = s.requests.firstOrNull { it.id == id } ?: return
-        val needsOffer = row.negotiation == Negotiation.WaitingForProvider || row.negotiation == Negotiation.WaitingForApplicant
+        val needsOffer = row.negotiation == Negotiation.WaitingForProvider ||
+            row.negotiation == Negotiation.WaitingForApplicant ||
+            row.negotiation == Negotiation.OfferRejected
         if (needsOffer && s.reviewOffer == null && !s.reviewPlanFailed && planJob?.isActive != true) loadReviewPlan(id)
     }
 
     /** An open offer dialog names an amount or ceiling that is no longer known to be current. */
     private fun ProviderUiState.withoutOfferDialog(): ProviderUiState {
         val top = screen as? ProviderScreen.Review ?: return this
-        return if (top.confirm == ReviewConfirm.AcceptOffer || top.confirm == ReviewConfirm.CounterOffer) copy(stack = stack.dropLast(1) + top.copy(confirm = null)) else this
+        return if (top.confirm == ReviewConfirm.AcceptOffer || top.confirm == ReviewConfirm.RejectOffer || top.confirm == ReviewConfirm.CounterOffer) {
+            copy(stack = stack.dropLast(1) + top.copy(confirm = null))
+        } else this
     }
 
     /** Retry for a stale request list. Only reads; a decision that already succeeded is never sent again. */
@@ -442,6 +454,8 @@ class ProviderViewModel(
                     pendingOfferAmount = if (prev.negotiation == it.negotiation) (it.pendingOfferAmount ?: prev.pendingOfferAmount) else it.pendingOfferAmount,
                     statusReason = it.statusReason ?: prev.statusReason,
                     decidedAt = it.decidedAt ?: prev.decidedAt,
+                    respondingSide = it.respondingSide ?: prev.respondingSide,
+                    offerableSides = it.offerableSides.ifEmpty { prev.offerableSides },
                     offers = if (prev.negotiation == it.negotiation) it.offers.ifEmpty { prev.offers } else it.offers,
                 ) else it
             })
@@ -471,7 +485,8 @@ class ProviderViewModel(
                 geocodeError = if (screen is ProviderScreen.Register) null else it.geocodeError,
                 rejectReason = if (review) "" else it.rejectReason, rejectError = if (review) null else it.rejectError,
                 offerAmount = if (review) "" else it.offerAmount, offerMessage = if (review) "" else it.offerMessage, offerError = if (review) null else it.offerError,
-                offerMessageError = if (review) null else it.offerMessageError)
+                offerMessageError = if (review) null else it.offerMessageError,
+                offerRejectMessage = if (review) "" else it.offerRejectMessage, offerRejectMessageError = if (review) null else it.offerRejectMessageError)
         }
         if (screen is ProviderScreen.Review) loadReviewPlan(screen.requestId)
     }
@@ -481,7 +496,7 @@ class ProviderViewModel(
         planJob?.cancel()
         _state.update { it.withoutOfferDialog().copy(reviewPlan = null, reviewPlanFailed = false, reviewOffer = null) }
         val row = _state.value.requests.firstOrNull { it.id == id }
-        if (row?.plan != null && !row.negotiating && !_state.value.serverBacked) return
+        if (row?.plan != null && !row.negotiating && row.negotiation != Negotiation.OfferRejected && !_state.value.serverBacked) return
         fun stillOpen() = (_state.value.screen as? ProviderScreen.Review)?.requestId == id
         planJob = viewModelScope.launch {
             try {
@@ -491,7 +506,7 @@ class ProviderViewModel(
                     throw IllegalStateException("negotiation detail missing pending amount or list total")
                 }
                 if (stillOpen()) _state.update { state ->
-                    state.copy(reviewPlan = detail.plan.orEmpty(), reviewOffer = ReviewOffer(detail.negotiation, detail.pendingOfferAmount, detail.listTotalPrice), requests = state.requests.map {
+                    state.copy(reviewPlan = detail.plan.orEmpty(), reviewOffer = ReviewOffer(detail.negotiation, detail.pendingOfferAmount, detail.listTotalPrice, detail.offerableSides), requests = state.requests.map {
                         // The detail is the newer read: its turn, amount, and application fields must agree with what is shown.
                         if (it.id == id) it.copy(
                             plan = detail.plan,
@@ -506,6 +521,8 @@ class ProviderViewModel(
                             statusReason = detail.statusReason ?: it.statusReason,
                             createdAt = detail.createdAt ?: it.createdAt,
                             decidedAt = detail.decidedAt ?: it.decidedAt,
+                            respondingSide = detail.respondingSide,
+                            offerableSides = detail.offerableSides,
                             offers = detail.offers,
                         ) else it
                     })
@@ -835,6 +852,7 @@ class ProviderViewModel(
     fun askApprove() = ask(ReviewConfirm.Approve)
     fun askReject() = ask(ReviewConfirm.Reject)
     fun askAcceptOffer() = ask(ReviewConfirm.AcceptOffer)
+    fun askRejectOffer() = ask(ReviewConfirm.RejectOffer)
     fun askCounterOffer() = ask(ReviewConfirm.CounterOffer)
 
     fun cancelConfirm() {
@@ -884,6 +902,15 @@ class ProviderViewModel(
         _state.update { it.copy(offerMessage = text, offerMessageError = null) }
     }
 
+    fun editOfferRejectMessage(text: String) {
+        val s = _state.value
+        if (s.submitting || (s.screen as? ProviderScreen.Review)?.confirm != ReviewConfirm.RejectOffer) return
+        val tooLong = text.trim().length > MAX_OFFER_MESSAGE || text.length > MAX_OFFER_MESSAGE * 2
+        val grows = text.length > s.offerRejectMessage.length || text.trim().length > s.offerRejectMessage.trim().length
+        if (tooLong && grows) return _state.update { it.copy(offerRejectMessageError = "한마디는 ${MAX_OFFER_MESSAGE}자까지 쓸 수 있어요") }
+        _state.update { it.copy(offerRejectMessage = text, offerRejectMessageError = null) }
+    }
+
     /** The server takes whatever is pending, so the amount must still be on screen; the toast then says what was actually agreed. */
     fun confirmAcceptOffer() {
         val s = _state.value
@@ -892,15 +919,36 @@ class ProviderViewModel(
         negotiate(ReviewConfirm.AcceptOffer, { "${NumberFormat.getInstance(Locale.KOREA).format(it.agreedPrice)}원으로 합의했어요. 이제 승인할 수 있어요" }) { repo.acceptOffer(it) }
     }
 
+    /** Rejects only the pending offer; the application stays pending for re-offer or approval at current price. */
+    fun confirmRejectOffer() {
+        val s = _state.value
+        if ((s.screen as? ProviderScreen.Review)?.confirm != ReviewConfirm.RejectOffer || s.submitting) return
+        if (s.offerToAnswer == null) return cancelConfirm()
+        val message = s.offerRejectMessage.trim().ifEmpty { null }
+        negotiate(ReviewConfirm.RejectOffer, { "제안을 거절했어요. 현재 금액으로 승인하거나 다시 제안할 수 있어요" }) { repo.rejectOffer(it, message) }
+    }
+
     /** An invalid amount keeps the dialog open with the error instead of calling the server. */
     fun confirmCounterOffer() {
         val s = _state.value
         if ((s.screen as? ProviderScreen.Review)?.confirm != ReviewConfirm.CounterOffer || s.submitting) return
-        val listTotal = s.offerToAnswer?.listTotal ?: return cancelConfirm()
+        val row = s.requests.firstOrNull { it.id == (s.screen as? ProviderScreen.Review)?.requestId }
+        val listTotal = s.offerToAnswer?.listTotal
+            ?: s.reviewOffer?.takeIf { canCounterOffer(row, it) }?.listTotal
+            ?: return cancelConfirm()
         offerAmountError(s.offerAmount, listTotal)?.let { error -> return _state.update { it.copy(offerError = error) } }
         val amount = s.offerAmount.toInt()
         val message = s.offerMessage.trim().ifEmpty { null }
         negotiate(ReviewConfirm.CounterOffer, { "역제안을 보냈어요. 신청자의 답을 기다려 주세요" }) { repo.counterOffer(it, amount, message) }
+    }
+
+    private fun canCounterOffer(row: SpaceRequest?, offer: ReviewOffer?): Boolean {
+        if (row == null || offer == null || row.negotiation != offer.negotiation) return false
+        if (row.negotiation == Negotiation.WaitingForApplicant || row.negotiation == Negotiation.Unknown) return false
+        return row.negotiation == Negotiation.WaitingForProvider ||
+            row.negotiation == Negotiation.OfferRejected ||
+            "PROVIDER" in row.offerableSides ||
+            "PROVIDER" in offer.offerableSides
     }
 
     /**
@@ -929,7 +977,8 @@ class ProviderViewModel(
             requestsRevision++
             _state.update {
                 it.copy(submitting = false, toast = done(updated), offerAmount = "", offerMessage = "", offerError = null, offerMessageError = null,
-                    reviewOffer = ReviewOffer(updated.negotiation, updated.pendingOfferAmount, updated.listTotalPrice),
+                    offerRejectMessage = "", offerRejectMessageError = null,
+                    reviewOffer = ReviewOffer(updated.negotiation, updated.pendingOfferAmount, updated.listTotalPrice, updated.offerableSides),
                     requests = it.requests.map { r -> if (r.id == updated.id) updated else r })
             }
             refreshRequests()
@@ -940,15 +989,26 @@ class ProviderViewModel(
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
         if (s.submitting || !isPending(review.requestId)) return
-        val negotiation = s.requests.firstOrNull { it.id == review.requestId }?.negotiation
+        val row = s.requests.firstOrNull { it.id == review.requestId }
+        val negotiation = row?.negotiation
         when (kind) {
-            ReviewConfirm.Approve -> if (negotiation != Negotiation.Settled) return
+            ReviewConfirm.Approve -> if (row?.approvable != true) return
             // Both wait for the detail: the amount being accepted must be on screen, and an offer has a ceiling to check.
             ReviewConfirm.AcceptOffer -> if (s.offerToAnswer?.pendingAmount == null) return
-            ReviewConfirm.CounterOffer -> if (s.offerToAnswer?.listTotal == null) return
+            ReviewConfirm.RejectOffer -> if (s.offerToAnswer == null) return
+            ReviewConfirm.CounterOffer -> if (!canCounterOffer(row, s.reviewOffer) || s.reviewOffer?.listTotal == null) return
             ReviewConfirm.Reject -> Unit
         }
-        _state.update { it.copy(stack = it.stack.dropLast(1) + review.copy(confirm = kind), draftError = null, rejectError = null, offerError = null, offerMessageError = null) }
+        _state.update {
+            it.copy(
+                stack = it.stack.dropLast(1) + review.copy(confirm = kind),
+                draftError = null,
+                rejectError = null,
+                offerError = null,
+                offerMessageError = null,
+                offerRejectMessageError = null,
+            )
+        }
     }
 
     private fun isPending(id: String) = _state.value.requests.any { it.id == id && it.status == RequestStatus.Pending }

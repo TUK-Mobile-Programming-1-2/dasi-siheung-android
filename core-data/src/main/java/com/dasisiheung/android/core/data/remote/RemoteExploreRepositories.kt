@@ -340,6 +340,9 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
     override suspend fun acceptOffer(applicationId: String): Application =
         ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication()
 
+    override suspend fun rejectOffer(applicationId: String, message: String): Application =
+        ApiCall.call { api.rejectOffer(applicationId.toLong(), RejectOfferRequest(message.trim().ifEmpty { null })) }.toApplication()
+
     /** 역제안(`POST /applications/{id}/offers`). 응답에는 새 협상 상태가 들어 있다. */
     override suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application =
         ApiCall.call { api.offer(applicationId.toLong(), PriceOfferRequest(amount, message.trim().ifEmpty { null })) }.toApplication()
@@ -349,9 +352,22 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
         ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication()
 }
 
-/** 서버에 알림 API가 없다. */
-class RemoteInboxRepository : InboxRepository {
-    override suspend fun items(): List<InboxItem> = emptyList()
+/** 알림함(GET/POST `/api/v1/notifications`). */
+class RemoteInboxRepository(private val api: DasiApi) : InboxRepository {
+    override suspend fun items(): List<InboxItem> =
+        ApiCall.call { api.notifications(size = SERVER_PAGE_MAX) }.content.map { it.toInboxItem() }
+
+    override suspend fun unreadCount(): Int =
+        ApiCall.call { api.unreadNotificationCount() }.count.toInt()
+
+    override suspend fun markRead(id: String) {
+        val notificationId = id.toLongOrNull()?.takeIf { it > 0 } ?: return
+        ApiCall.call { api.markNotificationRead(notificationId) }
+    }
+
+    override suspend fun markAllRead() {
+        ApiCall.call { api.markAllNotificationsRead() }
+    }
 }
 
 /**
