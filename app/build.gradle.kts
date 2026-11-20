@@ -10,16 +10,60 @@ plugins {
 // google-services.json is not in git: without it the app still builds, and push stays off.
 if (file("google-services.json").exists()) apply(plugin = libs.plugins.google.services.get().pluginId)
 
+val releaseApplicationId = providers.gradleProperty("dasiApplicationId")
+    .getOrElse("com.dasisiheung.android").trim()
+require(releaseApplicationId.matches(Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$"))) {
+    "dasiApplicationId must be a valid Android applicationId (e.g. com.dasisiheung.android)."
+}
+val releaseVersionCode = providers.gradleProperty("dasiVersionCode")
+    .getOrElse("1").trim().toIntOrNull()?.takeIf { it >= 1 }
+    ?: error("dasiVersionCode must be a positive integer.")
+val releaseVersionName = providers.gradleProperty("dasiVersionName")
+    .getOrElse("0.1.0-dev").trim()
+require(releaseVersionName.isNotEmpty() && releaseVersionName.none { it == '\"' || it == '\\' || it.isISOControl() }) {
+    "dasiVersionName must be non-empty and free of quotes, backslashes, or control characters."
+}
+
+val keystoreProperties = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+fun signingValue(propKey: String, envKey: String): String =
+    providers.gradleProperty(envKey).orNull?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable(envKey).orNull?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: ""
+
+val uploadStoreFilePath = signingValue("storeFile", "DASI_UPLOAD_STORE_FILE").trim()
+val uploadStorePassword = signingValue("storePassword", "DASI_UPLOAD_STORE_PASSWORD")
+val uploadKeyAlias = signingValue("keyAlias", "DASI_UPLOAD_KEY_ALIAS").trim()
+val uploadKeyPassword = signingValue("keyPassword", "DASI_UPLOAD_KEY_PASSWORD")
+val signingValues = listOf(uploadStoreFilePath, uploadStorePassword, uploadKeyAlias, uploadKeyPassword)
+val hasAnyUploadSigning = signingValues.any { it.isNotBlank() }
+val hasFullUploadSigning = signingValues.all { it.isNotBlank() }
+require(!hasAnyUploadSigning || hasFullUploadSigning) {
+    "Incomplete release upload signing config: provide all four of storeFile, storePassword, keyAlias, keyPassword (or none for unsigned CI)."
+}
+val debugSignRelease = providers.gradleProperty("dasi.debugSignRelease").orNull == "true"
+require(!(debugSignRelease && hasAnyUploadSigning)) {
+    "Do not combine -Pdasi.debugSignRelease=true with production upload signing credentials."
+}
+val uploadStoreFile = if (hasFullUploadSigning) {
+    val f = rootProject.file(uploadStoreFilePath)
+    require(f.isFile) { "Upload keystore file does not exist at configured storeFile path." }
+    f
+} else null
+
 android {
-    // Development namespace only; not a confirmed Play application identity.
+    // Development namespace only; production package name can be supplied via -PdasiApplicationId.
     namespace = "com.dasisiheung.android"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.dasisiheung.android"
+        applicationId = releaseApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-dev"
+        versionCode = releaseVersionCode
+        versionName = releaseVersionName
         // Keys live in the gitignored root .env (template: .env.example); empty means the map is not initialised.
         // ponytail: Properties parses plain KEY=value lines; quotes/`export` prefixes in .env are not supported.
         val kakaoKey = rootProject.file(".env").takeIf { it.exists() }
@@ -29,12 +73,29 @@ android {
         }
         buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"$kakaoKey\"")
     }
+    if (uploadStoreFile != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = uploadStoreFile
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Release is unsigned unless production signing is configured elsewhere; CI therefore builds it unsigned.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
+            // Release is unsigned unless upload signing is configured; CI therefore builds it unsigned.
             // Local phone QA only: ./gradlew assembleRelease -Pdasi.debugSignRelease=true installs with the debug key (never distribute).
-            if (providers.gradleProperty("dasi.debugSignRelease").orNull == "true") signingConfig = signingConfigs.getByName("debug")
+            if (uploadStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (debugSignRelease) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
     buildFeatures { compose = true; buildConfig = true }

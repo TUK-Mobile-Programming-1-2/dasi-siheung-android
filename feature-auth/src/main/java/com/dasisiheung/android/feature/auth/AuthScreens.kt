@@ -43,6 +43,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -185,9 +186,52 @@ private fun RoleOption(title: String, desc: String, tags: String, selected: Bool
 private val LOGIN_TABS = listOf("휴대폰 번호", "아이디")
 
 @Composable
-private fun LoginBottom(submitting: Boolean, onSubmit: () -> Unit) {
+internal fun LegalFooterLinks(
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
+) {
+    val c = Ds.colors
+    if (onOpenPrivacy == null && onOpenTerms == null) {
+        Text("개인정보 처리방침 · 서비스 이용약관", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
+        return
+    }
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onOpenPrivacy != null) {
+            Box(
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpenPrivacy).padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("개인정보 처리방침", style = DsType.caption.copy(textDecoration = TextDecoration.Underline), color = c.textSub)
+            }
+        } else {
+            Text("개인정보 처리방침", style = DsType.caption, color = c.textSub, modifier = Modifier.padding(horizontal = 6.dp))
+        }
+        Text("·", style = DsType.caption, color = c.textSub)
+        if (onOpenTerms != null) {
+            Box(
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpenTerms).padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("서비스 이용약관", style = DsType.caption.copy(textDecoration = TextDecoration.Underline), color = c.textSub)
+            }
+        } else {
+            Text("서비스 이용약관", style = DsType.caption, color = c.textSub, modifier = Modifier.padding(horizontal = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun LoginBottom(
+    submitting: Boolean,
+    onSubmit: () -> Unit,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
+) {
     DsPrimaryButton("로그인", onClick = onSubmit, loading = submitting)
-    Text("개인정보 처리방침 · 서비스 이용약관", style = DsType.caption, color = Ds.colors.textSub)
+    LegalFooterLinks(onOpenPrivacy = onOpenPrivacy, onOpenTerms = onOpenTerms)
 }
 
 @Composable
@@ -206,9 +250,15 @@ private fun SignupLink(onSignup: () -> Unit) {
 
 // Deferred: OTP is post-MVP (decision 2026-10-28)
 @Composable
-fun PhoneLoginRoute(onSwitchToId: () -> Unit, onSignup: () -> Unit, vm: PhoneLoginViewModel = hiltViewModel()) {
+fun PhoneLoginRoute(
+    onSwitchToId: () -> Unit,
+    onSignup: () -> Unit,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
+    vm: PhoneLoginViewModel = hiltViewModel(),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
-    PhoneLoginScreen(s, vm::onPhone, vm::onCode, vm::sendCode, vm::submit, onSwitchToId, onSignup)
+    PhoneLoginScreen(s, vm::onPhone, vm::onCode, vm::sendCode, vm::submit, onSwitchToId, onSignup, onOpenPrivacy, onOpenTerms)
 }
 
 // Deferred: OTP is post-MVP (decision 2026-10-28)
@@ -221,8 +271,10 @@ fun PhoneLoginScreen(
     onSubmit: () -> Unit,
     onSwitchToId: () -> Unit,
     onSignup: () -> Unit,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
 ) {
-    AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit) }) {
+    AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit, onOpenPrivacy, onOpenTerms) }) {
         Headline("휴대폰 번호로 로그인", "문자로 받은 인증번호로 간편하게 로그인해요")
         DsSegmented(LOGIN_TABS, 0, onSelect = { if (it == 1) onSwitchToId() })
         DsTextField(
@@ -252,9 +304,16 @@ fun PhoneLoginScreen(
 }
 
 @Composable
-fun EmailLoginRoute(onSignup: () -> Unit, sessionExpired: Boolean = false, accountWithdrawn: Boolean = false, vm: EmailLoginViewModel = hiltViewModel()) {
+fun EmailLoginRoute(
+    onSignup: () -> Unit,
+    sessionExpired: Boolean = false,
+    accountWithdrawn: Boolean = false,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
+    vm: EmailLoginViewModel = hiltViewModel(),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
-    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup, sessionExpired, accountWithdrawn)
+    EmailLoginScreen(s, vm::onEmail, vm::onPassword, vm::submit, onSignup, sessionExpired, accountWithdrawn, onOpenPrivacy, onOpenTerms)
 }
 
 @Composable
@@ -266,8 +325,10 @@ fun EmailLoginScreen(
     onSignup: () -> Unit,
     sessionExpired: Boolean = false,
     accountWithdrawn: Boolean = false,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
 ) {
-    AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit) }) {
+    AuthScaffold(topPadding = 64, bottom = { LoginBottom(s.submitting, onSubmit, onOpenPrivacy, onOpenTerms) }) {
         Headline("이메일로 로그인", "이메일과 비밀번호를 입력해 주세요")
         DemoAccountSelector(s.email, s.submitting, onEmail, onPassword)
         DsTextField("이메일", s.email, onEmail, error = s.emailError, enabled = !s.submitting,
