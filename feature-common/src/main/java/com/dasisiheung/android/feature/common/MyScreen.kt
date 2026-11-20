@@ -23,13 +23,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.MyProfile
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsAvatar
+import com.dasisiheung.android.core.ui.DsButton
+import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
+import com.dasisiheung.android.core.ui.DsInfoBox
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsTabHeader
 import com.dasisiheung.android.core.ui.DsType
@@ -52,8 +56,15 @@ fun MyScreen(
     viewModel: MyViewModel = hiltViewModel(),
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val loadFailed by viewModel.loadFailed.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        if (profile.name.isBlank() || loadFailed) viewModel.refresh()
+        onPauseOrDispose {}
+    }
     MyContent(
         profile = profile,
+        loadFailed = loadFailed,
+        onRetry = viewModel::refresh,
         onSettings = onSettings,
         onAccountInfo = onAccountInfo,
         onProfile = onProfile,
@@ -81,6 +92,8 @@ internal fun MyContent(
     onFavorites: (() -> Unit)?,
     onReviews: (() -> Unit)?,
     onChats: () -> Unit,
+    loadFailed: Boolean = false,
+    onRetry: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Ds.colors.bg)) {
         DsTabHeader("마이") {
@@ -88,6 +101,15 @@ internal fun MyContent(
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ProfileHeader(profile, onAccountInfo)
+            if (loadFailed && profile.name.isBlank()) {
+                DsInfoBox(Modifier.padding(horizontal = DsSpace.gutter).padding(bottom = 16.dp)) {
+                    Text("프로필 정보를 불러오지 못했어요", style = DsType.labelBold, color = Ds.colors.text)
+                    Text("연결 상태를 확인한 뒤 다시 시도해 주세요.", style = DsType.caption, color = Ds.colors.textSub)
+                    Box(Modifier.padding(top = 8.dp)) {
+                        DsButton("다시 시도", onRetry, style = DsButtonStyle.Secondary)
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = DsSpace.gutter),
                 horizontalArrangement = Arrangement.spacedBy(DsSpace.sm),
@@ -131,7 +153,13 @@ private fun ProfileHeader(profile: MyProfile, onAccountInfo: () -> Unit) {
                     }
                 }
             }
-            Text("${profile.region} · 가입일 ${profile.joinedAt}", style = DsType.caption, color = c.textSub)
+            val subtitle = listOfNotNull(
+                profile.region.takeIf { it.isNotBlank() },
+                profile.joinedAt.takeIf { it.isNotBlank() }?.let { "가입일 $it" },
+            ).joinToString(" · ")
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, style = DsType.caption, color = c.textSub)
+            }
         }
         Row(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).dsClickable(onClick = onAccountInfo).padding(start = 4.dp),

@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.hilt.android)
     implementation(libs.coil.compose)
+    implementation(libs.kakao.map)
     implementation(libs.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
     debugImplementation(libs.compose.ui.tooling)

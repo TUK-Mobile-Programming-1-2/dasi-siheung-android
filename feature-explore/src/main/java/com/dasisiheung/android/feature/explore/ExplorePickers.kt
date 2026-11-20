@@ -56,9 +56,16 @@ internal const val MAX_RENTAL_DAYS = 30L
 private fun LocalDate.toMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
-/** 고를 수 있는 날짜: 오늘부터 다음 달 말일까지, [booked](예약 확정일)는 뺀다. */
+/** 고를 수 있는 날짜: 오늘부터 6개월 뒤 말일까지, [booked](예약 확정일)는 뺀다. */
 internal fun selectableRange(today: LocalDate): ClosedRange<LocalDate> =
-    today..today.plusMonths(1).withDayOfMonth(today.plusMonths(1).lengthOfMonth())
+    today..today.plusMonths(6).withDayOfMonth(today.plusMonths(6).lengthOfMonth())
+
+/** 고른 시작일~종료일 사이에 [booked](예약 불가 날짜)가 하루라도 포함돼 있는지 본다. */
+internal fun rangeContainsBooked(start: LocalDate, end: LocalDate, booked: Set<LocalDate>): Boolean {
+    if (booked.isEmpty() || end.isBefore(start)) return false
+    val days = ChronoUnit.DAYS.between(start, end)
+    return (0L..days).any { start.plusDays(it) in booked }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,10 +87,18 @@ internal fun DateRangeDialog(
             override fun isSelectableYear(year: Int) = year in range.start.year..range.endInclusive.year
         }
     }
+    val initialValid = start != null && end != null &&
+        !end.isBefore(start) &&
+        start in range &&
+        end in range &&
+        ChronoUnit.DAYS.between(start, end) + 1 <= MAX_RENTAL_DAYS &&
+        !rangeContainsBooked(start, end, booked)
+    val initialStart = start?.takeIf { initialValid }
+    val initialEnd = end?.takeIf { initialValid }
     val state = rememberDateRangePickerState(
-        initialSelectedStartDateMillis = start?.toMillis(),
-        initialSelectedEndDateMillis = end?.toMillis(),
-        initialDisplayedMonthMillis = (start ?: today).toMillis(),
+        initialSelectedStartDateMillis = initialStart?.toMillis(),
+        initialSelectedEndDateMillis = initialEnd?.toMillis(),
+        initialDisplayedMonthMillis = (initialStart ?: today).toMillis(),
         yearRange = range.start.year..range.endInclusive.year,
         selectableDates = selectable,
     )
@@ -104,16 +119,20 @@ internal fun DateRangeDialog(
     )
     val startMillis = state.selectedStartDateMillis
     val endMillis = state.selectedEndDateMillis
-    // 서버 기준: 한 번에 신청할 수 있는 기간은 최대 30일이다(openapi3.yaml).
-    val tooLong = startMillis != null && endMillis != null &&
-        ChronoUnit.DAYS.between(startMillis.toLocalDate(), endMillis.toLocalDate()) + 1 > MAX_RENTAL_DAYS
+    val selectedStart = startMillis?.toLocalDate()
+    val selectedEnd = endMillis?.toLocalDate()
+    // 서버 기준: 한 번에 신청할 수 있는 기간은 최대 30일이며 예약 불가일이 낀 기간은 고를 수 없다.
+    val tooLong = selectedStart != null && selectedEnd != null &&
+        ChronoUnit.DAYS.between(selectedStart, selectedEnd) + 1 > MAX_RENTAL_DAYS
+    val hasBooked = selectedStart != null && selectedEnd != null &&
+        rangeContainsBooked(selectedStart, selectedEnd, booked)
     DatePickerDialog(
         onDismissRequest = onDismiss,
         colors = colors,
         confirmButton = {
             TextButton(
-                enabled = startMillis != null && endMillis != null && !tooLong,
-                onClick = { onConfirm(startMillis!!.toLocalDate(), endMillis!!.toLocalDate()) },
+                enabled = selectedStart != null && selectedEnd != null && !tooLong && !hasBooked,
+                onClick = { onConfirm(selectedStart!!, selectedEnd!!) },
             ) { Text("확인", style = DsType.labelBold, color = c.pointText) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소", style = DsType.labelBold, color = c.text) } },
@@ -123,9 +142,14 @@ internal fun DateRangeDialog(
             colors = colors,
             showModeToggle = false,
             title = {
+                val titleText = when {
+                    tooLong -> "최대 ${MAX_RENTAL_DAYS}일까지 고를 수 있어요"
+                    hasBooked -> "선택한 기간에 예약 불가 날짜가 있어요"
+                    else -> "이용 날짜"
+                }
                 Text(
-                    if (tooLong) "최대 ${MAX_RENTAL_DAYS}일까지 고를 수 있어요" else "이용 날짜",
-                    style = DsType.labelBold, color = if (tooLong) c.danger else c.textSub,
+                    titleText,
+                    style = DsType.labelBold, color = if (tooLong || hasBooked) c.danger else c.textSub,
                     modifier = Modifier.padding(start = 24.dp, top = 16.dp),
                 )
             },

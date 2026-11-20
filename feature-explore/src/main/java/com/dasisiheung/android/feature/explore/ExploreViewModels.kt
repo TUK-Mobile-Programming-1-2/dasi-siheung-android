@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,6 +61,7 @@ class SearchConditions @Inject constructor() {
     /** 홈 검색 블록·공간 상세의 이용 날짜. 기본은 가장 가까운 토~월 3일. */
     val dates = MutableStateFlow(defaultDates())
     val people = MutableStateFlow(20)
+    val mapFocusSpaceId = MutableStateFlow<String?>(null)
 
     /** 로그아웃·계정 전환 때 이전 계정의 검색 조건을 비운다. */
     fun reset() {
@@ -67,6 +69,7 @@ class SearchConditions @Inject constructor() {
         sort.value = SpaceSort.LATEST
         dates.value = defaultDates()
         people.value = 20
+        mapFocusSpaceId.value = null
     }
 
     private fun defaultDates(): Pair<LocalDate, LocalDate> {
@@ -228,7 +231,19 @@ class FilterViewModel @Inject constructor(
 
 // ── USR-02 지도 ─────────────────────────────────────────────
 
-data class MapState(val spaces: List<Space> = emptyList(), val region: Region? = null, val selectedId: String? = null) {
+data class MapState(
+    val spaces: List<Space> = emptyList(),
+    val region: Region? = null,
+    val selectedId: String? = null,
+    val filterCount: Int = 0,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+    val popupSpace: Space? = null,
+    val cameraTarget: MapCameraTarget = regionCameraTarget(null),
+    val cameraTrigger: Int = 0,
+    val searchHerePending: Boolean = false,
+    val mapCenter: Pair<Double, Double>? = null,
+) {
     val selected: Space? get() = spaces.firstOrNull { it.id == selectedId }
 }
 
@@ -240,17 +255,176 @@ class MapViewModel @Inject constructor(
     private val _state = MutableStateFlow(MapState())
     val state: StateFlow<MapState> = _state.asStateFlow()
 
-    init { selectRegion(null) }
+    private var pendingFocusId: String? = conditions.mapFocusSpaceId.value?.also {
+        conditions.mapFocusSpaceId.value = null
+    }
+    private var loadJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            conditions.filter.collect { filter ->
+                loadJob?.cancel()
+                loadJob = viewModelScope.launch { loadSpaces(filter) }
+            }
+        }
+        viewModelScope.launch {
+            conditions.mapFocusSpaceId.collect { id ->
+                if (id != null) {
+                    conditions.mapFocusSpaceId.value = null
+                    pendingFocusId = id
+                    loadJob?.cancel()
+                    loadJob = viewModelScope.launch { loadSpaces(conditions.filter.value) }
+                }
+            }
+        }
+    }
+
+    private suspend fun loadSpaces(filter: SpaceFilter, preserveCamera: Boolean = false) {
+        val singleRegion = filter.regions.singleOrNull()
+        _state.update {
+            it.copy(
+                loading = true,
+                failed = false,
+                region = singleRegion,
+                filterCount = filter.count,
+                searchHerePending = false,
+            )
+        }
+        try {
+            val searched = spaces.search(filter, SpaceSort.LATEST, 0, pageSize = 100).items
+            val focusId = pendingFocusId
+            pendingFocusId = null
+            val resolved = if (focusId != null && searched.none { it.id == focusId }) {
+                val extra = tryOrNull { spaces.space(focusId) }
+                if (extra != null) listOf(extra) + searched else searched
+            } else {
+                searched
+            }
+            val focusedSpace = focusId?.let { id -> resolved.firstOrNull { it.id == id } }
+            val center = _state.value.mapCenter
+            val nearestToCenter = if (preserveCamera && center != null) {
+                resolved.filter { it.hasValidCoordinates }.minByOrNull { s ->
+                    val dLat = s.latitude - center.first
+                    val dLng = s.longitude - center.second
+                    dLat * dLat + dLng * dLng
+                }
+            } else null
+            val nextSelectedId = when {
+                focusedSpace != null -> focusedSpace.id
+                nearestToCenter != null -> nearestToCenter.id
+                _state.value.selectedId != null && resolved.any { it.id == _state.value.selectedId } -> _state.value.selectedId
+                else -> resolved.firstOrNull()?.id
+            }
+            val nextTarget = when {
+                preserveCamera -> _state.value.cameraTarget
+                focusedSpace != null && focusedSpace.hasValidCoordinates ->
+                    MapCameraTarget(focusedSpace.latitude, focusedSpace.longitude, zoomLevel = 15)
+                else -> regionCameraTarget(singleRegion)
+            }
+            _state.update { cur ->
+                cur.copy(
+                    spaces = resolved,
+                    region = singleRegion,
+                    selectedId = nextSelectedId,
+                    filterCount = filter.count,
+                    loading = false,
+                    failed = false,
+                    searchHerePending = false,
+                    popupSpace = cur.popupSpace?.takeIf { p -> p.id == nextSelectedId },
+                    cameraTarget = nextTarget,
+                    cameraTrigger = if (preserveCamera) cur.cameraTrigger else cur.cameraTrigger + 1,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            _state.update { cur ->
+                cur.copy(
+                    loading = false,
+                    failed = true,
+                    region = singleRegion,
+                    filterCount = filter.count,
+                )
+            }
+        }
+    }
 
     /** 지역 칩. '시흥시 전체'는 null. */
-    fun selectRegion(region: Region?) = viewModelScope.launch {
-        val filter = conditions.filter.value.copy(regions = setOfNotNull(region))
-        val list = tryOrNull { spaces.search(filter, SpaceSort.LATEST, 0, pageSize = 50).items } ?: return@launch
-        _state.value = MapState(list, region, list.firstOrNull()?.id)
+    fun selectRegion(region: Region?) {
+        _state.update { it.copy(searchHerePending = false) }
+        val targetRegions = setOfNotNull(region)
+        if (conditions.filter.value.regions == targetRegions) {
+            _state.update {
+                it.copy(
+                    region = region,
+                    cameraTarget = regionCameraTarget(region),
+                    cameraTrigger = it.cameraTrigger + 1,
+                    searchHerePending = false,
+                )
+            }
+        } else {
+            conditions.filter.update { it.copy(regions = targetRegions) }
+        }
     }
 
     /** 마커를 누르면 아래 미리보기 카드가 그 공간으로 바뀐다. */
-    fun select(id: String) = _state.update { it.copy(selectedId = id) }
+    fun select(id: String) {
+        _state.update { cur ->
+            val picked = cur.spaces.firstOrNull { it.id == id }
+            val nextTarget = picked?.takeIf { it.hasValidCoordinates }?.let {
+                MapCameraTarget(it.latitude, it.longitude, maxOf(cur.cameraTarget.zoomLevel, 14))
+            } ?: cur.cameraTarget
+            cur.copy(
+                selectedId = id,
+                searchHerePending = false,
+                popupSpace = cur.popupSpace?.takeIf { it.id == id },
+                cameraTarget = nextTarget,
+                cameraTrigger = if (nextTarget != cur.cameraTarget) cur.cameraTrigger + 1 else cur.cameraTrigger,
+            )
+        }
+    }
+
+    fun onUserCameraMoved(lat: Double, lng: Double) {
+        _state.update { it.copy(searchHerePending = true, mapCenter = lat to lng) }
+    }
+
+    fun searchInCurrentMap() {
+        _state.update { it.copy(searchHerePending = false) }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { loadSpaces(conditions.filter.value, preserveCamera = true) }
+    }
+
+    fun loadPopupDetail(id: String) {
+        val fallback = _state.value.spaces.firstOrNull { it.id == id }
+        _state.update { cur ->
+            cur.copy(
+                selectedId = id,
+                popupSpace = fallback ?: cur.popupSpace?.takeIf { it.id == id },
+            )
+        }
+        viewModelScope.launch {
+            val detail = tryOrNull { spaces.space(id) } ?: return@launch
+            _state.update { cur ->
+                if (cur.selectedId == id) cur.copy(popupSpace = detail) else cur
+            }
+        }
+    }
+
+    fun focusCoordinates(lat: Double, lng: Double) {
+        _state.update { cur ->
+            cur.copy(
+                searchHerePending = false,
+                cameraTarget = MapCameraTarget(lat, lng, zoomLevel = 15),
+                cameraTrigger = cur.cameraTrigger + 1,
+            )
+        }
+    }
+
+    fun reload() {
+        _state.update { it.copy(searchHerePending = false) }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { loadSpaces(conditions.filter.value) }
+    }
 }
 
 // ── USR-03 공간 상세 ────────────────────────────────────────
@@ -278,11 +452,29 @@ class SpaceDetailViewModel @Inject constructor(
     fun setDates(start: LocalDate, end: LocalDate) { conditions.dates.value = start to end }
     fun toggleFavorite(onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
 
+    fun focusOnMap() {
+        conditions.mapFocusSpaceId.value = id
+    }
+
     /** '신청하기': 작성 중 신청서를 열고 고른 날짜·인원을 미리 채운다. */
     fun startApply() {
         applications.startDraft(id)
+        val loaded = (_space.value as? LoadState.Loaded)?.data
+        val maxCap = loaded?.capacity?.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
+        val defaultActivity = loaded?.activities?.firstOrNull()
         val (s, e) = conditions.dates.value
-        applications.updateDraft { if (it.start == null) it.copy(start = s, end = e, people = conditions.people.value) else it }
+        applications.updateDraft {
+            if (it.start == null) {
+                it.copy(
+                    start = s,
+                    end = e,
+                    people = conditions.people.value.coerceIn(1, maxCap),
+                    activityType = it.activityType ?: defaultActivity,
+                )
+            } else {
+                it
+            }
+        }
     }
 }
 
@@ -369,24 +561,57 @@ class ApplyViewModel @Inject constructor(
     val space: StateFlow<Space?> = _space.asStateFlow()
     private val _booked = MutableStateFlow(emptySet<LocalDate>())
     val booked: StateFlow<Set<LocalDate>> = _booked.asStateFlow()
+    private val _bookedLoaded = MutableStateFlow(false)
+    val bookedLoaded: StateFlow<Boolean> = _bookedLoaded.asStateFlow()
     val draft: StateFlow<ApplicationDraft?> = applications.draft
     private val _phase = MutableStateFlow(SubmitPhase.Editing)
     val phase: StateFlow<SubmitPhase> = _phase.asStateFlow()
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
     /** 신청서 오류는 '다음'을 누른 뒤에만 보인다(Figma 구현 메모). */
     private val _showErrors = MutableStateFlow(false)
     val showErrors: StateFlow<Boolean> = _showErrors.asStateFlow()
 
     init {
         applications.startDraft(spaceId)
-        viewModelScope.launch { _space.value = tryOrNull { spaces.space(spaceId) } }
-        viewModelScope.launch { tryOrNull { spaces.bookedDates(spaceId) }?.let { _booked.value = it } }
+        viewModelScope.launch {
+            val loaded = tryOrNull { spaces.space(spaceId) }
+            _space.value = loaded
+            if (loaded != null) {
+                val maxCap = loaded.capacity.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
+                applications.updateDraft { cur ->
+                    val validActivity = cur.activityType?.takeIf { loaded.activities.isEmpty() || it in loaded.activities }
+                        ?: loaded.activities.firstOrNull()
+                    cur.copy(
+                        people = cur.people.coerceIn(1, maxCap),
+                        activityType = validActivity,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            val result = try {
+                Result.success(spaces.bookedDates(spaceId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            _booked.value = result.getOrNull().orEmpty()
+            _bookedLoaded.value = result.isSuccess
+        }
     }
 
     fun update(transform: (ApplicationDraft) -> ApplicationDraft) = applications.updateDraft(transform)
 
     /** APP-02 '다음': 필수 항목이 비면 오류를 켜고 false. */
     fun validateForm(): Boolean {
-        val ok = draft.value?.let { formErrors(it, _space.value?.negotiable != false).isEmpty() } == true
+        val ok = draft.value?.let { d ->
+            val unitPrice = _space.value?.pricePerUnit?.takeIf { it > 0 }
+            val negotiable = _space.value?.let { it.negotiable && unitPrice != null } ?: true
+            val maxTotal = unitPrice?.let { it * d.days.coerceAtLeast(1) }
+            formErrors(d, negotiable, maxTotal).isEmpty()
+        } == true
         _showErrors.value = !ok
         return ok
     }
@@ -395,22 +620,73 @@ class ApplyViewModel @Inject constructor(
 
     /** APP-03 '신청하기'. 성공하면 [onDone](신청 id), 실패하면 APP 신청 실패 화면(입력은 남는다). */
     fun submit(onDone: (String) -> Unit) = viewModelScope.launch {
+        _errorMessage.value = null
         _phase.value = SubmitPhase.Sending
-        runCatching { applications.submit() }
-            .onSuccess { _phase.value = SubmitPhase.Editing; onDone(it.id) }
-            .onFailure { _phase.value = SubmitPhase.Failed }
+        try {
+            val app = applications.submit()
+            _phase.value = SubmitPhase.Editing
+            onDone(app.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            _errorMessage.value = applySubmitErrorMessage(t)
+            _phase.value = SubmitPhase.Failed
+        }
     }
 
-    fun backToEditing() { _phase.value = SubmitPhase.Editing }
+    fun backToEditing() {
+        _errorMessage.value = null
+        _phase.value = SubmitPhase.Editing
+    }
+}
+
+internal fun isDateRangeValid(
+    start: LocalDate?,
+    end: LocalDate?,
+    booked: Set<LocalDate>,
+    today: LocalDate = LocalDate.now(),
+): Boolean {
+    if (start == null || end == null) return false
+    if (end.isBefore(start) || start.isBefore(today)) return false
+    if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_RENTAL_DAYS) return false
+    return !rangeContainsBooked(start, end, booked)
 }
 
 /** 신청서 필수 항목 오류. 키는 항목 이름. */
-internal fun formErrors(d: ApplicationDraft, negotiable: Boolean = true): Map<String, String> = buildMap {
+internal fun formErrors(
+    d: ApplicationDraft,
+    negotiable: Boolean = true,
+    maxTotalPrice: Int? = null,
+): Map<String, String> = buildMap {
     if (!d.noticeChecked) put("notice", "안내를 확인해 주세요")
     if (d.purpose.isBlank()) put("purpose", "활동 분류와 목적을 적어 주세요")
     if (d.plan.isBlank()) put("plan", "활동 계획서를 적어 주세요")
-    // 가격 협의를 받지 않는 공간은 정가로만 신청하므로 희망 대관료를 받지 않는다.
-    if (negotiable && d.price.isBlank()) put("price", "희망 대관료를 적어 주세요")
+    // 가격 협의를 받지 않거나 등록가가 0원인 공간은 정가(또는 가격 문의)로만 신청하므로 희망 대관료를 받지 않는다.
+    if (negotiable) {
+        val parsed = d.price.trim().replace(",", "").toIntOrNull()
+        when {
+            d.price.isBlank() -> put("price", "희망 대관료를 적어 주세요")
+            parsed == null || parsed <= 0 -> put("price", "1원 이상의 금액을 적어 주세요")
+            maxTotalPrice != null && parsed > maxTotalPrice -> put("price", "등록가(${formatWon(maxTotalPrice)}) 이하로 적어 주세요")
+        }
+    }
+}
+
+private fun applySubmitErrorMessage(t: Throwable): String {
+    if (t is ApiException) {
+        val fieldReason = t.fieldErrors.firstOrNull { !it.reason.isNullOrBlank() }?.reason
+        if (!fieldReason.isNullOrBlank()) return fieldReason
+        return when (t.code) {
+            "ACTIVITY_NOT_ALLOWED" -> "이 공간에서 허용하지 않는 활동 유형이에요. 활동 목적을 다시 확인해 주세요."
+            "PRICE_NEGOTIATION_NOT_ALLOWED" -> "가격 협의를 받지 않는 공간이에요. 정가로 다시 신청해 주세요."
+            "INVALID_OFFER_PRICE" -> t.message.takeIf { it.isNotBlank() } ?: "희망 대관료는 등록가 이하의 금액이어야 해요."
+            "HEADCOUNT_EXCEEDS_CAPACITY" -> "동시 이용 인원이 공간 최대 수용 인원을 넘었어요."
+            "PERIOD_NOT_AVAILABLE" -> "고른 기간에 예약할 수 없는 날짜가 포함돼 있어요."
+            "SPACE_NOT_AVAILABLE", "SPACE_PAUSED" -> "현재 신청을 받을 수 없는 공간이에요."
+            else -> t.message.takeIf { it.isNotBlank() } ?: "신청서를 보내지 못했어요.\n입력한 내용은 그대로 남아 있어요."
+        }
+    }
+    return "연결이 끊어졌어요.\n입력한 내용은 그대로 남아 있어요."
 }
 
 // ── USR-05 신청 상태 · CANCEL ───────────────────────────────

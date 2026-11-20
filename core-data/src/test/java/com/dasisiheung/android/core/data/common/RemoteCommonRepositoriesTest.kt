@@ -101,9 +101,11 @@ class RemoteCommonRepositoriesTest {
         val end = System.currentTimeMillis() + 5_000
         while (server.requestCount < 2 && System.currentTimeMillis() < end) Thread.sleep(10)
         next(); assertEquals("", repo.profile.value.name)
+        assertTrue(repo.profileLoadFailed.value)
         respond(200, profile(name = "돌아옴"))
         runBlocking { repo.refresh() }
         assertEquals("돌아옴", repo.profile.value.name)
+        assertFalse(repo.profileLoadFailed.value)
     }
 
     @Test fun changePasswordSendsOnceAndShowsTheServerReasonInTheField() {
@@ -459,6 +461,23 @@ class RemoteCommonRepositoriesTest {
         assertEquals(count, server.requestCount)
         respond(409, error("ACTIVITY_PHOTO_NOT_ALLOWED"))
         assertThrows(RemoteCallException::class.java) { runBlocking { repo.upload("3", ActivityPhotoPhase.AFTER, listOf("a")) } }
+        next()
+
+        respond(
+            200,
+            """{"success":true,"data":[{"id":10,"phase":"BEFORE","uploaderSide":"APPLICANT","uploaderName":"김창작","url":"https://cdn.example.com/p1.jpg?token=signed-secret","createdAt":"2026-11-20T10:00:00"}]}""",
+        )
+        val listed = runBlocking { repo.list("3") }
+        assertEquals("/api/v1/applications/3/activity-photos", next().target)
+        assertEquals(ActivityPhotoPhase.BEFORE, listed.single().phase)
+        assertEquals("https://cdn.example.com/p1.jpg?token=signed-secret", listed.single().url)
+        assertFalse(listed.single().toString().contains("signed-secret"))
+
+        respond(200)
+        runBlocking { repo.delete("3", 10L) }
+        val delReq = next()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/api/v1/applications/3/activity-photos/10", delReq.target)
     }
 
     // ---- review fixes ----

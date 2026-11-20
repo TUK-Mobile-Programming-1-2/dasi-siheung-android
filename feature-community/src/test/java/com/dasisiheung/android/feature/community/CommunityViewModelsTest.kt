@@ -2,8 +2,10 @@ package com.dasisiheung.android.feature.community
 
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.community.FakeCommunityRepository
 import com.dasisiheung.android.core.data.community.PostCategory
+import com.dasisiheung.android.core.data.remote.ApiException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -123,5 +125,40 @@ class CommunityViewModelsTest {
         advanceUntilIdle()
         assertTrue(deleted)
         assertFalse(feed.state.value.items.any { it.id == "p3" })
+    }
+
+    @Test fun `댓글을 수정하면 수정된 내용과 수정 표시로 바뀐다`() = runTest(dispatcher) {
+        val repo = FakeCommunityRepository(total = 6)
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        vm.sendComment("처음 적은 댓글") {}
+        advanceUntilIdle()
+        val targetId = (vm.state.value as LoadState.Loaded).data.comments.last().id
+
+        var done = false
+        vm.editComment(targetId, "  고친 댓글 내용  ") { done = true }
+        advanceUntilIdle()
+        assertTrue(done)
+        val updated = (vm.state.value as LoadState.Loaded).data.comments.first { it.id == targetId }
+        assertEquals("고친 댓글 내용", updated.text)
+        assertTrue(updated.edited)
+    }
+
+    @Test fun `댓글 수정에 실패하면 서버 오류 문구를 띄우고 기존 댓글을 유지한다`() = runTest(dispatcher) {
+        val base = FakeCommunityRepository(total = 6)
+        val repo = object : CommunityRepository by base {
+            override suspend fun editComment(commentId: String, text: String) =
+                throw ApiException(403, "FORBIDDEN", "작성자만 댓글을 수정할 수 있어요.")
+        }
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        val before = (vm.state.value as LoadState.Loaded).data.comments.first()
+
+        var done = false
+        vm.editComment(before.id, "바꿀 내용") { done = true }
+        advanceUntilIdle()
+        assertFalse(done)
+        assertEquals("작성자만 댓글을 수정할 수 있어요.", vm.message.value)
+        assertEquals(before.text, (vm.state.value as LoadState.Loaded).data.comments.first().text)
     }
 }

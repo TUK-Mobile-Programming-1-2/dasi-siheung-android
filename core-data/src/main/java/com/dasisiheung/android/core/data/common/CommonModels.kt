@@ -132,3 +132,14 @@ fun inquiryCategory(type: String): String = when (type) {
     "기타", "ETC" -> "ETC"
     else -> throw IllegalArgumentException("unknown inquiry category")
 }
+
+/** 업로드된 이용 전·후 활동 사진 한 장. [url]은 10분 만료 서명 링크이므로 절대 toString이나 영구 저장소에 남기지 않는다. */
+data class RecordedPhoto(
+    val id: Long,
+    val phase: com.dasisiheung.android.core.data.remote.ActivityPhotoPhase,
+    val url: String,
+    val uploaderName: String = "",
+    val createdAt: String = "",
+) {
+    override fun toString() = "RecordedPhoto(id=$id, phase=$phase)"
+}
