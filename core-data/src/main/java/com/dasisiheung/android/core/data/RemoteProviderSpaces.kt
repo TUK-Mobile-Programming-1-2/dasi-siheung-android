@@ -59,7 +59,7 @@ data class ProviderSpaceResponse(
     val buildingName: String? = null, val unitNumber: String? = null, val latitude: Double, val longitude: Double,
     /** Raw JSON number text from the server (e.g. "33.060"); never routed through Double. */
     @Serializable(with = RawNumberSerializer::class) val areaSqm: String? = null,
-    val buildingUse: String? = null, val commercialTheme: String? = null, val dailyPrice: Int,
+    val buildingUse: String? = null, val buildingUseEtc: String? = null, val commercialTheme: String? = null, val dailyPrice: Int,
     val facilities: List<String>, val activityTypes: List<String>,
     /** Backend #48. Absent on an older server: no limit, no equipment, negotiable, the server's own defaults. */
     val maxCapacity: Int? = null, val equipment: List<EquipmentItem> = emptyList(), val priceNegotiable: Boolean = true,

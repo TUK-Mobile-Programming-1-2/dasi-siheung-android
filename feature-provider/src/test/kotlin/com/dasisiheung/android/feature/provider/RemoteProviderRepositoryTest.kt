@@ -730,4 +730,61 @@ class RemoteProviderRepositoryTest {
         assertThrows(ProviderAccessException::class.java) { runBlocking { repo.counterOffer("5", 1, null) } }
         assertTrue(seen.isEmpty())
     }
+
+    @Test fun buildingUseEtcRoundTripsThroughDescriptionPrefix() = runBlocking {
+        val etcSpaceJson = editableSpace
+            .replace("\"buildingUse\":\"SALES\"", "\"buildingUse\":\"ETC\"")
+            .replace("\"description\":\"소개\"", "\"description\":\"[건축물 용도(기타): 복합 문화 공간]\\n소개\"")
+        script("POST /api/v1/provider/spaces", 201, ok(etcSpaceJson))
+        script("GET /api/v1/provider/spaces/1", 200, ok(etcSpaceJson))
+
+        val draft = contractDraft().copy(
+            buildingUseCode = BUILDING_USE_ETC,
+            buildingUseEtc = "  복합 문화 공간  ",
+            description = "  소개  ",
+        )
+        assertEquals("1", repo.submit(draft))
+        val body = seen.last().body!!
+        assertTrue(body, body.contains("\"buildingUse\":\"ETC\""))
+        assertTrue(body, body.contains("\"buildingUseEtc\":\"복합 문화 공간\""))
+        assertTrue(body, body.contains("\"description\":\"[건축물 용도(기타): 복합 문화 공간]\\n소개\""))
+
+        val readBack = repo.space("1").draft
+        assertEquals(BUILDING_USE_ETC, readBack.buildingUseCode)
+        assertEquals("복합 문화 공간", readBack.buildingUseEtc)
+        assertEquals("소개", readBack.description)
+    }
+
+    @Test fun buildingUseEtcPrefersDedicatedServerFieldAndOmitsForNonEtcAndMapsServerErrorLabel() = runBlocking {
+        val cleanServerJson = editableSpace
+            .replace("\"buildingUse\":\"SALES\"", "\"buildingUse\":\"ETC\",\"buildingUseEtc\":\"복합 문화 공간\"")
+        val mixedServerJson = editableSpace
+            .replace("\"buildingUse\":\"SALES\"", "\"buildingUse\":\"ETC\",\"buildingUseEtc\":\"새 전용 용도\"")
+            .replace("\"description\":\"소개\"", "\"description\":\"[건축물 용도(기타): 구 접두사 용도]\\n소개\"")
+
+        script("GET /api/v1/provider/spaces/1", 200, ok(cleanServerJson))
+        val cleanRead = repo.space("1").draft
+        assertEquals(BUILDING_USE_ETC, cleanRead.buildingUseCode)
+        assertEquals("복합 문화 공간", cleanRead.buildingUseEtc)
+        assertEquals("소개", cleanRead.description)
+
+        script("GET /api/v1/provider/spaces/1", 200, ok(mixedServerJson))
+        val mixedRead = repo.space("1").draft
+        assertEquals("새 전용 용도", mixedRead.buildingUseEtc)
+        assertEquals("소개", mixedRead.description)
+
+        script("POST /api/v1/provider/spaces", 201, ok(editableSpace))
+        assertEquals("1", repo.submit(contractDraft().copy(buildingUseCode = "SALES", buildingUseEtc = "무시됨")))
+        assertFalse(seen.last().body!!.contains("buildingUseEtc"))
+
+        script(
+            "POST /api/v1/provider/spaces",
+            400,
+            """{"success":false,"error":{"code":"INVALID_INPUT","message":"m","fieldErrors":[{"field":"buildingUseEtc","reason":"공백일 수 없습니다"}]}}""",
+        )
+        val refused = assertThrows(SpaceRefusedException::class.java) {
+            runBlocking { repo.submit(contractDraft().copy(buildingUseCode = BUILDING_USE_ETC, buildingUseEtc = "공방")) }
+        }
+        assertEquals("기타 건축물 용도: 공백일 수 없습니다", refused.message)
+    }
 }

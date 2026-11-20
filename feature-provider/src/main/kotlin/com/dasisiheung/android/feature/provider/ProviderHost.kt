@@ -25,10 +25,15 @@ fun providerViewModel(
     repository: () -> ProviderRepository,
 ): ProviderViewModel {
     val attachments = rememberProviderAttachments()
+    val geocoder = rememberSpaceGeocoder()
     // Empty DEFAULT_ARGS: host intent extras must not seed provider state; registry state still restores.
     return viewModel(owner, key = key) {
-        ProviderViewModel(repository(), saved = restoredOrEmpty { MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle() },
-            attachmentReader = attachments)
+        ProviderViewModel(
+            repository(),
+            saved = restoredOrEmpty { MutableCreationExtras(this).apply { set(DEFAULT_ARGS_KEY, Bundle()) }.createSavedStateHandle() },
+            attachmentReader = attachments,
+            geocoder = geocoder,
+        )
     }
 }
 
