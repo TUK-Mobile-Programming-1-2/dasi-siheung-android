@@ -27,7 +27,7 @@ private val Context.settingsStore by preferencesDataStore(name = "settings")
 
 /** 화면 모드는 기기(DataStore)에 저장한다. */
 @Singleton
-class ThemeModeRepository @Inject constructor(@ApplicationContext private val context: Context) {
+class ThemeModeRepository @Inject constructor(@param:ApplicationContext private val context: Context) {
     private val key = stringPreferencesKey("theme_mode")
 
     val themeMode: Flow<ThemeMode> = context.settingsStore.data.map { prefs ->

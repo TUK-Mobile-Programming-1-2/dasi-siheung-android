@@ -41,7 +41,7 @@ import kotlin.coroutines.resume
  */
 @Singleton
 class PushTokenRegistrar @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val tokens: TokenStore,
     // Provider: DasiApi·세션 → ServerSession → PushTokenRegistrar(로그아웃 직전 해제) 순환을 끊기 위해 처음 쓸 때 꺼낸다.
     private val apiProvider: Provider<DasiApi>,

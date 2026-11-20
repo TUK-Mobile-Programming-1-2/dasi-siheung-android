@@ -1,6 +1,7 @@
 package com.dasisiheung.android
 
 import android.content.Context
+import coil3.SingletonImageLoader
 import com.dasisiheung.android.core.data.auth.AuthRepository
 import com.dasisiheung.android.core.data.auth.SessionState
 import com.dasisiheung.android.core.data.explore.AccountScoped
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
  */
 @Singleton
 class AccountStateCleaner @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val auth: AuthRepository,
     private val spaces: SpaceRepository,
     private val applications: ApplicationRepository,
@@ -49,8 +50,11 @@ class AccountStateCleaner @Inject constructor(
         listOf<Any>(spaces, applications, rooms, blocks).forEach { (it as? AccountScoped)?.clearAccountState() }
         searchConditions.reset()
         chatNotifications.clearAll()
+        val imageLoader = SingletonImageLoader.get(context)
+        imageLoader.memoryCache?.clear()
         scope.launch(Dispatchers.IO) {
-            runCatching { clearDirectoryContents(context.cacheDir) }
+            runCatching { imageLoader.diskCache?.clear() }
+            runCatching { clearDirectoryContents(context.cacheDir, except = IMAGE_CACHE_DIR) }
         }
     }
 }
@@ -66,7 +70,7 @@ internal suspend fun observeAccountChanges(
     }
 }
 
-internal fun clearDirectoryContents(dir: File?) {
+internal fun clearDirectoryContents(dir: File?, except: String? = null) {
     if (dir == null || !dir.isDirectory) return
-    dir.listFiles()?.forEach { it.deleteRecursively() }
+    dir.listFiles()?.filterNot { it.name == except }?.forEach { it.deleteRecursively() }
 }

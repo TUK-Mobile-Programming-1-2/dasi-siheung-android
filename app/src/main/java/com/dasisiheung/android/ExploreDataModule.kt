@@ -1,6 +1,7 @@
 package com.dasisiheung.android
 
 import android.content.Context
+import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.auth.AuthRepository as TabAuthRepository
 import com.dasisiheung.android.core.data.auth.TokenStore
@@ -17,6 +18,7 @@ import com.dasisiheung.android.core.data.remote.RemoteCommunityRepository
 import com.dasisiheung.android.core.data.remote.RemoteInboxRepository
 import com.dasisiheung.android.core.data.remote.RemoteReviewRepository
 import com.dasisiheung.android.core.data.remote.RemoteSpaceRepository
+import com.dasisiheung.android.core.data.remote.ServerBlockList
 import com.dasisiheung.android.core.data.remote.UnreadBadge
 import dagger.Module
 import dagger.Provides
@@ -43,7 +45,9 @@ object ExploreDataModule {
     @Provides @Singleton fun spaceRepository(api: DasiApi, auth: TabAuthRepository): SpaceRepository = RemoteSpaceRepository(api, auth)
     @Provides @Singleton fun applicationRepository(api: DasiApi): ApplicationRepository = RemoteApplicationRepository(api)
     @Provides @Singleton fun inboxRepository(api: DasiApi): InboxRepository = RemoteInboxRepository(api)
-    @Provides @Singleton fun blockList(api: DasiApi) = com.dasisiheung.android.core.data.remote.ServerBlockList(api)
+    @Provides @Singleton
+    fun blockList(api: DasiApi, calls: AuthorizedCalls) =
+        ServerBlockList(api, sessionScope = { calls.snapshot.value.scope })
     @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): ChatRoomRepository = RemoteChatRoomRepository(api, badge, blocks)
 
     // 05 내 활동(후기). 신청 내역·찜한 공간은 03 저장소를 같이 쓴다.

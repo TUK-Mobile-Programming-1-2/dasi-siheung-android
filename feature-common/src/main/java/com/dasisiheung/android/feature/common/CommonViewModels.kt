@@ -627,7 +627,7 @@ class InquiryViewModel @Inject constructor(
         saved["inquiry.owner"] = value?.receipt?.ownerId
         saved["inquiry.type"] = value?.type
         saved["inquiry.content"] = value?.content
-        saved["inquiry.uris"] = value?.uris?.let(::ArrayList)
+        saved.set<ArrayList<String>?>("inquiry.uris", value?.let { ArrayList(it.uris) })
         _pending.value = value
     }
 

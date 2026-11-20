@@ -143,16 +143,18 @@ class RemoteAccountRepository internal constructor(
     }
 
     /** [readAt] is the write count when a read started (null for a write's own reply); a write in between makes the read stale. */
-    private fun show(origin: SessionSnapshot, me: MyProfileResponse, readAt: Long? = null) = synchronized(this) {
-        val role = origin.role ?: return
-        if (session.snapshot.value != origin) return
-        if (readAt == null) writes++ else if (readAt != writes) return
-        if (failedScope.value == origin.scope) failedScope.value = null
-        // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
-        loaded.value = Loaded(origin.scope, MyProfile(
-            name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
-            joinedAt = me.createdAt?.date().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
-        ))
+    private fun show(origin: SessionSnapshot, me: MyProfileResponse, readAt: Long? = null) {
+        synchronized(this) {
+            val role = origin.role ?: return
+            if (session.snapshot.value != origin) return
+            if (readAt == null) writes++ else if (readAt != writes) return
+            if (failedScope.value == origin.scope) failedScope.value = null
+            // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
+            loaded.value = Loaded(origin.scope, MyProfile(
+                name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
+                joinedAt = me.createdAt?.date().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
+            ))
+        }
     }
 
     /** One-shot body: [AuthorizedCalls.mutateOnce] never replays it. The reply carries the new profile, shown right away. */

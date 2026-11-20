@@ -80,4 +80,16 @@ class AccountStateCleanerTest {
         assertFalse(topFile.exists())
         assertEquals(0, dir.listFiles()?.size ?: -1)
     }
+
+    @Test
+    fun clearDirectoryContentsLeavesCoilDirectoryForCoilToClear() {
+        val dir = folder.newFolder("cache")
+        val coilDirectory = dir.resolve(IMAGE_CACHE_DIR).apply { mkdirs() }
+        val mapFile = dir.resolve("map.bin").apply { writeText("tiles") }
+
+        clearDirectoryContents(dir, except = IMAGE_CACHE_DIR)
+
+        assertTrue(coilDirectory.isDirectory)
+        assertFalse(mapFile.exists())
+    }
 }

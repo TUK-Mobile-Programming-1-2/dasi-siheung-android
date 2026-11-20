@@ -64,7 +64,7 @@ import com.dasisiheung.android.core.ui.R as UiR
 import java.time.LocalDate
 
 /** 홈 카테고리 10칸. 누르면 그 이름으로 공간 탐색을 연다('지도'는 지도 화면). */
-internal enum class HomeCategory(val label: String, @DrawableRes val icon: Int) {
+internal enum class HomeCategory(val label: String, @get:DrawableRes val icon: Int) {
     POPUP("팝업", UiR.drawable.ic_cat_popup), EXHIBIT("전시", UiR.drawable.ic_cat_exhibit),
     WORKSHOP("공방", UiR.drawable.ic_cat_workshop), PHOTO("촬영", UiR.drawable.ic_cat_photo),
     MEETUP("모임", UiR.drawable.ic_cat_meetup), LECTURE("강의", UiR.drawable.ic_cat_lecture),

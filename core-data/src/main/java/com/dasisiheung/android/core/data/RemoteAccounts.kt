@@ -90,13 +90,15 @@ interface ProfileImageUploadApi {
 /** The server's UploadPolicy.PROFILE_IMAGE: the activity photo types (JPG/PNG/WEBP), but only up to 5 MB. */
 const val PROFILE_IMAGE_MAX_BYTES = 5L * 1024 * 1024
 
+private val backendJson = Json { ignoreUnknownKeys = true }
+
 /** Explicit construction only: the release binding goes through [serverSession]. */
 fun backendRetrofit(baseUrl: String, client: OkHttpClient): Retrofit {
     val oneAttempt = client.singleAttempt()
     return Retrofit.Builder()
         .baseUrl(baseUrl)
         .callFactory { request -> (if (request.method == "GET") client else oneAttempt).newCall(request) }
-        .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
+        .addConverterFactory(backendJson.asConverterFactory("application/json".toMediaType()))
         .build()
 }
 
