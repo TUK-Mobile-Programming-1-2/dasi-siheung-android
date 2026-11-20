@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.common
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -16,12 +17,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.ThemeMode
 import com.dasisiheung.android.core.data.common.AccountRole
+import com.dasisiheung.android.core.data.common.LegalConfig
 import com.dasisiheung.android.core.data.common.MyProfile
 import com.dasisiheung.android.core.data.common.NotificationSettings
 import com.dasisiheung.android.core.ui.Ds
@@ -114,6 +118,8 @@ internal fun SettingsContent(
     onNoticeShown: () -> Unit = {},
 ) {
     val cache = cacheBytes
+    val context = LocalContext.current
+    val supportEmail = LegalConfig.supportEmail
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
     val toast = rememberToastState(initialToast)
     androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it); onNoticeShown() } }
@@ -166,7 +172,7 @@ internal fun SettingsContent(
             )
         }
         Group("개인정보·보안") {
-            DsListRow("앱 권한", subtitle = "알림·위치·카메라·사진", onClick = actions.onAppPermissions)
+            DsListRow("앱 권한", subtitle = "알림·위치 (사진은 선택 시에만 접근)", onClick = actions.onAppPermissions)
             DsListRow("차단한 사용자", onClick = actions.onBlocked)
             DsListRow("내 신고 내역", divider = false, onClick = actions.onMyReports)
         }
@@ -178,7 +184,19 @@ internal fun SettingsContent(
         Group("앱 정보") {
             CommonDoc.entries.forEach { doc -> DsListRow(doc.title, onClick = { actions.onDocument(doc) }) }
             DsListRow("오픈소스 라이선스", onClick = actions.onLicenses)
-            DsListRow("앱 버전", value = appVersion, divider = false, trailing = null)
+            DsListRow("앱 버전", value = appVersion, divider = supportEmail != null, trailing = null)
+            if (supportEmail != null) {
+                DsListRow(
+                    "문의 이메일",
+                    value = supportEmail,
+                    divider = false,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_SENDTO, "mailto:$supportEmail".toUri()))
+                        }
+                    },
+                )
+            }
         }
         DsListRow("로그아웃", divider = false, trailing = null, onClick = { dialog = DIALOG_LOGOUT })
         Box(

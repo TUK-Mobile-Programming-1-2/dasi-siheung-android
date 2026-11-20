@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.common.BlockedUser
 import com.dasisiheung.android.core.data.common.Faq
 import com.dasisiheung.android.core.data.common.InquiryTypes
+import com.dasisiheung.android.core.data.common.LegalConfig
 import com.dasisiheung.android.core.data.common.MyReport
 import com.dasisiheung.android.core.data.common.Notice
 import com.dasisiheung.android.core.ui.Ds
@@ -594,10 +595,35 @@ enum class CommonDoc(val route: String, val title: String, val sections: List<Pa
 }
 
 @Composable
-fun DocumentScreen(doc: CommonDoc, onBack: () -> Unit) {
+fun DocumentScreen(
+    doc: CommonDoc,
+    onBack: () -> Unit,
+    externalUrl: String? = LegalConfig.urlForDocRoute(doc.route),
+) {
+    val context = LocalContext.current
     SubScreen(title = doc.title, onBack = onBack) {
         Spacer(Modifier.height(16.dp))
-        if (doc.sections.isEmpty()) Text(DOCUMENT_UNAVAILABLE_NOTICE, style = DsType.body, color = Ds.colors.textSub)
+        if (externalUrl != null) {
+            Text(
+                "운영에서 승인한 공식 ${doc.title} 웹 문서로 이동해요.",
+                style = DsType.body,
+                color = Ds.colors.text,
+            )
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.surface)
+                    .dsClickable(role = Role.Button, onClickLabel = "웹에서 전문 보기") {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, externalUrl.toUri())) }
+                    }
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("웹에서 전문 보기", style = DsType.caption, color = Ds.colors.textSub)
+                Text(externalUrl, style = DsType.bodyBold, color = Ds.colors.pointText)
+            }
+        } else if (doc.sections.isEmpty()) {
+            Text(DOCUMENT_UNAVAILABLE_NOTICE, style = DsType.body, color = Ds.colors.textSub)
+        }
         doc.sections.forEach { (h, body) ->
             Spacer(Modifier.height(20.dp))
             Text(h, style = DsType.headingL, color = Ds.colors.text)
@@ -617,9 +643,12 @@ enum class LicenseKind(val route: String, val title: String, val intro: String, 
 
 private val libraries = listOf(
     "Jetpack Compose" to LicenseKind.Apache,
-    "Kotlin Coroutines" to LicenseKind.Apache,
+    "AndroidX (DataStore · Navigation · Lifecycle)" to LicenseKind.Apache,
+    "Kotlin Coroutines · Serialization" to LicenseKind.Apache,
     "Hilt" to LicenseKind.Apache,
     "Retrofit · OkHttp" to LicenseKind.Apache,
+    "Coil" to LicenseKind.Apache,
+    "Firebase (Messaging · Analytics)" to LicenseKind.Apache,
     "Kakao Map SDK" to LicenseKind.Kakao,
 )
 

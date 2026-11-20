@@ -4,8 +4,8 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -24,7 +24,7 @@ class NotificationTapActivity : Activity() {
     companion object {
         /** Content intent for a posted notification; a null [tap] only opens the app. */
         internal fun pendingIntent(context: Context, tap: NotificationTap?): PendingIntent {
-            val intent = Intent(context, NotificationTapActivity::class.java).setData(tap?.let { Uri.parse(it.uri()) })
+            val intent = Intent(context, NotificationTapActivity::class.java).setData(tap?.uri()?.toUri())
             return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }

@@ -24,10 +24,48 @@ require(releaseApiUri != null && releaseApiUri.scheme == "https" &&
     "dasiApiBaseUrl must be an HTTPS base URL ending in /, without credentials, query or fragment."
 }
 
+fun readHttpsUrlProperty(name: String): String {
+    val value = providers.gradleProperty(name).orNull?.trim().orEmpty()
+    if (value.isEmpty()) return ""
+    require(value.none { it == '\"' || it == '\\' || it.isISOControl() || it.isWhitespace() }) {
+        "$name must not contain quotes, backslashes, whitespace, or control characters."
+    }
+    val parsed = runCatching { URI(value) }.getOrNull()
+    require(parsed != null && parsed.scheme == "https" && !parsed.host.isNullOrBlank() && parsed.rawUserInfo == null) {
+        "$name must be an HTTPS URL with a valid host and no embedded credentials."
+    }
+    return value
+}
+
+fun readEmailProperty(name: String): String {
+    val value = providers.gradleProperty(name).orNull?.trim().orEmpty()
+    if (value.isEmpty()) return ""
+    require(value.none { it == '\"' || it == '\\' || it.isISOControl() || it.isWhitespace() }) {
+        "$name must not contain quotes, backslashes, whitespace, or control characters."
+    }
+    require(value.matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))) {
+        "$name must be a valid email address."
+    }
+    return value
+}
+
+val privacyPolicyUrl = readHttpsUrlProperty("dasiPrivacyPolicyUrl")
+val termsUrl = readHttpsUrlProperty("dasiTermsUrl")
+val locationTermsUrl = readHttpsUrlProperty("dasiLocationTermsUrl")
+val accountDeletionUrl = readHttpsUrlProperty("dasiAccountDeletionUrl")
+val supportEmail = readEmailProperty("dasiSupportEmail")
+
 android {
     namespace = "com.dasisiheung.android.core.data"
     compileSdk = 37
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        buildConfigField("String", "PRIVACY_POLICY_URL", "\"$privacyPolicyUrl\"")
+        buildConfigField("String", "TERMS_OF_SERVICE_URL", "\"$termsUrl\"")
+        buildConfigField("String", "LOCATION_TERMS_URL", "\"$locationTermsUrl\"")
+        buildConfigField("String", "ACCOUNT_DELETION_URL", "\"$accountDeletionUrl\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
+    }
     buildFeatures { buildConfig = true }
     buildTypes {
         // Emulator reaches the host machine's local backend at 10.0.2.2.

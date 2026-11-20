@@ -198,6 +198,8 @@ fun SignupRoute(
     role: UserRole, onChangeRole: () -> Unit, onExit: () -> Unit, onFinished: () -> Unit,
     /** Host-provided viewer for a term's real document; null keeps the built-in "not available yet" dialog. */
     onViewTerm: ((Term) -> Unit)? = null,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
     vm: SignupViewModel = hiltViewModel(),
     canInteract: () -> Boolean = { true },
 ) {
@@ -231,7 +233,7 @@ fun SignupRoute(
     when (s.step) {
         SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, { t -> if (t != null && onViewTerm != null) onViewTerm(t) else vm.view(t) }, { if (active()) onChangeRole() }, vm::next)
         SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone) { vm.submit(role) }
-        SignupStep.Done -> DoneStep(s, role, onFinished)
+        SignupStep.Done -> DoneStep(s, role, onFinished, onOpenPrivacy, onOpenTerms)
     }
 }
 
@@ -401,7 +403,13 @@ private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) ->
 // ---- COM-01-F 가입 완료 ----
 
 @Composable
-private fun DoneStep(s: SignupState, role: UserRole, onFinished: () -> Unit) {
+private fun DoneStep(
+    s: SignupState,
+    role: UserRole,
+    onFinished: () -> Unit,
+    onOpenPrivacy: (() -> Unit)? = null,
+    onOpenTerms: (() -> Unit)? = null,
+) {
     val c = Ds.colors
     val provider = role == UserRole.PROVIDER
     Column(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding()) {
@@ -446,7 +454,7 @@ private fun DoneStep(s: SignupState, role: UserRole, onFinished: () -> Unit) {
         }
         Column(Modifier.padding(16.dp, 12.dp, 16.dp, 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DsPrimaryButton("로그인 화면으로", onFinished)
-            Text("개인정보 처리방침 · 서비스 이용약관", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
+            LegalFooterLinks(onOpenPrivacy = onOpenPrivacy, onOpenTerms = onOpenTerms)
         }
     }
 }

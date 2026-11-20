@@ -5,13 +5,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.common.SessionSnapshot
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -143,7 +143,7 @@ class ChatNotificationCenter @Inject constructor(
         // The conversation and the posting account travel as data: unique per conversation and account, and fixed even in
         // the mutable reply intent. Without a full posting identity nothing is posted.
         val tap = NotificationTap.of(NotificationDestination.CHAT, conversationId, t.identity) ?: return
-        val data = Uri.parse(tap.uri())
+        val data = tap.uri().toUri()
         val contentIntent = NotificationTapActivity.pendingIntent(context, tap)
 
         val readIntent = Intent(context, ChatActionReceiver::class.java).setAction(ChatActionReceiver.ACTION_READ).setData(data)

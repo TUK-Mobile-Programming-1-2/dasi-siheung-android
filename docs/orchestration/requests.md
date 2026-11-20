@@ -118,3 +118,23 @@ Owner: common session (Option C implementation for Android Issue #112).
 
 Backend tracking (opened with explicit user approval): [dasi-siheung-backend #69](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend/issues/69). No backend repository files or OpenAPI artifacts were modified.
 
+## 2026-11-20 — Google Play 출시 외부 URL 및 운영 확정 요청
+
+Owner: common session (Google Play 출시 요건 프론트엔드 반영 후 남은 외부/운영 항목).
+
+Android 프론트엔드는 Gradle 속성(`dasiPrivacyPolicyUrl`, `dasiTermsUrl`, `dasiLocationTermsUrl`, `dasiAccountDeletionUrl`, `dasiSupportEmail`)과 업로드 서명(`keystore.properties` 또는 `DASI_UPLOAD_*`)을 받을 수 있게 준비되었으나, 아래 항목은 웹/운영/Play Console 측 확정이 필요합니다:
+
+1. **공개 HTTPS URL 및 지원 연락처 (웹/운영)**
+   - 개인정보처리방침 공개 HTTPS URL (`-PdasiPrivacyPolicyUrl`)
+   - 서비스 이용약관 공개 HTTPS URL (`-PdasiTermsUrl`)
+   - 위치기반서비스 이용약관 공개 HTTPS URL (`-PdasiLocationTermsUrl`)
+   - 앱 밖에서 접근 가능한 웹 계정 삭제 요청 URL (`-PdasiAccountDeletionUrl`, 로그인 없이도 삭제 요청 절차 안내·접수 가능해야 함)
+   - Google Play 스토어 등록 및 설정 표시용 고객 지원 이메일 (`-PdasiSupportEmail`)
+2. **Play Console / 배포 운영 확정**
+   - 최종 `applicationId`(`-PdasiApplicationId`), 초기 `versionCode`/`versionName`
+   - Play App Signing 업로드 키스토어(`keystore.properties`, Git 외부 보관)
+   - 운영 Firebase `app/google-services.json` 및 운영 `KAKAO_NATIVE_APP_KEY`
+   - Google Play 심사자용 재사용 가능 테스트 계정(창작자·공간 제공자 각 1개, OTP 차단 없음)
+   - 스토어 그래픽(512×512 아이콘, 1024×500 Feature Graphic, 실기기 스크린샷 2장 이상) 및 Play Console Data safety·콘텐츠 등급·건강 앱 선언·비공개 테스트(개인 계정 해당 시 12명/14일)
+
+

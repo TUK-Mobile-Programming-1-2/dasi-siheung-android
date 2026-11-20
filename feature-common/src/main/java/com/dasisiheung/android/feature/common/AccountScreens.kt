@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.common
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,11 +27,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.common.LegalConfig
 import com.dasisiheung.android.core.data.common.MyProfile
 import com.dasisiheung.android.core.data.common.NotificationSettings
 import com.dasisiheung.android.core.ui.Ds
@@ -96,7 +100,9 @@ internal fun AccountInfoContent(
     onClearPasswordError: () -> Unit,
     onWithdraw: (password: String) -> Unit,
     onConsumeEvent: () -> Unit,
+    accountDeletionUrl: String? = LegalConfig.accountDeletionUrl,
 ) {
+    val context = LocalContext.current
     // Passwords stay out of saved state: a saved instance Bundle can reach disk.
     var current by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
@@ -180,9 +186,19 @@ internal fun AccountInfoContent(
             "회원 탈퇴",
             subtitle = WITHDRAW_ROW_SUBTITLE,
             titleColor = Ds.colors.danger,
-            divider = false,
+            divider = accountDeletionUrl != null,
             onClick = { confirmWithdraw = true },
         )
+        if (accountDeletionUrl != null) {
+            DsListRow(
+                "앱 밖에서 계정 삭제 안내",
+                subtitle = "웹에서 계정·데이터 삭제 요청 열기",
+                divider = false,
+                onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, accountDeletionUrl.toUri())) }
+                },
+            )
+        }
     }
 
     if (confirmWithdraw) {
@@ -227,8 +243,8 @@ internal fun AccountInfoContent(
     }
     if (event == AccountUiEvent.WithdrawBlocked) {
         DsDialog(
-            title = "확정된 예약이 있어 탈퇴할 수 없어요",
-            message = "예약을 이용하거나 취소한 뒤 다시 신청해 주세요.",
+            title = "진행 중인 신청이나 확정된 예약이 있어 탈퇴할 수 없어요",
+            message = "신청이나 예약을 마무리하거나 취소한 뒤 다시 신청해 주세요.",
             confirmLabel = "확인",
             dismissLabel = null,
             onConfirm = onConsumeEvent,
@@ -239,7 +255,7 @@ internal fun AccountInfoContent(
 }
 
 internal const val WITHDRAW_ROW_SUBTITLE = "확정된 예약이 없을 때 탈퇴할 수 있어요"
-internal const val WITHDRAW_CONFIRM_MESSAGE = "탈퇴하면 이 계정을 더 이상 쓸 수 없어요. 확정된 예약이 있으면 탈퇴할 수 없어요."
+internal const val WITHDRAW_CONFIRM_MESSAGE = "탈퇴하면 이메일·이름·연락처가 즉시 지워지고 이 계정을 더 이상 쓸 수 없어요. 진행 중인 신청이나 확정된 예약이 있으면 탈퇴할 수 없어요."
 
 /** SET-01 프로필 관리. 닉네임은 30일에 한 번 바꿀 수 있다. */
 @Composable
