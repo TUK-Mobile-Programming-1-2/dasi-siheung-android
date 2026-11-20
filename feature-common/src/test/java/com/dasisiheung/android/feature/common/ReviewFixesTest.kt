@@ -42,8 +42,16 @@ class ReviewFixesTest {
     private val pendingAccount = PendingAccountRepository(PendingAuthenticatedSession())
 
     // ── F1 ──────────────────────────────────────────────────────────────────────────────────────
-    @Test fun legalDocumentsCarryNoPolicyTextAndSayTheyAreUnavailable() {
-        for (doc in CommonDoc.entries) assertTrue(doc.title, doc.sections.isEmpty()) // no unapproved clause can be displayed
+    @Test fun legalDocumentsCarryApprovedSectionsAndMakeNoArbitraryDayRetentionPromise() {
+        val dayPromise = Regex("[0-9]+\\s*일")
+        for (doc in CommonDoc.entries) {
+            assertTrue("${doc.title} should have in-app sections", doc.sections.isNotEmpty())
+            for ((heading, body) in doc.sections) {
+                assertTrue(heading.isNotBlank())
+                assertTrue(body.isNotBlank())
+                assertFalse("${doc.title} $heading must not promise arbitrary day count", dayPromise.containsMatchIn(body))
+            }
+        }
         assertTrue(DOCUMENT_UNAVAILABLE_NOTICE.contains("승인"))
         assertFalse(DOCUMENT_UNAVAILABLE_NOTICE.contains("시행일"))
     }

@@ -134,11 +134,13 @@ private fun ZoomablePhoto(url: String, description: String, onZoomChange: (Boole
         else {
             val context = LocalPlatformContext.current
             val window = LocalWindowInfo.current.containerSize
-            val spec = viewerPhotoSpec(url, maxOf(window.width, window.height)) ?: return@Box
-            val request = remember(spec) { ImageRequest.Builder(context).data(spec.url)
+            val longEdge = maxOf(window.width, window.height)
+            val spec = remember(url, longEdge) { viewerPhotoSpec(url, longEdge) } ?: return@Box
+            val request = remember(spec, context) { ImageRequest.Builder(context).data(spec.url)
                 .size(Size(spec.decodePx, spec.decodePx)).scale(Scale.FIT).precision(Precision.EXACT).build() }
             AsyncImage(request, description, Modifier.fillMaxSize().semantics { contentDescription = description }
-                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                // Read in the draw phase so a pinch/drag step redraws the layer without recomposing the image.
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
                 contentScale = ContentScale.Fit, onError = { failed = true })
         }
     }

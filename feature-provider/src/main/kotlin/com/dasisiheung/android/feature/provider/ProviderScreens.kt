@@ -376,10 +376,25 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
     TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
     // Rows of a one-space view were read with the server's spaceId filter (ProviderViewModel.showPendingRequests); this only selects them.
-    val scoped = state.requests.forSpace(s.spaceId)
+    // One pass yields every tab's count and the selected tab's rows (in original order); recomputed only when these inputs change.
+    val tabView = remember(state.requests, s.spaceId, s.tab) {
+        val counts = IntArray(RequestStatus.entries.size)
+        val rows = ArrayList<SpaceRequest>()
+        for (r in state.requests) {
+            if (s.spaceId != null && r.spaceId != s.spaceId) continue
+            counts[r.status.ordinal]++
+            if (r.status == s.tab) rows += r
+        }
+        counts to rows
+    }
+    val (tabCounts, list) = tabView
+    // First match wins for a repeated space id, as the former firstOrNull lookup did.
+    val spaceNames = remember(state.spaces) {
+        HashMap<String, String>().also { names -> state.spaces.forEach { names.putIfAbsent(it.id, it.name) } }
+    }
     s.spaceId?.let { id ->
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.spaces.firstOrNull { it.id == id }?.name ?: "선택한 공간"}의 신청만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
+            Text("${spaceNames[id] ?: "선택한 공간"}의 신청만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
             TextButton(vm::showAllSpaceRequests) { Text("전체 공간 보기", color = c.pointText) }
         }
     }
@@ -388,14 +403,13 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
             val sel = tab == s.tab
             Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
                 Text(
-                    "${tab.tabLabel} ${scoped.count { it.status == tab }}", style = if (sel) CaptionBold else DsType.captionMedium,
+                    "${tab.tabLabel} ${tabCounts[tab.ordinal]}", style = if (sel) CaptionBold else DsType.captionMedium,
                     color = if (sel) c.bg else c.textSub,
                     modifier = Modifier.clip(PillShape).background(if (sel) c.text else c.surface).padding(14.dp, 8.dp),
                 )
             }
         }
     }
-    val list = scoped.filter { it.status == s.tab }
     StateBox(state, c, vm) {
         if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
         else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
@@ -408,7 +422,7 @@ private fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${r.applicant} · 창작자", style = LabelBold, color = c.text)
-                        Text("${state.spaces.firstOrNull { it.id == r.spaceId }?.name.orEmpty()} · ${r.period()}", style = DsType.caption, color = c.textSub)
+                        Text("${spaceNames[r.spaceId].orEmpty()} · ${r.period()}", style = DsType.caption, color = c.textSub)
                         if (r.status == RequestStatus.Pending && r.negotiation != Negotiation.Settled) {
                             val badgeText = when (r.negotiation) {
                                 Negotiation.WaitingForApplicant -> "상대 답변 대기 중"
