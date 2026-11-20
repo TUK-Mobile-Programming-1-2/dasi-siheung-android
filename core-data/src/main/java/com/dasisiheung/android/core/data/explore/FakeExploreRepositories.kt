@@ -32,6 +32,7 @@ val FakeSpaces: List<Space> = listOf(
         "🏬", 0xFFF7D9C2 to 0xFFE7A47C, 5, setOf(Facility.AIR_CONDITIONER, Facility.ELECTRICITY, Facility.WIFI),
         setOf(QuickTag.NEGOTIABLE, QuickTag.FREE_PARKING), listOf(railLight, projector, displayStand, speaker),
         SpaceHost("아브뉴프랑 운영팀", "응답률 98% · 보통 1시간 이내 응답", "c1"), defaultRules, 0.42f, 0.45f, "배곧 팝업 3만",
+        latitude = 37.3696, longitude = 126.7279,
     ),
     Space(
         "s2", "정왕역 인근 공방 갤러리", Region.JEONGWANG, listOf(ActivityType.EXHIBIT, ActivityType.CLASS), 45, 12,
@@ -39,6 +40,7 @@ val FakeSpaces: List<Space> = listOf(
         "🎨", 0xFFD7E8DA to 0xFF93BFA0, 4, setOf(Facility.ELECTRICITY, Facility.TABLE_CHAIR, Facility.WIFI),
         setOf(QuickTag.NEAR_STATION, QuickTag.PHOTO_OK), listOf(railLight, projector),
         SpaceHost("정왕 공방 갤러리", "응답률 95% · 보통 2시간 이내 응답", "c3"), defaultRules, 0.25f, 0.13f, "정왕 공방 2.5만",
+        latitude = 37.3518, longitude = 126.7429,
     ),
     Space(
         "s3", "거북섬 마리나 선셋 스튜디오", Region.GEOBUKSEOM, listOf(ActivityType.EXPERIENCE, ActivityType.EXHIBIT), 110, 30,
@@ -46,6 +48,7 @@ val FakeSpaces: List<Space> = listOf(
         "🌅", 0xFFC9DEF2 to 0xFF7AA6D3, 6, setOf(Facility.PARKING, Facility.AIR_CONDITIONER, Facility.TABLE_CHAIR),
         setOf(QuickTag.PHOTO_OK, QuickTag.FREE_PARKING), listOf(railLight, speaker),
         SpaceHost("거북섬 마리나 스튜디오", "응답률 90% · 보통 하루 안에 응답", "c4"), defaultRules, 0.75f, 0.55f, "거북섬 요금 확인",
+        latitude = 37.3228, longitude = 126.6830,
     ),
     Space(
         "s4", "정왕 먹자골목 루프탑", Region.JEONGWANG, listOf(ActivityType.MEETUP, ActivityType.POPUP), 60, 25,
@@ -53,6 +56,7 @@ val FakeSpaces: List<Space> = listOf(
         "🌃", 0xFFE6DAF3 to 0xFFAE93D6, 3, setOf(Facility.TABLE_CHAIR, Facility.WIFI),
         setOf(QuickTag.NEAR_STATION), listOf(speaker, displayStand),
         SpaceHost("루프탑 운영자", "응답률 92% · 보통 3시간 이내 응답", "c6"), defaultRules, 0.66f, 0.19f, "정왕 먹자골목 3.2만",
+        latitude = 37.3452, longitude = 126.7367,
     ),
     Space(
         "s5", "오이도 바다뷰 2층", Region.GEOBUKSEOM, listOf(ActivityType.EXHIBIT, ActivityType.MEETUP), 70, 18,
@@ -60,6 +64,7 @@ val FakeSpaces: List<Space> = listOf(
         "🌊", 0xFFC9DEF2 to 0xFF7AA6D3, 5, setOf(Facility.PARKING, Facility.AIR_CONDITIONER, Facility.WIFI),
         setOf(QuickTag.NEGOTIABLE, QuickTag.PHOTO_OK), listOf(railLight, projector, speaker),
         SpaceHost("오이도 빨강등대 스튜디오", "응답률 97% · 보통 1시간 이내 응답", "c2"), defaultRules, 0.12f, 0.85f, "오이도 5만",
+        latitude = 37.3459, longitude = 126.6879,
     ),
     Space(
         "s6", "배곧 카페거리 모퉁이 상가", Region.BAEGOT, listOf(ActivityType.POPUP, ActivityType.CLASS), 38, 10,
@@ -67,6 +72,7 @@ val FakeSpaces: List<Space> = listOf(
         "☕", 0xFFF3E3B5 to 0xFFD6B25C, 4, setOf(Facility.ELECTRICITY, Facility.AIR_CONDITIONER),
         setOf(QuickTag.FREE_PARKING), listOf(railLight, displayStand),
         SpaceHost("배곧 상가 관리단", "응답률 88% · 보통 하루 안에 응답", "c7"), defaultRules, 0.25f, 0.76f, "배곧 카페거리 2.8만",
+        latitude = 37.3665, longitude = 126.7245,
     ),
 )
 
@@ -82,6 +88,7 @@ val FakePausedSpace: Space = FakeSpaces[3].copy(
 /** 지역·분류를 섞어 목록을 24곳으로 늘린다(지연 로딩 예시). */
 private val allSpaces: List<Space> = FakeSpaces + (1..18).map { i ->
     val base = FakeSpaces[i % FakeSpaces.size]
+    val angle = i * 0.9
     base.copy(
         id = "s${FakeSpaces.size + i}",
         name = "${base.region.label} 빈 상가 ${i}호",
@@ -90,6 +97,8 @@ private val allSpaces: List<Space> = FakeSpaces + (1..18).map { i ->
         reviewCount = 2 + i,
         highlights = emptyList(),
         availableToday = i % 3 != 0,
+        latitude = base.latitude + kotlin.math.sin(angle) * 0.0045,
+        longitude = base.longitude + kotlin.math.cos(angle) * 0.0055,
     )
 }
 

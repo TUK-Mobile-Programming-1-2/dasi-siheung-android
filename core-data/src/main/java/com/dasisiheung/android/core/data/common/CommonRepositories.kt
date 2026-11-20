@@ -1,11 +1,17 @@
 package com.dasisiheung.android.core.data.common
 
 import com.dasisiheung.android.core.data.remote.ActivityPhotoPhase
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+private val NO_PROFILE_LOAD_FAILURE = MutableStateFlow(false).asStateFlow()
 
 /** 마이·계정 정보·프로필·휴대폰 번호(02 공통). 서버: GET·PATCH /api/v1/members/me 등. */
 interface AccountRepository {
     val profile: StateFlow<MyProfile>
+    /** True when fetching the signed-in member profile failed while no cached profile is shown yet. */
+    val profileLoadFailed: StateFlow<Boolean> get() = NO_PROFILE_LOAD_FAILURE
     /** Fetches the profile again if it comes from a server; screens call this on opening, so an offline start recovers. */
     suspend fun refresh() {}
     suspend fun updateProfile(nickname: String, intro: String)
@@ -72,4 +78,8 @@ interface SupportRepository {
 interface PhotoRecordRepository {
     /** Uploads one phase in one request; [uris] are picked content URIs. It either all arrives or the call fails. */
     suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>)
+    /** Lists uploaded before/after photos for [applicationId] with fresh short-lived signed URLs. */
+    suspend fun list(applicationId: String): List<RecordedPhoto> = emptyList()
+    /** Deletes a photo uploaded by the current member. */
+    suspend fun delete(applicationId: String, photoId: Long) { throw PendingBackendException() }
 }

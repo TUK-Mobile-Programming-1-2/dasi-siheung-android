@@ -30,6 +30,7 @@ import com.dasisiheung.android.core.data.remote.RemoteReports
 import com.dasisiheung.android.core.data.remote.ReportReasonCode
 import com.dasisiheung.android.core.data.remote.ReportRequest
 import com.dasisiheung.android.core.data.remote.ReportTargetType
+import com.dasisiheung.android.core.data.remote.activityPhotoUriBody
 import com.dasisiheung.android.core.data.remote.contentUriBody
 import com.dasisiheung.android.core.data.toAccountRole
 import kotlinx.coroutines.CancellationException
@@ -100,6 +101,7 @@ class RemoteAccountRepository internal constructor(
 
     private class Loaded(val scope: Long, val profile: MyProfile)
     private val loaded = MutableStateFlow<Loaded?>(null)
+    private val failedScope = MutableStateFlow<Long?>(null)
     /** Bumped by every applied write, guarded by `this`: a read that started before a write landed may carry the old photo. */
     private var writes = 0L
 
@@ -108,21 +110,36 @@ class RemoteAccountRepository internal constructor(
         if (l?.scope == snap.scope) l.profile else blankProfile(snap.role)
     }
 
+    override val profileLoadFailed: StateFlow<Boolean> = combineState(
+        session.snapshot,
+        combineState(loaded, failedScope, ::Pair),
+    ) { snap, (l, failed) ->
+        snap.role != null && l?.scope != snap.scope && failed == snap.scope
+    }
+
     init { scope.launch { session.snapshot.collectLatest { load(it) } } }
 
     override suspend fun refresh() = load(session.snapshot.value)
 
     private suspend fun load(origin: SessionSnapshot) {
-        if (origin.role == null) return
+        if (origin.role == null) {
+            failedScope.value = null
+            return
+        }
         val readAt = synchronized(this) { writes }
-        val me = try {
-            (calls.read(origin) { auth -> apiCall { members.me(auth) } } as? ApiResult.Success)?.data
+        val result = try {
+            calls.read(origin) { auth -> apiCall { members.me(auth) } }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null // the session store refused: the screens stay blank until the next refresh
-        } ?: return
-        show(origin, me, readAt)
+            null
+        }
+        val me = (result as? ApiResult.Success)?.data
+        if (me != null) {
+            show(origin, me, readAt)
+        } else if (session.snapshot.value == origin && loaded.value?.scope != origin.scope) {
+            failedScope.value = origin.scope
+        }
     }
 
     /** [readAt] is the write count when a read started (null for a write's own reply); a write in between makes the read stale. */
@@ -130,10 +147,11 @@ class RemoteAccountRepository internal constructor(
         val role = origin.role ?: return
         if (session.snapshot.value != origin) return
         if (readAt == null) writes++ else if (readAt != writes) return
+        if (failedScope.value == origin.scope) failedScope.value = null
         // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
         loaded.value = Loaded(origin.scope, MyProfile(
             name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
-            joinedAt = me.createdAt.date(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
+            joinedAt = me.createdAt?.date().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
         ))
     }
 
@@ -546,12 +564,34 @@ class RemotePhotoRecordRepository internal constructor(
     private val body: (String) -> RequestBody,
 ) : PhotoRecordRepository {
     constructor(calls: AuthorizedCalls, applications: RemoteApplications, resolver: ContentResolver) :
-        this(calls, applications, { contentUriBody(resolver, it, ACTIVITY_PHOTO_TYPES, ACTIVITY_PHOTO_MAX_BYTES) })
+        this(calls, applications, { activityPhotoUriBody(resolver, it, ACTIVITY_PHOTO_MAX_BYTES) })
 
     override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
         val id = applicationId.toLongOrNull() ?: throw PendingBackendException()
         val origin = calls.identity() // before anything suspends: the lookup may outlast this identity
         val files = withContext(Dispatchers.IO) { uris.map(body) } // resolver queries: callers are on the main thread
         calls.mutateOnce(origin) { auth -> applications.uploadPhotos(auth, id, phase, files) }.throwIfFailed()
+    }
+
+    override suspend fun list(applicationId: String): List<RecordedPhoto> {
+        val id = applicationId.toLongOrNull() ?: return emptyList()
+        val origin = calls.identity()
+        return calls.read(origin) { auth -> applications.photos(auth, id) }.dataOrThrow().mapNotNull { dto ->
+            val phase = ActivityPhotoPhase.entries.firstOrNull { it.name == dto.phase } ?: return@mapNotNull null
+            val url = webImageUrl(dto.url) ?: return@mapNotNull null
+            RecordedPhoto(
+                id = dto.id,
+                phase = phase,
+                url = url,
+                uploaderName = dto.uploaderName.orEmpty(),
+                createdAt = dto.createdAt?.date().orEmpty(),
+            )
+        }
+    }
+
+    override suspend fun delete(applicationId: String, photoId: Long) {
+        val id = applicationId.toLongOrNull() ?: throw PendingBackendException()
+        val origin = calls.identity()
+        calls.mutateOnce(origin) { auth -> applications.deletePhoto(auth, id, photoId) }.throwIfFailed()
     }
 }

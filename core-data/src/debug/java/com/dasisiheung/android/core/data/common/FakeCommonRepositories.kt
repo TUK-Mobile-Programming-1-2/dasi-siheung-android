@@ -243,7 +243,26 @@ class FakeSupportRepository : SupportRepository {
 }
 
 class FakePhotoRecordRepository : PhotoRecordRepository {
-    override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) = delay(FAKE_LATENCY)
+    private var nextId = 1L
+    private val stored = mutableMapOf<String, MutableList<RecordedPhoto>>()
+
+    override suspend fun upload(applicationId: String, phase: ActivityPhotoPhase, uris: List<String>) {
+        delay(FAKE_LATENCY)
+        val bucket = stored.getOrPut(applicationId) { mutableListOf() }
+        uris.forEach { uri ->
+            bucket += RecordedPhoto(id = nextId++, phase = phase, url = uri, uploaderName = "홍길동", createdAt = "2026.11.01")
+        }
+    }
+
+    override suspend fun list(applicationId: String): List<RecordedPhoto> {
+        delay(FAKE_LATENCY)
+        return stored[applicationId].orEmpty().toList()
+    }
+
+    override suspend fun delete(applicationId: String, photoId: Long) {
+        delay(FAKE_LATENCY)
+        stored[applicationId]?.removeAll { it.id == photoId }
+    }
 }
 
 /** FIXTURE (debug preview only): a session with a chosen role. It holds no credentials and talks to no server. */

@@ -1,17 +1,25 @@
 package com.dasisiheung.android.core.data.remote
 
+import com.dasisiheung.android.core.data.backendRetrofit
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.Region
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.create
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.TimeUnit
 
 /** 서버 응답(실제 서버가 내려 준 모양)을 읽고 앱 모델로 바꾸는 규칙. 네트워크는 쓰지 않는다. */
 class RemoteMappingTest {
@@ -207,5 +215,115 @@ class RemoteMappingTest {
         assertEquals("복합 문화 공간", withEtc.buildingUseEtc)
         val withoutEtc = decode<SpaceDetailDto>("""{"id":8,"buildingUse":"SALES"}""")
         assertNull(withoutEtc.buildingUseEtc)
+    }
+
+    @Test
+    fun `댓글 DTO의 작성자 ID와 수정 시각을 읽는다`() {
+        val edited = decode<CommentDto>(
+            """{"id":11,"postId":5,"author":{"id":42,"name":"창작자","role":"USER"},"content":"수정본","createdAt":"2026-11-18T10:00:00","editedAt":"2026-11-18T10:05:00"}""",
+        )
+        val fresh = decode<CommentDto>(
+            """{"id":12,"postId":5,"author":{"id":99,"name":"이웃","role":"USER"},"content":"원본"}""",
+        )
+        assertEquals(42L, edited.author?.id)
+        assertEquals("2026-11-18T10:05:00", edited.editedAt)
+        assertNull(fresh.editedAt)
+    }
+
+    @Test
+    fun `공간 DTO의 위도 경도를 앱 모델로 전달하고 유효 좌표를 판별한다`() {
+        val valid = decode<SpaceDetailDto>("""{"id":1,"title":"배곧 공간","latitude":37.3696,"longitude":126.7279}""").toSpace()
+        val zero = decode<SpaceDetailDto>("""{"id":2,"title":"좌표 없음"}""").toSpace()
+        assertEquals(37.3696, valid.latitude, 0.0001)
+        assertEquals(126.7279, valid.longitude, 0.0001)
+        assertTrue(valid.hasValidCoordinates)
+        assertFalse(zero.hasValidCoordinates)
+    }
+
+    @Test
+    fun `이용 신청 제출 시 공간 허용 활동·정원·정가 상한·날짜를 맞춘다`() {
+        val server = MockWebServer().apply { start() }
+        try {
+            val api = backendRetrofit(server.url("/").toString(), OkHttpClient()).create<DasiApi>()
+            val repo = RemoteApplicationRepository(api)
+
+            // 1) 허용 활동(EXHIBITION만 허용), 정원 5명 클램프, dailyPrice=0이면 제안 금액(offerAmount) 생략
+            server.enqueue(
+                MockResponse.Builder().code(200).body(
+                    """{"success":true,"data":{"id":9,"title":"전시공간","dailyPrice":0,"maxCapacity":5,"priceNegotiable":true,"activityTypes":["EXHIBITION"],"availableDates":["2026-12-01","2026-12-02"]}}""",
+                ).build(),
+            )
+            server.enqueue(
+                MockResponse.Builder().code(201).body(
+                    """{"success":true,"data":{"id":101,"status":"PENDING","startDate":"2026-12-01","endDate":"2026-12-02","totalPrice":0}}""",
+                ).build(),
+            )
+            repo.startDraft("9")
+            repo.updateDraft {
+                it.copy(
+                    start = LocalDate.of(2026, 12, 1),
+                    end = LocalDate.of(2026, 12, 2),
+                    people = 20,
+                    noticeChecked = true,
+                    purpose = "팝업 판매 작품 전시",
+                    plan = "작품 전시 계획",
+                    price = "50000",
+                    equipment = "조명 2개",
+                )
+            }
+            val app = runBlocking { repo.submit() }
+            assertEquals("101", app.id)
+            assertEquals("/api/v1/spaces/9", server.takeRequest(5, TimeUnit.SECONDS)?.target)
+            val applyBody = server.takeRequest(5, TimeUnit.SECONDS)?.body?.utf8().orEmpty()
+            assertTrue(applyBody.contains(""""activityType":"EXHIBITION""""))
+            assertTrue(applyBody.contains(""""headcount":5"""))
+            assertFalse(applyBody.contains(""""offerAmount""""))
+            assertTrue(applyBody.contains("필요 비품: 조명 2개"))
+
+            // 2) 희망 대관료가 일수 × 등록가 합계를 넘기면 제출 전에 막는다
+            server.enqueue(
+                MockResponse.Builder().code(200).body(
+                    """{"success":true,"data":{"id":10,"title":"일반공간","dailyPrice":10000,"maxCapacity":20,"priceNegotiable":true,"activityTypes":["POPUP_STORE"]}}""",
+                ).build(),
+            )
+            repo.startDraft("10")
+            repo.updateDraft {
+                it.copy(
+                    start = LocalDate.of(2026, 12, 1),
+                    end = LocalDate.of(2026, 12, 2),
+                    people = 4,
+                    noticeChecked = true,
+                    purpose = "팝업 판매",
+                    plan = "판매 계획",
+                    price = "25000",
+                )
+            }
+            val priceErr = assertThrows(ApiException::class.java) { runBlocking { repo.submit() } }
+            assertEquals("INVALID_OFFER_PRICE", priceErr.code)
+            assertEquals("/api/v1/spaces/10", server.takeRequest(5, TimeUnit.SECONDS)?.target)
+            assertNull(server.takeRequest(200, TimeUnit.MILLISECONDS))
+
+            // 3) 열려 있지 않은 날이 기간에 포함되면 제출 전에 막는다
+            server.enqueue(
+                MockResponse.Builder().code(200).body(
+                    """{"success":true,"data":{"id":11,"title":"부분오픈","dailyPrice":10000,"maxCapacity":20,"priceNegotiable":false,"activityTypes":["POPUP_STORE"],"availableDates":["2026-12-01"]}}""",
+                ).build(),
+            )
+            repo.startDraft("11")
+            repo.updateDraft {
+                it.copy(
+                    start = LocalDate.of(2026, 12, 1),
+                    end = LocalDate.of(2026, 12, 2),
+                    people = 2,
+                    noticeChecked = true,
+                    purpose = "팝업 판매",
+                    plan = "계획",
+                )
+            }
+            val dateErr = assertThrows(ApiException::class.java) { runBlocking { repo.submit() } }
+            assertEquals("PERIOD_NOT_AVAILABLE", dateErr.code)
+        } finally {
+            server.close()
+        }
     }
 }

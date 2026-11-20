@@ -1,11 +1,16 @@
 package com.dasisiheung.android.feature.explore
 
 import com.dasisiheung.android.core.ui.DsImage
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +23,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,19 +33,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.explore.ActivityType
@@ -52,15 +59,18 @@ import com.dasisiheung.android.core.ui.DsBottomSheet
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsChip
+import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsInputField
+import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 import com.dasisiheung.android.core.ui.WonVisualTransformation
 
@@ -150,17 +160,30 @@ private fun <T> Set<T>.toggle(v: T) = if (v in this) this - v else this + v
 // ── USR-02 지도 마커 뷰 ─────────────────────────────────────
 
 /** 지도에서 나가는 길. */
-data class MapActions(val onBack: () -> Unit, val onList: () -> Unit, val onSearch: () -> Unit, val onSpace: (String) -> Unit)
+data class MapActions(
+    val onBack: () -> Unit,
+    val onList: () -> Unit,
+    val onSearch: () -> Unit,
+    val onSpace: (String) -> Unit,
+    val onFilter: () -> Unit = {},
+    val onPermissionGuide: () -> Unit = {},
+)
 
-/**
- * USR-02 지도 마커 뷰 (+ USR-02-POPUP 지도 공간 미리보기).
- * TODO(카카오맵): 정의서 확정 SDK는 카카오맵 Android SDK v2. 앱 키를 받으면 [MapCanvas]를 KakaoMap 뷰로 바꾼다.
- *  지금은 Figma 시안처럼 도로 자리 그림 위에 가격 마커를 얹어 흐름을 확인한다.
- */
+/** USR-02 카카오맵 공간 지도 마커 뷰 (+ USR-02-POPUP 지도 공간 미리보기). */
 @Composable
 fun MapScreen(actions: MapActions, viewModel: MapViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MapContent(state, actions, onRegion = { viewModel.selectRegion(it) }, onSelect = viewModel::select)
+    MapContent(
+        state = state,
+        actions = actions,
+        onRegion = { viewModel.selectRegion(it) },
+        onSelect = viewModel::select,
+        onOpenPopup = viewModel::loadPopupDetail,
+        onFocusLocation = viewModel::focusCoordinates,
+        onUserCameraMoved = viewModel::onUserCameraMoved,
+        onSearchHere = viewModel::searchInCurrentMap,
+        onReload = viewModel::reload,
+    )
 }
 
 @Composable
@@ -169,67 +192,211 @@ internal fun MapContent(
     actions: MapActions,
     onRegion: (Region?) -> Unit,
     onSelect: (String) -> Unit,
+    onOpenPopup: (String) -> Unit = {},
+    onFocusLocation: (Double, Double) -> Unit = { _, _ -> },
+    onUserCameraMoved: (Double, Double) -> Unit = { _, _ -> },
+    onSearchHere: () -> Unit = {},
+    onReload: () -> Unit = {},
     initialPopup: Boolean = false,
 ) {
     val c = Ds.colors
+    val context = LocalContext.current
+    val toast = rememberDsToastState()
     var popup by rememberSaveable { mutableStateOf(initialPopup) }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        DsTopBar(title = "시흥시 공간 지도", onBack = actions.onBack)
-        Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchPill("공간명, 활동 목적 검색", Modifier.weight(1f), onClick = actions.onSearch)
-                RoundIconButton(UiR.drawable.ic_list, "목록으로 보기", actions.onList)
+    var userLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+
+    fun moveToLastKnownLocation(): Boolean {
+        val coords = lastKnownCoordinates(context) ?: return false
+        userLocation = coords
+        onFocusLocation(coords.first, coords.second)
+        return true
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            if (!moveToLastKnownLocation()) {
+                toast.show("현재 위치를 찾을 수 없어요")
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DsChip("시흥시 전체", state.region == null, { onRegion(null) })
-                Region.entries.forEach { r -> DsChip(r.label, state.region == r, { onRegion(r) }) }
+        } else {
+            toast.show("위치 권한을 허용해 주세요")
+            actions.onPermissionGuide()
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.fillMaxSize()) {
+            DsTopBar(title = "시흥시 공간 지도", onBack = actions.onBack)
+            Column(
+                Modifier.padding(horizontal = DsSpace.gutter).padding(top = 4.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SearchPill("공간명, 활동 목적 검색", Modifier.weight(1f), onClick = actions.onSearch)
+                    RoundIconButton(UiR.drawable.ic_list, "목록으로 보기", actions.onList)
+                }
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterButton(state.filterCount, actions.onFilter)
+                    DsChip("시흥시 전체", state.region == null, { onRegion(null) })
+                    Region.entries.forEach { r -> DsChip(r.label, state.region == r, { onRegion(r) }) }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                KakaoSpaceMap(
+                    spaces = state.spaces,
+                    selectedId = state.selectedId,
+                    cameraTarget = state.cameraTarget,
+                    cameraTrigger = state.cameraTrigger,
+                    userLocation = userLocation,
+                    onSelect = onSelect,
+                    onFallbackList = actions.onList,
+                    onUserCameraMove = onUserCameraMoved,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (state.failed) {
+                    MapStatusPill(
+                        text = "공간을 불러오지 못했어요 · 다시 시도",
+                        onClick = onReload,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                    )
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = DsSpace.gutter, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!state.loading) {
+                            MapStatusPill(
+                                text = if (state.spaces.isEmpty()) "조건에 맞는 공간이 없어요" else "공간 ${state.spaces.size}곳",
+                                icon = UiR.drawable.ic_pin,
+                                iconTint = c.point,
+                                onClick = null,
+                            )
+                        } else {
+                            Spacer(Modifier.size(1.dp))
+                        }
+                        if (state.searchHerePending) {
+                            MapStatusPill(
+                                text = "현 지도에서 검색",
+                                icon = UiR.drawable.ic_search,
+                                iconTint = c.bg,
+                                containerColor = c.text,
+                                contentColor = c.bg,
+                                onClick = onSearchHere,
+                            )
+                        }
+                    }
+                }
+                RoundIconButton(
+                    icon = UiR.drawable.ic_gps,
+                    contentDescription = "내 위치로",
+                    onClick = {
+                        val hasPermission = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.ACCESS_FINE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasPermission) {
+                            if (!moveToLastKnownLocation()) {
+                                toast.show("현재 위치를 찾을 수 없어요")
+                            }
+                        } else {
+                            permissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = DsSpace.gutter, bottom = if (state.selected != null) 140.dp else 20.dp)
+                        .shadow(6.dp, CircleShape),
+                    raised = true,
+                )
+                state.selected?.let { s ->
+                    MapPreviewCard(
+                        space = s,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = DsSpace.gutter, vertical = 14.dp),
+                    ) {
+                        onOpenPopup(s.id)
+                        popup = true
+                    }
+                }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            MapCanvas(state.spaces, state.selectedId, onSelect)
-            // 내 위치 버튼. TODO(카카오맵): 위치 권한이 있으면 현재 위치로 지도를 옮긴다(없으면 COM-03 접근 권한 안내).
-            RoundIconButton(UiR.drawable.ic_gps, "내 위치로", {}, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).offset(y = 20.dp).shadow(6.dp, CircleShape), raised = true)
-            state.selected?.let { s ->
-                MapPreviewCard(s, Modifier.align(Alignment.BottomCenter).padding(DsSpace.gutter).padding(bottom = 30.dp)) { popup = true }
-            }
-        }
+        DsToastHost(toast, bottomPadding = 16.dp)
     }
     val selected = state.selected
     if (popup && selected != null) {
-        MapPopupSheet(selected, onDismiss = { popup = false }, onDetail = { popup = false; actions.onSpace(selected.id) })
+        val detail = state.popupSpace?.takeIf { it.id == selected.id } ?: selected
+        MapPopupSheet(
+            space = detail,
+            onDismiss = { popup = false },
+            onDetail = { popup = false; actions.onSpace(detail.id) },
+        )
     }
 }
 
-/** 지도 자리 그림: color/surface 바탕에 도로(color/bg) 몇 줄 + 공간 마커. */
 @Composable
-private fun MapCanvas(spaces: List<Space>, selectedId: String?, onSelect: (String) -> Unit) {
-    val c = Ds.colors
-    BoxWithConstraints(Modifier.fillMaxSize().background(c.surface).semantics { contentDescription = "공간 지도. 마커 ${spaces.size}개" }) {
-        // 도로 자리(Figma 'map' 안 Rectangle들의 위치를 비율로 옮겼다).
-        Box(Modifier.offset(y = maxHeight * 0.23f).fillMaxWidth().height(10.dp).background(c.bg))
-        Box(Modifier.offset(y = maxHeight * 0.62f).fillMaxWidth().height(6.dp).background(c.bg))
-        Box(Modifier.offset(x = maxWidth * 0.11f).width(6.dp).fillMaxSize().background(c.bg))
-        Box(Modifier.offset(x = maxWidth * 0.42f).width(10.dp).fillMaxSize().background(c.bg))
-        Box(Modifier.offset(x = maxWidth * 0.72f).width(6.dp).fillMaxSize().background(c.bg))
-        spaces.distinctBy { it.markerLabel }.forEach { s ->
-            MapMarker(
-                label = s.markerLabel,
-                selected = s.id == selectedId,
-                modifier = Modifier.offset(x = maxWidth * s.mapX - 40.dp, y = maxHeight * s.mapY),
-            ) { onSelect(s.id) }
+private fun MapStatusPill(
+    text: String,
+    icon: Int? = null,
+    iconTint: androidx.compose.ui.graphics.Color = Ds.colors.text,
+    containerColor: androidx.compose.ui.graphics.Color = Ds.colors.surfaceRaised,
+    contentColor: androidx.compose.ui.graphics.Color = Ds.colors.text,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val base = modifier
+        .shadow(6.dp, CircleShape)
+        .clip(CircleShape)
+        .background(containerColor)
+    Row(
+        if (onClick != null) base.dsClickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp)
+        else base.padding(horizontal = 14.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) DsIcon(icon, tint = iconTint, size = 14.dp)
+        Text(text, style = DsType.captionStrong, color = contentColor)
+    }
+}
+
+private fun lastKnownCoordinates(context: Context): Pair<Double, Double>? {
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val best = buildList {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let(::add)
+            } catch (_: SecurityException) {
+            }
         }
-    }
-}
-
-/** 가격 마커(pin). 고른 마커는 주황. */
-@Composable
-private fun MapMarker(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val c = Ds.colors
-    Box(
-        modifier.shadow(4.dp, CircleShape).clip(CircleShape).background(if (selected) c.point else c.surfaceRaised)
-            .dsClickable(onClick = onClick).semantics { this.selected = selected }
-            .padding(horizontal = 13.dp, vertical = 10.dp),
-    ) { Text(label, style = DsType.captionStrong, color = if (selected) c.onPoint else c.text, maxLines = 1) }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)?.let(::add)
+            } catch (_: SecurityException) {
+            }
+            try {
+                lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)?.let(::add)
+            } catch (_: SecurityException) {
+            }
+        }
+    }.maxByOrNull { it.time } ?: return null
+    return best.latitude to best.longitude
 }
 
 /** 지도 아래 미리보기 카드(preview-card). 누르면 미리보기 시트를 연다. */
@@ -240,13 +407,19 @@ private fun MapPreviewCard(space: Space, modifier: Modifier, onClick: () -> Unit
         modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(DsRadius.card)).clip(RoundedCornerShape(DsRadius.card))
             .background(c.surfaceRaised).dsClickable(onClick = onClick).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         DsImage(space.thumbnailUrl, Modifier.size(88.dp), corner = DsRadius.sm)
-        Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${space.region.label} · ${space.areaM2}㎡", style = DsType.caption, color = c.textSub)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${space.region.label} · ${space.areaM2}㎡", style = DsType.caption, color = c.textSub)
+                DsIcon(UiR.drawable.ic_star_fill, tint = c.star, size = 12.dp)
+                Text("${space.rating}", style = DsType.captionStrong, color = c.text)
+            }
             Text(space.name, style = DsType.heading, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             PriceText(space.pricePerUnit, space.priceUnit, large = true)
         }
+        DsIcon(UiR.drawable.ic_right_16, tint = c.textSub, size = 16.dp)
     }
 }
 
@@ -255,9 +428,29 @@ private fun MapPreviewCard(space: Space, modifier: Modifier, onClick: () -> Unit
 @Composable
 private fun MapPopupSheet(space: Space, onDismiss: () -> Unit, onDetail: () -> Unit) {
     val c = Ds.colors
+    val photos = remember(space.id, space.photoUrls, space.thumbnailUrl) {
+        space.photoUrls.ifEmpty { listOfNotNull(space.thumbnailUrl) }.take(5)
+    }
     DsBottomSheet(onDismiss = onDismiss, title = "") {
-        DsImage(space.thumbnailUrl, Modifier.fillMaxWidth().height(160.dp), corner = DsRadius.card) {
-            if (space.photoCount > 1) Text("1 / ${space.photoCount}", style = DsType.captionStrong, color = c.text, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+        if (photos.size > 1) {
+            val pager = rememberPagerState(pageCount = { photos.size })
+            Box(Modifier.fillMaxWidth().height(160.dp)) {
+                HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                    DsImage(photos[page], Modifier.fillMaxSize(), corner = DsRadius.card)
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .clip(CircleShape)
+                        .background(c.shade)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("${pager.currentPage + 1} / ${photos.size}", style = DsType.captionStrong, color = c.onMedia)
+                }
+            }
+        } else {
+            DsImage(photos.firstOrNull(), Modifier.fillMaxWidth().height(160.dp), corner = DsRadius.card)
         }
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { space.activities.forEach { DsChip(it.label, false, {}) } }

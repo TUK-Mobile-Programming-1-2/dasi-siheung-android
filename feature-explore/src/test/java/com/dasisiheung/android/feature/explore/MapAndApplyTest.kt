@@ -1,0 +1,196 @@
+package com.dasisiheung.android.feature.explore
+
+import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.explore.ActivityType
+import com.dasisiheung.android.core.data.explore.Application
+import com.dasisiheung.android.core.data.explore.ApplicationRepository
+import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
+import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
+import com.dasisiheung.android.core.data.explore.FakeSpaces
+import com.dasisiheung.android.core.data.explore.Region
+import com.dasisiheung.android.core.data.explore.Space
+import com.dasisiheung.android.core.data.explore.SpaceFilter
+import com.dasisiheung.android.core.data.explore.SpacePage
+import com.dasisiheung.android.core.data.explore.SpaceRepository
+import com.dasisiheung.android.core.data.explore.SpaceSort
+import com.dasisiheung.android.core.data.remote.ApiException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.LocalDate
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MapAndApplyTest {
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `날짜 범위에 예약 불가일이나 과거 날짜나 30일 초과가 포함되면 다음 단계로 넘어갈 수 없다`() {
+        val today = LocalDate.of(2026, 11, 20)
+        val booked = setOf(LocalDate.of(2026, 11, 25))
+        assertTrue(rangeContainsBooked(LocalDate.of(2026, 11, 24), LocalDate.of(2026, 11, 26), booked))
+        assertFalse(rangeContainsBooked(LocalDate.of(2026, 11, 21), LocalDate.of(2026, 11, 23), booked))
+
+        assertTrue(isDateRangeValid(LocalDate.of(2026, 11, 21), LocalDate.of(2026, 11, 23), booked, today))
+        assertFalse(isDateRangeValid(LocalDate.of(2026, 11, 24), LocalDate.of(2026, 11, 26), booked, today))
+        assertFalse(isDateRangeValid(LocalDate.of(2026, 11, 19), LocalDate.of(2026, 11, 21), booked, today))
+        assertFalse(isDateRangeValid(LocalDate.of(2026, 11, 21), LocalDate.of(2026, 12, 22), booked, today))
+        assertFalse(isDateRangeValid(null, LocalDate.of(2026, 11, 23), booked, today))
+    }
+
+    @Test
+    fun `신청 ViewModel은 공간 정원과 허용 활동을 맞추고 서버 거절 사유를 남긴다`() = runTest(dispatcher) {
+        val smallSpace = FakeSpaces.first().copy(
+            id = "s9",
+            capacity = 6,
+            activities = listOf(ActivityType.EXHIBIT),
+        )
+        val spacesRepo = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun space(id: String): Space? = if (id == "s9") smallSpace else null
+            override suspend fun bookedDates(spaceId: String): Set<LocalDate> = emptySet()
+        }
+        val baseApps = FakeApplicationRepository()
+        val appsRepo = object : ApplicationRepository by baseApps {
+            override suspend fun submit(): Application {
+                throw ApiException(409, "HEADCOUNT_EXCEEDS_CAPACITY", "수용 인원 초과")
+            }
+        }
+        baseApps.startDraft("s9")
+        baseApps.updateDraft {
+            it.copy(
+                start = LocalDate.now().plusDays(1),
+                end = LocalDate.now().plusDays(2),
+                people = 20,
+                noticeChecked = true,
+                purpose = "전시",
+                plan = "작품 전시",
+                price = "30000",
+            )
+        }
+        val vm = ApplyViewModel(SavedStateHandle(mapOf(ExploreRoutes.ARG_ID to "s9")), spacesRepo, appsRepo)
+        advanceUntilIdle()
+
+        assertEquals(6, vm.draft.value?.people)
+        assertEquals(ActivityType.EXHIBIT, vm.draft.value?.activityType)
+
+        var doneId: String? = null
+        vm.submit { doneId = it }
+        advanceUntilIdle()
+        assertNull(doneId)
+        assertEquals(SubmitPhase.Failed, vm.phase.value)
+        assertEquals("동시 이용 인원이 공간 최대 수용 인원을 넘었어요.", vm.errorMessage.value)
+
+        vm.backToEditing()
+        assertEquals(SubmitPhase.Editing, vm.phase.value)
+        assertNull(vm.errorMessage.value)
+    }
+
+    @Test
+    fun `지도 마커 가격 문구와 생활권 카메라 좌표를 계산한다`() {
+        val base = FakeSpaces.first()
+        assertEquals("3만원", priceMarkerText(base.copy(pricePerUnit = 30_000)))
+        assertEquals("2.5만원", priceMarkerText(base.copy(pricePerUnit = 25_000)))
+        assertEquals("9,000원", priceMarkerText(base.copy(pricePerUnit = 9_000)))
+        assertEquals("요금 문의", priceMarkerText(base.copy(pricePerUnit = null)))
+        assertEquals("요금 문의", priceMarkerText(base.copy(pricePerUnit = 0)))
+
+        val all = regionCameraTarget(null)
+        val baegot = regionCameraTarget(Region.BAEGOT)
+        assertEquals(12, all.zoomLevel)
+        assertEquals(14, baegot.zoomLevel)
+        assertTrue(baegot.latitude > all.latitude)
+    }
+
+    @Test
+    fun `지도 ViewModel은 검색 필터·지역 칩·상세 포커스·팝업 사진을 동기화한다`() = runTest(dispatcher) {
+        val baegotSummary = FakeSpaces[0].copy(
+            id = "s1",
+            region = Region.BAEGOT,
+            photoUrls = listOf("https://cdn.example.com/1.jpg"),
+            latitude = 37.3696,
+            longitude = 126.7279,
+        )
+        val focusedDetail = FakeSpaces[2].copy(
+            id = "s3",
+            region = Region.GEOBUKSEOM,
+            photoUrls = listOf(
+                "https://cdn.example.com/3a.jpg",
+                "https://cdn.example.com/3b.jpg",
+            ),
+            latitude = 37.3228,
+            longitude = 126.6830,
+        )
+        val spacesRepo = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int): SpacePage {
+                val items = if (Region.GEOBUKSEOM in filter.regions) listOf(focusedDetail) else listOf(baegotSummary)
+                return SpacePage(items, items.size, false)
+            }
+
+            override suspend fun space(id: String): Space? = when (id) {
+                "s1" -> baegotSummary.copy(photoUrls = listOf("https://cdn.example.com/1a.jpg", "https://cdn.example.com/1b.jpg"))
+                "s3" -> focusedDetail
+                else -> null
+            }
+        }
+        val conditions = SearchConditions().apply {
+            filter.value = SpaceFilter(activities = setOf(ActivityType.POPUP))
+            mapFocusSpaceId.value = "s3"
+        }
+        val vm = MapViewModel(spacesRepo, conditions)
+        advanceUntilIdle()
+
+        assertEquals(1, vm.state.value.filterCount)
+        assertEquals("s3", vm.state.value.selectedId)
+        assertEquals(15, vm.state.value.cameraTarget.zoomLevel)
+        assertEquals(37.3228, vm.state.value.cameraTarget.latitude, 0.0001)
+
+        vm.loadPopupDetail("s1")
+        advanceUntilIdle()
+        assertEquals("s1", vm.state.value.selectedId)
+        assertEquals(2, vm.state.value.popupSpace?.photoUrls?.size)
+
+        vm.selectRegion(Region.BAEGOT)
+        advanceUntilIdle()
+        assertEquals(Region.BAEGOT, vm.state.value.region)
+        assertEquals(2, vm.state.value.filterCount)
+        assertEquals(14, vm.state.value.cameraTarget.zoomLevel)
+    }
+
+    @Test
+    fun `사용자가 지도를 드래그하면 현 지도에서 검색 칩이 뜨고 실행 시 카메라 근처 공간이 선택된다`() = runTest(dispatcher) {
+        val north = FakeSpaces[0].copy(id = "n1", latitude = 37.3700, longitude = 126.7300)
+        val south = FakeSpaces[2].copy(id = "s9", latitude = 37.3200, longitude = 126.6800)
+        val spacesRepo = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int): SpacePage {
+                return SpacePage(listOf(north, south), 2, false)
+            }
+        }
+        val vm = MapViewModel(spacesRepo, SearchConditions())
+        advanceUntilIdle()
+        assertEquals("n1", vm.state.value.selectedId)
+        assertFalse(vm.state.value.searchHerePending)
+
+        vm.onUserCameraMoved(37.3210, 126.6810)
+        assertTrue(vm.state.value.searchHerePending)
+
+        val triggerBefore = vm.state.value.cameraTrigger
+        vm.searchInCurrentMap()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.searchHerePending)
+        assertEquals("s9", vm.state.value.selectedId)
+        assertEquals(triggerBefore, vm.state.value.cameraTrigger)
+    }
+}

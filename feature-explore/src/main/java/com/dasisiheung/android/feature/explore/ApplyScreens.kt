@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +40,7 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsCheckbox
+import com.dasisiheung.android.core.ui.DsChip
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsRadius
@@ -87,11 +90,16 @@ internal fun ApplyDateContent(
     val knownCapacity = space?.capacity?.takeIf { it > 0 }
     // 서버 기준 예상 운영 인원은 1~200명이다(openapi3.yaml).
     val capacity = (knownCapacity ?: 200).coerceAtMost(200)
+    val rangeValid = isDateRangeValid(draft.start, draft.end, booked)
+    val bookedMessage = if (draft.start != null && draft.end != null && !rangeValid) {
+        if (rangeContainsBooked(draft.start!!, draft.end!!, booked)) "고른 기간에 예약할 수 없는 날짜가 있어요. 기간을 다시 골라 주세요."
+        else "이용 희망 기간을 다시 확인해 주세요."
+    } else null
     DsSubScreen(
         title = "이용 신청",
         onBack = onBack,
         bottomBar = {
-            DsButton("다음", onNext, enabled = draft.start != null && draft.end != null)
+            DsButton("다음", onNext, enabled = rangeValid)
             DsButton("공간 상세로", onBack, style = DsButtonStyle.Ghost)
         },
     ) {
@@ -117,6 +125,10 @@ internal fun ApplyDateContent(
         }
         Spacer(Modifier.height(6.dp))
         Text("회색 날짜는 이미 예약이 확정돼 고를 수 없어요", style = DsType.caption, color = c.textSub)
+        if (bookedMessage != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(bookedMessage, style = DsType.caption, color = c.danger)
+        }
         Spacer(Modifier.height(16.dp))
         FieldLabel("동시 이용 인원")
         PeopleStepper(draft.people, capacity, { n -> onChange { it.copy(people = n) } })
@@ -148,6 +160,7 @@ fun ApplyFormScreen(onBack: () -> Unit, onNext: () -> Unit, viewModel: ApplyView
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ApplyFormContent(
     space: Space?,
@@ -161,9 +174,11 @@ internal fun ApplyFormContent(
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
-    val negotiable = space?.negotiable != false
-    val errors = if (showErrors) formErrors(draft, negotiable) else emptyMap()
-    val complete = formErrors(draft, negotiable).isEmpty()
+    val unitPrice = space?.pricePerUnit?.takeIf { it > 0 }
+    val negotiable = space?.let { it.negotiable && unitPrice != null } ?: true
+    val total = unitPrice?.let { it * draft.days.coerceAtLeast(1) }
+    val errors = if (showErrors) formErrors(draft, negotiable, total) else emptyMap()
+    val complete = formErrors(draft, negotiable, total).isEmpty()
     DsSubScreen(
         title = "신청서 작성",
         onBack = onBack,
@@ -195,6 +210,17 @@ internal fun ApplyFormContent(
             onValueChange = {}, label = "이용 희망 기간", enabled = false,
         )
         Spacer(Modifier.height(20.dp))
+        if (space != null && space.activities.isNotEmpty()) {
+            FieldLabel("허용 활동 유형")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                space.activities.forEach { a ->
+                    DsChip(a.label, draft.activityType == a, {
+                        onChange { it.copy(activityType = a) }
+                    })
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
         DsInputField(draft.purpose, { v -> onChange { it.copy(purpose = v.take(40)) } }, label = "활동 분류·목적", placeholder = "예: 팝업 판매 · 공예품",
             isError = "purpose" in errors, helper = errors["purpose"])
         Spacer(Modifier.height(20.dp))
@@ -207,7 +233,6 @@ internal fun ApplyFormContent(
             isError = "plan" in errors, helper = errors["plan"] ?: "${draft.plan.length} / 2,000자",
         )
         Spacer(Modifier.height(20.dp))
-        val total = space?.pricePerUnit?.times(draft.days)
         if (negotiable) {
             // 희망 대관료: 숫자 키보드 + 천 단위 콤마(VisualTransformation).
             val price = draft.price.toIntOrNull()
@@ -219,6 +244,11 @@ internal fun ApplyFormContent(
                 isError = "price" in errors,
                 helper = errors["price"] ?: priceHint(total, price, draft.days),
             )
+        } else if (space.negotiable) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("등록된 요금이 없는 공간은 가격 제안 없이 신청할 수 있어요", style = DsType.labelBold, color = c.text)
+                Text("제공자와 대화로 대관료를 조율할 수 있어요", style = DsType.caption, color = c.textSub)
+            }
         } else {
             // 가격 협의 불가: 정가로만 신청한다.
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -255,8 +285,14 @@ fun ApplyConfirmScreen(onBack: () -> Unit, onSubmitted: (applicationId: String) 
     val space by viewModel.space.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val phase by viewModel.phase.collectAsStateWithLifecycle()
+    val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val d = draft ?: return
-    ApplyConfirmContent(space, d, phase, onBack, onSubmit = { viewModel.submit(onSubmitted) }, onBackToEditing = viewModel::backToEditing)
+    ApplyConfirmContent(
+        space, d, phase, onBack,
+        onSubmit = { viewModel.submit(onSubmitted) },
+        onBackToEditing = viewModel::backToEditing,
+        errorMessage = errorMessage,
+    )
 }
 
 @Composable
@@ -267,6 +303,7 @@ internal fun ApplyConfirmContent(
     onBack: () -> Unit,
     onSubmit: () -> Unit,
     onBackToEditing: () -> Unit,
+    errorMessage: String? = null,
 ) {
     when (phase) {
         // APP 신청서 보내는 중: 사용자가 누른 동작의 결과를 기다릴 때만 스피너를 쓴다(로딩 정책).
@@ -276,9 +313,13 @@ internal fun ApplyConfirmContent(
         }
         // APP 신청 실패: 입력한 내용은 그대로 남는다.
         SubmitPhase.Failed -> {
+            val isNetworkError = errorMessage.isNullOrBlank() || errorMessage.startsWith("연결이 끊어졌어요")
             DsStatusScreen(
-                topTitle = "신청하기", icon = UiR.drawable.ic_wifi_off, tone = DsStatusTone.Negative,
-                title = "신청서를 보내지 못했어요", message = "연결이 끊어졌어요.\n입력한 내용은 그대로 남아 있어요.",
+                topTitle = "신청하기",
+                icon = if (isNetworkError) UiR.drawable.ic_wifi_off else UiR.drawable.ic_info,
+                tone = DsStatusTone.Negative,
+                title = "신청서를 보내지 못했어요",
+                message = errorMessage ?: "연결이 끊어졌어요.\n입력한 내용은 그대로 남아 있어요.",
                 primaryLabel = "다시 보내기", onPrimary = onSubmit, onBack = onBackToEditing,
                 secondaryLabel = "신청 내용 확인", onSecondary = onBackToEditing,
             )
@@ -304,10 +345,21 @@ internal fun ApplyConfirmContent(
             KeyValueRow("활동 계획", draft.plan.lineSequence().firstOrNull().orEmpty().take(24))
             KeyValueRow("추가 비품", draft.equipment.ifBlank { "없음" })
             DsDivider()
-            if (space?.negotiable == false) {
-                KeyValueRow("신청 금액(정가)", space.pricePerUnit?.let { formatWon(it * draft.days) } ?: "가격 문의", strong = true)
+            val unitPrice = space?.pricePerUnit?.takeIf { it > 0 }
+            val negotiable = space?.let { it.negotiable && unitPrice != null } ?: true
+            val isPriceInquiryOnly = space != null && unitPrice == null
+            if (!negotiable) {
+                KeyValueRow(
+                    if (isPriceInquiryOnly) "신청 금액" else "신청 금액(정가)",
+                    unitPrice?.let { formatWon(it * draft.days.coerceAtLeast(1)) } ?: "가격 문의",
+                    strong = true,
+                )
             } else {
-                KeyValueRow("제안 금액", draft.price.toIntOrNull()?.let(::formatWon) ?: "-", strong = true)
+                KeyValueRow(
+                    "제안 금액",
+                    draft.price.trim().replace(",", "").toIntOrNull()?.takeIf { it > 0 }?.let(::formatWon) ?: "-",
+                    strong = true,
+                )
             }
         }
         Spacer(Modifier.height(20.dp))

@@ -41,7 +41,16 @@ import retrofit2.http.Part
     override fun toString() = "MemberSummary(id=$id, redacted)"
 }
 /** [profileImageUrl] is null when the member has no photo: the app shows its default image (backend PR 51). */
-@Serializable data class MyProfile(val id: Long, val email: String, val name: String, val phone: String? = null, val role: String, val status: String, val createdAt: String, val profileImageUrl: String? = null) {
+@Serializable data class MyProfile(
+    val id: Long,
+    val email: String = "",
+    val name: String = "",
+    val phone: String? = null,
+    val role: String = "",
+    val status: String = "",
+    val createdAt: String? = null,
+    val profileImageUrl: String? = null,
+) {
     override fun toString() = "MyProfile(id=$id, redacted)"
 }
 @Serializable class TokenResponse(val tokenType: String, val accessToken: String, val accessTokenExpiresIn: Long, val refreshToken: String, val refreshTokenExpiresIn: Long, val member: MemberSummary)
