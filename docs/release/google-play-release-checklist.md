@@ -14,7 +14,9 @@
 | 16 KB 페이지 크기(.so ELF `PT_LOAD` 정렬) | 확인 완료 | `app-release.aab` 내 64-bit 네이티브 라이브러리(`arm64-v8a`, `x86_64`) 모두 `p_align = 0x4000` (16 KB) |
 | R8 코드 축소 · 리소스 축소 | 코드 반영 완료 | `release` 빌드에서 `isMinifyEnabled = true`, `isShrinkResources = true`, `app/proguard-rules.pro` 적용 |
 | AAB 빌드 및 CI 검증 | 코드 반영 완료 | `:app:bundleRelease` 생성 및 `.github/workflows/android-ci.yml`에 포함 |
-| 업로드 서명 설정 분리 | 코드 반영 완료 | `keystore.properties`(템플릿 `keystore.properties.example`) 또는 `DASI_UPLOAD_*` Gradle/환경변수로 주입. 4개 값 중 일부만 주면 실패(`fail-closed`), `dasi.debugSignRelease=true`와 혼용 금지 |
+| 업로드 서명 설정 분리 | 로컬 키스토어 생성 완료 | `keystore.properties`(템플릿 `docs/release/keystore.properties.example`) 및 `dasi-upload-keystore.jks`(Git 제외, `alias=dasi-upload`, RSA 2048-bit, 10,000일) 생성 및 서명 AAB/APK 빌드 검증 완료 |
+| 카카오 릴리즈 키 해시 / 인증서 지문 | 추출 완료 (콘솔 등록 대기) | **Kakao Release Key Hash**: `0075TWXM+fVki1fIbcuWMRajOVo=`<br>**Upload Key SHA-1**: `D3:4E:F9:4D:65:CC:F9:F5:64:8B:57:C8:6D:CB:96:31:16:A3:39:5A`<br>**Upload Key SHA-256**: `D1:A1:E7:B0:A6:8E:E6:44:2D:2F:BD:70:03:68:A4:F5:51:7C:25:C0:34:73:AB:72:46:92:8C:09:2D:39:FF:92` |
+| 정적 약관 · 개인정보 · 계정삭제 HTML 4종 | 작성 완료 | `docs/release/legal-pages/privacy.html`, `terms.html`, `location-terms.html`, `account-deletion.html` (Vercel / GitHub Pages 즉시 호스팅 가능) |
 | 앱 ID · 버전 코드/이름 주입 | 코드 반영 완료 | `-PdasiApplicationId=...`, `-PdasiVersionCode=...`, `-PdasiVersionName=...` 지원(기본: `com.dasisiheung.android`, `1`, `0.1.0-dev`) |
 | 적응형 런처 아이콘 + `<monochrome>` | 코드 반영 완료 | `mipmap-anydpi/ic_launcher.xml`, `ic_launcher_round.xml` 모두 `@mipmap/ic_launcher_foreground` + `<monochrome>` 적용, 구 `mipmap-anydpi-v26` 및 템플릿 drawable 정리 |
 
