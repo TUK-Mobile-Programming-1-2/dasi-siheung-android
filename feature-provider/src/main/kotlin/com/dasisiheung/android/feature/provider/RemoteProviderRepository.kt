@@ -308,28 +308,33 @@ private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sort
 private fun SpaceProofResponse.toServerProof() = ServerProof(id.toString(), proofType, originalName, fileSize)
 
 /** The signed proof links stop here. Area text is normalized so "33.060" reads as the form's own "33.06". */
-private fun ProviderSpaceResponse.toDetail() = SpaceDetail(
-    SpaceStatus.fromServer(status),
-    SpaceDraft(
-        spaceId = id.toString(), name = title.orEmpty(), description = description.orEmpty(), rules = rules.orEmpty(), address = address.orEmpty(),
-        buildingName = buildingName.orEmpty(), unitNumber = unitNumber.orEmpty(), latitude = coordinateText(latitude), longitude = coordinateText(longitude),
-        area = areaSqm?.let { BigDecimal(it).stripTrailingZeros().toPlainString() }.orEmpty(), pricePerDay = dailyPrice.toString(),
-        availableDates = availableDates, facilityCodes = facilities.toSet(), activityCodes = activityTypes.toSet(),
-        buildingUseCode = buildingUse, commercialThemeCode = commercialTheme,
-        capacity = maxCapacity?.toString().orEmpty(), equipment = equipment.map { EquipmentRow(it.name, it.quantity.toString()) },
-        negotiable = priceNegotiable,
-    ),
-    photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
-    proofs.map { it.toServerProof() },
-    reviewComment = reviewComment,
-)
+private fun ProviderSpaceResponse.toDetail(): SpaceDetail {
+    val (parsedEtc, cleanDescription) = extractBuildingUseEtc(buildingUse, description.orEmpty())
+    val resolvedBuildingUseEtc = normalizedBuildingUseEtc(buildingUse, buildingUseEtc) ?: parsedEtc
+    return SpaceDetail(
+        SpaceStatus.fromServer(status),
+        SpaceDraft(
+            spaceId = id.toString(), name = title.orEmpty(), description = cleanDescription, rules = rules.orEmpty(), address = address.orEmpty(),
+            buildingName = buildingName.orEmpty(), unitNumber = unitNumber.orEmpty(), latitude = coordinateText(latitude), longitude = coordinateText(longitude),
+            area = areaSqm?.let { BigDecimal(it).stripTrailingZeros().toPlainString() }.orEmpty(), pricePerDay = dailyPrice.toString(),
+            availableDates = availableDates, facilityCodes = facilities.toSet(), activityCodes = activityTypes.toSet(),
+            buildingUseCode = buildingUse, buildingUseEtc = resolvedBuildingUseEtc, commercialThemeCode = commercialTheme,
+            capacity = maxCapacity?.toString().orEmpty(), equipment = equipment.map { EquipmentRow(it.name, it.quantity.toString()) },
+            negotiable = priceNegotiable,
+        ),
+        photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
+        proofs.map { it.toServerProof() },
+        reviewComment = reviewComment,
+    )
+}
 
 /** Only ever called on a draft that passed [stepError]. Optional text left empty is left out, which clears it on an update. */
 internal fun SpaceDraft.toWrite(sendDates: Boolean) = SpaceWriteRequest(
-    title = name.trim(), description = description.trim(), rules = rules.trim().ifEmpty { null }, address = address.trim(),
+    title = name.trim(), description = formatDescriptionWithBuildingUseEtc(description, buildingUseCode, buildingUseEtc), rules = rules.trim().ifEmpty { null }, address = address.trim(),
     buildingName = buildingName.trim().ifEmpty { null }, unitNumber = unitNumber.trim().ifEmpty { null },
     latitude = checkNotNull(coordinateOf(latitude, MAX_LATITUDE)), longitude = checkNotNull(coordinateOf(longitude, MAX_LONGITUDE)),
-    areaSqm = area, buildingUse = checkNotNull(buildingUseCode), commercialTheme = commercialThemeCode, dailyPrice = pricePerDay.toInt(),
+    areaSqm = area, buildingUse = checkNotNull(buildingUseCode), buildingUseEtc = normalizedBuildingUseEtc(buildingUseCode, buildingUseEtc),
+    commercialTheme = commercialThemeCode, dailyPrice = pricePerDay.toInt(),
     facilities = facilityCodes.sorted(), activityTypes = activityCodes.sorted(), availableDates = availableDates.takeIf { sendDates },
     maxCapacity = capacity.takeIf { it.isNotEmpty() }?.toInt(), equipment = equipment.map { EquipmentItem(it.name.trim(), it.quantity.toInt()) },
     priceNegotiable = negotiable,
@@ -340,6 +345,7 @@ private fun LocalAttachment.toUpload(open: (LocalAttachment) -> InputStream) = P
 private val spaceFieldLabels = mapOf(
     "title" to "공간명", "description" to "공간 소개", "rules" to "이용 수칙", "address" to "도로명 주소", "buildingName" to "건물 이름",
     "unitNumber" to "호실", "latitude" to "위도", "longitude" to "경도", "areaSqm" to "전용 면적", "buildingUse" to "건축물 용도",
+    "buildingUseEtc" to "기타 건축물 용도",
     "commercialTheme" to "상권 테마", "dailyPrice" to "기본 요금", "facilities" to "보유 시설", "activityTypes" to "허용 활동", "availableDates" to "이용 가능 날짜",
     "maxCapacity" to "최대 수용 인원", "equipment" to "비품", "equipmentNamesUnique" to "비품", "priceNegotiable" to "가격 협의",
 )

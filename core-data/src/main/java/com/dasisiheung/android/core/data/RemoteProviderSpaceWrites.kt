@@ -36,7 +36,7 @@ data class SpaceWriteRequest(
     val buildingName: String? = null, val unitNumber: String? = null, val latitude: Double, val longitude: Double,
     /** Exact decimal text; goes out as a JSON number and never through Double. */
     @Serializable(with = RawNumberSerializer::class) val areaSqm: String,
-    val buildingUse: String, val commercialTheme: String? = null, val dailyPrice: Int,
+    val buildingUse: String, val buildingUseEtc: String? = null, val commercialTheme: String? = null, val dailyPrice: Int,
     val facilities: List<String>, val activityTypes: List<String>, val availableDates: List<String>? = null,
     val maxCapacity: Int? = null, val equipment: List<EquipmentItem>, val priceNegotiable: Boolean,
 ) {

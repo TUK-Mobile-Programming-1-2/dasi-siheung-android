@@ -199,4 +199,13 @@ class RemoteMappingTest {
         assertEquals("MEETING", ActivityType.MEETUP.toApi())
         assertNull("ETC".toActivityType())
     }
+
+    @Test
+    fun `공간 상세 DTO는 buildingUseEtc 선택 필드를 읽는다`() {
+        val withEtc = decode<SpaceDetailDto>("""{"id":7,"buildingUse":"ETC","buildingUseEtc":"복합 문화 공간"}""")
+        assertEquals("ETC", withEtc.buildingUse)
+        assertEquals("복합 문화 공간", withEtc.buildingUseEtc)
+        val withoutEtc = decode<SpaceDetailDto>("""{"id":8,"buildingUse":"SALES"}""")
+        assertNull(withoutEtc.buildingUseEtc)
+    }
 }
