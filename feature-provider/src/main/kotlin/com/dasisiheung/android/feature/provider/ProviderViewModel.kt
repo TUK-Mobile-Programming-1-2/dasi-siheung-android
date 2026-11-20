@@ -91,6 +91,10 @@ data class ProviderUiState(
     val options: ProviderOptions? = null,
     val optionsLoading: Boolean = false,
     val optionsError: Boolean = false,
+    val geocoding: Boolean = false,
+    val geocodeError: String? = null,
+    val lastGeocodedAddress: String? = null,
+    val manualCoordinatesOpen: Boolean = false,
     val detailLoading: Boolean = false,
     val detail: SpaceDetail? = null,
     val editing: Boolean = false,
@@ -154,6 +158,7 @@ class ProviderViewModel(
     private val repo: ProviderRepository,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val attachmentReader: ProviderAttachmentReader = UnavailableAttachmentReader,
+    private val geocoder: SpaceGeocoder = UnavailableSpaceGeocoder,
 ) : ViewModel() {
     // Survives process death: the root tab, its request filter, the registration draft and its step. Other screens restart at their root.
     // Only a visible tab is restored; names saved by older builds (Confirmed/AutoCancelled) fall back to Pending.
@@ -180,6 +185,7 @@ class ProviderViewModel(
 
     private var loadJob: Job? = null
     private var attachmentJob: Job? = null
+    private var geocodeJob: Job? = null
     private var planJob: Job? = null
     private var detailJob: Job? = null
     private var optionsJob: Job? = null
@@ -188,6 +194,7 @@ class ProviderViewModel(
     private var chatJob: Job? = null
     private var badgeJob: Job? = null
     private var filesJob: Job? = null
+    private var geocodeTicket = 0
     private var reviewsTicket = 0
     private var detailTicket = 0
     private var mySpaceRequestsJob: Job? = null
@@ -234,6 +241,8 @@ class ProviderViewModel(
     /** The identity is gone: this VM never works again, and nothing of that account stays in memory or saved state. */
     private fun endSession() {
         active = false
+        geocodeTicket++
+        geocodeJob?.cancel()
         detailTicket++
         initialDraft = null
         initialDates = emptyList()
@@ -245,6 +254,7 @@ class ProviderViewModel(
 
     /** 401/403 on a read: what this account saw must not stay on screen. The root shows why and can retry. */
     private fun denied(message: String?) {
+        cancelGeocoding()
         mySpaceRequestsTicket++
         mySpaceRequestsJob?.cancel()
         reviewsTicket++
@@ -262,6 +272,7 @@ class ProviderViewModel(
             it.copy(loading = false, submitting = false, error = message, spaces = emptyList(), requests = emptyList(), requestsStale = false,
                 mySpaceRequestDetails = emptyMap(), mySpaceRequestsLoading = false, mySpaceRequestsFailed = false,
                 spaceInfo = null, spaceInfoLoading = false, spaceInfoError = null,
+                geocoding = false, geocodeError = null, lastGeocodedAddress = null, manualCoordinatesOpen = false,
                 reviewPlan = null, reviewPlanFailed = false, reviewOffer = null, rejectReason = "", rejectError = null, offerAmount = "", offerMessage = "",
                 offerError = null, offerMessageError = null, stack = listOf(it.stack.first()), reviews = emptyList(), reviewsLoading = false,
                 reviewsError = null, reviewsFilter = ReviewsFilter(), reviewSpaceChoices = emptyList(), replyText = "", replyError = null, replyOutcomeUnknown = false, unrepliedReviews = null,
@@ -447,13 +458,17 @@ class ProviderViewModel(
         // A stale row tap can name a request a refresh already removed.
         if (screen is ProviderScreen.Review && s.requests.none { it.id == screen.requestId }) return _state.update { it.copy(toast = "신청을 찾을 수 없어요") }
         if (screen is ProviderScreen.Register && !s.registrationAvailable) return _state.update { it.copy(toast = "공간 등록은 아직 앱에서 준비 중이에요") }
-        if (screen !is ProviderScreen.Register) cancelAttachmentWork()
+        if (screen !is ProviderScreen.Register) {
+            cancelAttachmentWork()
+            cancelGeocoding()
+        }
         deferredLink = null
         _state.update {
             val review = screen is ProviderScreen.Review
             // A form whose last send has no known outcome opens where that can be resolved.
             val target = if (screen is ProviderScreen.Register && it.draft.outcomeUnknown) ProviderScreen.Register(LAST_STEP) else screen
             it.copy(stack = it.stack + target, draftError = null,
+                geocodeError = if (screen is ProviderScreen.Register) null else it.geocodeError,
                 rejectReason = if (review) "" else it.rejectReason, rejectError = if (review) null else it.rejectError,
                 offerAmount = if (review) "" else it.offerAmount, offerMessage = if (review) "" else it.offerMessage, offerError = if (review) null else it.offerError,
                 offerMessageError = if (review) null else it.offerMessageError)
@@ -518,7 +533,10 @@ class ProviderViewModel(
         val top = s.screen
         when {
             top is ProviderScreen.Review && top.confirm != null -> cancelConfirm()
-            top is ProviderScreen.Register && top.step > 0 -> replaceTop(ProviderScreen.Register(top.step - 1))
+            top is ProviderScreen.Register && top.step > 0 -> {
+                cancelGeocoding()
+                replaceTop(ProviderScreen.Register(top.step - 1))
+            }
             s.stack.size > 1 -> {
                 if (top is ProviderScreen.Reviews || top is ProviderScreen.Reply) {
                     reviewsTicket++
@@ -531,9 +549,11 @@ class ProviderViewModel(
                 }
                 if (top is ProviderScreen.Register) {
                     cancelAttachmentWork()
+                    cancelGeocoding()
                     if (s.editing) closeEditing()
                 }
                 _state.update { it.copy(stack = it.stack.dropLast(1), draftError = null,
+                    geocodeError = if (top is ProviderScreen.Register) null else it.geocodeError,
                     reviewsLoading = false, replyText = "", replyError = null, replyOutcomeUnknown = false) }
                 // A canceled list read must not leave an empty, apparently successful inbox after returning from a reply.
                 if (top is ProviderScreen.Reply) loadReviews()
@@ -977,10 +997,35 @@ class ProviderViewModel(
      */
     fun editDraft(transform: (SpaceDraft) -> SpaceDraft) {
         if (!active || _state.value.submitting) return
-        _state.update {
-            val next = transform(it.draft)
-            val error = next.inputLimitError(it.draft)
-            if (error != null) it.copy(draftError = error) else it.copy(draft = next, draftError = null)
+        var cancelGeocode = false
+        _state.update { state ->
+            val prev = state.draft
+            val next = transform(prev)
+            val error = next.inputLimitError(prev)
+            if (error != null) {
+                state.copy(draftError = error)
+            } else {
+                val addrChanged = next.address.trim() != prev.address.trim()
+                val coordsChanged = next.latitude != prev.latitude || next.longitude != prev.longitude
+                val clearAutoCoords = addrChanged && !coordsChanged && state.lastGeocodedAddress != null && next.address.trim() != state.lastGeocodedAddress
+                if (addrChanged || coordsChanged) cancelGeocode = true
+                val adjustedDraft = if (clearAutoCoords) next.copy(latitude = "", longitude = "") else next
+                state.copy(
+                    draft = adjustedDraft,
+                    draftError = null,
+                    geocoding = if (addrChanged || coordsChanged) false else state.geocoding,
+                    geocodeError = if (addrChanged || coordsChanged) null else state.geocodeError,
+                    lastGeocodedAddress = when {
+                        clearAutoCoords -> null
+                        coordsChanged -> null
+                        else -> state.lastGeocodedAddress
+                    },
+                )
+            }
+        }
+        if (cancelGeocode) {
+            geocodeTicket++
+            geocodeJob?.cancel()
         }
     }
 
@@ -1000,6 +1045,7 @@ class ProviderViewModel(
             badCount(capacity, prev.capacity, MAX_CAPACITY) -> "최대 수용 인원은 1~${MAX_CAPACITY}명, 숫자로 입력해 주세요"
             equipment.any { row -> badCount(row.quantity, prev.equipment.firstOrNull { it.id == row.id }?.quantity.orEmpty(), MAX_EQUIPMENT_QUANTITY) } ->
                 "비품 수량은 1~${MAX_EQUIPMENT_QUANTITY}개, 숫자로 입력해 주세요"
+            grew(buildingUseEtc, prev.buildingUseEtc, MAX_BUILDING_USE_ETC) -> "기타 건축물 용도는 ${MAX_BUILDING_USE_ETC}자까지 쓸 수 있어요"
             tooLong -> "입력할 수 있는 길이를 넘었어요"
             availableDates.size > MAX_AVAILABLE_DATES -> "이용 가능 날짜는 ${MAX_AVAILABLE_DATES}일까지 고를 수 있어요"
             else -> null
@@ -1009,6 +1055,7 @@ class ProviderViewModel(
     private fun SpaceDraft.bounded(): SpaceDraft = copy(
         name = name.take(MAX_SPACE_TITLE), address = address.take(MAX_SPACE_ADDRESS), description = description.take(MAX_SPACE_DESCRIPTION),
         rules = rules.take(MAX_SPACE_RULES), buildingName = buildingName.take(MAX_BUILDING_NAME), unitNumber = unitNumber.take(MAX_UNIT_NUMBER),
+        buildingUseEtc = buildingUseEtc.take(MAX_BUILDING_USE_ETC),
         latitude = latitude.take(25), longitude = longitude.take(25),
         equipment = equipment.take(MAX_EQUIPMENT).map { it.copy(name = it.name.take(MAX_EQUIPMENT_NAME), quantity = it.quantity.take(MAX_DIGITS)) }, area = area.take(MAX_DIGITS), capacity = capacity.take(MAX_DIGITS),
         pricePerDay = if (pricePerDay.length > MAX_DIGITS && pricePerDay.take(MAX_DIGITS).toIntOrNull() == null) "" else pricePerDay.take(MAX_DIGITS), availableDates = availableDates.take(MAX_AVAILABLE_DATES),
@@ -1123,8 +1170,15 @@ class ProviderViewModel(
                 initialDates = detail.draft.availableDates
                 parkedDraft = _state.value.draft
                 cancelAttachmentWork()
-                _state.update { it.copy(draft = detail.draft, detail = detail, editing = true,
-                    stack = it.stack + ProviderScreen.Register(), draftError = null, previewTokens = emptyMap()) }
+                cancelGeocoding()
+                val d = detail.draft
+                val hasValidCoords = d.address.trim().isNotEmpty() &&
+                    coordinateOf(d.latitude, MAX_LATITUDE) != null &&
+                    coordinateOf(d.longitude, MAX_LONGITUDE) != null
+                _state.update { it.copy(draft = d, detail = detail, editing = true,
+                    stack = it.stack + ProviderScreen.Register(), draftError = null, previewTokens = emptyMap(),
+                    geocoding = false, geocodeError = null, manualCoordinatesOpen = false,
+                    lastGeocodedAddress = if (hasValidCoords) d.address.trim() else null) }
             } catch (e: CancellationException) { throw e }
             catch (e: ProviderAccessException) { denied(e.message) }
             catch (_: Exception) { if (ticket == detailTicket) _state.update { it.copy(toast = "공간 정보를 불러오지 못했어요. 다시 시도해 주세요") } }
@@ -1164,6 +1218,7 @@ class ProviderViewModel(
 
     /** Ends an edit: the form that names a server space goes away, so it can never reach a new registration. */
     private fun closeEditing() {
+        cancelGeocoding()
         detailTicket++
         detailJob?.cancel()
         filesJob?.cancel()
@@ -1171,7 +1226,8 @@ class ProviderViewModel(
         parkedDraft = null
         initialDraft = null
         initialDates = emptyList()
-        _state.update { it.copy(editing = false, detail = null, draft = back, previewTokens = emptyMap(), fileDeletion = null, uploadProgress = null) }
+        _state.update { it.copy(editing = false, detail = null, draft = back, previewTokens = emptyMap(), fileDeletion = null, uploadProgress = null,
+            geocoding = false, geocodeError = null, lastGeocodedAddress = null, manualCoordinatesOpen = false) }
         if (filesChanged) { filesChanged = false; load() }
     }
 
@@ -1272,8 +1328,11 @@ class ProviderViewModel(
         val s = _state.value
         if (s.submitting || !s.draft.outcomeUnknown) return
         cancelAttachmentWork()
-        if (s.editing) closeEditing() else _state.update { it.copy(draft = SpaceDraft(), previewTokens = emptyMap()) }
-        _state.update { it.copy(stack = it.stack.filterNot { screen -> screen is ProviderScreen.Register }, draftError = null) }
+        cancelGeocoding()
+        if (s.editing) closeEditing() else _state.update {
+            it.copy(draft = SpaceDraft(), previewTokens = emptyMap(), lastGeocodedAddress = null, manualCoordinatesOpen = false)
+        }
+        _state.update { it.copy(stack = it.stack.filterNot { screen -> screen is ProviderScreen.Register }, draftError = null, geocodeError = null) }
         load()
     }
 
@@ -1409,17 +1468,120 @@ class ProviderViewModel(
         _state.update { it.copy(attachmentBusy = false) }
     }
 
+    private fun cancelGeocoding() {
+        geocodeTicket++
+        geocodeJob?.cancel()
+        _state.update { it.copy(geocoding = false) }
+    }
+
+    fun toggleManualCoordinates() {
+        val s = _state.value
+        if (!active || s.submitting || s.geocoding || s.screen !is ProviderScreen.Register) return
+        _state.update { it.copy(manualCoordinatesOpen = !it.manualCoordinatesOpen, draftError = null) }
+    }
+
+    fun geocodeAddress(advanceOnSuccess: Boolean = false) {
+        val s = _state.value
+        val step = (s.screen as? ProviderScreen.Register)?.step ?: return
+        if (!active || s.submitting || s.geocoding || step != 0) return
+        val trimmedAddress = s.draft.address.trim()
+        if (trimmedAddress.isEmpty()) {
+            _state.update { it.copy(geocodeError = "도로명 주소를 먼저 입력해 주세요", draftError = null) }
+            return
+        }
+        if (trimmedAddress.length > MAX_SPACE_ADDRESS) {
+            _state.update { it.copy(geocodeError = "도로명 주소는 ${MAX_SPACE_ADDRESS}자까지 쓸 수 있어요", draftError = null) }
+            return
+        }
+        geocodeJob?.cancel()
+        val ticket = ++geocodeTicket
+        _state.update { it.copy(geocoding = true, geocodeError = null, draftError = null) }
+        geocodeJob = viewModelScope.launch {
+            val result = try {
+                geocoder.geocode(trimmedAddress)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                GeocodeResult.Failed
+            }
+            if (!active || ticket != geocodeTicket) return@launch
+            val current = _state.value
+            val currentScreen = current.screen as? ProviderScreen.Register
+            if (currentScreen?.step != 0 || current.draft.address.trim() != trimmedAddress) {
+                _state.update { it.copy(geocoding = false) }
+                return@launch
+            }
+            when (result) {
+                is GeocodeResult.Found -> {
+                    val latText = coordinateText(result.coordinate.latitude)
+                    val lngText = coordinateText(result.coordinate.longitude)
+                    val nextDraft = current.draft.copy(latitude = latText, longitude = lngText)
+                    val stepError = if (advanceOnSuccess) nextDraft.stepError(0) else null
+                    _state.update {
+                        it.copy(
+                            draft = nextDraft,
+                            geocoding = false,
+                            geocodeError = null,
+                            lastGeocodedAddress = trimmedAddress,
+                            draftError = stepError,
+                            stack = if (advanceOnSuccess && stepError == null) {
+                                it.stack.dropLast(1) + ProviderScreen.Register(1)
+                            } else {
+                                it.stack
+                            },
+                        )
+                    }
+                }
+                GeocodeResult.NotFound -> _state.update {
+                    it.copy(
+                        geocoding = false,
+                        manualCoordinatesOpen = true,
+                        geocodeError = "입력한 주소의 좌표를 찾지 못했어요. 주소를 확인하거나 아래에서 좌표를 직접 입력해 주세요.",
+                    )
+                }
+                GeocodeResult.Unavailable -> _state.update {
+                    it.copy(
+                        geocoding = false,
+                        manualCoordinatesOpen = true,
+                        geocodeError = "이 기기에서는 주소 자동 변환을 사용할 수 없어요. 아래에서 좌표를 직접 입력해 주세요.",
+                    )
+                }
+                GeocodeResult.Failed -> _state.update {
+                    it.copy(
+                        geocoding = false,
+                        manualCoordinatesOpen = true,
+                        geocodeError = "주소를 좌표로 변환하지 못했어요. 잠시 후 다시 시도하거나 아래에서 좌표를 직접 입력해 주세요.",
+                    )
+                }
+            }
+        }
+    }
+
     fun goToStep(step: Int) {
-        if (_state.value.screen is ProviderScreen.Register && !_state.value.submitting) replaceTop(ProviderScreen.Register(step.coerceIn(0, LAST_STEP)))
+        if (_state.value.screen is ProviderScreen.Register && !_state.value.submitting) {
+            cancelGeocoding()
+            replaceTop(ProviderScreen.Register(step.coerceIn(0, LAST_STEP)))
+        }
     }
 
     fun nextStep() {
         val s = _state.value
         val step = (s.screen as? ProviderScreen.Register)?.step ?: return
         // Steps 0-2 never read attachments, so a background file check must not block them.
-        if (s.submitting || (s.attachmentBusy && step >= ATTACHMENT_STEP)) return
+        if (s.submitting || (step == 0 && s.geocoding) || (s.attachmentBusy && step >= ATTACHMENT_STEP)) return
         // Restore and editDraft keep the draft bounded; never advance or submit if that invariant were broken.
         if (s.draft.bounded() != s.draft) return _state.update { it.copy(draftError = "한 칸에 ${MAX_TEXT}자까지 입력할 수 있어요") }
+        if (step == 0) {
+            s.draft.nonCoordinateStep0Error()?.let { error ->
+                return _state.update { it.copy(draftError = error) }
+            }
+            val hasCoords = coordinateOf(s.draft.latitude, MAX_LATITUDE) != null &&
+                coordinateOf(s.draft.longitude, MAX_LONGITUDE) != null
+            if (!hasCoords && !s.manualCoordinatesOpen) {
+                geocodeAddress(advanceOnSuccess = true)
+                return
+            }
+        }
         val error = s.draft.stepError(step)
         if (error != null) return _state.update { it.copy(draftError = error) }
         if (step < LAST_STEP) return replaceTop(ProviderScreen.Register(step + 1))
@@ -1506,6 +1668,7 @@ class ProviderViewModel(
         val s = _state.value
         if (s.submitting) return
         cancelAttachmentWork()
+        cancelGeocoding()
         val toast = when {
             !repo.serverBacked -> "서버에 저장하지 않은 로컬 모의 내용이에요"
             s.draft.outcomeUnknown -> "요청 결과를 확인하지 못했어요. 내 공간에서 등록·첨부 내역을 확인해 주세요"
@@ -1513,7 +1676,7 @@ class ProviderViewModel(
             else -> "작성 내용은 서버에 저장하지 않았어요. 나중에 다시 입력해야 할 수 있어요"
         }
         if (s.editing) closeEditing()
-        _state.update { it.copy(stack = it.stack.filterNot { screen -> screen is ProviderScreen.Register }, draftError = null, toast = toast) }
+        _state.update { it.copy(stack = it.stack.filterNot { screen -> screen is ProviderScreen.Register }, draftError = null, geocodeError = null, toast = toast) }
     }
 
     fun toastShown() = _state.update { it.copy(toast = null) }

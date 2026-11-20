@@ -45,8 +45,31 @@ internal fun describeProviderChoice(code: String?, state: ProviderChoiceState): 
     else -> state.choice(code)?.label ?: "목록에 없는 항목 ($code)"
 }
 
+internal fun describeBuildingUse(
+    code: String?,
+    buildingUseEtc: String,
+    state: ProviderChoiceState,
+): String {
+    val base = describeProviderChoice(code, state)
+    val custom = buildingUseEtc.trim()
+    return if (code == BUILDING_USE_ETC && custom.isNotEmpty()) {
+        if (state.forDisplay() is ProviderChoiceState.Content && state.choice(code) != null) {
+            "$base ($custom)"
+        } else {
+            "기타 ($custom)"
+        }
+    } else {
+        base
+    }
+}
+
 internal fun SpaceDraft.withBuildingUse(code: String?, state: ProviderChoiceState): SpaceDraft =
-    if (code == null || state.choice(code) != null) copy(buildingUseCode = code) else this
+    if (code == null || state.choice(code) != null) {
+        copy(
+            buildingUseCode = code,
+            buildingUseEtc = if (code == BUILDING_USE_ETC) buildingUseEtc else "",
+        )
+    } else this
 
 internal fun SpaceDraft.withFacility(code: String, selected: Boolean, state: ProviderChoiceState): SpaceDraft = when {
     !selected -> copy(facilityCodes = facilityCodes - code) // Clear remains possible after failure/stale restore.

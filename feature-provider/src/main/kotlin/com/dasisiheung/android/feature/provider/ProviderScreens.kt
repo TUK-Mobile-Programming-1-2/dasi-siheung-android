@@ -701,23 +701,115 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                 0 -> {
                     Text("공간의 기본 정보를\n알려 주세요", style = DsType.display, color = c.text)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Field("공간명 (최대 ${MAX_SPACE_TITLE}자)", d.name, c) { v -> vm.editDraft { it.copy(name = v.take(MAX_SPACE_TITLE)) } }
+                        Field("공간명 (최대 ${MAX_SPACE_TITLE}자)", d.name, c, enabled = !state.submitting) { v -> vm.editDraft { it.copy(name = v.take(MAX_SPACE_TITLE)) } }
                         Text("${d.name.length} / $MAX_SPACE_TITLE", style = DsType.caption, color = c.textSub, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                     }
-                    Field("공간 소개 (최대 $MAX_SPACE_DESCRIPTION 자)", d.description, c) { v -> vm.editDraft { it.copy(description = v) } }
-                    Field("건물 이름 (선택)", d.buildingName, c) { v -> vm.editDraft { it.copy(buildingName = v) } }
-                    Field("호실 (선택)", d.unitNumber, c) { v -> vm.editDraft { it.copy(unitNumber = v) } }
-                    Field("도로명 주소", d.address, c) { v -> vm.editDraft { it.copy(address = v) } }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, decimal = true, unit = NumberUnitTransformation("㎡")) { v -> vm.editDraft { it.copy(area = v.filter { ch -> ch.isDigit() || ch == '.' }) } }
-                        Field("최대 수용 인원 (선택)", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명")) { v -> vm.editDraft { it.copy(capacity = v) } }
+                    Field("공간 소개 (최대 $MAX_SPACE_DESCRIPTION 자)", d.description, c, enabled = !state.submitting) { v -> vm.editDraft { it.copy(description = v) } }
+                    Field("건물 이름 (선택)", d.buildingName, c, enabled = !state.submitting) { v -> vm.editDraft { it.copy(buildingName = v) } }
+                    Field("호실 (선택)", d.unitNumber, c, enabled = !state.submitting) { v -> vm.editDraft { it.copy(unitNumber = v) } }
+                    Field("도로명 주소", d.address, c, enabled = !state.submitting) { v -> vm.editDraft { it.copy(address = v) } }
+                    val hasCoords = coordinateOf(d.latitude, MAX_LATITUDE) != null &&
+                        coordinateOf(d.longitude, MAX_LONGITUDE) != null
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("공간 위치 좌표", style = LabelBold, color = c.text)
+                        when {
+                            state.geocoding -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            ) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = c.point, strokeWidth = 2.dp)
+                                Text("주소로 위치 좌표를 찾고 있어요...", style = DsType.caption, color = c.textSub)
+                            }
+                            state.geocodeError != null -> Text(
+                                state.geocodeError,
+                                style = DsType.captionMedium,
+                                color = c.danger,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            hasCoords -> Text(
+                                "위치 좌표 확인됨 (${d.latitude}, ${d.longitude})",
+                                style = DsType.captionMedium,
+                                color = c.success,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            else -> Text(
+                                "도로명 주소를 입력하고 좌표를 찾거나, 다음을 누르면 자동으로 위치를 확인해요.",
+                                style = DsType.caption,
+                                color = c.textSub,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Btn(
+                                text = when {
+                                    state.geocoding -> "좌표 찾는 중..."
+                                    hasCoords -> "위치 좌표 다시 찾기"
+                                    else -> "주소로 위치 좌표 찾기"
+                                },
+                                bg = c.surfaceRaised,
+                                fg = c.text,
+                                modifier = Modifier.weight(1f),
+                                border = c.line,
+                                enabled = !state.submitting && !state.geocoding && d.address.isNotBlank(),
+                                onClick = { vm.geocodeAddress() },
+                            )
+                            val manualToggleLabel = when {
+                                state.manualCoordinatesOpen -> "직접 입력 접기"
+                                hasCoords -> "좌표 직접 수정"
+                                else -> "좌표 직접 입력"
+                            }
+                            val manualToggleEnabled = !state.submitting && !state.geocoding
+                            Box(
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = manualToggleEnabled, role = Role.Button) { vm.toggleManualCoordinates() }
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(manualToggleLabel, style = CaptionBold, color = if (manualToggleEnabled) c.pointText else c.textSub)
+                            }
+                        }
+                        if (state.manualCoordinatesOpen) {
+                            Field("위도 (예: 37.3517)", d.latitude, c, decimal = true, enabled = !state.submitting) { v ->
+                                vm.editDraft { it.copy(latitude = v) }
+                            }
+                            Field("경도 (예: 126.7428)", d.longitude, c, decimal = true, enabled = !state.submitting) { v ->
+                                vm.editDraft { it.copy(longitude = v) }
+                            }
+                        }
                     }
-                    Text("등록할 공간의 위치를 입력해 주세요. 주소로 좌표를 찾는 기능은 아직 제공되지 않아요.", style = DsType.caption, color = c.textSub)
-                    Field("공간 위도 (-90~90)", d.latitude, c, decimal = true) { v -> vm.editDraft { it.copy(latitude = v) } }
-                    Field("공간 경도 (-180~180)", d.longitude, c, decimal = true) { v -> vm.editDraft { it.copy(longitude = v) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Field("전용 면적", d.area, c, Modifier.weight(1f), number = true, decimal = true, unit = NumberUnitTransformation("㎡"), enabled = !state.submitting) { v -> vm.editDraft { it.copy(area = v.filter { ch -> ch.isDigit() || ch == '.' }) } }
+                        Field("최대 수용 인원 (선택)", d.capacity, c, Modifier.weight(1f), number = true, unit = NumberUnitTransformation("명"), enabled = !state.submitting) { v -> vm.editDraft { it.copy(capacity = v) } }
+                    }
                     ProviderChoiceField("건축물 용도 (필수)", setOfNotNull(d.buildingUseCode), false, buildingUses, c, !state.submitting,
                         onChecked = { code, selected -> vm.selectBuildingUse(code.takeIf { selected }, buildingUses.state) },
                         onClear = { vm.selectBuildingUse(null, buildingUses.state) })
+                    if (d.buildingUseCode == BUILDING_USE_ETC) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DsTextField(
+                                label = "기타 건축물 용도 직접 입력 (필수)",
+                                value = d.buildingUseEtc,
+                                onValueChange = { v -> vm.editDraft { it.copy(buildingUseEtc = v) } },
+                                placeholder = "예: 공방, 스튜디오, 소규모 갤러리",
+                                enabled = !state.submitting,
+                            )
+                            Text(
+                                "${d.buildingUseEtc.length} / $MAX_BUILDING_USE_ETC",
+                                style = DsType.caption,
+                                color = c.textSub,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                     Note(R.drawable.provider_ic_info, "증빙 서류는 4단계에서 선택해요", "등기사항증명서나 임대차계약서 중 하나가 필요해요.", c)
                 }
                 1 -> {
@@ -763,7 +855,8 @@ private fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, vm: P
                     Headline("제출 내용을\n확인해 주세요", "검수를 통과하면 탐색 목록과 지도에 공개돼요.", c)
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Summary("공간 기본 정보", "${d.name} · ${d.area}㎡", c)
-                        Summary("건축물 용도", describeProviderChoice(d.buildingUseCode, buildingUses.state), c)
+                        Summary("위치", listOf(d.address, d.buildingName, d.unitNumber).filter { it.isNotBlank() }.joinToString(" "), c)
+                        Summary("건축물 용도", describeBuildingUse(d.buildingUseCode, d.buildingUseEtc, buildingUses.state), c)
                         Summary("보유 시설 (선택)", d.facilityCodes.takeIf { it.isNotEmpty() }
                             ?.joinToString(" · ") { describeProviderChoice(it, facilities.state) } ?: "선택 안 함", c)
                         Summary("최대 수용 인원", d.capacity.ifEmpty { null }?.let { "${countText(it)}명" } ?: "제한 없음", c)
@@ -828,8 +921,13 @@ private fun RegisterActions(state: ProviderUiState, step: Int, c: DsColors, vm: 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.draftError?.let { Text(it, style = DsType.captionMedium, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         val last = step == ProviderViewModel.LAST_STEP
-        DsPrimaryButton(if (last) { if (state.serverBacked) "저장하고 첨부 업로드" else "검수 요청 (로컬 모의)" } else "다음", vm::nextStep,
-            enabled = !(state.attachmentBusy && step >= ProviderViewModel.ATTACHMENT_STEP) && !(last && state.draft.outcomeUnknown), loading = state.submitting)
+        val geocodingOnStep0 = step == 0 && state.geocoding
+        DsPrimaryButton(
+            if (last) { if (state.serverBacked) "저장하고 첨부 업로드" else "검수 요청 (로컬 모의)" } else "다음",
+            vm::nextStep,
+            enabled = !state.submitting && !geocodingOnStep0 && !(state.attachmentBusy && step >= ProviderViewModel.ATTACHMENT_STEP) && !(last && state.draft.outcomeUnknown),
+            loading = state.submitting || geocodingOnStep0,
+        )
         val (ghost, action) = when {
             step == 0 -> (if (state.editing) "수정 그만두기" else "작성 중 나가기") to { vm.saveDraftAndExit() }
             last -> "첨부 자료 수정" to { vm.goToStep(3) }
@@ -900,9 +998,10 @@ private fun Summary(label: String, value: String, c: DsColors) = Column(vertical
 @Composable
 private fun Field(
     label: String, value: String, c: DsColors, modifier: Modifier = Modifier, number: Boolean = false, decimal: Boolean = false,
-    unit: VisualTransformation = VisualTransformation.None, @DrawableRes trailing: Int? = null, onChange: (String) -> Unit,
+    unit: VisualTransformation = VisualTransformation.None, @DrawableRes trailing: Int? = null, enabled: Boolean = true, onChange: (String) -> Unit,
 ) = DsTextField(
     label, value, onChange, modifier,
+    enabled = enabled,
     keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Text),
     visualTransformation = unit,
     trailing = trailing?.let { { Box(Modifier.padding(end = 8.dp)) { Icon(it, 20) } } },

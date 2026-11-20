@@ -116,6 +116,7 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
                     DetailField("검수·공개 상태", detail.status?.label ?: "상태 확인 필요", c)
                     detail.reviewComment?.takeIf { it.isNotBlank() }?.let { DetailField("검수 안내", it, c) }
                     DetailField("주소", listOf(d.address, d.buildingName, d.unitNumber).filter { it.isNotBlank() }.joinToString(" "), c)
+                    DetailField("건축물 용도", describeBuildingUse(d.buildingUseCode, d.buildingUseEtc, state.choiceState(state.options?.buildingUses)), c)
                     DetailField("면적 · 수용 인원", "${d.area}㎡ · ${d.capacity.takeIf { it.isNotBlank() }?.let { "최대 ${it}명" } ?: "인원 제한 없음"}", c)
                     DetailField("공간 소개", d.description, c)
                     DetailField("기본 요금", "${d.pricePerDay.toIntOrNull()?.let { NumberFormat.getInstance(Locale.KOREA).format(it) } ?: "-"}원 / 일 · ${if (d.negotiable) "가격 협의 가능" else "정가로만 신청"}", c)

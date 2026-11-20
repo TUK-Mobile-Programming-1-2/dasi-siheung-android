@@ -131,6 +131,7 @@ data class SpaceDetailDto(
     val longitude: Double = 0.0,
     val areaSqm: Double = 0.0,
     val buildingUse: String? = null,
+    val buildingUseEtc: String? = null,
     val commercialTheme: String? = null,
     val dailyPrice: Int = 0,
     val facilities: List<String> = emptyList(),

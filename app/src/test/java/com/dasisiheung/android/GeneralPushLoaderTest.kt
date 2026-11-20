@@ -53,4 +53,28 @@ class GeneralPushLoaderTest {
         lookup = { throw CancellationException() }
         try { loader.load("INQUIRY_ANSWERED", null, "12"); fail("expected cancellation") } catch (_: CancellationException) { }
     }
+
+    @Test fun applicationOfferPushAuthorizesCreatorAndProviderAndDropsUnauthorizedIds() = runBlocking {
+        val fakeApps = FakeApplicationRepository()
+        val sampleApp = fakeApps.myApplications().first()
+        val apps = object : com.dasisiheung.android.core.data.explore.ApplicationRepository by fakeApps {
+            override suspend fun application(id: String) = if (id == "42") sampleApp.copy(id = "42") else null
+        }
+        val fakeProvider = FakeProviderRepository(0)
+        val sampleReq = fakeProvider.requests().first()
+        val providerRepo = object : com.dasisiheung.android.feature.provider.ProviderRepository by fakeProvider {
+            override suspend fun request(id: String) = if (id == "42") sampleReq.copy(id = "42") else throw NoSuchElementException()
+        }
+        val offerLoader = GeneralPushLoader(session, support, apps, ProviderRepositories { providerRepo })
+
+        val creatorLoaded = offerLoader.load("APPLICATION_OFFER", "42", null)!!
+        assertEquals("42", creatorLoaded.applicationId)
+        assertNull(offerLoader.load("APPLICATION_OFFER", "99", null))
+        assertNull(offerLoader.load("APPLICATION_OFFER", "../42", null))
+
+        session.snapshot.value = SessionSnapshot(AccountRole.PROVIDER, 2)
+        val providerLoaded = offerLoader.load("APPLICATION_OFFER", "42", null)!!
+        assertEquals("42", providerLoaded.applicationId)
+        assertNull(offerLoader.load("APPLICATION_OFFER", "99", null))
+    }
 }
