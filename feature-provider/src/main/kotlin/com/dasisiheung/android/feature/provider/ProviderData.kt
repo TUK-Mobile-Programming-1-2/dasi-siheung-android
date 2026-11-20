@@ -196,6 +196,10 @@ const val MAX_SPACE_RULES = 2000
 const val MAX_SPACE_ADDRESS = 200
 const val MAX_BUILDING_NAME = 60
 const val MAX_UNIT_NUMBER = 30
+const val BUILDING_USE_ETC = "ETC"
+const val MAX_BUILDING_USE_ETC = 50
+private const val BUILDING_USE_ETC_PREFIX = "[건축물 용도(기타): "
+private const val BUILDING_USE_ETC_SUFFIX = "]"
 const val MAX_DAILY_PRICE = 10_000_000
 const val MAX_AVAILABLE_DATES = 366
 /** Backend #48 SpaceRequest/EquipmentItem bounds. */
@@ -220,6 +224,53 @@ internal fun coordinateText(value: Double): String = java.math.BigDecimal(value.
 const val MAX_LATITUDE = 90.0
 const val MAX_LONGITUDE = 180.0
 
+/**
+ * Normalizes custom "기타" building use text to a single trimmed line when [buildingUseCode] is [BUILDING_USE_ETC],
+ * or `null` otherwise (so non-ETC writes omit `buildingUseEtc`).
+ */
+internal fun normalizedBuildingUseEtc(
+    buildingUseCode: String?,
+    buildingUseEtc: String?,
+): String? {
+    if (buildingUseCode != BUILDING_USE_ETC) return null
+    return buildingUseEtc?.replace('\r', ' ')?.replace('\n', ' ')?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * Normalizes and prepends custom "기타" building use text to [description] when [buildingUseCode] is [BUILDING_USE_ETC]
+ * as a backward-compatible fallback alongside the dedicated `buildingUseEtc` request field (backend #69).
+ */
+internal fun formatDescriptionWithBuildingUseEtc(
+    description: String,
+    buildingUseCode: String?,
+    buildingUseEtc: String,
+): String {
+    val trimmedDesc = description.trim()
+    val custom = normalizedBuildingUseEtc(buildingUseCode, buildingUseEtc) ?: return trimmedDesc
+    return "$BUILDING_USE_ETC_PREFIX$custom$BUILDING_USE_ETC_SUFFIX\n$trimmedDesc"
+}
+
+/**
+ * Inverse of [formatDescriptionWithBuildingUseEtc]: extracts `(buildingUseEtc, cleanDescription)`
+ * when reading a space with `buildingUse == ETC`, or `"" to rawDescription` otherwise.
+ */
+internal fun extractBuildingUseEtc(
+    buildingUseCode: String?,
+    rawDescription: String,
+): Pair<String, String> {
+    if (buildingUseCode != BUILDING_USE_ETC || !rawDescription.startsWith(BUILDING_USE_ETC_PREFIX)) {
+        return "" to rawDescription
+    }
+    val lineEnd = rawDescription.indexOf('\n').let { if (it < 0) rawDescription.length else it }
+    if (lineEnd <= BUILDING_USE_ETC_PREFIX.length || rawDescription[lineEnd - 1] != ']') {
+        return "" to rawDescription
+    }
+    val custom = rawDescription.substring(BUILDING_USE_ETC_PREFIX.length, lineEnd - 1).trim()
+    if (custom.isEmpty() || custom.length > MAX_BUILDING_USE_ETC) return "" to rawDescription
+    val bodyStart = if (lineEnd < rawDescription.length && rawDescription[lineEnd] == '\n') lineEnd + 1 else lineEnd
+    return custom to rawDescription.substring(bodyStart)
+}
+
 /** Server ProofType, one-to-one. The spec's options have a proofTypes group, but this branch's shared Options DTO does not decode it yet. */
 enum class ProofType(val serverCode: String, val label: String) {
     RegistryCertificate("REGISTRY_CERTIFICATE", "등기사항증명서"),
@@ -237,7 +288,7 @@ enum class ProofType(val serverCode: String, val label: String) {
 
 /**
  * Saved-state metadata only: no photo or proof link, and file content stays with its document provider.
- * [capacity] blank means no limit; [equipment] keeps the provider's order. Region is judged by the server from the coordinates. [latitude]/[longitude] are what the provider states: the server has no geocoding API.
+ * [capacity] blank means no limit; [equipment] keeps the provider's order. Region is judged by the server from the coordinates. [latitude]/[longitude] are resolved from the address via device geocoding or typed as a fallback.
  * [spaceId] is known once the server holds this space: a retry then only sends what is still missing.
  */
 data class SpaceDraft(
@@ -266,6 +317,8 @@ data class SpaceDraft(
     val availableDates: List<String> = emptyList(),
     /** Persisted before a non-idempotent write; an interrupted result must never be replayed on restore. */
     val outcomeUnknown: Boolean = false,
+    /** Custom building use description when [buildingUseCode] is [BUILDING_USE_ETC]. */
+    val buildingUseEtc: String = "",
 ) : java.io.Serializable {
     // Address and name are personal text; print only whether a step's data exists.
     override fun toString() = "SpaceDraft(proof=${proof != null}, photos=${photos.size})"
@@ -276,7 +329,13 @@ data class SpaceDraft(
     )
 
     /** The fields PUT carries: an edit compares these to know what actually changed. */
-    internal fun serverFields() = copy(proof = null, photos = emptyList(), proofTypeCode = null, outcomeUnknown = false)
+    internal fun serverFields() = copy(
+        proof = null,
+        photos = emptyList(),
+        proofTypeCode = null,
+        outcomeUnknown = false,
+        buildingUseEtc = if (buildingUseCode == BUILDING_USE_ETC) buildingUseEtc else "",
+    )
 }
 
 /** The server's duplicate rule: names compared stripped and case-insensitively. */
@@ -297,23 +356,33 @@ private fun SpaceDraft.equipmentError(): String? {
     return keys.firstOrNull { k -> keys.count { it == k } > 1 }?.let { "같은 이름의 비품이 있어요. 수량으로 합쳐 주세요" }
 }
 
+/** Validation for Step 0 fields excluding coordinates, allowing auto-geocoding before checking lat/lng. */
+internal fun SpaceDraft.nonCoordinateStep0Error(): String? = when {
+    name.isBlank() -> "공간명을 입력해 주세요"
+    name.length > MAX_SPACE_TITLE -> "공간명은 ${MAX_SPACE_TITLE}자까지 쓸 수 있어요"
+    description.isBlank() -> "공간 소개를 입력해 주세요"
+    description.length > MAX_SPACE_DESCRIPTION -> "공간 소개는 ${MAX_SPACE_DESCRIPTION}자까지 쓸 수 있어요"
+    address.isBlank() -> "도로명 주소를 입력해 주세요"
+    address.length > MAX_SPACE_ADDRESS -> "도로명 주소는 ${MAX_SPACE_ADDRESS}자까지 쓸 수 있어요"
+    buildingName.length > MAX_BUILDING_NAME -> "건물 이름은 ${MAX_BUILDING_NAME}자까지 쓸 수 있어요"
+    unitNumber.length > MAX_UNIT_NUMBER -> "호실은 ${MAX_UNIT_NUMBER}자까지 쓸 수 있어요"
+    area.isBlank() -> "전용 면적을 숫자로 입력해 주세요"
+    !AREA_SQM.matches(area) || area.toBigDecimal() < java.math.BigDecimal.ONE -> "전용 면적은 1~999,999.99㎡, 소수 둘째 자리까지 입력할 수 있어요"
+    capacity.isNotEmpty() && capacity.toIntOrNull()?.takeIf { it in 1..MAX_CAPACITY } == null -> "최대 수용 인원은 1~${MAX_CAPACITY}명으로 입력하거나 비워 두세요"
+    buildingUseCode == null -> "건축물 용도를 선택해 주세요"
+    buildingUseCode == BUILDING_USE_ETC && buildingUseEtc.isBlank() -> "기타 건축물 용도를 직접 입력해 주세요"
+    buildingUseCode == BUILDING_USE_ETC && buildingUseEtc.trim().length > MAX_BUILDING_USE_ETC ->
+        "기타 건축물 용도는 ${MAX_BUILDING_USE_ETC}자까지 쓸 수 있어요"
+    buildingUseCode == BUILDING_USE_ETC && formatDescriptionWithBuildingUseEtc(description, buildingUseCode, buildingUseEtc).length > MAX_SPACE_DESCRIPTION ->
+        "공간 소개와 기타 건축물 용도를 합쳐 ${MAX_SPACE_DESCRIPTION}자까지 쓸 수 있어요"
+    else -> null
+}
+
 /** Per-step validation error, or null when the step can advance. Steps: 0 기본 정보 · 1 시설·활동·비품 · 2 일정·요금 · 3 증빙 · 4 제출. */
 fun SpaceDraft.stepError(step: Int): String? = when (step) {
-    0 -> when {
-        name.isBlank() -> "공간명을 입력해 주세요"
-        name.length > MAX_SPACE_TITLE -> "공간명은 ${MAX_SPACE_TITLE}자까지 쓸 수 있어요"
-        description.isBlank() -> "공간 소개를 입력해 주세요"
-        description.length > MAX_SPACE_DESCRIPTION -> "공간 소개는 ${MAX_SPACE_DESCRIPTION}자까지 쓸 수 있어요"
-        address.isBlank() -> "도로명 주소를 입력해 주세요"
-        address.length > MAX_SPACE_ADDRESS -> "도로명 주소는 ${MAX_SPACE_ADDRESS}자까지 쓸 수 있어요"
-        buildingName.length > MAX_BUILDING_NAME -> "건물 이름은 ${MAX_BUILDING_NAME}자까지 쓸 수 있어요"
-        unitNumber.length > MAX_UNIT_NUMBER -> "호실은 ${MAX_UNIT_NUMBER}자까지 쓸 수 있어요"
+    0 -> nonCoordinateStep0Error() ?: when {
         coordinateOf(latitude, MAX_LATITUDE) == null -> "위도를 -90~90 사이의 숫자로 입력해 주세요"
         coordinateOf(longitude, MAX_LONGITUDE) == null -> "경도를 -180~180 사이의 숫자로 입력해 주세요"
-        area.isBlank() -> "전용 면적을 숫자로 입력해 주세요"
-        !AREA_SQM.matches(area) || area.toBigDecimal() < java.math.BigDecimal.ONE -> "전용 면적은 1~999,999.99㎡, 소수 둘째 자리까지 입력할 수 있어요"
-        capacity.isNotEmpty() && capacity.toIntOrNull()?.takeIf { it in 1..MAX_CAPACITY } == null -> "최대 수용 인원은 1~${MAX_CAPACITY}명으로 입력하거나 비워 두세요"
-        buildingUseCode == null -> "건축물 용도를 선택해 주세요"
         else -> null
     }
     1 -> if (activityCodes.isEmpty()) "허용 활동을 한 개 이상 선택해 주세요" else equipmentError()

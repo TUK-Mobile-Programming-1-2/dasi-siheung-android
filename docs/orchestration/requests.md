@@ -80,6 +80,12 @@ Owner: user session. Live spec (`/v3/api-docs`, 80 paths) still has only `POST /
 The creator application detail now shows `offers` + `negotiationStatus`, accept, and counter-offer. For the push on a provider counter-offer the app opens the application when the FCM `data` carries `applicationId` (notification tap or foreground). Please confirm the backend sends `data.applicationId` (and `type`, e.g. `APPLICATION_OFFER`) on that push; otherwise the tap only opens the app.
 
 
+### 2026-11-19 — #91 deployed contract follow-up
+
+Production ping returned HTTP 200 and OpenAPI published only the offer and accept actions for price negotiation. The published notification endpoints cover settings and push-token registration. The Android inbox has no remote items source. For #91 acceptance, confirm offer-triggered delivery to the creator via an FCM data-only payload with the application ID, publish the inbox contract, and define the reject action and resulting negotiation state. Provide a demo application and two authorized demo accounts for the provider-to-creator verification.
+
+Backend tracking: [dasi-siheung-backend #68](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend/issues/68). Backend main `14c7b6d` saves offers and returns the application response; the push listeners cover chat messages, application submissions and inquiry answers. Android routes data containing a conversation ID through chat first, so the application notification should carry its application ID and type separately from any chat event. The four focused Android test suites passed 45 tests against the same source tree as main `85a8633`. Offer-triggered delivery, inbox and rejection remain pending backend implementation and live validation.
+
 ## 2026-11-16 — Delayed chat push account isolation (Sol F1, P1)
 
 Owner: common coordinator proposal; affected data-only push code was inherited from Kim Yeji commit 1980325 and is not modified here. Static review of `app/src/main/java/com/dasisiheung/android/DasiMessagingService.kt:89-98` found that a cached thread skips conversation authorization, and failed conversation/message reads still fall back to push sender/content when publishing. A delayed account A push after logout or sign-in as B can therefore publish A text without current-account access. This is a code-path finding, not a device reproduction or backend authorization bypass.
@@ -95,3 +101,20 @@ The user subsequently requested a single GPT to handle the work. After guarded-s
 ## 2026-11-16 — Data-only FCM for account-specific notifications
 
 For chat, application and inquiry notifications, please deliver data-only messages with a type and the existing entity ID, without a notification title/body block. Android can then check the current signed-in account and authorize the referenced entity before presenting a neutral notification. Background notification blocks may be rendered by the operating system without invoking the Android service, so client-side checks alone cannot protect those payloads after an account switch. The client does not assume a new field or endpoint. Local proposal only; no backend or external message was changed.
+
+## 2026-11-20 — 공간 등록 건축물 용도 '기타(ETC)' 직접 입력 전용 필드 요청 (Issue #112)
+
+Owner: common session (Option C implementation for Android Issue #112).
+
+현재 체크인된 OpenAPI 명세(`SpaceRequest`, `ProviderSpaceResponse`, `SpaceDetailResponse`)에는 `buildingUse`가 `"ETC"`일 때 공급자가 직접 입력한 건축물 용도를 저장할 전용 필드가 없습니다.
+임시로 Android 클라이언트는 `SpaceDraft.buildingUseEtc`(최대 50자)를 받아 등록/수정 시 `description` 앞에 `[건축물 용도(기타): <직접입력>]\n` 형태로 정규화해 포함하고, 상세 조회 시 해당 접두사를 파싱해 복원하고 있습니다.
+
+향후 `description` 문자열 우회를 제거할 수 있도록 백엔드에 다음 계약 추가를 제안합니다:
+1. 요청(`POST /api/v1/provider/spaces`, `PUT /api/v1/provider/spaces/{spaceId}`의 `SpaceRequest`):
+   - `buildingUseEtc: String?` (선택, 최대 50자; `buildingUse == "ETC"`일 때 필수/공백 불가, 그 외 용도에서는 null 또는 무시).
+2. 응답(`ProviderSpaceResponse`, `SpaceDetailResponse` 등 공간 상세/공개 조회 DTO):
+   - `buildingUseEtc: String?` 반환.
+3. 백엔드 반영 후 Android는 `description` 접두사 우회를 제거할 수 있으며, 우선 즉시 호환되도록 Android `common`은 요청(`SpaceWriteRequest`)·응답(`ProviderSpaceResponse`, `SpaceDetailResponse`, `SpaceDetailDto`)·`fieldErrors` 라벨에 `buildingUseEtc: String?`를 함께 지원하고 조회 시 서버 `buildingUseEtc`를 우선 사용합니다(배포 전 서버 호환을 위해 `description` 접두사 병행 유지).
+
+Backend tracking (opened with explicit user approval): [dasi-siheung-backend #69](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend/issues/69). No backend repository files or OpenAPI artifacts were modified.
+

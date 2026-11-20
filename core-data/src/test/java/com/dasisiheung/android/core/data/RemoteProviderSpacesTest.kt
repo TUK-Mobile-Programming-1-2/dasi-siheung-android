@@ -85,6 +85,7 @@ class RemoteProviderSpacesTest {
             assertNull(detail.buildingName); assertNull(detail.commercialTheme)
             assertEquals("33.060", detail.areaSqm) // trailing zero survives: no Double round trip
             assertEquals("FUTURE_USE", detail.buildingUse)
+            assertNull(detail.buildingUseEtc)
             assertEquals(listOf("WIFI", "FUTURE_FACILITY"), detail.facilities); assertEquals(listOf("FUTURE_ACTIVITY"), detail.activityTypes)
             assertEquals(listOf("2026-11-01", "2026-11-02"), detail.availableDates)
             assertEquals(5_000_000_000L, detail.photos.single().id)

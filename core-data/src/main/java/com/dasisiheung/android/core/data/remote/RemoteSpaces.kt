@@ -67,7 +67,7 @@ data class SpaceDetailResponse(
     val address: String? = null, val buildingName: String? = null, val unitNumber: String? = null, val latitude: Double? = null, val longitude: Double? = null,
     @Serializable(with = RawNumberSerializer::class) val areaSqm: String? = null,
     @JsonNames("capacity", "maxHeadcount") val maxCapacity: Int? = null,
-    val buildingUse: String? = null, val commercialTheme: String? = null,
+    val buildingUse: String? = null, val buildingUseEtc: String? = null, val commercialTheme: String? = null,
     val dailyPrice: Int? = null, @JsonNames("negotiable") val priceNegotiable: Boolean? = null,
     /** Backend #48: lent items in the provider's order; absent on an older server. */
     val equipment: List<EquipmentItem> = emptyList(),

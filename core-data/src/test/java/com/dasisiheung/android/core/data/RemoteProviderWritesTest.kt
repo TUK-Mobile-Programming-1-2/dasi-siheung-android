@@ -365,4 +365,20 @@ class RemoteProviderWritesTest {
         assertEquals("SpaceWriteRequest(redacted)", writeBody.toString())
         assertFalse(upload("계약서.pdf", "application/pdf", ByteArray(1)).toString().contains("계약서"))
     }
+
+    @Test fun buildingUseEtcIsOmittedWhenNullAndSentAndDecodedWhenPresent() = runBlocking {
+        val withEtc = spaceJson.replace("\"dailyPrice\":0,", "\"buildingUse\":\"ETC\",\"buildingUseEtc\":\"복합 문화 공간\",\"dailyPrice\":0,")
+        server.enqueue(json(201, withEtc))
+        val created = (writes.register(auth, writeBody.copy(buildingUse = "ETC", buildingUseEtc = "복합 문화 공간")) as ApiResult.Success).data!!
+        assertEquals("복합 문화 공간", created.buildingUseEtc)
+        val sentWith = Json.parseToJsonElement(taken().bodyText()).jsonObject
+        assertEquals("ETC", sentWith.getValue("buildingUse").jsonPrimitive.content)
+        assertEquals("복합 문화 공간", sentWith.getValue("buildingUseEtc").jsonPrimitive.content)
+
+        server.enqueue(json(200, spaceJson))
+        val updated = (writes.update(auth, 7, writeBody) as ApiResult.Success).data!!
+        assertNull(updated.buildingUseEtc)
+        val sentWithout = Json.parseToJsonElement(taken().bodyText()).jsonObject
+        assertFalse(sentWithout.containsKey("buildingUseEtc"))
+    }
 }
