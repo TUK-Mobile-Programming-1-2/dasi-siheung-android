@@ -248,7 +248,8 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
                 }
                 Row(
                     Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
-                        .selectableGroup().padding(vertical = 8.dp),
+                        .selectableGroup().padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c,
@@ -308,7 +309,7 @@ private fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMode
 @Composable
 private fun RowScope.Stat(n: Int, label: String, color: Color, c: DsColors, selected: Boolean, onClick: () -> Unit) =
     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (selected) c.pointTint else Color.Transparent)
-        .selectable(selected, role = Role.Tab, onClick = onClick).padding(vertical = 8.dp),
+        .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("$n", style = DsType.title, color = color)
         Text(label, style = DsType.captionMedium, color = c.textSub)
