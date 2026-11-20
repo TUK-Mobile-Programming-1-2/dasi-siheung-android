@@ -27,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -41,17 +43,27 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/**
+ * Opaque light plate behind [R.drawable.app_logo] (transparent PNG with dark charcoal "다시," and navy "시흥").
+ * Preserves pure white in Light mode and uses a soft off-white plate (#F5F6F8) in Dark mode so the dark wordmark
+ * maintains WCAG AAA contrast regardless of OS or in-app theme overrides.
+ */
+internal fun appIconPlateColor(colors: DsColors): Color =
+    if (colors.bg.luminance() < 0.5f) Color(0xFFF5F6F8) else Color(0xFFFFFFFF)
+
 /** v3/AppIcon (775:965). */
 @Composable
 fun DsAppIcon(size: Dp = 56.dp) {
+    val shape = RoundedCornerShape(8.4.dp)
     Image(
         painter = painterResource(R.drawable.app_logo),
         contentDescription = "다시, 시흥",
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(8.4.dp))
-            .border(1.dp, Ds.colors.line, RoundedCornerShape(8.4.dp)),
+            .clip(shape)
+            .background(appIconPlateColor(Ds.colors))
+            .border(1.dp, Ds.colors.line, shape),
     )
 }
 
