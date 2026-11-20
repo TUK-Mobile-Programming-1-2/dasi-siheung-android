@@ -106,6 +106,15 @@ class RemoteProviderRepository(
     override suspend fun acceptOffer(id: String): SpaceRequest =
         decide { remote.applications.acceptOffer(it, id.toLong()) }.checkedOffer(id, Negotiation.Settled, null)
 
+    override suspend fun rejectOffer(id: String, message: String?): SpaceRequest =
+        decide {
+            remote.applications.rejectOffer(
+                it,
+                id.toLong(),
+                com.dasisiheung.android.core.data.ProviderRejectOfferRequest(message?.trim()?.ifEmpty { null }),
+            )
+        }.checkedOffer(id, Negotiation.OfferRejected, null)
+
     override suspend fun counterOffer(id: String, amount: Int, message: String?): SpaceRequest =
         decide { remote.applications.offer(it, id.toLong(), ProviderOfferRequest(amount, message)) }.checkedOffer(id, Negotiation.WaitingForApplicant, amount)
 
@@ -275,6 +284,7 @@ private fun negotiationOf(negotiationStatus: String?) = when (negotiationStatus)
     "NONE", "AGREED" -> Negotiation.Settled
     "WAITING_PROVIDER" -> Negotiation.WaitingForProvider
     "WAITING_APPLICANT" -> Negotiation.WaitingForApplicant
+    "OFFER_REJECTED" -> Negotiation.OfferRejected
     else -> Negotiation.Unknown
 }
 
@@ -298,7 +308,11 @@ private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromS
         listDailyPrice = listDailyPrice,
         createdAt = createdAt,
         decidedAt = decidedAt,
-        offers = offers.map { o -> OfferEntry(o.id.toString(), o.proposerSide, o.proposerName, o.amount, o.message, o.createdAt, o.acceptedAt) },
+        respondingSide = respondingSide,
+        offerableSides = offerableSides.toSet(),
+        offers = offers.map { o ->
+            OfferEntry(o.id.toString(), o.proposerSide, o.proposerName, o.amount, o.message, o.createdAt, o.acceptedAt, o.rejectedAt, o.rejectionMessage)
+        },
     )
 }
 

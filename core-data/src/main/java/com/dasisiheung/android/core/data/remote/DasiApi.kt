@@ -75,6 +75,7 @@ interface DasiApi {
     @POST("api/v1/applications/{id}/cancel") suspend fun cancelApplication(@Path("id") id: Long, @Body body: CancelApplicationRequest): ApiResult<ApplicationDto>
     @POST("api/v1/applications/{id}/offers") suspend fun offer(@Path("id") id: Long, @Body body: PriceOfferRequest): ApiResult<ApplicationDto>
     @POST("api/v1/applications/{id}/offers/accept") suspend fun acceptOffer(@Path("id") id: Long): ApiResult<ApplicationDto>
+    @POST("api/v1/applications/{id}/offers/reject") suspend fun rejectOffer(@Path("id") id: Long, @Body body: RejectOfferRequest = RejectOfferRequest()): ApiResult<ApplicationDto>
     @POST("api/v1/applications/{id}/conversation") suspend fun openApplicationConversation(@Path("id") id: Long): ApiResult<ConversationDto>
     @GET("api/v1/applications/{id}/activity-photos") suspend fun activityPhotos(@Path("id") id: Long): ApiResult<List<ActivityPhotoDto>>
 
@@ -144,6 +145,23 @@ interface DasiApi {
     @Multipart
     @POST("api/v1/reports")
     suspend fun report(@Part parts: List<MultipartBody.Part>): ApiResult<ReportDto>
+
+    // ───── 알림 ─────
+    @GET("api/v1/notifications")
+    suspend fun notifications(
+        @Query("unreadOnly") unreadOnly: Boolean? = null,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 50,
+    ): ApiResult<PageDto<NotificationDto>>
+
+    @GET("api/v1/notifications/unread-count")
+    suspend fun unreadNotificationCount(): ApiResult<UnreadCountDto>
+
+    @POST("api/v1/notifications/{notificationId}/read")
+    suspend fun markNotificationRead(@Path("notificationId") notificationId: Long): ApiResult<NotificationDto>
+
+    @POST("api/v1/notifications/read-all")
+    suspend fun markAllNotificationsRead(): ApiResult<UnreadCountDto>
 
     // ───── 기타 ─────
     @GET("api/v1/system/ping") suspend fun ping(): ApiResult<PingDto>

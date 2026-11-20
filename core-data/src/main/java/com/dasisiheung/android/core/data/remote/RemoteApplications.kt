@@ -42,6 +42,9 @@ class ApplicationRequest(
 )
 @Serializable class CancelApplicationRequest(val reason: String? = null)
 @Serializable class PriceOfferRequest(val amount: Int, val message: String? = null)
+@Serializable data class RejectOfferRequest(val message: String? = null) {
+    override fun toString() = "RejectOfferRequest(hasMessage=${!message.isNullOrBlank()})"
+}
 
 @Serializable data class ApplicationSpaceInfo(val id: Long, val title: String? = null, val region: String? = null, val address: String? = null, val thumbnailUrl: String? = null) {
     override fun toString() = "ApplicationSpaceInfo(id=$id)"
@@ -50,7 +53,17 @@ class ApplicationRequest(
     override fun toString() = "ApplicantInfo(id=$id)"
 }
 @Serializable
-data class PriceOfferResponse(val id: Long, val proposerSide: String? = null, val proposerName: String? = null, val amount: Int? = null, val message: String? = null, val acceptedAt: String? = null, val createdAt: String? = null) {
+data class PriceOfferResponse(
+    val id: Long,
+    val proposerSide: String? = null,
+    val proposerName: String? = null,
+    val amount: Int? = null,
+    val message: String? = null,
+    val acceptedAt: String? = null,
+    val rejectedAt: String? = null,
+    val rejectionMessage: String? = null,
+    val createdAt: String? = null,
+) {
     override fun toString() = "PriceOfferResponse(id=$id, proposerSide=$proposerSide)"
 }
 
@@ -60,7 +73,8 @@ data class ApplicationResponse(
     val id: Long, val status: String? = null, val statusReason: String? = null, val space: ApplicationSpaceInfo? = null, val applicant: ApplicantInfo? = null,
     val activityType: String? = null, val activityTitle: String? = null, val plan: String? = null, val headcount: Int? = null, val startDate: String? = null, val endDate: String? = null,
     val days: Int? = null, val listDailyPrice: Int? = null, val listTotalPrice: Int? = null, val totalPrice: Int? = null, val negotiationStatus: String? = null,
-    val pendingOfferAmount: Int? = null, val offers: List<PriceOfferResponse> = emptyList(), val conversationId: Long? = null,
+    val pendingOfferAmount: Int? = null, val respondingSide: String? = null, val offerableSides: List<String> = emptyList(),
+    val offers: List<PriceOfferResponse> = emptyList(), val conversationId: Long? = null,
     val createdAt: String? = null, val decidedAt: String? = null,
 ) {
     override fun toString() = "ApplicationResponse(id=$id, status=$status)"
@@ -93,6 +107,8 @@ interface RemoteApplicationsApi {
     suspend fun offer(@Header("Authorization") authorization: String, @Path("applicationId") id: Long, @Body request: PriceOfferRequest): Response<Envelope<ApplicationResponse>>
     @POST("api/v1/applications/{applicationId}/offers/accept")
     suspend fun acceptOffer(@Header("Authorization") authorization: String, @Path("applicationId") id: Long): Response<Envelope<ApplicationResponse>>
+    @POST("api/v1/applications/{applicationId}/offers/reject")
+    suspend fun rejectOffer(@Header("Authorization") authorization: String, @Path("applicationId") id: Long, @Body request: RejectOfferRequest = RejectOfferRequest()): Response<Envelope<ApplicationResponse>>
     @GET("api/v1/applications/{applicationId}/activity-photos")
     suspend fun photos(@Header("Authorization") authorization: String, @Path("applicationId") id: Long): Response<Envelope<List<ActivityPhotoResponse>>>
     @DELETE("api/v1/applications/{applicationId}/activity-photos/{photoId}")
@@ -113,6 +129,7 @@ class RemoteApplications(private val api: RemoteApplicationsApi, private val upl
     suspend fun cancel(authorization: String, id: Long, reason: String? = null) = apiCall { api.cancel(authorization, id, CancelApplicationRequest(reason)) }
     suspend fun offer(authorization: String, id: Long, request: PriceOfferRequest) = apiCall { api.offer(authorization, id, request) }
     suspend fun acceptOffer(authorization: String, id: Long) = apiCall { api.acceptOffer(authorization, id) }
+    suspend fun rejectOffer(authorization: String, id: Long, message: String? = null) = apiCall { api.rejectOffer(authorization, id, RejectOfferRequest(message)) }
     suspend fun photos(authorization: String, id: Long) = apiCall { api.photos(authorization, id) }
     suspend fun deletePhoto(authorization: String, id: Long, photoId: Long) = apiCall { api.deletePhoto(authorization, id, photoId) }
     suspend fun uploadPhotos(authorization: String, id: Long, phase: ActivityPhotoPhase, files: List<RequestBody>) = apiCall {
