@@ -101,7 +101,12 @@ data class Space(
     val photoUrls: List<String> = emptyList(),
     /** 제공자가 공개를 잠시 멈춘 공간. 탐색에는 안 보이고, 찜한 공간(ACT-03)에는 '지금은 비공개예요'로 남는다. */
     val paused: Boolean = false,
-)
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+) {
+    /** 대한민국 내 유효한 GPS 좌표가 있는지 확인한다. */
+    val hasValidCoordinates: Boolean get() = latitude in 33.0..43.0 && longitude in 124.0..132.0
+}
 
 /** 목록 한 페이지. 정의서 로딩 정책: 20개씩, 끝에서 3개 남으면 다음 페이지. */
 data class SpacePage(val items: List<Space>, val total: Int, val hasMore: Boolean)
@@ -227,6 +232,7 @@ data class ApplicationDraft(
     val end: LocalDate? = null,
     val people: Int = 1,
     val noticeChecked: Boolean = false,
+    val activityType: ActivityType? = null,
     val purpose: String = "",
     val visitors: String = "",
     val plan: String = "",
@@ -240,7 +246,7 @@ data class ApplicationDraft(
 enum class CancelResult { CANCELED, NEEDS_NEGOTIATION }
 
 /** 대화방 메시지(USR-06). */
-data class ChatMessage(val id: String, val mine: Boolean, val text: String, val time: String)
+data class ChatMessage(val id: String, val mine: Boolean, val text: String, val time: String, val date: String = "")
 
 /**
  * 대화방 위 '최종 합의안' 띠. [condition]은 결과 화면 문구('85,000원 · 빔 프로젝터 포함 조건으로')에 쓰는 짧은 조건이다.

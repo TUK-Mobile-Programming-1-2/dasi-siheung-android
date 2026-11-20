@@ -100,7 +100,10 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
             favorite = s.data.id in favorites,
             dates = dates,
             booked = booked,
-            actions = actions.copy(onApply = { viewModel.startApply(); actions.onApply() }),
+            actions = actions.copy(
+                onApply = { viewModel.startApply(); actions.onApply() },
+                onMap = { viewModel.focusOnMap(); actions.onMap() },
+            ),
             onDates = viewModel::setDates,
             onFavorite = { onAdded -> viewModel.toggleFavorite(onAdded) },
             onShare = {

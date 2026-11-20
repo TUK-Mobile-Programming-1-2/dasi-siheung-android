@@ -196,6 +196,7 @@ internal fun CreatorApp(
                         )))
                     },
                     openReport = { kind, id, title -> nav.navigate(CommonRoutes.report(kind, id, title)) },
+                    openPermissionGuide = { nav.navigate(CommonRoutes.PERMISSION) },
                 ),
             )
             communityGraph(

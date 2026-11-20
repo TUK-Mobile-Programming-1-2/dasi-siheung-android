@@ -247,28 +247,59 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
         val d = checkNotNull(_draft.value) { "draft" }
         val start = checkNotNull(d.start) { "start" }
         val end = checkNotNull(d.end) { "end" }
+        if (end.isBefore(start)) {
+            throw ApiException(400, "INVALID_PERIOD", "종료일은 시작일 이후여야 해요.")
+        }
         val spaceId = d.spaceId.toLong()
-        // 신청 화면의 '활동 분류·목적'은 자유 입력이다. 그 안의 활동 이름을 찾고, 없으면 공간이 허용하는 첫 활동을 쓴다.
+        // 공간이 허용하는 활동·수용 인원·가격 협의/정가 상한·예약 가능일 안에 맞춰 신청한다.
         val space = ApiCall.call { api.space(spaceId) }
-        val type = ActivityType.entries.firstOrNull { d.purpose.contains(it.label) }?.toApi()
+        val allowedTypes = space.activityTypes.toSet()
+        val chosenType = d.activityType?.toApi()?.takeIf { allowedTypes.isEmpty() || it in allowedTypes }
+        val purposeMatched = ActivityType.entries
+            .filter { allowedTypes.isEmpty() || it.toApi() in allowedTypes }
+            .firstOrNull { d.purpose.contains(it.label) }
+            ?.toApi()
+        val type = chosenType
+            ?: purposeMatched
             ?: space.activityTypes.firstOrNull()
             ?: "POPUP_STORE"
-        // 가격 협의를 받지 않는 공간은 정가로만 신청한다(제안 금액을 보내면 409 PRICE_NEGOTIATION_NOT_ALLOWED).
-        val negotiable = space.priceNegotiable
+        val apiType = runCatching { com.dasisiheung.android.core.data.remote.ActivityType.valueOf(type) }
+            .getOrDefault(com.dasisiheung.android.core.data.remote.ActivityType.POPUP_STORE)
+
+        val openDates = space.availableDates.mapNotNull { it.toDate() }.toSet()
+        if (openDates.isNotEmpty()) {
+            val daysCount = ChronoUnit.DAYS.between(start, end)
+            val closedDay = (0L..daysCount).map { start.plusDays(it) }.firstOrNull { it !in openDates }
+            if (closedDay != null) {
+                throw ApiException(409, "PERIOD_NOT_AVAILABLE", "고른 기간에 예약할 수 없는 날짜(${closedDay})가 포함돼 있어요.")
+            }
+        }
+
+        val maxCap = space.maxCapacity?.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
+        val headcount = d.people.coerceIn(1, maxCap)
+        val days = (ChronoUnit.DAYS.between(start, end) + 1).toInt().coerceAtLeast(1)
+        val listTotal = space.dailyPrice.takeIf { it > 0 }?.let { it.toLong() * days }
+        // 가격 협의를 받지 않거나 정가가 0원인 공간은 제안 금액 없이 신청한다(정가 0원에 양수 제안 시 INVALID_OFFER_PRICE).
+        val negotiable = space.priceNegotiable && listTotal != null
+        val rawOffer = d.price.trim().replace(",", "").toIntOrNull()
+        val offer = rawOffer?.takeIf { it > 0 && negotiable }
+        if (offer != null && listTotal != null && offer.toLong() > listTotal) {
+            throw ApiException(400, "INVALID_OFFER_PRICE", "희망 대관료(${offer}원)가 정가 합계(${listTotal}원)를 넘길 수 없어요.")
+        }
+
         val plan = buildString {
             append(d.plan.ifBlank { d.purpose })
             if (d.visitors.isNotBlank()) append("\n예상 방문객: ${d.visitors.trim()}")
-            if (!negotiable && d.equipment.isNotBlank()) append("\n필요 비품: ${d.equipment.trim()}")
+            if (offer == null && d.equipment.isNotBlank()) append("\n필요 비품: ${d.equipment.trim()}")
         }.take(2_000) // 서버 기준 활동 계획 최대 2000자
-        val offer = d.price.toIntOrNull()?.takeIf { it > 0 && negotiable }
         val dto = ApiCall.call {
             api.apply(
                 ApplicationRequest(
                     spaceId = spaceId,
-                    activityType = com.dasisiheung.android.core.data.remote.ActivityType.valueOf(type),
+                    activityType = apiType,
                     activityTitle = d.purpose.ifBlank { "이용 신청" }.take(60),
                     plan = plan,
-                    headcount = d.people,
+                    headcount = headcount,
                     startDate = start.toString(),
                     endDate = end.toString(),
                     offerAmount = offer,
@@ -438,5 +469,5 @@ class RemoteChatRoomRepository(
 
 private fun MessageDto.toChatMessage(): ChatMessage {
     val t = createdAt.toDateTime()
-    return ChatMessage(id.toString(), mine, content, t?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty())
+    return ChatMessage(id.toString(), mine, content, t?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty(), createdAt.dotDate())
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,12 +36,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.common.RecordedPhoto
 import com.dasisiheung.android.core.data.common.ReportReason
 import com.dasisiheung.android.core.data.common.ReportTarget
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsIconButton
+import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsInfoBox
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsPillSegmented
@@ -174,7 +178,15 @@ fun PhotoRecordScreen(
         onRemovePhoto = { uri -> viewModel.remove(uri) },
         onSave = { viewModel.save() },
         onBackToEditing = { viewModel.backToEditing() },
+        onDeleteUploaded = viewModel::deleteUploaded,
+        onConsumeError = viewModel::consumeError,
     )
+}
+
+private sealed interface PhotoGridSlot {
+    data object Add : PhotoGridSlot
+    data class Uploaded(val photo: RecordedPhoto) : PhotoGridSlot
+    data class Local(val uri: String) : PhotoGridSlot
 }
 
 /**
@@ -193,6 +205,8 @@ internal fun PhotoRecordContent(
     onRemovePhoto: (String) -> Unit,
     onSave: () -> Unit,
     onBackToEditing: () -> Unit,
+    onDeleteUploaded: (Long) -> Unit = {},
+    onConsumeError: () -> Unit = {},
 ) {
     when (s.phase) {
         PhotoPhase.Saved -> {
@@ -207,17 +221,28 @@ internal fun PhotoRecordContent(
         PhotoPhase.Failed -> {
             StatusScreen(
                 topTitle = "사진 업로드", icon = UiR.drawable.ic_image, tone = StatusTone.Negative,
-                title = "사진을 올리지 못했어요", message = "실패한 사진은 다시 올릴 수 있어요.\n원본 사진은 지우지 말고 다시 시도해 주세요.",
+                title = "사진을 올리지 못했어요",
+                message = s.errorMessage ?: "실패한 사진은 다시 올릴 수 있어요.\n원본 사진은 지우지 말고 다시 시도해 주세요.",
                 primaryLabel = "다시 올리기", onPrimary = onSave, onBack = onBackToEditing,
+                secondaryLabel = "사진 기록으로", onSecondary = onBackToEditing,
             )
             return
         }
         else -> Unit
     }
 
+    val toast = rememberToastState()
+    LaunchedEffect(s.phase, s.errorMessage) {
+        if (s.phase == PhotoPhase.Editing && s.errorMessage != null) {
+            toast.show(s.errorMessage)
+            onConsumeError()
+        }
+    }
+
     SubScreen(
         title = "사진 기록",
         onBack = onBack,
+        toast = toast,
         bottomBar = { DsButton("사진 기록 저장", enabled = (s.before.size + s.after.size) > 0 && s.phase == PhotoPhase.Editing, onClick = onSave) },
     ) {
         Spacer(Modifier.height(16.dp))
@@ -229,9 +254,13 @@ internal fun PhotoRecordContent(
         Spacer(Modifier.height(16.dp))
         DsPillSegmented(listOf("사용 전", "사용 후 원상복구"), s.tab, onSelectTab)
         Spacer(Modifier.height(16.dp))
-        val items = listOf<String?>(null) + s.current
+        val gridItems = buildList {
+            if (s.currentTotalCount < PHOTO_MAX) add(PhotoGridSlot.Add)
+            s.currentUploaded.forEach { add(PhotoGridSlot.Uploaded(it)) }
+            s.current.forEach { add(PhotoGridSlot.Local(it)) }
+        }
         // 3열 그리드. 높이는 행 수에 맞춰 정해 바깥 스크롤과 겹치지 않게 한다.
-        val rows = (items.size + 2) / 3
+        val rows = ((gridItems.size + 2) / 3).coerceAtLeast(1)
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxWidth().height((104 * rows + 8 * (rows - 1)).dp),
@@ -239,13 +268,13 @@ internal fun PhotoRecordContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             userScrollEnabled = false,
         ) {
-            items(items) { uri ->
-                if (uri == null) {
-                    if (s.current.size < PHOTO_MAX) DashedAddTile(UiR.drawable.ic_plus, "${s.current.size}/$PHOTO_MAX", 104) {
+            items(gridItems) { slot ->
+                when (slot) {
+                    PhotoGridSlot.Add -> DashedAddTile(UiR.drawable.ic_plus, "${s.currentTotalCount}/$PHOTO_MAX", 104) {
                         onAddPhoto()
                     }
-                } else {
-                    PhotoThumb(uri, size = 104, onRemove = { onRemovePhoto(uri) })
+                    is PhotoGridSlot.Uploaded -> UploadedPhotoThumb(slot.photo, size = 104, onDelete = { onDeleteUploaded(slot.photo.id) })
+                    is PhotoGridSlot.Local -> PhotoThumb(slot.uri, size = 104, onRemove = { onRemovePhoto(slot.uri) })
                 }
             }
         }
@@ -255,10 +284,29 @@ internal fun PhotoRecordContent(
         DsInfoBox {
             Text("퇴실 전 사용 후 사진을 꼭 올려 주세요", style = DsType.labelBold, color = Ds.colors.text)
             Text("원상복구 분쟁을 막기 위해 제공자와 운영자가 확인해요.", style = DsType.caption, color = Ds.colors.textSub)
+            Text("이용 전 사진은 시작 하루 전~종료일, 이용 후 사진은 시작일~종료 7일 뒤까지 올릴 수 있어요.", style = DsType.caption, color = Ds.colors.textSub)
         }
         Spacer(Modifier.height(16.dp))
     }
     SubmittingOverlay(s.phase == PhotoPhase.Saving)
+}
+
+/** 이미 서버에 저장된 사진 썸네일. 서명 URL을 그대로 렌더링하고 삭제 버튼을 제공한다. */
+@Composable
+private fun UploadedPhotoThumb(photo: RecordedPhoto, size: Int, onDelete: () -> Unit) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.skeleton)) {
+        DsImage(photo.url, Modifier.fillMaxSize(), contentDescription = "저장된 활동 사진", corner = DsRadius.sm)
+        Box(
+            Modifier.align(Alignment.BottomStart).padding(4.dp)
+                .clip(RoundedCornerShape(6.dp)).background(Ds.colors.shade).padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text("저장됨", style = DsType.caption, color = Ds.colors.onMedia)
+        }
+        Box(Modifier.align(Alignment.TopEnd), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(22.dp).clip(CircleShape).background(Ds.colors.shade))
+            DsIconButton(UiR.drawable.ic_close, contentDescription = "저장된 사진 삭제", onClick = onDelete, tint = Ds.colors.onMedia, iconSize = 14.dp)
+        }
+    }
 }
 
 /** 고른 사진 썸네일. 이미지는 화면에 들어올 때만 받는다(Coil 지연 로딩). */

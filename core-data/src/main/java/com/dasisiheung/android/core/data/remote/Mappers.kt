@@ -169,6 +169,8 @@ private fun spaceBase(
         markerLabel = markerLabel(title, dailyPrice),
         thumbnailUrl = photoUrls.firstOrNull(),
         photoUrls = photoUrls,
+        latitude = lat,
+        longitude = lng,
     )
 }
 

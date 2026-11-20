@@ -68,6 +68,8 @@ data class ChatMessage(
     val mine: Boolean = false,
     val content: String = "",
     val time: String = "",
+    /** "2026.11.16". 날짜 구분선을 넣는 기준이다. 모르면 빈 문자열. */
+    val date: String = "",
 ) {
     val text: String get() = content
     /** 상대가 읽은 내 메시지인지: 내 메시지 중 번호가 상대 읽음 위치 이하면 "읽음". */
@@ -131,4 +133,15 @@ fun inquiryCategory(type: String): String = when (type) {
     "공간 정보", "SPACE" -> "SPACE"
     "기타", "ETC" -> "ETC"
     else -> throw IllegalArgumentException("unknown inquiry category")
+}
+
+/** 업로드된 이용 전·후 활동 사진 한 장. [url]은 10분 만료 서명 링크이므로 절대 toString이나 영구 저장소에 남기지 않는다. */
+data class RecordedPhoto(
+    val id: Long,
+    val phase: com.dasisiheung.android.core.data.remote.ActivityPhotoPhase,
+    val url: String,
+    val uploaderName: String = "",
+    val createdAt: String = "",
+) {
+    override fun toString() = "RecordedPhoto(id=$id, phase=$phase)"
 }

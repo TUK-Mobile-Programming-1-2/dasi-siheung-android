@@ -61,6 +61,8 @@ data class ExploreNavigator(
     val openPhotoRecord: (Application) -> Unit,
     /** 통합 신고 센터(02 공통 COM-07). [kind]는 space·chat. */
     val openReport: (kind: String, id: String, title: String) -> Unit,
+    /** 접근 권한 안내(02 공통 COM-03). */
+    val openPermissionGuide: () -> Unit = {},
 )
 
 /** 03 탐색·신청 화면 전체를 그래프에 넣는다. */
@@ -101,6 +103,8 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
                 onList = { nav.navigate(ExploreRoutes.LIST) { popUpTo(ExploreRoutes.MAP) { inclusive = true } } },
                 onSearch = { nav.navigate(ExploreRoutes.LIST) { popUpTo(ExploreRoutes.MAP) { inclusive = true } } },
                 onSpace = openSpace,
+                onFilter = { nav.navigate(ExploreRoutes.FILTER) },
+                onPermissionGuide = out.openPermissionGuide,
             ),
         )
     }

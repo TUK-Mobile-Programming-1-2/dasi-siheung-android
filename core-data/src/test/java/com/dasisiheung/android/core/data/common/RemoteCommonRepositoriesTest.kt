@@ -33,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import retrofit2.create
+import com.dasisiheung.android.core.data.remote.MessageResponse
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
@@ -101,9 +102,11 @@ class RemoteCommonRepositoriesTest {
         val end = System.currentTimeMillis() + 5_000
         while (server.requestCount < 2 && System.currentTimeMillis() < end) Thread.sleep(10)
         next(); assertEquals("", repo.profile.value.name)
+        assertTrue(repo.profileLoadFailed.value)
         respond(200, profile(name = "돌아옴"))
         runBlocking { repo.refresh() }
         assertEquals("돌아옴", repo.profile.value.name)
+        assertFalse(repo.profileLoadFailed.value)
     }
 
     @Test fun changePasswordSendsOnceAndShowsTheServerReasonInTheField() {
@@ -298,6 +301,10 @@ class RemoteCommonRepositoriesTest {
         assertEquals(AccountRole.PROVIDER, ConversationResponse(1, counterpart = Counterpart(2, "p", "PROVIDER")).toConversation(today).counterpartRole)
         assertEquals("", ConversationResponse(1).toConversation(today).time)
         assertEquals("10.10", shortTime("2026-10-10T09:00:00+09:00", today))
+        // 메시지는 날짜와 상관없이 말풍선 옆에 시각을 보이고, 날짜는 따로 담는다(대화방 날짜 구분선 기준).
+        val old = MessageResponse(id = 1, content = "안녕", createdAt = "2026-10-10T09:05:00+09:00").toChatMessage(today)
+        assertEquals("09:05", old.time); assertEquals("2026.10.10", old.date)
+        assertEquals("", MessageResponse(id = 2).toChatMessage(today).date)
     }
 
     @Test fun aFailedListIsAFailureNotAnEmptyList() {
@@ -459,6 +466,23 @@ class RemoteCommonRepositoriesTest {
         assertEquals(count, server.requestCount)
         respond(409, error("ACTIVITY_PHOTO_NOT_ALLOWED"))
         assertThrows(RemoteCallException::class.java) { runBlocking { repo.upload("3", ActivityPhotoPhase.AFTER, listOf("a")) } }
+        next()
+
+        respond(
+            200,
+            """{"success":true,"data":[{"id":10,"phase":"BEFORE","uploaderSide":"APPLICANT","uploaderName":"김창작","url":"https://cdn.example.com/p1.jpg?token=signed-secret","createdAt":"2026-11-20T10:00:00"}]}""",
+        )
+        val listed = runBlocking { repo.list("3") }
+        assertEquals("/api/v1/applications/3/activity-photos", next().target)
+        assertEquals(ActivityPhotoPhase.BEFORE, listed.single().phase)
+        assertEquals("https://cdn.example.com/p1.jpg?token=signed-secret", listed.single().url)
+        assertFalse(listed.single().toString().contains("signed-secret"))
+
+        respond(200)
+        runBlocking { repo.delete("3", 10L) }
+        val delReq = next()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/api/v1/applications/3/activity-photos/10", delReq.target)
     }
 
     // ---- review fixes ----
