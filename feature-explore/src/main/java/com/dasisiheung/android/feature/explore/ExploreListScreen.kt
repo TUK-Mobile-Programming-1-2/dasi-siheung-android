@@ -153,8 +153,9 @@ internal fun ExploreListContent(
                         }
                         // 빠른 조건 칩
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QuickTag.entries.forEach { t ->
-                                DsChip(t.label, t in filter.quickTags, { onFilterChange { f -> f.copy(quickTags = f.quickTags.toggle(t)) } })
+                            listOf(QuickTag.FREE_PARKING, QuickTag.NEGOTIABLE).forEach { t ->
+                                val label = if (t == QuickTag.FREE_PARKING) "주차 가능" else t.label
+                                DsChip(label, t in filter.quickTags, { onFilterChange { f -> f.copy(quickTags = f.quickTags.toggle(t)) } })
                             }
                         }
                         // filter-bar: 필터 n + 고른 활동·지역 칩(× 로 빼기)
@@ -162,11 +163,20 @@ internal fun ExploreListContent(
                             FilterButton(filter.count, actions.onFilter)
                             filter.activities.forEach { a -> RemovableChip(a.label) { onFilterChange { f -> f.copy(activities = f.activities - a) } } }
                             filter.regions.forEach { r -> RemovableChip(r.label) { onFilterChange { f -> f.copy(regions = f.regions - r) } } }
+                            // 홈에서 고른 이용 날짜·인원도 검색에 들어가므로 보이게 두고 × 로 뺄 수 있게 한다.
+                            filter.dateRange?.let { (s, e) ->
+                                RemovableChip("${s.monthValue}.${s.dayOfMonth}~${e.monthValue}.${e.dayOfMonth}") { onFilterChange { f -> f.copy(dateRange = null) } }
+                            }
+                            filter.headcount?.let { n -> RemovableChip("${n}명") { onFilterChange { f -> f.copy(headcount = null) } } }
                         }
                         // 결과 수 + 정렬
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                when (state.first) { is LoadState.Loaded -> "공간 ${state.total}곳"; LoadState.Failed -> ""; else -> "공간 찾는 중" },
+                                when (state.first) {
+                                    is LoadState.Loaded -> state.total?.let { "공간 ${it}곳" }.orEmpty()
+                                    LoadState.Failed -> ""
+                                    else -> "공간 찾는 중"
+                                },
                                 style = DsType.labelBold, color = c.text, modifier = Modifier.weight(1f),
                             )
                             Row(Modifier.heightIn(min = 48.dp).dsClickable(onClick = { sortSheet = true }, onClickLabel = "정렬 바꾸기"), verticalAlignment = Alignment.CenterVertically) {

@@ -2,9 +2,11 @@ package com.dasisiheung.android
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -61,6 +63,7 @@ import com.dasisiheung.android.feature.auth.StartupRoleState
 import com.dasisiheung.android.feature.auth.signupRole
 import com.dasisiheung.android.feature.common.CommonDoc
 import com.dasisiheung.android.feature.common.DocumentScreen
+import com.dasisiheung.android.feature.explore.SpaceShareLink
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -80,23 +83,44 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Target of a tap on this app's own notification (chat room or application), with the account that posted it. Only
-     * [NotificationTapActivity] supplies it; extras on this exported launcher's intent are never read. Cleared once opened.
+     * [NotificationTapActivity] supplies it through the inbox. Cleared once opened.
      */
     private var pendingTap by mutableStateOf<NotificationTap?>(null)
+    /** 대기 중인 공간 공유 링크와 수신 시각(부팅 뒤 경과 ms). 함께 묶어 같은 링크 재수신도 갱신으로 본다. */
+    private data class PendingSharedSpace(val id: String, val receivedAt: Long)
+    private var pendingSharedSpace by mutableStateOf<PendingSharedSpace?>(null)
 
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
+    override fun onNewIntent(intent: Intent) {
+        val launchIntent = readLaunchIntent(intent, acceptSharedSpace = true)
+        super.onNewIntent(launchIntent)
+        setIntent(launchIntent)
         NotificationTapInbox.take()?.let { pendingTap = it }
+    }
+
+    private fun readLaunchIntent(intent: Intent, acceptSharedSpace: Boolean): Intent {
+        if (intent.action != Intent.ACTION_VIEW) return intent
+        if (acceptSharedSpace) {
+            SpaceShareLink.spaceId(intent.dataString)?.let {
+                pendingSharedSpace = PendingSharedSpace(it, android.os.SystemClock.elapsedRealtime())
+            }
+        }
+        // Navigation reads the activity intent when it creates a graph. Only the validated ID may select a destination.
+        return Intent(Intent.ACTION_MAIN)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(PENDING_TAP, pendingTap?.uri())
+        outState.putString(PENDING_SHARED_SPACE, pendingSharedSpace?.id)
+        outState.putLong(PENDING_SHARED_SPACE_AT, pendingSharedSpace?.receivedAt ?: 0L)
         super.onSaveInstanceState(outState)
     }
 
     private companion object {
         const val PENDING_TAP = "pending.notification.tap"
+        const val PENDING_SHARED_SPACE = "pending.shared.space"
+        const val PENDING_SHARED_SPACE_AT = "pending.shared.space.at"
+        /** 공유 링크를 로그인 뒤 열어 주는 최대 대기 시간(10분). */
+        const val SHARED_SPACE_TTL_MS = 10 * 60 * 1000L
     }
 
     /** Account switch: the chosen type becomes the COM-00 preference. Sign-out already happened, so a failed write only loses the hint. */
@@ -110,6 +134,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A recreated Activity (also after process death) keeps its unopened tap; the owner check below still applies.
         pendingTap = NotificationTapInbox.take() ?: NotificationTap.parse(savedInstanceState?.getString(PENDING_TAP))
+        pendingSharedSpace = savedInstanceState?.getString(PENDING_SHARED_SPACE)?.let {
+            PendingSharedSpace(it, savedInstanceState.getLong(PENDING_SHARED_SPACE_AT, 0L))
+        }
+        setIntent(readLaunchIntent(intent, acceptSharedSpace = savedInstanceState == null))
         setContent {
             // Loading until a read succeeds; Unavailable after 3 s without one (audit S1). "다시 시도" bumps the attempt,
             // which creates a fresh holder and re-subscribes the read.
@@ -134,6 +162,18 @@ class MainActivity : ComponentActivity() {
             val application = owned?.takeIf { it.destination == NotificationDestination.APPLICATION }?.id
             val chatOpened = { if (pendingTap?.destination == NotificationDestination.CHAT) pendingTap = null }
             val applicationOpened = { if (pendingTap?.destination == NotificationDestination.APPLICATION) pendingTap = null }
+            // 오래된 링크(10분 넘게 로그인하지 않음)는 버린다. 나중에 로그인한 계정이 갑자기 그 공간으로 이동하지 않게.
+            val activeSharedSpace = pendingSharedSpace?.takeIf {
+                val age = android.os.SystemClock.elapsedRealtime() - it.receivedAt
+                it.receivedAt > 0L && age in 0..SHARED_SPACE_TTL_MS
+            }
+            val sharedSpace = activeSharedSpace?.id
+            val staleSharedSpace = pendingSharedSpace?.takeIf { activeSharedSpace == null }
+            // 상태는 그리는 도중이 아니라 효과 안에서 바꾼다.
+            LaunchedEffect(staleSharedSpace) { if (staleSharedSpace != null && pendingSharedSpace == staleSharedSpace) pendingSharedSpace = null }
+            val sharedSpaceHandled: (String) -> Unit = { id ->
+                if (pendingSharedSpace?.id == id) pendingSharedSpace = null
+            }
             var notificationPrompted by rememberSaveable { mutableStateOf(false) }
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission(),
@@ -173,9 +213,18 @@ class MainActivity : ComponentActivity() {
                         else -> when (if (identity.memberId == null || auth.isDemo) null else identity.role) {
                             AccountRole.PROVIDER -> key(signedInGraphKey(identity)) {
                                 ProviderSignedInHost(identity, providerRepositories, ::rememberRole, ::finish, chat, chatOpened, unreadBadge, application, applicationOpened)
+                                LaunchedEffect(sharedSpace) {
+                                    if (sharedSpace != null) {
+                                        Toast.makeText(this@MainActivity, "이용자 계정으로 전환한 뒤 공간 링크를 다시 열어 주세요.", Toast.LENGTH_LONG).show()
+                                        sharedSpaceHandled(sharedSpace)
+                                    }
+                                }
                             }
                             AccountRole.CREATOR -> key(signedInGraphKey(identity)) {
-                                CreatorApp(::rememberRole, activityTabSelector, searchConditions, chat, chatOpened, unreadBadge, application, applicationOpened)
+                                CreatorApp(
+                                    ::rememberRole, activityTabSelector, searchConditions, chat, chatOpened, unreadBadge,
+                                    application, applicationOpened, sharedSpace, sharedSpaceHandled,
+                                )
                             }
                             null -> when (val s = startup) {
                                 StartupRole.Loading -> Unit

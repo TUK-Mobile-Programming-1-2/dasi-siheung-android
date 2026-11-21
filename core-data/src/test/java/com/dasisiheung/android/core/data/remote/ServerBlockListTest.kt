@@ -87,7 +87,7 @@ class ServerBlockListTest {
     fun accountScopeChangeDiscardsInFlightResultsAndLoadsTheNewAccountIndependently() = runTest {
         val oldPage = CompletableDeferred<PageDto<BlockedMemberDto>>()
         val fixture = Fixture().apply { page = { oldPage.await() } }
-        val old = async(start = CoroutineStart.UNDISPATCHED) { fixture.blocks.refreshIds() }
+        val old = async(start = CoroutineStart.UNDISPATCHED) { runCatching { fixture.blocks.refreshIds() } }
         assertEquals(listOf(0), fixture.requests)
         fixture.scope++
         assertTrue(fixture.blocks.blockedIds().isEmpty())
@@ -95,7 +95,8 @@ class ServerBlockListTest {
         assertEquals(setOf("12"), fixture.blocks.refreshIds())
 
         oldPage.complete(PageDto(content = listOf(BlockedMemberDto(7)), hasNext = true))
-        assertTrue(runCatching { old.await() }.exceptionOrNull() is CancellationException)
+        // 계정이 바뀐 결과는 버리고, 코루틴 취소가 아닌 일반 실패로 알린다(화면이 실패 상태를 보일 수 있게).
+        assertTrue(old.await().exceptionOrNull() is com.dasisiheung.android.core.data.common.StaleSessionException)
         assertEquals(setOf("12"), fixture.blocks.blockedIds())
         assertEquals(listOf(0, 0), fixture.requests)
     }

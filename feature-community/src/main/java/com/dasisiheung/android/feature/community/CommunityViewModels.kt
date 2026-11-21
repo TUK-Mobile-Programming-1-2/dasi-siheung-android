@@ -4,15 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.community.Comment
 import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.community.FeedFilter
 import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
-import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
-import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /*
@@ -62,14 +64,6 @@ class FeedViewModel @Inject constructor(private val repo: CommunityRepository) :
     fun selectCategory(category: PostCategory?) {
         if (_filter.value.category == category) return
         _filter.update { it.copy(category = category) }
-        reload()
-    }
-
-    /** 거래·대여 안의 하위 필터(전체·양도·대여·구함). */
-    /** 헤더 동네 고르기(생활권). null이면 전체. */
-    fun selectRegion(region: Region?) {
-        if (_filter.value.region == region) return
-        _filter.update { it.copy(region = region) }
         reload()
     }
 
@@ -124,6 +118,8 @@ class FeedViewModel @Inject constructor(private val repo: CommunityRepository) :
 
 // ── COMM-02 글 상세(내 글 포함) ─────────────────────────────
 
+enum class CommentPageLoadState { Idle, Loading, Failed }
+
 @HiltViewModel
 class PostDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
@@ -132,36 +128,137 @@ class PostDetailViewModel @Inject constructor(
     private val id: String = checkNotNull(savedState[CommunityRoutes.ARG_ID])
     private val _state = MutableStateFlow<LoadState<PostDetail>>(LoadState.Pending)
     val state: StateFlow<LoadState<PostDetail>> = _state.asStateFlow()
+    private val _commentPageLoad = MutableStateFlow(CommentPageLoadState.Idle)
+    val commentPageLoad: StateFlow<CommentPageLoadState> = _commentPageLoad.asStateFlow()
     private val _sending = MutableStateFlow(false)
     val sending: StateFlow<Boolean> = _sending.asStateFlow()
     private val _deleting = MutableStateFlow(false)
     val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+
+    private val detailRequests = Mutex()
+    private var nextCommentPage = 1
+    // Keep successful submissions visible until their server page has been loaded.
+    private var submittedComments = emptyList<Comment>()
 
     init {
         reload()
         // 내 글을 고치고 돌아오면 스켈레톤 없이 새 내용으로 바꾼다. 지운 글이면 그대로 둔다(곧 화면을 떠난다).
         viewModelScope.launch {
             repo.revision.drop(1).collect {
-                if (_state.value is LoadState.Loaded) runCatching { repo.post(id) }.getOrNull()?.let { _state.value = LoadState.Loaded(it) }
+                detailRequests.withLock {
+                    if (_state.value is LoadState.Loaded) tryOrNull { refreshDetail(nextCommentPage) }
+                }
             }
         }
     }
 
-    fun reload() = viewModelScope.loadInto(_state) { checkNotNull(repo.post(id)) { "not found" } }
+    fun reload() {
+        viewModelScope.launch {
+            detailRequests.withLock {
+                _state.value = LoadState.Pending
+                if (_commentPageLoad.value == CommentPageLoadState.Failed) {
+                    _commentPageLoad.value = CommentPageLoadState.Idle
+                }
+                val skeleton = launch {
+                    delay(SKELETON_DELAY_MS)
+                    _state.value = LoadState.Skeleton
+                }
+                try {
+                    refreshDetail(pagesToLoad = 1)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    _state.value = LoadState.Failed
+                } finally {
+                    skeleton.cancel()
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshDetail(pagesToLoad: Int) {
+        val detail = checkNotNull(repo.post(id)) { "not found" }
+        val comments = detail.comments.toMutableList()
+        var page = 1
+        var hasMore = detail.hasMoreComments
+        while (page < pagesToLoad && hasMore) {
+            val result = repo.comments(detail.post, page)
+            comments += result.items
+            hasMore = result.hasMore
+            page++
+        }
+        if (_commentPageLoad.value == CommentPageLoadState.Failed && (!hasMore || page != nextCommentPage)) {
+            _commentPageLoad.value = CommentPageLoadState.Idle
+        }
+        nextCommentPage = page
+        _state.value = LoadState.Loaded(detail.copy(comments = mergeComments(comments), hasMoreComments = hasMore))
+    }
+
+    fun loadMoreComments() {
+        val detail = (_state.value as? LoadState.Loaded)?.data ?: return
+        if (!detail.hasMoreComments || _commentPageLoad.value == CommentPageLoadState.Loading) return
+        _commentPageLoad.value = CommentPageLoadState.Loading
+        viewModelScope.launch {
+            detailRequests.withLock {
+                try {
+                    val current = (_state.value as? LoadState.Loaded)?.data ?: return@withLock
+                    if (!current.hasMoreComments) return@withLock
+                    // 서버는 페이지 번호로만 자른다. 그 사이 앞쪽 댓글이 지워지면 뒤 댓글이 한 칸씩 당겨져 다음 페이지 첫 댓글이
+                    // 이전 페이지 끝으로 들어가 빠진다. 이전 페이지도 다시 받아 합치면(같은 id는 한 번) 빠지는 댓글이 없다.
+                    val overlapPage = if (nextCommentPage > 0) repo.comments(current.post, nextCommentPage - 1) else null
+                    val overlap = overlapPage?.items.orEmpty()
+                    // 앞쪽 댓글 삭제로 이전 페이지가 이미 마지막이 됐다면 다음 페이지를 불필요하게 요청하지 않는다.
+                    val hasNextPage = overlapPage == null || overlapPage.hasMore
+                    val result = if (hasNextPage) repo.comments(current.post, nextCommentPage) else null
+                    val submittedIds = submittedComments.mapTo(mutableSetOf(), Comment::id)
+                    val pagedComments = current.comments.filterNot { it.id in submittedIds }
+                    if (hasNextPage) nextCommentPage++
+                    _state.value = LoadState.Loaded(current.copy(
+                        comments = mergeComments(pagedComments + overlap + result?.items.orEmpty()),
+                        hasMoreComments = result?.hasMore ?: false,
+                    ))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    _commentPageLoad.value = CommentPageLoadState.Failed
+                } finally {
+                    if (_commentPageLoad.value == CommentPageLoadState.Loading) {
+                        _commentPageLoad.value = CommentPageLoadState.Idle
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mergeComments(pagedComments: List<Comment>): List<Comment> {
+        val uniqueComments = pagedComments.distinctBy(Comment::id)
+        val loadedIds = uniqueComments.mapTo(mutableSetOf(), Comment::id)
+        submittedComments = submittedComments.filterNot { it.id in loadedIds }
+        return uniqueComments + submittedComments
+    }
 
     /** 댓글 등록(COMM-02 댓글 등록 후). 성공하면 [onSent]로 입력창을 비운다. */
     fun sendComment(text: String, onSent: () -> Unit) {
-        val detail = (_state.value as? LoadState.Loaded)?.data ?: return
-        if (text.isBlank() || _sending.value) return
+        if (_state.value !is LoadState.Loaded || text.isBlank() || _sending.value) return
         _sending.value = true
         viewModelScope.launch {
-            runCatching { repo.addComment(id, text.trim()) }.onSuccess { c ->
-                _state.value = LoadState.Loaded(
-                    detail.copy(post = detail.post.copy(commentCount = detail.post.commentCount + 1), comments = detail.comments + c),
-                )
-                onSent()
+            try {
+                val sent = detailRequests.withLock {
+                    val detail = (_state.value as? LoadState.Loaded)?.data ?: return@withLock false
+                    val comment = tryOrNull { repo.addComment(id, text.trim()) } ?: return@withLock false
+                    if (detail.comments.none { it.id == comment.id }) {
+                        submittedComments = submittedComments + comment
+                        _state.value = LoadState.Loaded(detail.copy(
+                            post = detail.post.copy(commentCount = detail.post.commentCount + 1),
+                            comments = detail.comments + comment,
+                        ))
+                    }
+                    true
+                }
+                if (sent) onSent()
+            } finally {
+                _sending.value = false
             }
-            _sending.value = false
         }
     }
 
@@ -176,11 +273,15 @@ class PostDetailViewModel @Inject constructor(
         _sending.value = true
         viewModelScope.launch {
             try {
-                val edited = repo.editComment(commentId, text.trim())
-                _state.update { s ->
-                    if (s !is LoadState.Loaded) s else LoadState.Loaded(
-                        s.data.copy(comments = s.data.comments.map { c -> if (c.id == commentId) c.copy(text = edited.text, edited = true) else c }),
-                    )
+                detailRequests.withLock {
+                    val edited = repo.editComment(commentId, text.trim())
+                    val applyEdit: (Comment) -> Comment = { comment ->
+                        if (comment.id == commentId) comment.copy(text = edited.text, edited = true) else comment
+                    }
+                    submittedComments = submittedComments.map(applyEdit)
+                    _state.update { s ->
+                        if (s !is LoadState.Loaded) s else LoadState.Loaded(s.data.copy(comments = s.data.comments.map(applyEdit)))
+                    }
                 }
                 onDone()
             } catch (e: CancellationException) {

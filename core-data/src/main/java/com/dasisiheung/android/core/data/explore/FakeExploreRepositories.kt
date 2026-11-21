@@ -112,6 +112,8 @@ private fun Space.matches(f: SpaceFilter): Boolean {
     if (k.isNotEmpty() && !name.contains(k) && activities.none { it.label.contains(k) } && !region.label.contains(k)) return false
     if (f.regions.isNotEmpty() && region !in f.regions) return false
     if (f.activities.isNotEmpty() && activities.none { it in f.activities }) return false
+    if (f.headcount?.let { capacity < it } == true) return false
+    if (f.dateRange?.let { (start, end) -> booked.any { it in start..end } } == true) return false
     if (!facilities.containsAll(f.facilities)) return false
     if (!quickTags.containsAll(f.quickTags)) return false
     when (val b = f.budget) {

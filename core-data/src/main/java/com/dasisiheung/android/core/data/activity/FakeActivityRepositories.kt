@@ -30,7 +30,14 @@ class FakeReviewRepository(
 ) : ReviewRepository {
     private val reviews = MutableStateFlow(FakeMyReviews)
     override val myReviews: StateFlow<List<MyReview>> = reviews.asStateFlow()
+    private val loadFailed = MutableStateFlow(false)
+    override val myReviewsLoadFailed: StateFlow<Boolean> = loadFailed.asStateFlow()
     private var seq = 1
+
+    override suspend fun reloadMyReviews() {
+        delay(FAKE_LATENCY)
+        loadFailed.value = false
+    }
 
     /** 다음 [submit]을 실패시킨다(REVIEW 후기 등록 실패 화면 확인용). */
     var failNextSubmit = false

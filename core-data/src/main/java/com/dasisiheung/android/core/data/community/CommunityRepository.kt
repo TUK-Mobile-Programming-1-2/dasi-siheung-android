@@ -17,6 +17,11 @@ interface CommunityRepository {
     /** [page]는 0부터. 한 번에 [pageSize]개(정의서: 20개). */
     suspend fun feed(filter: FeedFilter, page: Int, pageSize: Int = PAGE_SIZE): PostPage
     suspend fun post(id: String): PostDetail?
+    /** [page]는 0부터. 글 상세에 첫 페이지가 포함된다. */
+    suspend fun comments(post: Post, page: Int): CommentPage {
+        val detail = if (page == 0) post(post.id) else null
+        return CommentPage(detail?.comments.orEmpty(), hasMore = detail?.hasMoreComments == true)
+    }
     /** 댓글 등록. 등록한 댓글을 돌려준다. */
     suspend fun addComment(postId: String, text: String): Comment
     /** 내 댓글 수정. 고친 댓글을 돌려준다(남의 댓글이면 서버가 403으로 거절한다). */
@@ -27,5 +32,6 @@ interface CommunityRepository {
 
     companion object {
         const val PAGE_SIZE = 20
+        const val COMMENT_PAGE_SIZE = 100
     }
 }

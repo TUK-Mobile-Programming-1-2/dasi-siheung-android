@@ -42,6 +42,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -51,7 +54,18 @@ import java.time.temporal.ChronoUnit
  * 서버가 지원하지 않는 필터(빠른 조건 칩 중 '역 근처'·'촬영 가능'·'금액 협의')는 서버에 보내지 않는다.
  */
 
-private const val SERVER_PAGE_MAX = 100
+/** 서버 공간 검색은 오늘부터 이 일수 안의 기간만 받는다(밖이면 400 INVALID_SEARCH_PERIOD). */
+const val SEARCH_PERIOD_DAYS = 90L
+
+/**
+ * 검색에 보낼 수 있는 기간이면 그대로, 아니면 null(기간 조건 없이 검색).
+ * 지난 날짜(오래 켜 둔 앱의 기본값)나 90일 밖의 날짜로 목록 전체가 실패하지 않게 한다.
+ */
+fun searchablePeriod(range: Pair<LocalDate, LocalDate>, today: LocalDate): Pair<LocalDate, LocalDate>? {
+    val (start, end) = range
+    val ok = !start.isBefore(today) && !end.isBefore(start) && !end.isAfter(today.plusDays(SEARCH_PERIOD_DAYS))
+    return range.takeIf { ok }
+}
 
 class RemoteSpaceRepository(
     private val api: DasiApi,
@@ -62,7 +76,7 @@ class RemoteSpaceRepository(
     override val favorites: StateFlow<Set<String>> = favs.asStateFlow()
 
     /** 찜한 공간 요약. 제공자가 공개를 멈춰 상세가 안 열리는 공간을 '비공개'로 보여 주려고 들고 있는다. */
-    private val favoriteSummaries = HashMap<String, Space>()
+    private val favoriteSummaries = java.util.concurrent.ConcurrentHashMap<String, Space>()
 
     private val recent = MutableStateFlow(emptyList<String>())
     override val recentSearches: StateFlow<List<String>> = recent.asStateFlow()
@@ -73,17 +87,40 @@ class RemoteSpaceRepository(
         recent.value = emptyList()
     }
 
+    private fun signedInMember(): Long? = (auth.session.value as? SessionState.LoggedIn)?.memberId
+
     init {
         scope.launch {
+            var listedFor: Long? = null
             auth.session.collectLatest { s ->
-                if (s is SessionState.LoggedIn) runCatching { loadFavorites() } else favs.value = linkedSetOf()
+                if (s is SessionState.LoggedIn) {
+                    if (listedFor != s.memberId) {
+                        favoriteSummaries.clear()
+                        favs.value = linkedSetOf()
+                    }
+                    listedFor = s.memberId
+                    try {
+                        loadFavorites(s.memberId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                } else {
+                    listedFor = null
+                    favoriteSummaries.clear()
+                    favs.value = linkedSetOf()
+                }
             }
         }
     }
 
-    /** 서버는 최근에 찜한 순으로 준다고 보고, 이 앱의 규칙(Set의 마지막이 가장 최근)에 맞게 뒤집어 담는다. */
-    private suspend fun loadFavorites() {
-        val items = ApiCall.call { api.myFavorites(size = SERVER_PAGE_MAX) }.content.map { it.toSpace() }
+    /**
+     * 서버는 최근에 찜한 순으로 준다고 보고, 이 앱의 규칙(Set의 마지막이 가장 최근)에 맞게 뒤집어 담는다.
+     * 찜은 100개를 넘을 수 있어 끝까지 받는다. 한 페이지라도 실패하면 예외를 던져 이전 목록을 그대로 둔다.
+     */
+    private suspend fun loadFavorites(owner: Long) {
+        val items = fetchAllPages({ it.id }) { page -> ApiCall.call { api.myFavorites(page = page, size = SERVER_PAGE_MAX) } }.map { it.toSpace() }
+        if (signedInMember() != owner) return
         favoriteSummaries.clear()
         items.forEach { favoriteSummaries[it.id] = it }
         favs.value = items.map { it.id }.reversed().toCollection(LinkedHashSet())
@@ -106,6 +143,7 @@ class RemoteSpaceRepository(
         val regions: List<Region?> = filter.regions.toList().ifEmpty { listOf(null) }
         val activities: List<ActivityType?> = filter.activities.toList().ifEmpty { listOf(null) }
         val combos = regions.flatMap { r -> activities.map { a -> r to a } }
+        val period = filter.dateRange?.let { searchablePeriod(it, LocalDate.now()) }
         val pages = coroutineScope {
             combos.map { (r, a) ->
                 async {
@@ -114,6 +152,7 @@ class RemoteSpaceRepository(
                             region = r?.toApi(), activityType = a?.toApi(), minPrice = minPrice, maxPrice = maxPrice,
                             facilities = facilities.ifEmpty { null }, keyword = filter.keyword.trim().take(50).ifEmpty { null },
                             headcount = filter.headcount?.coerceIn(1, 500),
+                            startDate = period?.first?.toString(), endDate = period?.second?.toString(),
                             negotiableOnly = true.takeIf { QuickTag.NEGOTIABLE in filter.quickTags || filter.budget == BudgetPreset.NEGOTIABLE },
                             sort = serverSort, page = page, size = pageSize,
                         )
@@ -129,7 +168,13 @@ class RemoteSpaceRepository(
                 SpaceSort.POPULAR -> list.sortedByDescending { it.favoriteCount }
             }
         }
-        return SpacePage(merged.map { it.toSpace() }, total = pages.sumOf { it.totalElements }.toInt(), hasMore = pages.any { it.hasNext })
+        val hasMore = pages.any { it.hasNext }
+        val total = when {
+            activities.size <= 1 -> pages.sumOf { it.totalElements }.toInt()
+            page == 0 && !hasMore -> merged.size
+            else -> null
+        }
+        return SpacePage(merged.map { it.toSpace() }, total, hasMore)
     }
 
     override suspend fun space(id: String): Space? {
@@ -156,7 +201,10 @@ class RemoteSpaceRepository(
 
     /** 서버에 상권 테마 추천 API가 없어, 그 활동을 허용하는 공간을 (생활권, 상권 테마)로 묶어 만든다. */
     override suspend fun themes(activity: ActivityType): List<ThemeArea> {
-        val spaces = ApiCall.call { api.spaces(activityType = activity.toApi(), size = SERVER_PAGE_MAX) }.content
+        // 묶음(생활권·테마)과 공간 수가 잘리지 않도록 그 활동을 허용하는 공간을 끝까지 받는다.
+        val spaces = fetchAllPages({ it.id }) { page ->
+            ApiCall.call { api.spaces(activityType = activity.toApi(), page = page, size = SERVER_PAGE_MAX) }
+        }
         return spaces.groupBy { it.region.toRegion() to it.commercialTheme }.map { (key, group) ->
             val (region, theme) = key
             val prices = group.map { it.dailyPrice }.filter { it > 0 }
@@ -177,13 +225,36 @@ class RemoteSpaceRepository(
         }.sortedByDescending { it.vacantCount }
     }
 
+    /**
+     * 공간 후기를 끝까지 받는다. 서버 응답에는 평균·분포 집계가 없어서, 평균·건수·분포를 모두 이 전체 목록에서 계산한다
+     * (첫 페이지 평균과 전체 건수가 서로 다른 모집단을 섞지 않도록). 공간 상세의 평균은 쓰지 않는다.
+     */
+    /**
+     * 공간별 후기 전체 받기. 상세 화면은 요약과 목록을 동시에 부르므로, 아직 받는 중인 받기만 함께 쓴다.
+     * 끝난 받기는 다시 쓰지 않는다(후기를 쓰고 돌아오면 바로 새로 받는다).
+     */
+    private val reviewLoads = HashMap<String, kotlinx.coroutines.Deferred<List<ReviewDto>>>()
+
+    private suspend fun allSpaceReviews(spaceId: String): List<ReviewDto> {
+        val load = synchronized(reviewLoads) {
+            reviewLoads[spaceId]?.takeIf { !it.isCompleted } ?: scope.async {
+                fetchAllPages({ it.id }) { page -> ApiCall.call { api.spaceReviews(spaceId.toLong(), page = page, size = SERVER_PAGE_MAX) } }
+            }.also { started ->
+                reviewLoads[spaceId] = started
+                // 끝나면 바로 뺀다. 남겨 두면 열어 본 공간마다 후기 전체가 메모리에 계속 남는다.
+                started.invokeOnCompletion { synchronized(reviewLoads) { if (reviewLoads[spaceId] === started) reviewLoads.remove(spaceId) } }
+            }
+        }
+        // 이 호출만 취소돼도(화면을 나감) 함께 쓰는 받기는 계속 돈다. 끝난 받기(성공·실패)는 다음 호출이 새로 받는다.
+        return load.await()
+    }
+
     override suspend fun reviewSummary(spaceId: String): ReviewSummary {
-        val page = ApiCall.call { api.spaceReviews(spaceId.toLong(), size = SERVER_PAGE_MAX) }
-        val ratings = page.content.map { it.rating }
+        val ratings = allSpaceReviews(spaceId).map { it.rating }
         val distribution = (5 downTo 1).associateWith { star -> ratings.count { it == star } }
         return ReviewSummary(
             average = if (ratings.isEmpty()) 0.0 else ratings.average(),
-            count = page.totalElements.toInt(),
+            count = ratings.size,
             distribution = distribution,
         )
     }
@@ -191,7 +262,7 @@ class RemoteSpaceRepository(
     override suspend fun reviews(spaceId: String, sort: ReviewSort): List<Review> {
         // 서버 후기에는 사진 기록이 없어 '사진 후기만'은 항상 비어 있다.
         if (sort == ReviewSort.PHOTO_ONLY) return emptyList()
-        val list = ApiCall.call { api.spaceReviews(spaceId.toLong(), size = SERVER_PAGE_MAX) }.content.map { it.toReview() }
+        val list = allSpaceReviews(spaceId).map { it.toReview() }
         return if (sort == ReviewSort.RATING) list.sortedByDescending { it.rating } else list
     }
 
@@ -228,23 +299,116 @@ class RemoteSpaceRepository(
     override fun clearRecentSearches() { recent.value = emptyList() }
 }
 
-class RemoteApplicationRepository(private val api: DasiApi) : ApplicationRepository, AccountScoped {
+class RemoteApplicationRepository(
+    private val api: DasiApi,
+    private val auth: AuthRepository? = null,
+    private val draftStore: ApplicationDraftStore? = null,
+) : ApplicationRepository, AccountScoped {
     private val _draft = MutableStateFlow<ApplicationDraft?>(null)
+    /** [owner]와 [_draft]는 화면(메인)과 계정 정리(백그라운드)가 함께 바꾸므로 이 잠금 안에서만 바꾼다. */
+    private val draftLock = Any()
+    @Volatile private var owner: Long? = null
+    private val draftMutex = Mutex()
+    private val draftGeneration = java.util.concurrent.atomic.AtomicLong()
+    private val memberId: Long? get() = (auth?.session?.value as? SessionState.LoggedIn)?.memberId
 
-    override fun clearAccountState() { _draft.value = null }
+    /**
+     * 다른 계정의 초안이면 지운다. 주인이 없는 초안(세션 복원 전·로그아웃 중에 시작)은 지우지 않고
+     * 처음 보이는 회원이 이어받는다([adoptUnownedDraft]).
+     */
+    override fun clearAccountState() {
+        synchronized(draftLock) {
+            val current = owner
+            if (current != null && current != memberId) { draftGeneration.incrementAndGet(); owner = null; _draft.value = null }
+        }
+    }
     override val draft: StateFlow<ApplicationDraft?> = _draft.asStateFlow()
 
     override fun startDraft(spaceId: String) {
-        if (_draft.value?.spaceId != spaceId) _draft.value = ApplicationDraft(spaceId)
+        synchronized(draftLock) {
+            val current = memberId
+            if (owner != current || _draft.value?.spaceId != spaceId) {
+                draftGeneration.incrementAndGet()
+                owner = current
+                _draft.value = current?.let { storedDraft(it, spaceId) } ?: ApplicationDraft(spaceId)
+            }
+        }
     }
 
-    override fun updateDraft(transform: (ApplicationDraft) -> ApplicationDraft) = _draft.update { it?.let(transform) }
+    /**
+     * 기기에 저장된 초안. 읽지 못하면(깨진 기록, 이름이 바뀐 enum) 그 기록을 지우고 새 초안으로 시작한다.
+     * 지우지 않으면 그 공간에서는 다음 저장도 계속 막힌다.
+     */
+    private fun storedDraft(account: Long, spaceId: String): ApplicationDraft? {
+        val store = draftStore ?: return null
+        val stored = runCatching { store.read(account, spaceId) }.getOrElse {
+            runCatching { store.remove(account, spaceId) }
+            null
+        } ?: return null
+        // 지난 날짜로 저장된 기간은 비운다. 그대로 두면 보내기에서야 서버가 거절한다.
+        val start = stored.start
+        return if (start != null && start.isBefore(LocalDate.now())) stored.copy(start = null, end = null) else stored
+    }
 
-    /** 작성 중 내용은 이미 기기 메모리에 있다. 서버에는 임시저장이 없다. */
-    override suspend fun saveDraft() = Unit
+    /**
+     * 로그아웃·계정 전환 뒤 이전 회원이 기기에 저장한 초안을 모두 지운다(AccountStateCleaner가 부른다).
+     * 저장과 같은 잠금 안에서 지운다. 로그아웃 직전에 시작한 저장이 지운 뒤에 다시 써 넣지 않게 한다.
+     */
+    suspend fun forgetStoredDrafts(memberId: Long) {
+        draftMutex.withLock { runCatching { draftStore?.removeAll(memberId) } }
+    }
+
+    /**
+     * 로그인한 회원 말고 다른 회원의 초안과 보관 기간이 지난 초안을 지운다. 토큰 만료로 남겨 둔 초안이
+     * 다른 사람이 로그인한 뒤에도, 다시 읽히지 않아 무기한 남는 일을 막는다.
+     */
+    suspend fun sweepStoredDrafts(signedInMember: Long) {
+        draftMutex.withLock { runCatching { draftStore?.removeOthersAndExpired(signedInMember) } }
+    }
+
+    /**
+     * 세션이 복원되기 전(회원 ID 없음)에 시작한 초안은 아직 주인이 없다. 처음 로그인 상태가 보이면
+     * 다른 계정으로 보고 지우지 않고 그 회원의 초안으로 넘긴다. 아직 손대지 않은 빈 초안이면 저장된 초안을 불러온다.
+     */
+    private fun adoptUnownedDraft() {
+        synchronized(draftLock) {
+            val current = memberId ?: return
+            if (auth == null || owner != null) return
+            owner = current
+            val draft = _draft.value ?: return
+            if (draft == ApplicationDraft(draft.spaceId)) storedDraft(current, draft.spaceId)?.let { _draft.value = it }
+        }
+    }
+
+    override fun updateDraft(transform: (ApplicationDraft) -> ApplicationDraft) {
+        synchronized(draftLock) {
+            adoptUnownedDraft()
+            if (auth != null && owner != memberId) { clearAccountState(); return }
+            _draft.update { it?.let(transform) }
+        }
+    }
+
+    override suspend fun saveDraft() {
+        val store = checkNotNull(draftStore)
+        val (account, value, generation) = synchronized(draftLock) {
+            adoptUnownedDraft()
+            val acc = checkNotNull(memberId) { "no signed-in account" }
+            val current = checkNotNull(_draft.value) { "no draft" }
+            check(owner == acc)
+            Triple(acc, current, draftGeneration.get())
+        }
+        draftMutex.withLock {
+            check(generation == draftGeneration.get() && memberId == account && owner == account)
+            withContext(Dispatchers.IO) { store.write(account, value) }
+            check(memberId == account && owner == account && generation == draftGeneration.get()) { "draft context changed" }
+        }
+    }
 
     override suspend fun submit(): Application {
-        val d = checkNotNull(_draft.value) { "draft" }
+        val (d, submissionOwner, submissionGeneration) = synchronized(draftLock) {
+            adoptUnownedDraft()
+            Triple(checkNotNull(_draft.value) { "draft" }, owner, draftGeneration.get())
+        }
         val start = checkNotNull(d.start) { "start" }
         val end = checkNotNull(d.end) { "end" }
         if (end.isBefore(start)) {
@@ -307,7 +471,17 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
                 ),
             )
         }
-        _draft.value = null
+        val clearedCurrent = synchronized(draftLock) {
+            if (!draftGeneration.compareAndSet(submissionGeneration, submissionGeneration + 1)) return@synchronized false
+            if (owner == submissionOwner && _draft.value?.spaceId == d.spaceId) _draft.value = null
+            true
+        }
+        if (clearedCurrent && submissionOwner != null && draftStore != null) {
+            // The server submission has already succeeded; a local cleanup failure must not report it as failed.
+            try {
+                draftMutex.withLock { if (draftGeneration.get() == submissionGeneration + 1) withContext(Dispatchers.IO) { draftStore.remove(submissionOwner, d.spaceId) } }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        }
         return dto.toApplication()
     }
 
@@ -317,9 +491,14 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
         if (e.httpStatus == 404 || e.httpStatus == 403) null else throw e
     }
 
+    /**
+     * 내가 보낸 신청 목록. 거절·취소는 목록에서 뺀다(의도: 칩에 거절·취소가 없고 ActivityViewModelsTest가 이 규칙을 고정한다).
+     * 신청은 100건을 넘을 수 있어 끝까지 받은 뒤 거른다. 그래서 칩별 개수가 일부만 세지 않는다.
+     */
     override suspend fun myApplications(): List<Application> {
         val order = listOf(ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED)
-        return ApiCall.call { api.myApplications(size = SERVER_PAGE_MAX) }.content.map { it.toApplication() }
+        return fetchAllPages({ it.id }) { page -> ApiCall.call { api.myApplications(page = page, size = SERVER_PAGE_MAX) } }
+            .map { it.toApplication() }
             .filter { it.status != ApplicationStatus.REJECTED && it.status != ApplicationStatus.CANCELED }
             .sortedWith(compareBy<Application> { order.indexOf(it.status) }.thenByDescending { it.id.toLong() })
     }
@@ -354,8 +533,9 @@ class RemoteApplicationRepository(private val api: DasiApi) : ApplicationReposit
 
 /** 알림함(GET/POST `/api/v1/notifications`). */
 class RemoteInboxRepository(private val api: DasiApi) : InboxRepository {
+    /** 알림을 끝까지 받는다(첫 100건에서 잘리지 않게). */
     override suspend fun items(): List<InboxItem> =
-        ApiCall.call { api.notifications(size = SERVER_PAGE_MAX) }.content.map { it.toInboxItem() }
+        fetchAllPages({ it.id }) { page -> ApiCall.call { api.notifications(page = page, size = SERVER_PAGE_MAX) } }.map { it.toInboxItem() }
 
     override suspend fun unreadCount(): Int =
         ApiCall.call { api.unreadNotificationCount() }.count.toInt()
@@ -440,10 +620,21 @@ class RemoteChatRoomRepository(
 
     /** 이 공간에 내가 보낸 신청 중 아직 살아 있는 것(검토 중 우선, 그다음 확정). */
     private suspend fun findApplication(spaceId: Long): ApplicationDto? {
-        val mine = runCatching { ApiCall.call { api.myApplications(size = SERVER_PAGE_MAX) }.content }.getOrNull().orEmpty()
-            .filter { it.spaceId == spaceId }
+        val mine = try {
+            fetchAllPages({ it.id }) { page -> ApiCall.call { api.myApplications(page = page, size = SERVER_PAGE_MAX) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }.filter { it.spaceId == spaceId }
         val pick = mine.firstOrNull { it.status == "PENDING" } ?: mine.firstOrNull { it.status == "APPROVED" } ?: return null
-        return runCatching { ApiCall.call { api.application(pick.id) } }.getOrNull()
+        return try {
+            ApiCall.call { api.application(pick.id) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     override suspend fun send(roomId: String, text: String): ChatMessage {

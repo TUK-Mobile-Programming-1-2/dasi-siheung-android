@@ -123,7 +123,20 @@ class FakeCommunityRepository(
     override suspend fun post(id: String): PostDetail? {
         delay(FAKE_LATENCY)
         val p = posts.value.firstOrNull { it.id == id } ?: return null
-        return PostDetail(p, comments.value[baseId(id)].orEmpty())
+        val first = commentPage(id, 0)
+        return PostDetail(p, first.items, hasMoreComments = first.hasMore)
+    }
+
+    override suspend fun comments(post: Post, page: Int): CommentPage {
+        delay(FAKE_LATENCY)
+        return commentPage(post.id, page)
+    }
+
+    private fun commentPage(postId: String, page: Int): CommentPage {
+        val rows = comments.value[baseId(postId)].orEmpty()
+        val from = page * CommunityRepository.COMMENT_PAGE_SIZE
+        val items = rows.drop(from).take(CommunityRepository.COMMENT_PAGE_SIZE)
+        return CommentPage(items, hasMore = from + items.size < rows.size)
     }
 
     override suspend fun addComment(postId: String, text: String): Comment {

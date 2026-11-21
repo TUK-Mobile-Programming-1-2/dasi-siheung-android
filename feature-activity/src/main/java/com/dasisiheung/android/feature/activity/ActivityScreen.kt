@@ -100,6 +100,7 @@ internal data class ActivityHandlers(
     val onRemoveSelectedFavorites: () -> Unit,
     val onRequestDelete: (MyReview?) -> Unit,
     val onConfirmDelete: () -> Unit,
+    val onRetryReviews: () -> Unit,
 )
 
 @Composable
@@ -124,6 +125,7 @@ fun ActivityScreen(actions: ActivityActions, viewModel: ActivityViewModel = hilt
             onRemoveSelectedFavorites = { viewModel.removeSelectedFavorites { toast.show("찜을 해제했어요") } },
             onRequestDelete = viewModel::requestDelete,
             onConfirmDelete = { viewModel.confirmDelete { toast.show("후기를 삭제했어요") } },
+            onRetryReviews = viewModel::retryReviews,
         ),
     )
 }
@@ -193,7 +195,9 @@ private fun ApplicationsTab(state: ActivityState, actions: ActivityActions, hand
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ApplicationFilter.entries.forEach { f ->
-                            FilterPill("${f.label} ${state.count(f)}", f == state.filter) { handlers.onFilter(f) }
+                            // 신청 목록을 다 받기 전에는 개수를 보이지 않는다(일부만 센 숫자를 보여 주지 않으려고).
+                            val label = if (state.applications is LoadState.Loaded) "${f.label} ${state.count(f)}" else f.label
+                            FilterPill(label, f == state.filter) { handlers.onFilter(f) }
                         }
                     }
                 }
@@ -510,6 +514,15 @@ private fun ReviewsTab(state: ActivityState, actions: ActivityActions, handlers:
         item(key = "head") {
             Text("작성한 후기 ${state.reviews.size}개", style = DsType.bodyStrong, color = Ds.colors.text)
         }
+        if (state.reviewsFailed) {
+            item(key = "reviews-failed") {
+                SurfaceBox {
+                    Text("후기를 불러오지 못했어요", style = DsType.bodyStrong, color = Ds.colors.text)
+                    Text("네트워크를 확인하고 다시 불러와 주세요.", style = DsType.caption, color = Ds.colors.textSub)
+                    DsButton("다시 불러오기", handlers.onRetryReviews, style = DsButtonStyle.Secondary)
+                }
+            }
+        }
         items(state.reviews, key = { it.id }) { r ->
             ReviewCard(r, onEdit = { actions.onEditReview(r) }, onDelete = { handlers.onRequestDelete(r) })
         }
@@ -587,7 +600,7 @@ private fun SurfaceBox(content: @Composable ColumnScope.() -> Unit) {
 // Figma 프레임처럼 하단 탭바('내 활동' 선택)까지 함께 그린다.
 
 private val previewActions = ActivityActions({}, {}, {}, {}, {}, {}, {}, {})
-private val previewHandlers = ActivityHandlers({}, {}, {}, {}, {}, {}, {}, {})
+private val previewHandlers = ActivityHandlers({}, {}, {}, {}, {}, {}, {}, {}, {})
 
 private val previewState = ActivityState(
     applications = LoadState.Loaded(previewApplications),

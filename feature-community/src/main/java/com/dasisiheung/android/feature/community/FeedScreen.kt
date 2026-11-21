@@ -49,9 +49,7 @@ import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.community.FeedFilter
 import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
-import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.ui.Ds
-import com.dasisiheung.android.core.ui.DsBottomSheet
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsChip
@@ -60,7 +58,6 @@ import com.dasisiheung.android.core.ui.DsHeroIcon
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsSearchBar
-import com.dasisiheung.android.core.ui.DsSheetOption
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -90,7 +87,6 @@ fun FeedScreen(actions: FeedActions, viewModel: FeedViewModel = hiltViewModel())
         state = state, filter = filter, neighborhood = viewModel.neighborhood, actions = actions,
         onCategory = viewModel::selectCategory,
         onSearch = viewModel::search,
-        onRegion = viewModel::selectRegion,
         onReload = viewModel::reload,
         onLoadMore = viewModel::loadMore,
     )
@@ -103,15 +99,12 @@ internal fun FeedContent(
     neighborhood: String,
     actions: FeedActions,
     onCategory: (PostCategory?) -> Unit,
-    onRegion: (Region?) -> Unit,
     onReload: () -> Unit,
     onLoadMore: () -> Unit,
     onSearch: (String) -> Unit = {},
-    initialRegionSheet: Boolean = false,
 ) {
     val c = Ds.colors
     val all = filter.category == null
-    var regionSheet by rememberSaveable { mutableStateOf(initialRegionSheet) }
     // 검색 바: 검색 버튼을 누르면 열리고, 뒤로(×)를 누르면 닫히면서 검색도 풀린다.
     var searching by rememberSaveable { mutableStateOf(filter.keyword.isNotEmpty()) }
     var query by rememberSaveable { mutableStateOf(filter.keyword) }
@@ -137,8 +130,7 @@ internal fun FeedContent(
                 )
             } else if (all) {
                 FeedMainHeader(
-                    regionLabel = filter.region?.label ?: neighborhood,
-                    onRegion = { regionSheet = true },
+                    regionLabel = neighborhood,
                     onSearch = { searching = true },
                     onNotifications = actions.onNotifications,
                 )
@@ -224,14 +216,6 @@ internal fun FeedContent(
         )
     }
 
-    if (regionSheet) {
-        DsBottomSheet(onDismiss = { regionSheet = false }, title = "동네 고르기") {
-            DsSheetOption("전체", filter.region == null, onClick = { onRegion(null); regionSheet = false })
-            Region.entries.forEach { r ->
-                DsSheetOption(r.label, filter.region == r, onClick = { onRegion(r); regionSheet = false })
-            }
-        }
-    }
 }
 
 /** 분류별 빈 화면 문구. 시안에는 한 가지뿐이라 나머지 분류는 같은 틀로 맞췄다. */
@@ -241,9 +225,9 @@ private fun emptyCopy(category: PostCategory?): Pair<String, String> = when (cat
     else -> "아직 ${category.label} 글이 없어요" to "동네 창작자·제공자와 나누고 싶은 소식을\n처음으로 남겨 보세요."
 }
 
-/** 전체 피드 머리(header): 동네생활 + 내 동네 ▾ · 검색 · 알림. */
+/** 전체 피드 머리(header): 동네생활 + 동네 이름(고정 표시) · 검색 · 알림. 서버가 지역 필터를 주지 않아 고르기는 두지 않는다. */
 @Composable
-private fun FeedMainHeader(regionLabel: String, onRegion: () -> Unit, onSearch: () -> Unit, onNotifications: () -> Unit) {
+private fun FeedMainHeader(regionLabel: String, onSearch: () -> Unit, onNotifications: () -> Unit) {
     val c = Ds.colors
     Row(
         Modifier.fillMaxWidth().background(c.bg).statusBarsPadding().padding(start = DsSpace.gutter, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -251,13 +235,7 @@ private fun FeedMainHeader(regionLabel: String, onRegion: () -> Unit, onSearch: 
     ) {
         Text("동네생활", style = DsType.display, color = c.text)
         Spacer(Modifier.width(8.dp))
-        Row(
-            Modifier.heightIn(min = 48.dp).dsClickable(onClick = onRegion, onClickLabel = "동네 바꾸기"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(regionLabel, style = DsType.label, color = c.textSub)
-            DsIcon(UiR.drawable.ic_chevron_down_14, tint = c.textSub, size = 16.dp)
-        }
+        Text(regionLabel, style = DsType.label, color = c.textSub, modifier = Modifier.padding(horizontal = 4.dp))
         Spacer(Modifier.weight(1f))
         DsIconButton(UiR.drawable.ic_search, contentDescription = "검색", onClick = onSearch, iconSize = 22.dp)
         DsIconButton(UiR.drawable.ic_bell, contentDescription = "알림", onClick = onNotifications, iconSize = 22.dp)
@@ -405,15 +383,13 @@ private fun FeedPreview(
     first: LoadState<Unit> = LoadState.Loaded(Unit),
     loadingMore: Boolean = false,
     moreFailed: Boolean = false,
-    regionSheet: Boolean = false,
 ) = PreviewTheme {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             FeedContent(
                 state = FeedState(first, items, hasMore = loadingMore || moreFailed, loadingMore = loadingMore, moreFailed = moreFailed),
                 filter = filter, neighborhood = "배곧동", actions = previewFeedActions,
-                onCategory = {}, onRegion = {}, onReload = {}, onLoadMore = {},
-                initialRegionSheet = regionSheet,
+                onCategory = {}, onReload = {}, onLoadMore = {},
             )
         }
         com.dasisiheung.android.core.ui.DsBottomNavigation(
@@ -463,8 +439,3 @@ private fun FeedFailedPreview() = FeedPreview(FeedFilter(), emptyList(), first =
 @LightDarkPreview
 @Composable
 private fun FeedMoreFailedPreview() = FeedPreview(FeedFilter(PostCategory.SPACE_STORY), previewSpaceStoryFeed, moreFailed = true)
-
-/** 동네 고르기 하단 시트(헤더 '배곧동 ▾'). 시안에는 따로 없다. */
-@LightDarkPreview
-@Composable
-private fun FeedRegionSheetPreview() = FeedPreview(FeedFilter(), previewAllFeed, regionSheet = true)

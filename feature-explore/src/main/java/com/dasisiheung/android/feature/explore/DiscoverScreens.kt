@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +54,14 @@ import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeletonListRow
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 
 // ── USR-07 상권 테마 추천 ───────────────────────────────────
@@ -94,6 +97,8 @@ internal fun ThemeContent(
         when (themes) {
             is LoadState.Loaded -> {
                 Text("${activity.label}에 맞는 상권 ${themes.data.size}곳", style = DsType.heading, color = c.text)
+                // 서버 검색에는 상권 테마 필터가 없어(목적 필터는 여러 테마를 묶는다) 카드는 생활권 단위로 연결된다.
+                Text("카드를 누르면 같은 생활권의 공간 전체를 보여 드려요. 상권 테마로만 거르지는 못해요.", style = DsType.caption, color = c.textSub)
                 Spacer(Modifier.height(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     themes.data.forEach { t -> ThemeCard(t) { onOpenArea(t.region) } }
@@ -234,16 +239,23 @@ private fun ReviewRow(r: Review) {
 @Composable
 fun InboxScreen(onBack: () -> Unit, onOpen: (InboxItem) -> Unit, viewModel: InboxViewModel = hiltViewModel()) {
     val items by viewModel.items.collectAsStateWithLifecycle()
-    InboxContent(
-        items = items,
-        onBack = onBack,
-        onOpen = { item ->
-            viewModel.markRead(item)
-            onOpen(item)
-        },
-        onMarkAllRead = viewModel::markAllRead,
-        onRetry = viewModel::reload,
-    )
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val toast = rememberDsToastState()
+    LaunchedEffect(notice) { notice?.let { toast.show(it); viewModel.noticeShown() } }
+    Box(Modifier.fillMaxSize()) {
+        InboxContent(
+            items = items,
+            onBack = onBack,
+            onOpen = { item ->
+                viewModel.markRead(item)
+                onOpen(item)
+            },
+            onMarkAllRead = viewModel::markAllRead,
+            onRetry = viewModel::reload,
+        )
+        // 읽음 처리 실패 안내: 하단 탭바 위.
+        DsToastHost(toast, bottomPadding = 16.dp)
+    }
 }
 
 @Composable

@@ -63,6 +63,11 @@ class AccountStateCleanerTest {
         )
         observeAccountChanges(flow) { observed += "cleared" }
         assertEquals(listOf("cleared", "cleared"), observed)
+
+        // 지울 대상(이전 회원의 기기 저장 초안)을 알 수 있게 떠나는 회원 번호를 넘긴다.
+        val left = mutableListOf<Long>()
+        observeAccountChanges(flow) { previous -> left += previous }
+        assertEquals(listOf(1L, 2L), left)
     }
 
     @Test

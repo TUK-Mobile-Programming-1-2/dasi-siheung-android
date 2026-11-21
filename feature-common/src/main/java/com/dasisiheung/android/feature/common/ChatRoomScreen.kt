@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,9 @@ fun ChatRoomScreen(
     val input by viewModel.input.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val hasOlder by viewModel.hasOlder.collectAsStateWithLifecycle()
+    val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
+    val olderFailed by viewModel.olderFailed.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
@@ -122,6 +126,11 @@ fun ChatRoomScreen(
         error = error,
         onErrorShown = viewModel::consumeError,
         onVisibleMessages = viewModel::visibleMessagesChanged,
+        hasOlder = hasOlder,
+        loadingOlder = loadingOlder,
+        olderFailed = olderFailed,
+        onLoadOlder = { viewModel.loadOlder() },
+        onAutoLoadOlder = { viewModel.loadOlder(auto = true) },
     )
 }
 
@@ -139,6 +148,11 @@ internal fun ChatRoomContent(
     error: String? = null,
     onErrorShown: () -> Unit = {},
     onVisibleMessages: suspend (Long?) -> Unit = {},
+    hasOlder: Boolean = false,
+    loadingOlder: Boolean = false,
+    olderFailed: Boolean = false,
+    onLoadOlder: () -> Unit = {},
+    onAutoLoadOlder: () -> Unit = onLoadOlder,
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState()
@@ -186,7 +200,17 @@ internal fun ChatRoomContent(
                             Text("대화를 시작해 보세요", style = DsType.body, color = c.textSub)
                         }
                     } else {
-                        MessagesList(messages = messages, counterpartLastRead = conversation?.counterpartLastReadMessageId ?: 0L, onVisibleMessages = onVisibleMessages, modifier = Modifier.weight(1f))
+                        MessagesList(
+                            messages = messages,
+                            counterpartLastRead = conversation?.counterpartLastReadMessageId ?: 0L,
+                            onVisibleMessages = onVisibleMessages,
+                            hasOlder = hasOlder,
+                            loadingOlder = loadingOlder,
+                            olderFailed = olderFailed,
+                            onLoadOlder = onLoadOlder,
+                            onAutoLoadOlder = onAutoLoadOlder,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     Composer(
                         input = input,
@@ -273,7 +297,17 @@ private fun SheetActionRow(icon: Int, label: String, danger: Boolean = false, on
 }
 
 @Composable
-private fun MessagesList(messages: List<ChatMessage>, counterpartLastRead: Long, onVisibleMessages: suspend (Long?) -> Unit, modifier: Modifier) {
+private fun MessagesList(
+    messages: List<ChatMessage>,
+    counterpartLastRead: Long,
+    onVisibleMessages: suspend (Long?) -> Unit,
+    hasOlder: Boolean,
+    loadingOlder: Boolean,
+    olderFailed: Boolean,
+    onLoadOlder: () -> Unit,
+    onAutoLoadOlder: () -> Unit,
+    modifier: Modifier,
+) {
     val listState = rememberLazyListState()
     val owner = LocalLifecycleOwner.current
     val visibleCallback by androidx.compose.runtime.rememberUpdatedState(onVisibleMessages)
@@ -299,6 +333,17 @@ private fun MessagesList(messages: List<ChatMessage>, counterpartLastRead: Long,
             if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
+    // 역방향 목록이라 맨 끝이 가장 오래된 쪽이다. 그 근처에 닿으면 지난 메시지를 한 페이지 더 부른다.
+    val nearOldest by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 3
+        }
+    }
+    // 실패한 뒤에는 자동으로 다시 부르지 않는다(ViewModel도 막는다). 위쪽 줄을 눌러 다시 시도한다.
+    LaunchedEffect(nearOldest, hasOlder, loadingOlder, olderFailed) {
+        if (nearOldest && hasOlder && !loadingOlder && !olderFailed) onAutoLoadOlder()
+    }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         state = listState,
@@ -316,6 +361,25 @@ private fun MessagesList(messages: List<ChatMessage>, counterpartLastRead: Long,
                 item(key = "date-${message.id}", contentType = "date") { DateDivider(message.date) }
             }
         }
+        if (hasOlder) item(key = "older-messages", contentType = "loader") {
+            OlderMessagesLoader(loading = loadingOlder, failed = olderFailed, onClick = onLoadOlder)
+        }
+    }
+}
+
+@Composable
+private fun OlderMessagesLoader(loading: Boolean, failed: Boolean, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(
+            when {
+                loading -> "이전 메시지를 불러오는 중…"
+                failed -> "이전 메시지를 불러오지 못했어요 · 다시 시도"
+                else -> "이전 메시지 더 보기"
+            },
+            style = DsType.caption,
+            color = Ds.colors.textSub,
+            modifier = if (loading) Modifier else Modifier.dsClickable(onClick = onClick, onClickLabel = "이전 메시지 더 보기"),
+        )
     }
 }
 

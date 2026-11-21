@@ -60,6 +60,10 @@ private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(Zo
 internal fun selectableRange(today: LocalDate): ClosedRange<LocalDate> =
     today..today.plusMonths(6).withDayOfMonth(today.plusMonths(6).lengthOfMonth())
 
+/** 공간 검색에 넣을 수 있는 날짜: 서버 계약상 오늘부터 90일 안. */
+internal fun searchRange(today: LocalDate): ClosedRange<LocalDate> =
+    today..today.plusDays(com.dasisiheung.android.core.data.remote.SEARCH_PERIOD_DAYS)
+
 /** 고른 시작일~종료일 사이에 [booked](예약 불가 날짜)가 하루라도 포함돼 있는지 본다. */
 internal fun rangeContainsBooked(start: LocalDate, end: LocalDate, booked: Set<LocalDate>): Boolean {
     if (booked.isEmpty() || end.isBefore(start)) return false
@@ -76,8 +80,10 @@ internal fun DateRangeDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocalDate, LocalDate) -> Unit,
     today: LocalDate = LocalDate.now(),
+    /** 검색용(홈)은 서버 검색 기간 90일까지만, 신청용은 기본 6개월. */
+    searchOnly: Boolean = false,
 ) {
-    val range = remember(today) { selectableRange(today) }
+    val range = remember(today, searchOnly) { if (searchOnly) searchRange(today) else selectableRange(today) }
     val selectable = remember(booked, range) {
         object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long): Boolean {

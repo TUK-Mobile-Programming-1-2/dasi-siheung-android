@@ -49,6 +49,8 @@ interface DasiApi {
         @Query("sort") sort: String? = null,
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20,
+        @Query("startDate") startDate: String? = null,
+        @Query("endDate") endDate: String? = null,
     ): ApiResult<PageDto<SpaceSummaryDto>>
 
     @GET("api/v1/spaces/{id}") suspend fun space(@Path("id") id: Long): ApiResult<SpaceDetailDto>

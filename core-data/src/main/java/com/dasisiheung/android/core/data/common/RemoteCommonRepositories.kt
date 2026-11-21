@@ -330,10 +330,14 @@ class RemoteChatRepository(
     }
 
     override suspend fun markRead(conversationId: String, lastMessageId: Long) {
+        markRead(conversationId, lastMessageId, calls.snapshot.value)
+    }
+
+    override suspend fun markRead(conversationId: String, lastMessageId: Long, origin: SessionSnapshot) {
         val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
-        val origin = calls.identity()
+        if (origin.role == null) throw StaleSessionException()
         calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
-        badge?.refresh()
+        if (calls.snapshot.value == origin) badge?.refresh()
     }
 
     override suspend fun openForApplication(applicationId: String): Conversation {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,13 +16,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,6 +90,7 @@ private const val COMMENT_MAX = 1_000
 @Composable
 fun PostDetailScreen(actions: PostDetailActions, viewModel: PostDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val commentPageLoad by viewModel.commentPageLoad.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -109,6 +111,7 @@ fun PostDetailScreen(actions: PostDetailActions, viewModel: PostDetailViewModel 
         message = message, onMessageShown = viewModel::consumeMessage,
         onDelete = { viewModel.delete(actions.onDeleted) },
         onReload = { viewModel.reload() },
+        commentPageLoad = commentPageLoad, onLoadMoreComments = viewModel::loadMoreComments,
     )
 }
 
@@ -129,6 +132,8 @@ internal fun PostDetailContent(
     onCancelEdit: () -> Unit = {},
     message: String? = null,
     onMessageShown: () -> Unit = {},
+    commentPageLoad: CommentPageLoadState = CommentPageLoadState.Idle,
+    onLoadMoreComments: () -> Unit = {},
 ) {
     val c = Ds.colors
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
@@ -160,7 +165,12 @@ internal fun PostDetailContent(
                         "게시글을 불러오지 못했어요", "삭제된 글이거나 연결이 불안정해요.\n잠시 뒤 다시 시도해 주세요.",
                         Modifier.fillMaxSize().padding(horizontal = DsSpace.gutter),
                     ) { DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp)) }
-                    is LoadState.Loaded -> DetailBody(state.data, onCommentLongPress = { commentMenuId = it.id })
+                    is LoadState.Loaded -> DetailBody(
+                        state.data,
+                        commentPageLoad = commentPageLoad,
+                        onLoadMoreComments = onLoadMoreComments,
+                        onCommentLongPress = { commentMenuId = it.id },
+                    )
                 }
             }
             if (detail != null) CommentComposer(input, onInput, onSend, sending, editing, onCancelEdit)
@@ -217,38 +227,60 @@ internal fun PostDetailContent(
 
 /** 본문: 꼬리표 → 제목 → 글쓴이 → 본문 → 사진 → 구분 → 댓글 n → 댓글들. 간격 12. */
 @Composable
-private fun DetailBody(detail: PostDetail, onCommentLongPress: (Comment) -> Unit) {
+private fun DetailBody(
+    detail: PostDetail,
+    commentPageLoad: CommentPageLoadState,
+    onLoadMoreComments: () -> Unit,
+    onCommentLongPress: (Comment) -> Unit,
+) {
     val c = Ds.colors
     val post = detail.post
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = DsSpace.gutter).padding(top = 8.dp, bottom = 16.dp),
+    var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = DsSpace.gutter, end = DsSpace.gutter, top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PostTag(post.subLabel)
-            post.region?.let { PostTag(it.label) }
-        }
-        Text(post.title, style = DsType.title, color = c.text)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            InitialAvatar(post.author, 36.dp, highlighted = true)
-            Column {
-                Text(post.author, style = DsType.bodyStrong, color = c.text)
-                Text(post.postedAgo, style = DsType.caption, color = c.textSub)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PostTag(post.subLabel)
+                    post.region?.let { PostTag(it.label) }
+                }
+                Text(post.title, style = DsType.title, color = c.text)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InitialAvatar(post.author, 36.dp, highlighted = true)
+                    Column {
+                        Text(post.author, style = DsType.bodyStrong, color = c.text)
+                        Text(post.postedAgo, style = DsType.caption, color = c.textSub)
+                    }
+                }
+                Text(post.body, style = DsType.body, color = c.text)
+                repeat(post.photoCount) { i ->
+                    PhotoBox("게시글 사진 ${i + 1}/${post.photoCount}", url = post.photoUrls.getOrNull(i), onClick = { viewing = i })
+                }
+                Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
+                Text("댓글 ${post.commentCount}", style = DsType.heading, color = c.text)
             }
         }
-        Text(post.body, style = DsType.body, color = c.text)
-        var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
-        repeat(post.photoCount) { i -> PhotoBox("게시글 사진 ${i + 1}/${post.photoCount}", url = post.photoUrls.getOrNull(i), onClick = { viewing = i }) }
-        viewing?.let { PhotoViewer(post.photoUrls, it) { viewing = null } }
-        Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
-        Text("댓글 ${post.commentCount}", style = DsType.heading, color = c.text)
-        if (detail.comments.isEmpty()) {
-            Text("아직 댓글이 없어요. 문의가 오면 여기에 보여요.", style = DsType.body, color = c.textSub)
-        } else {
-            detail.comments.forEach { CommentRow(it, onLongPress = onCommentLongPress) }
+        if (detail.comments.isEmpty() && !detail.hasMoreComments) {
+            item { Text("아직 댓글이 없어요. 문의가 오면 여기에 보여요.", style = DsType.body, color = c.textSub) }
+        }
+        items(detail.comments, key = Comment::id) { CommentRow(it, onLongPress = onCommentLongPress) }
+        if (detail.hasMoreComments) item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (commentPageLoad) {
+                    CommentPageLoadState.Loading -> Text("다음 댓글을 불러오는 중…", style = DsType.caption, color = c.textSub)
+                    CommentPageLoadState.Failed -> {
+                        Text("다음 댓글을 불러오지 못했어요", style = DsType.caption, color = c.textSub)
+                        DsButton("다시 시도", onLoadMoreComments, style = DsButtonStyle.Secondary)
+                    }
+                    CommentPageLoadState.Idle -> DsButton("댓글 더 보기", onLoadMoreComments, style = DsButtonStyle.Secondary)
+                }
+            }
         }
     }
+    viewing?.let { PhotoViewer(post.photoUrls, it) { viewing = null } }
 }
 
 /** 댓글 한 줄. 방금 단 내 댓글은 color/point-tint 면으로 강조한다(COMM-02 댓글 등록 후). */

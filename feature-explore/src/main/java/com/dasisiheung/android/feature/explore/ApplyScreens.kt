@@ -169,7 +169,7 @@ internal fun ApplyFormContent(
     onBack: () -> Unit,
     onNext: () -> Unit,
     onChange: ((ApplicationDraft) -> ApplicationDraft) -> Unit,
-    onSaveDraft: (onSaved: () -> Unit) -> Unit,
+    onSaveDraft: (onResult: (Boolean) -> Unit) -> Unit,
     initialToast: String? = null,
 ) {
     val c = Ds.colors
@@ -187,7 +187,7 @@ internal fun ApplyFormContent(
         actions = {
             Text(
                 "임시저장", style = DsType.labelBold, color = c.textSub,
-                modifier = Modifier.heightIn(min = 48.dp).dsClickable(onClick = { onSaveDraft { toast.show("임시저장했어요") } }).padding(horizontal = 12.dp, vertical = 15.dp),
+                modifier = Modifier.heightIn(min = 48.dp).dsClickable(onClick = { onSaveDraft { saved -> toast.show(if (saved) "이 기기에 임시저장했어요" else "임시저장하지 못했어요. 다시 시도해 주세요") } }).padding(horizontal = 12.dp, vertical = 15.dp),
             )
         },
         bottomBar = { DsButton("다음", onNext) },

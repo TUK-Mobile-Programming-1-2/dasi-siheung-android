@@ -1,6 +1,7 @@
 package com.dasisiheung.android.core.data.remote
 
 import com.dasisiheung.android.core.data.common.BlockedUser
+import com.dasisiheung.android.core.data.common.StaleSessionException
 import com.dasisiheung.android.core.data.explore.AccountScoped
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -97,7 +98,8 @@ class ServerBlockList(
             synchronized(this) { requireCurrent(account) }
             if (blocked) ApiCall.call { api.block(memberId) } else ApiCall.callUnit { api.unblock(memberId) }
             synchronized(this) {
-                requireCurrent(account)
+                // 서버에는 이미 반영됐다. 그 사이 계정이 바뀌었으면 이전 계정 캐시만 건너뛰고 실패로 알리지 않는다.
+                if (activeCache() !== account) return@withLock
                 val id = memberId.toString()
                 account.ids = if (blocked) account.ids + id else account.ids - id
             }
@@ -116,7 +118,9 @@ class ServerBlockList(
     }
 
     private fun requireCurrent(account: AccountCache) {
-        if (activeCache() !== account) throw CancellationException("Blocked-list account changed")
+        // 코루틴 취소가 아니라 일반 실패로 알린다. CancellationException이면 호출한 화면이 실패 처리를 건너뛰어
+        // 로딩 상태로 멈춘다(예: 게시글 상세 댓글).
+        if (activeCache() !== account) throw StaleSessionException()
     }
 
     private companion object {

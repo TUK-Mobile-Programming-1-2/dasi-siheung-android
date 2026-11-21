@@ -80,6 +80,8 @@ internal fun CreatorApp(
     unreadBadge: UnreadBadge,
     pendingApplication: String? = null,
     onApplicationOpened: () -> Unit = {},
+    pendingSharedSpace: String? = null,
+    onSharedSpaceOpened: (String) -> Unit = {},
 ) {
     val nav = rememberNavController()
     // 신청 알림(역제안 도착 등)을 눌러 들어왔으면 그 신청 상세를 연다.
@@ -221,12 +223,28 @@ internal fun CreatorApp(
                     browseSpaces = { nav.switchTab(ExploreRoutes.HOME) },
                     openSimilar = { s ->
                         // '찜한 공간과 비슷한 곳': 같은 생활권·활동 분류 조건으로 홈 탭의 탐색 목록을 연다.
-                        searchConditions.filter.value = SpaceFilter(regions = s.regions.toSet(), activities = setOf(s.activity))
+                        // 홈에 보이는 이용 날짜·인원은 다른 화면처럼 그대로 적용한다(목록에서 칩으로 뺄 수 있다).
+                        searchConditions.refreshStaleDates()
+                        searchConditions.filter.value = SpaceFilter(
+                            regions = s.regions.toSet(), activities = setOf(s.activity),
+                            // 검색할 수 없는 기간(90일 밖)은 칩으로도 넣지 않는다. 결과와 칩이 어긋나지 않게.
+                            dateRange = com.dasisiheung.android.core.data.remote.searchablePeriod(searchConditions.dates.value, java.time.LocalDate.now()),
+                            headcount = searchConditions.people.value,
+                        )
                         nav.switchTab(ExploreRoutes.HOME)
                         nav.navigate(ExploreRoutes.LIST) { launchSingleTop = true }
                     },
                 ),
             )
+        }
+        LaunchedEffect(pendingSharedSpace) {
+            if (pendingSharedSpace != null) {
+                // 이미 같은 공간 상세가 최상단에 열려 있으면 같은 화면을 중복으로 쌓지 않는다.
+                val alreadyShowing = nav.currentBackStackEntry?.destination?.route == ExploreRoutes.SPACE &&
+                    nav.currentBackStackEntry?.arguments?.getString(ExploreRoutes.ARG_ID) == pendingSharedSpace
+                if (!alreadyShowing) nav.navigate(ExploreRoutes.space(pendingSharedSpace))
+                onSharedSpaceOpened(pendingSharedSpace)
+            }
         }
     }
 }

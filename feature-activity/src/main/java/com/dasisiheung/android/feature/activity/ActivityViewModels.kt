@@ -70,6 +70,8 @@ data class ActivityState(
     val deleteTarget: MyReview? = null,
     /** 후기 작성 기한 계산 기준일(Figma 구현 메모: 이용일 기준 실시간 계산). */
     val today: LocalDate = LocalDate.now(),
+    /** 내 후기 목록을 받지 못했다. 후기 탭은 '다시 불러오기'를 보여 준다. */
+    val reviewsFailed: Boolean = false,
 ) {
     private val loadedApplications: List<Application> get() = (applications as? LoadState.Loaded)?.data.orEmpty()
 
@@ -106,10 +108,10 @@ class ActivityViewModel @Inject constructor(
     val state: StateFlow<ActivityState> = combine(
         combine(tab, filter, applications, ::Triple),
         combine(favorites, similar, edit, ::Triple),
-        reviews.myReviews,
+        combine(reviews.myReviews, reviews.myReviewsLoadFailed, ::Pair),
         deleteTarget,
-    ) { (t, f, apps), (favs, sim, ed), myReviews, del ->
-        ActivityState(t, f, apps, favs, sim, ed.on, ed.selected, myReviews, del, LocalDate.now())
+    ) { (t, f, apps), (favs, sim, ed), (myReviews, reviewsFailed), del ->
+        ActivityState(t, f, apps, favs, sim, ed.on, ed.selected, myReviews, del, LocalDate.now(), reviewsFailed)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ActivityState())
 
     init {
@@ -200,6 +202,16 @@ class ActivityViewModel @Inject constructor(
     // ── 내 후기 ──
 
     fun requestDelete(review: MyReview?) { deleteTarget.value = review }
+
+    /** 후기 목록 받기가 실패했을 때의 '다시 불러오기'. 실패하면 실패 상태가 그대로 남는다. */
+    fun retryReviews() = viewModelScope.launch {
+        try {
+            reviews.reloadMyReviews()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
 
     /** REVIEW 후기 삭제 확인 → 삭제(TOAST 후기 삭제). */
     fun confirmDelete(onDone: () -> Unit) = viewModelScope.launch {

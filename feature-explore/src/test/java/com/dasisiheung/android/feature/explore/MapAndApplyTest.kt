@@ -38,6 +38,77 @@ class MapAndApplyTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun `홈 팝업 버튼은 검색어를 지우고 활동 유형으로 탐색한다`() = runTest(dispatcher) {
+        val conditions = SearchConditions()
+        val initial = conditions.filter.value
+        assertEquals(20, initial.headcount)
+        assertEquals(conditions.dates.value, initial.dateRange)
+        conditions.filter.value = initial.copy(keyword = "이전 검색", activities = setOf(ActivityType.EXHIBIT))
+        val viewModel = HomeViewModel(FakeSpaceRepository(), conditions)
+
+        val activities = HomeCategory.entries.filterNot { it == HomeCategory.MAP }.map { checkNotNull(it.activity) }
+        assertEquals(ActivityType.entries.toSet(), activities.toSet())
+        assertEquals(activities.size, activities.toSet().size)
+        assertNull(HomeCategory.MAP.activity)
+        for (activity in activities) {
+            viewModel.searchCategory(activity)
+            assertEquals(initial.copy(activities = setOf(activity)), conditions.filter.value)
+        }
+        // 실행 날짜가 지나도 90일 검색 범위 안에 들도록 오늘 기준 상대 날짜를 쓴다.
+        val start = LocalDate.now().plusDays(7)
+        viewModel.setDates(start, start.plusDays(2))
+        assertEquals(start to start.plusDays(2), conditions.filter.value.dateRange)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `탐색 결과에서 중복 페이지만 지나치고 고유 공간 수를 표시한다`() = runTest(dispatcher) {
+        val first = FakeSpaces[0]
+        val second = FakeSpaces[1]
+        val repository = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int): SpacePage =
+                when (page) {
+                    0, 1 -> SpacePage(listOf(first), total = null, hasMore = true)
+                    else -> SpacePage(listOf(first, second), total = null, hasMore = false)
+                }
+        }
+        val viewModel = ExploreListViewModel(repository, SearchConditions())
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.total)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(first, second), viewModel.state.value.items)
+        assertEquals(2, viewModel.state.value.total)
+        assertFalse(viewModel.state.value.hasMore)
+    }
+
+    @Test
+    fun `서버가 새 공간 없는 페이지만 계속 주면 더 보기가 정해진 횟수 뒤 멈춘다`() = runTest(dispatcher) {
+        val first = FakeSpaces[0]
+        var requests = 0
+        val repository = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int): SpacePage {
+                requests++
+                return SpacePage(listOf(first), total = null, hasMore = true) // page를 무시하는 서버
+            }
+        }
+        val viewModel = ExploreListViewModel(repository, SearchConditions())
+        advanceUntilIdle()
+        val afterFirst = requests
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(MAX_EMPTY_PAGES, requests - afterFirst)
+        assertFalse(viewModel.state.value.hasMore)
+        assertEquals(listOf(first), viewModel.state.value.items)
+
+        viewModel.loadMore() // 더 이상 요청하지 않는다
+        advanceUntilIdle()
+        assertEquals(MAX_EMPTY_PAGES, requests - afterFirst)
+    }
+
+    @Test
     fun `날짜 범위에 예약 불가일이나 과거 날짜나 30일 초과가 포함되면 다음 단계로 넘어갈 수 없다`() {
         val today = LocalDate.of(2026, 11, 20)
         val booked = setOf(LocalDate.of(2026, 11, 25))
@@ -192,5 +263,20 @@ class MapAndApplyTest {
         assertFalse(vm.state.value.searchHerePending)
         assertEquals("s9", vm.state.value.selectedId)
         assertEquals(triggerBefore, vm.state.value.cameraTrigger)
+    }
+    @Test
+    fun `draft save reports success and failure`() = runTest(dispatcher) {
+        var fail = true
+        val repo = object : ApplicationRepository by FakeApplicationRepository() {
+            override suspend fun saveDraft() { if (fail) throw java.io.IOException("write failed") }
+        }
+        val vm = ApplyViewModel(SavedStateHandle(mapOf(ExploreRoutes.ARG_ID to "s1")), FakeSpaceRepository(), repo)
+        advanceUntilIdle()
+        var result: Boolean? = null
+        vm.saveDraft { result = it }; advanceUntilIdle()
+        assertEquals(false, result)
+        fail = false
+        vm.saveDraft { result = it }; advanceUntilIdle()
+        assertEquals(true, result)
     }
 }

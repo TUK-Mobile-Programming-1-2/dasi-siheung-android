@@ -43,7 +43,8 @@ object ExploreDataModule {
 
     // 03 탐색·신청
     @Provides @Singleton fun spaceRepository(api: DasiApi, auth: TabAuthRepository): SpaceRepository = RemoteSpaceRepository(api, auth)
-    @Provides @Singleton fun applicationRepository(api: DasiApi): ApplicationRepository = RemoteApplicationRepository(api)
+    @Provides @Singleton fun applicationRepository(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository): ApplicationRepository =
+        RemoteApplicationRepository(api, auth, com.dasisiheung.android.core.data.remote.PreferencesApplicationDraftStore(context.getSharedPreferences("application_drafts", Context.MODE_PRIVATE)))
     @Provides @Singleton fun inboxRepository(api: DasiApi): InboxRepository = RemoteInboxRepository(api)
     @Provides @Singleton
     fun blockList(api: DasiApi, calls: AuthorizedCalls) =

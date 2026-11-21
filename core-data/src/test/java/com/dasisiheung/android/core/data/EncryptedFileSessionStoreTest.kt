@@ -6,6 +6,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.AccessDeniedException
+import java.nio.file.Path
 import javax.crypto.KeyGenerator
 
 /** The cipher and file handling, with a plain JVM key standing in for the Android Keystore key. */
@@ -67,8 +69,16 @@ class EncryptedFileSessionStoreTest {
     @Test fun failedDeleteWhileDiscardingStillReadsAsNoSession() = runTest {
         store().replace(tokens)
         file().writeBytes(ByteArray(5))
-        assertTrue(folder.root.setWritable(false)) // makes the delete fail, the file stays readable
-        try { assertNull(store().read()); assertTrue(file().exists()) } finally { folder.root.setWritable(true) }
+        var deleteAttempted = false
+        val undeletableFile = object : File(file().path) {
+            override fun toPath(): Path {
+                deleteAttempted = true
+                throw AccessDeniedException(path)
+            }
+        }
+        assertNull(EncryptedFileSessionStore(undeletableFile) { key }.read())
+        assertTrue(deleteAttempted)
+        assertTrue(file().exists())
     }
     @Test fun failedWriteKeepsThePreviousSession() = runTest {
         store().replace(tokens)
