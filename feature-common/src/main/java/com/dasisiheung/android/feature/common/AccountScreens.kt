@@ -272,12 +272,14 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
         onBack = onBack,
         onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemovePhoto = { viewModel.removePhoto(toast::show) },
-        onSave = { nickname, intro, onSaved, onFailed -> viewModel.save(nickname, intro, onSaved, onFailed) },
         toast = toast,
     )
 }
 
-/** [ProfileScreen]의 UI. [onSave]는 저장이 끝나면 세 번째 인자(onSaved)를 호출한다. */
+/**
+ * [ProfileScreen]의 UI. 서버 회원 정보에는 이름과 전화번호만 있어 닉네임·소개는 고칠 수 없다(수정 API 없음).
+ * 그래서 값은 보기만 하고 저장 버튼은 두지 않는다. 사진 변경·삭제는 그대로 동작한다.
+ */
 @Composable
 internal fun ProfileContent(
     profile: MyProfile,
@@ -285,19 +287,12 @@ internal fun ProfileContent(
     onBack: () -> Unit,
     onPickPhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
-    onSave: (nickname: String, intro: String, onSaved: () -> Unit, onFailed: () -> Unit) -> Unit,
     toast: DsToastState = rememberDsToastState(),
 ) {
-    var nickname by rememberSaveable(profile.nickname) { mutableStateOf(profile.nickname) }
-    var intro by rememberSaveable(profile.intro) { mutableStateOf(profile.intro) }
-
     SubScreen(
         title = "프로필 관리",
         onBack = onBack,
         toast = toast,
-        bottomBar = {
-            DsButton("저장", enabled = nickname.isNotBlank() && !busy, onClick = { onSave(nickname, intro, { toast.show("프로필을 저장했어요") }, { toast.show("프로필을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요") }) })
-        },
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             DsAvatar(profile.name.take(1), size = 96.dp, gradient = false, photoUrl = profile.photoUrl)
@@ -306,9 +301,9 @@ internal fun ProfileContent(
                 if (profile.photoUrl != null) PhotoAction("사진 삭제", enabled = !busy, onClick = onRemovePhoto)
             }
         }
-        DsInputField(nickname, { nickname = it.take(20) }, label = "닉네임", helper = "닉네임은 30일에 한 번 바꿀 수 있어요")
+        DsInputField(profile.nickname, {}, label = "닉네임", enabled = false, helper = "지금은 닉네임을 바꿀 수 없어요")
         Spacer(Modifier.height(16.dp))
-        DsInputField(intro, { intro = it.take(40) }, label = "한 줄 소개", placeholder = "나를 한 줄로 소개해 주세요")
+        DsInputField(profile.intro, {}, label = "한 줄 소개", enabled = false, placeholder = "지금은 소개를 바꿀 수 없어요")
     }
 }
 
@@ -505,7 +500,7 @@ private fun WithdrawnPreview() = AccountInfoPreview(event = AccountUiEvent.Withd
 @LightDarkPreview
 @Composable
 private fun ProfileContentPreview() = PreviewTheme {
-    ProfileContent(profile = previewProfile, busy = false, onBack = {}, onPickPhoto = {}, onRemovePhoto = {}, onSave = { _, _, _, _ -> })
+    ProfileContent(profile = previewProfile, busy = false, onBack = {}, onPickPhoto = {}, onRemovePhoto = {})
 }
 
 @Composable

@@ -124,10 +124,12 @@ class ProviderViewModelTest {
         assertEquals(1, spy.rejectCalls)
         assertEquals("일정이 맞지 않아요", spy.lastRejectReason) // the VM trims; the fake trimming again cannot hide a regression
         assertEquals(readsBefore + 1, spy.requestReads) // the list is read again after the decision
-        // Kept as REJECTED with the trimmed reason (the server keeps it too), but in no visible tab.
+        // Kept as REJECTED with the trimmed reason and available in its tab.
         val r2 = vm.state.value.requests.single { it.id == "r2" }
         assertEquals(RequestStatus.Rejected, r2.status); assertEquals("일정이 맞지 않아요", r2.statusReason)
-        assertTrue(RequestStatus.Rejected !in RequestStatus.tabs)
+        vm.selectTab(ProviderTab.Requests); vm.selectRequestTab(RequestStatus.Rejected)
+        assertEquals(RequestStatus.Rejected, (vm.state.value.screen as ProviderScreen.Requests).tab)
+        assertTrue(RequestStatus.Cancelled in RequestStatus.tabs)
         assertEquals("", vm.state.value.rejectReason)
     }
 
@@ -804,10 +806,12 @@ class ProviderViewModelTest {
         assertEquals(ProviderScreen.Requests(RequestStatus.Pending), ProviderViewModel(FakeProviderRepository(0), handle).state.value.screen)
     }
 
-    @Test fun onlyVisibleTabsCanBeSelected() = runTest(dispatcher) {
+    @Test fun rejectedAndCancelledTabsCanBeSelected() = runTest(dispatcher) {
         val vm = ProviderViewModel(Spy()); advanceUntilIdle()
         vm.selectTab(ProviderTab.Requests); vm.selectRequestTab(RequestStatus.Rejected)
-        assertEquals(ProviderScreen.Requests(RequestStatus.Pending), vm.state.value.screen)
+        assertEquals(ProviderScreen.Requests(RequestStatus.Rejected), vm.state.value.screen)
+        vm.selectRequestTab(RequestStatus.Cancelled)
+        assertEquals(ProviderScreen.Requests(RequestStatus.Cancelled), vm.state.value.screen)
     }
 
     @Test fun approvedAndClosedRequestsCanBeOpenedAndStayOpenOnReload() = runTest(dispatcher) {

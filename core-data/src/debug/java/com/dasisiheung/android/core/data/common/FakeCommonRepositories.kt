@@ -139,7 +139,10 @@ class FakeChatRepository : ChatRepository {
 
     override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?): List<ChatMessage> {
         delay(FAKE_LATENCY)
-        return fakeMessages.filter { it.conversationId == conversationId }
+        val room = fakeMessages.filter { it.conversationId == conversationId }
+        // 서버와 같이: before면 그보다 앞의 마지막 size건, 아니면 최근 size건(오래된 순).
+        if (before == null) return room.takeLast(size ?: 50)
+        return room.filter { (it.id.toLongOrNull() ?: 0L) < before }.takeLast(size ?: 50)
     }
 
     override suspend fun sendMessage(conversationId: String, content: String): ChatMessage {
@@ -150,6 +153,8 @@ class FakeChatRepository : ChatRepository {
     }
 
     override suspend fun markRead(conversationId: String, lastMessageId: Long) = Unit
+    /** 미리보기 빌드도 알림 답장 뒤 읽음 처리가 실패하지 않게 둔다(세션 검사는 서버 저장소에만 있다). */
+    override suspend fun markRead(conversationId: String, lastMessageId: Long, origin: SessionSnapshot) = markRead(conversationId, lastMessageId)
 
     override suspend fun openForApplication(applicationId: String): Conversation = conversations().first()
 

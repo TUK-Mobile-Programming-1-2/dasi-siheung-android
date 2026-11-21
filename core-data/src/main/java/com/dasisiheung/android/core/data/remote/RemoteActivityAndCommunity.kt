@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.auth.AuthRepository
 import com.dasisiheung.android.core.data.auth.SessionState
 import com.dasisiheung.android.core.data.community.Comment
+import com.dasisiheung.android.core.data.community.CommentPage
 import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.community.FeedFilter
 import com.dasisiheung.android.core.data.community.Post
@@ -14,6 +15,7 @@ import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
 import com.dasisiheung.android.core.data.community.PostPage
 import com.dasisiheung.android.core.data.explore.Application
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,16 +44,53 @@ class RemoteReviewRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val reviews = MutableStateFlow<List<MyReview>>(emptyList())
     override val myReviews: StateFlow<List<MyReview>> = reviews.asStateFlow()
+    private val loadFailed = MutableStateFlow(false)
+    override val myReviewsLoadFailed: StateFlow<Boolean> = loadFailed.asStateFlow()
 
     init {
         scope.launch {
+            var listedFor: Long? = null
             auth.session.collectLatest { s ->
                 if (s is SessionState.LoggedIn) {
-                    runCatching { reviews.value = ApiCall.call { api.myReviews(size = 100) }.content.map { it.toMyReview() } }
+                    // 다른 계정으로 바로 바뀌면(로그아웃 없이) 받기 전에 이전 계정의 후기를 비운다.
+                    // 받기가 실패해도 이전 목록을 남기는 것은 같은 계정일 때만이다.
+                    if (listedFor != s.memberId) { reviews.value = emptyList(); loadFailed.value = false }
+                    listedFor = s.memberId
+                    // 실패는 조용히 삼키지 않고 실패 상태로 남긴다(화면이 '다시 불러오기'를 보여 준다).
+                    try {
+                        reloadMyReviews()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
                 } else {
+                    // 로그인 상태가 아니면(로그아웃·만료·복원 전) 이전 계정의 후기를 남기지 않는다.
+                    listedFor = null
                     reviews.value = emptyList()
+                    loadFailed.value = false
                 }
             }
+        }
+    }
+
+    private fun signedInMember(): Long? = (auth.session.value as? SessionState.LoggedIn)?.memberId
+
+    /**
+     * 후기는 100건을 넘을 수 있어 끝까지 받는다. 실패하면 이전 목록을 남기고 실패 상태로 둔다.
+     * 화면의 '다시 불러오기'는 세션과 묶이지 않아 계정이 바뀐 뒤 끝날 수 있다. 시작한 계정과 다르면 결과를 버린다.
+     */
+    override suspend fun reloadMyReviews() {
+        val owner = signedInMember() ?: return
+        try {
+            val all = fetchAllPages({ it.id }) { page -> ApiCall.call { api.myReviews(page = page, size = SERVER_PAGE_MAX) } }
+            if (signedInMember() != owner) return
+            reviews.value = all.map { it.toMyReview() }
+            loadFailed.value = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (signedInMember() == owner) loadFailed.value = true
+            throw e
         }
     }
 
@@ -134,9 +173,20 @@ class RemoteCommunityRepository(
         } catch (e: ApiException) {
             if (e.httpStatus == 404) return null else throw e
         }
-        val comments = ApiCall.call { api.comments(id.toLong(), size = 100) }.content
+        val post = detail.toPost()
+        val first = comments(post, page = 0)
+        return PostDetail(post, first.items, hasMoreComments = first.hasMore)
+    }
+
+    override suspend fun comments(post: Post, page: Int): CommentPage {
+        val result = ApiCall.call {
+            api.comments(post.id.toLong(), page = page, size = CommunityRepository.COMMENT_PAGE_SIZE)
+        }
         val blocked = blocks?.refreshIds().orEmpty()
-        return PostDetail(detail.toPost(), comments.filterNot { it.author?.id?.toString() in blocked }.map { it.toComment(detail.author?.id, myId) })
+        return CommentPage(
+            items = result.content.filterNot { it.author?.id?.toString() in blocked }.map { it.toComment(post.authorId, myId) },
+            hasMore = result.hasNext,
+        )
     }
 
     override suspend fun addComment(postId: String, text: String): Comment {

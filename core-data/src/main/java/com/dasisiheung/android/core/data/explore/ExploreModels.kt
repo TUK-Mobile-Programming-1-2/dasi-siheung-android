@@ -45,9 +45,11 @@ data class SpaceFilter(
     val quickTags: Set<QuickTag> = emptySet(),
     /** 홈 검색 블록에서 고른 운영 인원. 정하면 그 인원을 수용할 수 있는 공간만 본다(서버 1~500). */
     val headcount: Int? = null,
+    val dateRange: Pair<LocalDate, LocalDate>? = null,
 ) {
-    /** '필터 n'에 보이는 숫자: 필터 화면에서 고른 조건 수. */
-    val count: Int get() = regions.size + activities.size + (if (budget != null) 1 else 0) + facilities.size
+    /** '필터 n'에 보이는 숫자: 검색에 들어가는 조건 수(홈에서 고른 이용 날짜·인원 포함). */
+    val count: Int get() = regions.size + activities.size + (if (budget != null) 1 else 0) + facilities.size +
+        (if (dateRange != null) 1 else 0) + (if (headcount != null) 1 else 0)
 
     companion object {
         const val DEFAULT_MAX_PRICE = 50_000
@@ -109,7 +111,8 @@ data class Space(
 }
 
 /** 목록 한 페이지. 정의서 로딩 정책: 20개씩, 끝에서 3개 남으면 다음 페이지. */
-data class SpacePage(val items: List<Space>, val total: Int, val hasMore: Boolean)
+/** [total] is null when overlapping server queries have more pages to read. */
+data class SpacePage(val items: List<Space>, val total: Int?, val hasMore: Boolean)
 
 /** 홈 '이번 주 다시 불 켜진 공간' 카드(제공자가 등록한 전후 사진 중 최근 승인 건). */
 data class BeforeAfter(

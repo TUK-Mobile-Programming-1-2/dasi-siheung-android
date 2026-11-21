@@ -60,8 +60,11 @@ data class Comment(
     val edited: Boolean = false,
 )
 
-/** 글 상세(COMM-02): 글 + 댓글. */
-data class PostDetail(val post: Post, val comments: List<Comment>)
+/** 글 상세(COMM-02): 글 + 첫 댓글 페이지. */
+data class PostDetail(val post: Post, val comments: List<Comment>, val hasMoreComments: Boolean = false)
+
+/** 댓글 한 페이지. [hasMore]는 차단한 댓글을 제외하기 전 서버 페이지 기준이다. */
+data class CommentPage(val items: List<Comment>, val hasMore: Boolean)
 
 /** 피드 한 페이지. 정의서 로딩 정책: 20개씩, 끝에서 3개 남으면 다음 페이지. */
 data class PostPage(val items: List<Post>, val hasMore: Boolean)

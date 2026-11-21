@@ -143,16 +143,18 @@ class RemoteAccountRepository internal constructor(
     }
 
     /** [readAt] is the write count when a read started (null for a write's own reply); a write in between makes the read stale. */
-    private fun show(origin: SessionSnapshot, me: MyProfileResponse, readAt: Long? = null) = synchronized(this) {
-        val role = origin.role ?: return
-        if (session.snapshot.value != origin) return
-        if (readAt == null) writes++ else if (readAt != writes) return
-        if (failedScope.value == origin.scope) failedScope.value = null
-        // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
-        loaded.value = Loaded(origin.scope, MyProfile(
-            name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
-            joinedAt = me.createdAt?.date().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
-        ))
+    private fun show(origin: SessionSnapshot, me: MyProfileResponse, readAt: Long? = null) {
+        synchronized(this) {
+            val role = origin.role ?: return
+            if (session.snapshot.value != origin) return
+            if (readAt == null) writes++ else if (readAt != writes) return
+            if (failedScope.value == origin.scope) failedScope.value = null
+            // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
+            loaded.value = Loaded(origin.scope, MyProfile(
+                name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
+                joinedAt = me.createdAt?.date().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
+            ))
+        }
     }
 
     /** One-shot body: [AuthorizedCalls.mutateOnce] never replays it. The reply carries the new profile, shown right away. */
@@ -328,10 +330,14 @@ class RemoteChatRepository(
     }
 
     override suspend fun markRead(conversationId: String, lastMessageId: Long) {
+        markRead(conversationId, lastMessageId, calls.snapshot.value)
+    }
+
+    override suspend fun markRead(conversationId: String, lastMessageId: Long, origin: SessionSnapshot) {
         val id = conversationId.toLongOrNull() ?: throw PendingBackendException("invalid conversation id: $conversationId")
-        val origin = calls.identity()
+        if (origin.role == null) throw StaleSessionException()
         calls.mutateOnce(origin) { auth -> conversations.markRead(auth, id, lastMessageId) }.throwIfFailed()
-        badge?.refresh()
+        if (calls.snapshot.value == origin) badge?.refresh()
     }
 
     override suspend fun openForApplication(applicationId: String): Conversation {

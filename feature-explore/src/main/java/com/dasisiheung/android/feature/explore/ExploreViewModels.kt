@@ -22,19 +22,23 @@ import com.dasisiheung.android.core.data.explore.ReviewSort
 import com.dasisiheung.android.core.data.explore.ReviewSummary
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceFilter
+import com.dasisiheung.android.core.data.explore.SpacePage
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.SpaceSort
 import com.dasisiheung.android.core.data.explore.ThemeArea
 import com.dasisiheung.android.core.data.loadInto
 import com.dasisiheung.android.core.data.remote.ApiException
+import com.dasisiheung.android.core.data.remote.searchablePeriod
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -56,24 +60,53 @@ import javax.inject.Singleton
  */
 @Singleton
 class SearchConditions @Inject constructor() {
-    val filter = MutableStateFlow(SpaceFilter())
     val sort = MutableStateFlow(SpaceSort.LATEST)
     /** 홈 검색 블록·공간 상세의 이용 날짜. 기본은 가장 가까운 토~월 3일. */
     val dates = MutableStateFlow(defaultDates())
     val people = MutableStateFlow(20)
+    val filter = MutableStateFlow(SpaceFilter(headcount = people.value, dateRange = dates.value))
     val mapFocusSpaceId = MutableStateFlow<String?>(null)
 
     /** 로그아웃·계정 전환 때 이전 계정의 검색 조건을 비운다. */
     fun reset() {
-        filter.value = SpaceFilter()
         sort.value = SpaceSort.LATEST
         dates.value = defaultDates()
         people.value = 20
+        filter.value = SpaceFilter(headcount = people.value, dateRange = dates.value)
         mapFocusSpaceId.value = null
     }
 
-    private fun defaultDates(): Pair<LocalDate, LocalDate> {
-        val sat = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
+    /**
+     * 이용 날짜를 바꾼다. 검색에는 서버가 받는 기간(오늘부터 90일)일 때만 넣는다. 공간 상세는 6개월 뒤까지
+     * 고를 수 있는데, 그 날짜를 검색 칩으로 보이면서 실제로는 빼고 검색하면 화면과 결과가 어긋난다.
+     */
+    fun setDates(start: LocalDate, end: LocalDate, today: LocalDate = LocalDate.now()) {
+        val range = start to end
+        dates.value = range
+        filter.update { it.copy(dateRange = searchablePeriod(range, today)) }
+    }
+
+    /**
+     * 앱 전체에 하나뿐이라 앱이 며칠 켜져 있으면 이용 날짜가 지난 날이 된다. 화면을 열 때 지났으면 다음 주말로 바꾼다.
+     * 검색 조건에 같은 날짜가 들어 있을 때만 함께 바꾼다(사용자가 목록에서 뺐으면 그대로 둔다).
+     */
+    fun refreshStaleDates(today: LocalDate = LocalDate.now()) {
+        val old = dates.value
+        if (old.first.isBefore(today)) {
+            val fresh = defaultDates(today)
+            dates.value = fresh
+            filter.update { if (it.dateRange == old) it.copy(dateRange = fresh) else it }
+        }
+        // 검색 조건의 날짜는 홈 날짜와 따로 지날 수 있다(공간 상세에서 고른 날짜는 검색에 넣지 않는다).
+        // 지난 날짜 칩이 남아 결과와 어긋나지 않게, 지났으면 지금 홈 날짜(검색 가능한 경우)로 바꾼다.
+        val range = filter.value.dateRange
+        if (range != null && range.first.isBefore(today)) {
+            filter.update { it.copy(dateRange = searchablePeriod(dates.value, today)) }
+        }
+    }
+
+    private fun defaultDates(today: LocalDate = LocalDate.now()): Pair<LocalDate, LocalDate> {
+        val sat = today.with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
         return sat to sat.plusDays(2)
     }
 }
@@ -100,7 +133,17 @@ class HomeViewModel @Inject constructor(
     val people = conditions.people.asStateFlow()
 
     init {
-        viewModelScope.loadInto(popular) { spaces.popular() }
+        viewModelScope.launch {
+            conditions.refreshStaleDates()
+            combine(dates, people) { range, headcount ->
+                // 검색할 수 있는 기간일 때만 날짜 조건을 넣는다(제목도 같은 기준으로 바뀐다).
+                SpaceFilter(dateRange = searchablePeriod(range, LocalDate.now()), headcount = headcount)
+            }.collectLatest { filter ->
+                coroutineScope {
+                    loadInto(popular) { spaces.search(filter, SpaceSort.POPULAR, 0, 4).items }
+                }
+            }
+        }
         viewModelScope.launch { popular.collect { p -> _state.update { it.copy(popular = p) } } }
         viewModelScope.launch { _state.update { it.copy(beforeAfter = spaces.beforeAfter()) } }
         selectRegion(null)
@@ -112,7 +155,7 @@ class HomeViewModel @Inject constructor(
         tryOrNull { spaces.nearby(region) }?.let { list -> _state.update { it.copy(nearby = list) } }
     }
 
-    fun setDates(start: LocalDate, end: LocalDate) { conditions.dates.value = start to end }
+    fun setDates(start: LocalDate, end: LocalDate) = conditions.setDates(start, end)
     /** 고른 인원은 검색 조건(수용 인원)으로도 쓴다. */
     fun setPeople(n: Int) {
         conditions.people.value = n
@@ -122,8 +165,10 @@ class HomeViewModel @Inject constructor(
     /** 찜을 켜고 끈다. 켜졌으면 [onAdded](TOAST 찜 추가). */
     fun toggleFavorite(id: String, onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
 
-    /** 카테고리·검색창으로 탐색 목록에 들어갈 때 조건을 정한다. */
-    fun searchKeyword(keyword: String) = conditions.filter.update { it.copy(keyword = keyword) }
+    /** 홈 카테고리는 이전 검색어와 활동 유형을 대체한다. */
+    fun searchCategory(activity: ActivityType) {
+        conditions.filter.update { it.copy(keyword = "", activities = setOf(activity)) }
+    }
 }
 
 // ── USR-01 공간 탐색 목록 ───────────────────────────────────
@@ -131,7 +176,7 @@ class HomeViewModel @Inject constructor(
 data class ExploreListState(
     val first: LoadState<Unit> = LoadState.Pending,
     val items: List<Space> = emptyList(),
-    val total: Int = 0,
+    val total: Int? = null,
     val hasMore: Boolean = false,
     /** 다음 페이지를 불러오는 중이면 목록 끝에 스켈레톤 카드 1개(USR-01 목록 · 지연 로딩). */
     val loadingMore: Boolean = false,
@@ -150,15 +195,19 @@ class ExploreListViewModel @Inject constructor(
     val recentSearches = spaces.recentSearches
     private var page = 0
     private var job: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
+        conditions.refreshStaleDates()
         // 조건(필터·정렬)이 바뀌면 첫 페이지부터 다시 불러온다.
         viewModelScope.launch { combine(conditions.filter, conditions.sort) { f, s -> f to s }.collect { reload() } }
     }
 
     fun reload() {
         job?.cancel()
+        loadMoreJob?.cancel()
         page = 0
+        _state.update { it.copy(first = LoadState.Pending, loadingMore = false) }
         val first = MutableStateFlow<LoadState<Unit>>(LoadState.Pending)
         job = viewModelScope.launch {
             launch { first.collect { f -> _state.update { it.copy(first = f) } } }
@@ -174,13 +223,28 @@ class ExploreListViewModel @Inject constructor(
         val s = _state.value
         if (!s.hasMore || s.loadingMore || s.first !is LoadState.Loaded) return
         _state.update { it.copy(loadingMore = true) }
-        viewModelScope.launch {
-            runCatching { spaces.search(conditions.filter.value, conditions.sort.value, page + 1) }
-                .onSuccess { p ->
-                    page++
-                    _state.update { it.copy(items = it.items + p.items, hasMore = p.hasMore, loadingMore = false) }
-                }
-                .onFailure { _state.update { it.copy(loadingMore = false) } }
+        loadMoreJob = viewModelScope.launch {
+            val seen = s.items.mapTo(mutableSetOf(), Space::id)
+            var result: SpacePage
+            var newItems: List<Space>
+            var fetched = 0
+            do {
+                result = tryOrNull { spaces.search(conditions.filter.value, conditions.sort.value, page + 1) }
+                    ?: run {
+                        _state.update { it.copy(loadingMore = false) }
+                        return@launch
+                    }
+                page++
+                fetched++
+                newItems = result.items.filter { seen.add(it.id) }
+            } while (newItems.isEmpty() && result.hasMore && fetched < MAX_EMPTY_PAGES)
+            // 새 공간 없이 페이지만 계속 오면(서버가 page를 무시하는 등) 거기서 멈춘다. 끝없이 요청하지 않는다.
+            val hasMore = result.hasMore && newItems.isNotEmpty()
+            _state.update {
+                val items = it.items + newItems
+                // 서버가 정말 끝이라고 할 때만 받은 개수를 전체 수로 쓴다. 중복 때문에 멈춘 경우는 서버 전체 수를 둔다.
+                it.copy(items = items, total = if (result.hasMore) it.total else items.size, hasMore = hasMore, loadingMore = false)
+            }
         }
     }
 
@@ -218,14 +282,15 @@ class FilterViewModel @Inject constructor(
         recount()
     }
 
-    /** 초기화(USR-01-FILTER 필터 초기화). 검색어는 남긴다. */
-    fun reset() = update { SpaceFilter(keyword = it.keyword, headcount = it.headcount) }
+    /** 초기화(USR-01-FILTER 필터 초기화). 검색어만 남기고 이용 날짜·인원 조건도 뺀다('필터 n'에 세므로). */
+    fun reset() = update { SpaceFilter(keyword = it.keyword) }
 
     fun apply() { conditions.filter.value = _draft.value }
 
     private fun recount() {
         countJob?.cancel()
-        countJob = viewModelScope.launch { tryOrNull { spaces.search(_draft.value, SpaceSort.LATEST, 0).total }?.let { _count.value = it } }
+        _count.value = null
+        countJob = viewModelScope.launch { _count.value = tryOrNull { spaces.search(_draft.value, SpaceSort.LATEST, 0).total } }
     }
 }
 
@@ -449,7 +514,17 @@ class SpaceDetailViewModel @Inject constructor(
         viewModelScope.launch { tryOrNull { spaces.bookedDates(id) }?.let { _booked.value = it } }
     }
 
-    fun setDates(start: LocalDate, end: LocalDate) { conditions.dates.value = start to end }
+    /**
+     * 이 공간 신청에 쓸 날짜. 이용 날짜 표시(홈·신청)만 바꾸고 검색 조건은 건드리지 않는다.
+     * 바꾸면 뒤에 있는 탐색 목록이 처음부터 다시 불러와, 돌아갔을 때 보던 위치·목록이 사라진다.
+     */
+    fun setDates(start: LocalDate, end: LocalDate) {
+        conditions.dates.value = start to end
+        datesPicked = true
+    }
+
+    /** 이 화면에서 사용자가 날짜를 직접 골랐는지. 골랐으면 신청서에 저장된 예전 날짜보다 우선한다. */
+    private var datesPicked = false
     fun toggleFavorite(onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
 
     fun focusOnMap() {
@@ -464,16 +539,16 @@ class SpaceDetailViewModel @Inject constructor(
         val defaultActivity = loaded?.activities?.firstOrNull()
         val (s, e) = conditions.dates.value
         applications.updateDraft {
-            if (it.start == null) {
-                it.copy(
-                    start = s,
-                    end = e,
-                    people = conditions.people.value.coerceIn(1, maxCap),
-                    activityType = it.activityType ?: defaultActivity,
-                )
-            } else {
-                it
-            }
+            // 기기에 저장된 초안이 있으면 그 내용을 지킨다. 날짜만은 이 화면에서 방금 고른 것이 우선이다.
+            // 아무것도 안 쓴 초안(날짜 말고는 기본값)일 때만 홈의 인원을 채운다. 지난 날짜로 비워진 초안의 인원은 그대로 둔다.
+            val pristine = it.copy(start = null, end = null) == ApplicationDraft(it.spaceId)
+            val useScreenDates = datesPicked || it.start == null
+            it.copy(
+                start = if (useScreenDates) s else it.start,
+                end = if (useScreenDates) e else it.end,
+                people = if (pristine) conditions.people.value.coerceIn(1, maxCap) else it.people,
+                activityType = it.activityType ?: defaultActivity,
+            )
         }
     }
 }
@@ -541,32 +616,67 @@ class InboxViewModel @Inject constructor(private val inbox: InboxRepository) : V
         viewModelScope.loadInto(_items) { inbox.items() }
     }
 
+    private val _notice = MutableStateFlow<String?>(null)
+    /** 사용자에게 알릴 실패 문구. 화면이 토스트로 보여 준 뒤 [noticeShown]을 부른다. */
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    fun noticeShown() { _notice.value = null }
+
+    private fun setUnread(id: String, unread: Boolean) {
+        _items.update { state ->
+            if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id == id) it.copy(unread = unread) else it }) else state
+        }
+    }
+
+    /** 알림을 읽음으로 바꾼다. 서버가 받지 못하면 안 읽음으로 되돌리고 실패를 알린다. */
     fun markRead(item: InboxItem) {
         if (!item.unread) return
-        _items.update { state ->
-            if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id == item.id) it.copy(unread = false) else it }) else state
-        }
+        setUnread(item.id, unread = false)
         viewModelScope.launch {
             try {
                 inbox.markRead(item.id)
+                confirmedRead += item.id
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                // 그 사이 '모두 읽음'이 서버에 반영됐으면 되돌리지 않는다.
+                if (item.id !in confirmedRead) setUnread(item.id, unread = true)
+                _notice.value = "알림을 읽음으로 바꾸지 못했어요. 다시 시도해 주세요."
             }
         }
     }
 
+    /** 서버가 읽음으로 받은 알림. '모두 읽음'이 실패해도 이 알림들은 안 읽음으로 되돌리지 않는다. */
+    private val confirmedRead = mutableSetOf<String>()
+
+    /**
+     * 모두 읽음. 서버가 받지 못하면 이번에 바꾼 알림만 안 읽음으로 되돌리고 실패를 알린다.
+     * 누르기 전 목록 통째로 되돌리면 그 사이 새로 받은 목록이나 따로 읽은 알림까지 덮는다.
+     */
     fun markAllRead() {
         val loaded = (_items.value as? LoadState.Loaded)?.data ?: return
-        if (loaded.none { it.unread }) return
-        _items.value = LoadState.Loaded(loaded.map { it.copy(unread = false) })
+        val allLoaded = loaded.map { it.id }.toSet()
+        val changed = loaded.filter { it.unread }.map { it.id }.toSet()
+        if (changed.isEmpty()) return
+        _items.update { state ->
+            if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id in changed) it.copy(unread = false) else it }) else state
+        }
         viewModelScope.launch {
             try {
                 inbox.markAllRead()
+                // 진행 중이던 개별 읽기가 뒤늦게 실패해도 안 읽음으로 되돌리지 않게 당시 불러온 전체를 확정한다.
+                confirmedRead += allLoaded
+                _items.update { state ->
+                    if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id in allLoaded) it.copy(unread = false) else it }) else state
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                reload()
+                val restore = changed - confirmedRead
+                _items.update { state ->
+                    if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id in restore) it.copy(unread = true) else it }) else state
+                }
+                _notice.value = "모두 읽음으로 바꾸지 못했어요. 다시 시도해 주세요."
             }
         }
     }
@@ -580,6 +690,9 @@ enum class SubmitPhase { Editing, Sending, Failed }
 /** 활동 계획서 최대 글자 수. */
 /** 서버 기준: 활동 계획은 최대 2000자(openapi3.yaml). */
 const val PLAN_MAX = 2_000
+
+/** 탐색 목록 '더 보기' 한 번에 새 공간 없이 넘겨 볼 최대 페이지 수. */
+internal const val MAX_EMPTY_PAGES = 5
 
 /**
  * 신청 3단계가 함께 쓴다. 작성 중 내용은 [ApplicationRepository.draft]에 있어 단계를 오가도 남는다.
@@ -650,7 +763,16 @@ class ApplyViewModel @Inject constructor(
         return ok
     }
 
-    fun saveDraft(onSaved: () -> Unit) = viewModelScope.launch { applications.saveDraft(); onSaved() }
+    fun saveDraft(onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        try {
+            applications.saveDraft()
+            onResult(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onResult(false)
+        }
+    }
 
     /** APP-03 '신청하기'. 성공하면 [onDone](신청 id), 실패하면 APP 신청 실패 화면(입력은 남는다). */
     fun submit(onDone: (String) -> Unit) = viewModelScope.launch {

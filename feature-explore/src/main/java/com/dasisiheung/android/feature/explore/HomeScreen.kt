@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.BeforeAfter
 import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.data.explore.Space
@@ -63,16 +64,17 @@ import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 import java.time.LocalDate
 
-/** 홈 카테고리 10칸. 누르면 그 이름으로 공간 탐색을 연다('지도'는 지도 화면). */
-internal enum class HomeCategory(val label: String, @DrawableRes val icon: Int) {
-    POPUP("팝업", UiR.drawable.ic_cat_popup), EXHIBIT("전시", UiR.drawable.ic_cat_exhibit),
-    WORKSHOP("공방", UiR.drawable.ic_cat_workshop), PHOTO("촬영", UiR.drawable.ic_cat_photo),
-    MEETUP("모임", UiR.drawable.ic_cat_meetup), LECTURE("강의", UiR.drawable.ic_cat_lecture),
-    PRACTICE("연습실", UiR.drawable.ic_cat_practice), PARTY("파티", UiR.drawable.ic_cat_party),
-    OUTDOOR("야외", UiR.drawable.ic_cat_outdoor), MAP("지도", UiR.drawable.ic_cat_map),
+/** 홈 카테고리와 서버에서 지원하는 활동 유형. */
+enum class HomeCategory(val label: String, @get:DrawableRes val icon: Int, val activity: ActivityType?) {
+    POPUP("팝업", UiR.drawable.ic_cat_popup, ActivityType.POPUP),
+    EXHIBIT("전시", UiR.drawable.ic_cat_exhibit, ActivityType.EXHIBIT),
+    EXPERIENCE(ActivityType.EXPERIENCE.label, UiR.drawable.ic_cat_party, ActivityType.EXPERIENCE),
+    WORKSHOP(ActivityType.CLASS.label, UiR.drawable.ic_cat_workshop, ActivityType.CLASS),
+    MEETUP("모임", UiR.drawable.ic_cat_meetup, ActivityType.MEETUP),
+    MAP("지도", UiR.drawable.ic_cat_map, null),
 }
 
-/** 카테고리 아이콘 색(color/category/…). 팝업은 주황, 연습실은 토큰이 없어 Figma대로 color/text-sub. */
+/** 카테고리 아이콘 색(color/category/…). */
 @Composable
 private fun HomeCategory.tint(): Color {
     val c = Ds.colors
@@ -80,12 +82,8 @@ private fun HomeCategory.tint(): Color {
         HomeCategory.POPUP -> c.point
         HomeCategory.EXHIBIT -> c.category.exhibit
         HomeCategory.WORKSHOP -> c.category.workshop
-        HomeCategory.PHOTO -> c.category.photo
+        HomeCategory.EXPERIENCE -> c.category.party
         HomeCategory.MEETUP -> c.category.meetup
-        HomeCategory.LECTURE -> c.category.lecture
-        HomeCategory.PRACTICE -> c.textSub
-        HomeCategory.PARTY -> c.category.party
-        HomeCategory.OUTDOOR -> c.category.outdoor
         HomeCategory.MAP -> c.category.map
     }
 }
@@ -94,7 +92,7 @@ private fun HomeCategory.tint(): Color {
 data class HomeActions(
     val onNotifications: () -> Unit,
     val onSearch: () -> Unit,
-    val onCategory: (keyword: String) -> Unit,
+    val onCategory: (ActivityType) -> Unit,
     val onMap: () -> Unit,
     val onSpace: (String) -> Unit,
     val onSeeAll: () -> Unit,
@@ -113,7 +111,7 @@ fun HomeScreen(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel())
         favorites = favorites,
         dates = dates,
         people = people,
-        actions = actions.copy(onCategory = { viewModel.searchKeyword(it); actions.onCategory(it) }),
+        actions = actions.copy(onCategory = { viewModel.searchCategory(it); actions.onCategory(it) }),
         onRegion = { viewModel.selectRegion(it) },
         onDates = viewModel::setDates,
         onPeople = viewModel::setPeople,
@@ -174,13 +172,14 @@ internal fun HomeContent(
                     }
                 }
             }
-            // category-grid: 5칸 × 2줄
+            // category-grid: 3칸 × 2줄
             Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 22.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                HomeCategory.entries.chunked(5).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                HomeCategory.entries.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
                         row.forEach { cat ->
-                            CategoryTile(cat, highlighted = cat == HomeCategory.POPUP) {
-                                if (cat == HomeCategory.MAP) actions.onMap() else actions.onCategory(cat.label)
+                            CategoryTile(cat, highlighted = cat == HomeCategory.POPUP, modifier = Modifier.weight(1f)) {
+                                val activity = cat.activity
+                                if (activity == null) actions.onMap() else actions.onCategory(activity)
                             }
                         }
                     }
@@ -191,7 +190,9 @@ internal fun HomeContent(
                 BeforeAfterCarousel(state.beforeAfter, Modifier.padding(horizontal = DsSpace.gutter).padding(top = 28.dp), onOpen = actions.onSpace)
             }
             // section-head · 이번 주 예약 가능한 인기 공간
-            SectionHead("이번 주 예약 가능한 인기 공간", Modifier.padding(horizontal = DsSpace.gutter).padding(top = 14.dp), action = "전체보기", onAction = actions.onSeeAll)
+            // 검색할 수 없는 기간(90일 밖)이면 날짜 조건 없이 조회되므로 '선택한 날짜에 예약 가능'이라고 하지 않는다.
+            val datedPopular = com.dasisiheung.android.core.data.remote.searchablePeriod(dates, LocalDate.now()) != null
+            SectionHead(if (datedPopular) "선택한 날짜에 예약 가능한 인기 공간" else "인기 공간", Modifier.padding(horizontal = DsSpace.gutter).padding(top = 14.dp), action = "전체보기", onAction = actions.onSeeAll)
             when (val p = state.popular) {
                 is LoadState.Loaded -> LazyRow(contentPadding = PaddingValues(horizontal = DsSpace.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(p.data, key = { it.id }) { s -> SpaceCardSmall(s, s.id in favorites, { fav(s.id) }, { actions.onSpace(s.id) }) }
@@ -221,17 +222,17 @@ internal fun HomeContent(
     }
 
     when (picking) {
-        "date" -> DateRangeDialog(dates.first, dates.second, emptySet(), onDismiss = { picking = null }, onConfirm = { s, e -> onDates(s, e); picking = null })
+        "date" -> DateRangeDialog(dates.first, dates.second, emptySet(), onDismiss = { picking = null }, onConfirm = { s, e -> onDates(s, e); picking = null }, searchOnly = true)
         "people" -> PeopleSheet(people, max = 50, onDismiss = { picking = null }, onConfirm = { onPeople(it); picking = null })
     }
 }
 
 /** 카테고리 한 칸: 56 둥근 사각 + 아이콘 + 이름. 선택된 칸(팝업)은 color/point-tint 바탕. */
 @Composable
-private fun CategoryTile(cat: HomeCategory, highlighted: Boolean, onClick: () -> Unit) {
+private fun CategoryTile(cat: HomeCategory, highlighted: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Ds.colors
     Column(
-        Modifier.clip(RoundedCornerShape(18.dp)).dsClickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = cat.label },
+        modifier.clip(RoundedCornerShape(18.dp)).dsClickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = cat.label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

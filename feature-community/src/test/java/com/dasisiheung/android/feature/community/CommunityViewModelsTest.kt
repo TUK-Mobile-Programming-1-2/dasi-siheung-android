@@ -2,10 +2,14 @@ package com.dasisiheung.android.feature.community
 
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.community.Comment
+import com.dasisiheung.android.core.data.community.CommentPage
 import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.community.FakeCommunityRepository
+import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.remote.ApiException
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -115,6 +119,112 @@ class CommunityViewModelsTest {
         assertTrue(d.comments.last().mine)
     }
 
+    @Test fun `앞쪽 댓글이 지워져 페이지가 당겨져도 다음 페이지에서 빠지는 댓글이 없다`() = runTest(dispatcher) {
+        val base = FakeCommunityRepository(total = 1)
+        val all = (1..150).map { Comment("c$it", "작성자", "댓글 $it") }.toMutableList()
+        val repo = object : CommunityRepository by base {
+            override suspend fun post(id: String) = checkNotNull(base.post(id)).copy(comments = all.take(100), hasMoreComments = true)
+            override suspend fun comments(post: Post, page: Int): CommentPage {
+                val from = (page * 100).coerceAtMost(all.size)
+                val to = ((page + 1) * 100).coerceAtMost(all.size)
+                return CommentPage(all.subList(from, to).toList(), hasMore = to < all.size)
+            }
+        }
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        all.removeAt(9) // 첫 페이지를 받은 뒤 c10이 지워진다: c101이 0페이지 끝으로 당겨진다
+        vm.loadMoreComments()
+        advanceUntilIdle()
+        val ids = (vm.state.value as LoadState.Loaded).data.comments.map { it.id }
+        assertTrue("c101" in ids)
+        assertEquals((1..150).map { "c$it" }, ids) // c10은 이미 받아 둔 목록에 남는다
+    }
+
+    @Test fun `댓글의 다음 페이지가 실패하면 목록을 유지하고 같은 페이지를 다시 불러온다`() = runTest(dispatcher) {
+        val base = FakeCommunityRepository(total = 1)
+        val firstPage = (1..100).map { Comment("c$it", "작성자", "댓글 $it") }
+        val lastComment = Comment("c101", "작성자", "댓글 101")
+        val requestedPages = mutableListOf<Int>()
+        val repo = object : CommunityRepository by base {
+            override suspend fun post(id: String) = checkNotNull(base.post(id)).copy(
+                comments = firstPage,
+                hasMoreComments = true,
+            )
+
+            var pageCalls = 0
+            override suspend fun comments(post: Post, page: Int): CommentPage {
+                requestedPages += page
+                if (page == 0) return CommentPage(firstPage, hasMore = true) // 이전 페이지 다시 읽기(겹쳐 받기)
+                pageCalls++
+                return when {
+                    pageCalls == 1 -> throw IOException("offline")
+                    page == 1 -> CommentPage(emptyList(), hasMore = true)
+                    else -> CommentPage(listOf(firstPage.last(), lastComment), hasMore = false)
+                }
+            }
+        }
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        assertTrue((vm.state.value as LoadState.Loaded).data.hasMoreComments)
+        assertTrue(requestedPages.isEmpty())
+
+        vm.loadMoreComments()
+        vm.loadMoreComments()
+        assertEquals(CommentPageLoadState.Loading, vm.commentPageLoad.value)
+        advanceUntilIdle()
+        assertEquals(listOf(0, 1), requestedPages)
+        assertEquals(CommentPageLoadState.Failed, vm.commentPageLoad.value)
+        assertEquals(firstPage, (vm.state.value as LoadState.Loaded).data.comments)
+
+        vm.loadMoreComments()
+        advanceUntilIdle()
+        assertEquals(CommentPageLoadState.Idle, vm.commentPageLoad.value)
+        assertTrue((vm.state.value as LoadState.Loaded).data.hasMoreComments)
+
+        vm.loadMoreComments()
+        advanceUntilIdle()
+        val detail = (vm.state.value as LoadState.Loaded).data
+        assertEquals(listOf(0, 1, 0, 1, 1, 2), requestedPages)
+        assertEquals(firstPage + lastComment, detail.comments)
+        assertFalse(detail.hasMoreComments)
+        vm.loadMoreComments()
+        advanceUntilIdle()
+        assertEquals(listOf(0, 1, 0, 1, 1, 2), requestedPages)
+
+        vm.reload()
+        advanceUntilIdle()
+        assertEquals(firstPage, (vm.state.value as LoadState.Loaded).data.comments)
+        assertTrue((vm.state.value as LoadState.Loaded).data.hasMoreComments)
+    }
+
+    @Test fun `새 댓글과 페이지를 함께 불러와도 중복되거나 누락되지 않는다`() = runTest(dispatcher) {
+        val repo = FakeCommunityRepository(total = 1)
+        repeat(99) { repo.addComment("p1", "댓글 $it") }
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        assertEquals(100, (vm.state.value as LoadState.Loaded).data.comments.size)
+
+        var sent = false
+        vm.sendComment("새 댓글") { sent = true }
+        vm.loadMoreComments()
+        advanceUntilIdle()
+
+        val detail = (vm.state.value as LoadState.Loaded).data
+        val firstPage = checkNotNull(repo.post("p1"))
+        val lastPage = repo.comments(firstPage.post, page = 1)
+        assertTrue(sent)
+        assertEquals(102, detail.post.commentCount)
+        assertEquals(firstPage.comments + lastPage.items, detail.comments)
+        assertEquals("새 댓글", detail.comments.last().text)
+        assertFalse(detail.hasMoreComments)
+
+        val otherComment = repo.addComment("p1", "다른 화면에서 쓴 댓글")
+        advanceUntilIdle()
+        val refreshed = (vm.state.value as LoadState.Loaded).data
+        assertEquals(103, refreshed.post.commentCount)
+        assertEquals(detail.comments + otherComment, refreshed.comments)
+    }
+
     @Test fun `내 글을 지우면 피드에서 빠진다`() = runTest(dispatcher) {
         val repo = FakeCommunityRepository(total = 6)
         val feed = FeedViewModel(repo)
@@ -160,5 +270,29 @@ class CommunityViewModelsTest {
         assertFalse(done)
         assertEquals("작성자만 댓글을 수정할 수 있어요.", vm.message.value)
         assertEquals(before.text, (vm.state.value as LoadState.Loaded).data.comments.first().text)
+    }
+
+    @Test fun `삭제 때문에 이전 페이지가 이미 마지막이 되면 다음 페이지를 요청하지 않는다`() = runTest(dispatcher) {
+        val base = FakeCommunityRepository(total = 1)
+        val all = (1..101).map { Comment("c$it", "작성자", "댓글 $it") }.toMutableList()
+        val requested = mutableListOf<Int>()
+        val repo = object : CommunityRepository by base {
+            override suspend fun post(id: String) = checkNotNull(base.post(id)).copy(comments = all.take(100), hasMoreComments = true)
+            override suspend fun comments(post: Post, page: Int): CommentPage {
+                requested += page
+                val from = (page * 100).coerceAtMost(all.size)
+                val to = ((page + 1) * 100).coerceAtMost(all.size)
+                return CommentPage(all.subList(from, to).toList(), hasMore = to < all.size)
+            }
+        }
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        all.removeAt(0) // 이제 총 100건: 0페이지(c2..c101) 자체가 hasMore=false
+        vm.loadMoreComments()
+        advanceUntilIdle()
+        val detail = (vm.state.value as LoadState.Loaded).data
+        assertEquals(listOf(0), requested)
+        assertFalse(detail.hasMoreComments)
+        assertTrue("c101" in detail.comments.map { it.id })
     }
 }

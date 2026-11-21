@@ -46,6 +46,9 @@ interface ChatRepository {
     suspend fun sendMessage(conversationId: String, content: String): ChatMessage
     /** 읽음 처리. */
     suspend fun markRead(conversationId: String, lastMessageId: Long)
+    /** Updates the read position using only the captured session. Implementations must reject a stale [origin]. */
+    suspend fun markRead(conversationId: String, lastMessageId: Long, origin: SessionSnapshot): Unit =
+        throw PendingBackendException("session-bound chat read is not supported")
     /** 신청에 묶인 대화방 열기 또는 반환. */
     suspend fun openForApplication(applicationId: String): Conversation
     /** 공간에 묶인 대화방 열기 또는 반환. */

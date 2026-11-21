@@ -45,7 +45,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class ChatNotifier @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val auth: AuthRepository,
     private val chat: ChatRepository,
     private val settings: NotificationSettingsRepository,
@@ -149,7 +149,7 @@ class ChatNotifier @Inject constructor(
     /** 안 읽은 메시지를 서버에서 불러 알림 하나에 쌓아 보여 준다(못 불러오면 마지막 메시지만). */
     private suspend fun post(c: Conversation, origin: com.dasisiheung.android.core.data.common.SessionSnapshot) {
         if (origin.role == null) return
-        val lines = tryOrNull { chat.messages(c.id, size = c.unread.toInt().coerceIn(1, 10)) }.orEmpty()
+        val lines = tryOrNull { chat.messages(c.id, size = c.unread.coerceIn(1, 10)) }.orEmpty()
             .filter { !it.mine }
             .map { ChatNotificationCenter.Line(it.id.toLongOrNull() ?: 0, it.senderName?.takeIf { n -> n.isNotBlank() } ?: c.title, it.content) }
             .takeLast(c.unread.coerceAtLeast(1))

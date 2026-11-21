@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import java.io.File
 import java.io.IOException
@@ -25,6 +26,8 @@ import java.io.IOException
 class OnboardingRepositoryTest {
     /** F1/R3: through the production store construction, a corrupt file reads as "no role" and does not block saving. */
     @Test fun corruptFileReadsAsNoRoleThenSavedRoleArrives() = runBlocking {
+        // DataStore's JVM FileStorage cannot rename a replacement over an existing file on Windows.
+        assumeFalse("DataStore FileStorage replacement requires a non-Windows JVM", File.separatorChar == '\\')
         // Keep the file inside the worktree (.cache/tmp); the JVM ignores TMPDIR on macOS.
         val dir = File(System.getProperty("user.dir"), "../.cache/tmp").apply { mkdirs() }
         val file = File.createTempFile("onboarding", ".preferences_pb", dir).apply { writeBytes("garbage".toByteArray()) }

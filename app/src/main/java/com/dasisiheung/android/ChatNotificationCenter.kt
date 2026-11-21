@@ -25,7 +25,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class ChatNotificationCenter @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val session: AuthenticatedSession,
 ) {
     data class Line(val id: Long, val sender: String, val text: String, val mine: Boolean = false)

@@ -107,9 +107,9 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
             onDates = viewModel::setDates,
             onFavorite = { onAdded -> viewModel.toggleFavorite(onAdded) },
             onShare = {
-                // 정의서 05 공유 썸네일: 앱에서는 Android Sharesheet로 링크를 넘긴다.
-                // TODO(공유 링크): 공유 웹페이지 주소가 정해지면 링크를 붙인다. 지금은 공간 이름·주소만 보낸다.
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${s.data.name} · 다시, 시흥\n${s.data.address}")
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, SpaceShareLink.shareText(s.data.id, s.data.name, s.data.address))
                 runCatching { context.startActivity(Intent.createChooser(send, "공간 공유")) }
             },
         )

@@ -2,6 +2,11 @@ package com.dasisiheung.android
 
 import android.app.Application
 import android.content.Context
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
 import com.dasisiheung.android.core.data.ThemeModeRepository
 import com.kakao.vectormap.KakaoMapSdk
 import dagger.Module
@@ -12,12 +17,26 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
+import okio.Path.Companion.toOkioPath
 
 @HiltAndroidApp
-class DasiApp : Application() {
+class DasiApp : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var chatNotifier: ChatNotifier
     @Inject lateinit var pushTokens: PushTokenRegistrar
     @Inject lateinit var accountCleaner: AccountStateCleaner
+
+    override fun newImageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
+        .memoryCache {
+            MemoryCache.Builder().maxSizePercent(context, 0.20).build()
+        }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(context.cacheDir.resolve(IMAGE_CACHE_DIR).toOkioPath())
+                .maxSizeBytes(50L * 1024 * 1024)
+                .build()
+        }
+        .crossfade(150)
+        .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +46,8 @@ class DasiApp : Application() {
         pushTokens.start()
     }
 }
+
+internal const val IMAGE_CACHE_DIR = "image_cache"
 
 @Module
 @InstallIn(SingletonComponent::class)

@@ -54,8 +54,8 @@ enum class RequestStatus(val serverCode: String, val tabLabel: String) {
     companion object {
         fun fromServer(code: String): RequestStatus? = entries.firstOrNull { it.serverCode == code }
 
-        /** HST-03 filter tabs (provisional layout). Rejected/cancelled requests stay in the data but have no tab yet. */
-        val tabs = listOf(Pending, Approved, Closed)
+        /** HST-03 filter tabs include every known server status. */
+        val tabs = listOf(Pending, Approved, Rejected, Cancelled, Closed)
     }
 }
 

@@ -143,6 +143,8 @@ internal fun unreadLabel(count: Int) = if (count > 99) "99+" else count.toString
 
 const val CHAT_POLL_MS = 5000L
 const val CHAT_LIST_POLL_MS = 5000L
+/** 서버 기본 메시지 개수. 받은 개수가 이 값과 같으면 지난 메시지가 더 있을 수 있다. */
+internal const val CHAT_PAGE = 50
 
 @HiltViewModel
 class ChatRoomViewModel @Inject constructor(
@@ -169,6 +171,19 @@ class ChatRoomViewModel @Inject constructor(
     val error: StateFlow<String?> = _error.asStateFlow()
     fun consumeError() { _error.value = null }
 
+    // init보다 먼저 선언해야 한다. init의 loadMessages()가 바로 값을 쓸 수 있다(Main.immediate·즉시 끝나는 저장소).
+    /** 지난 메시지를 더 불러오는 중인지. 같은 페이지를 두 번 요청하지 않게 막는다. */
+    private val _loadingOlder = MutableStateFlow(false)
+    val loadingOlder: StateFlow<Boolean> = _loadingOlder.asStateFlow()
+
+    /** 화면 위쪽(오래된 쪽)에 더 있을 수 있는지. 마지막 받은 페이지가 가득 찼을 때만 true. */
+    private val _hasOlder = MutableStateFlow(false)
+    val hasOlder: StateFlow<Boolean> = _hasOlder.asStateFlow()
+
+    /** 지난 메시지 받기가 실패했는지. 실패 뒤에는 자동으로 다시 부르지 않고 사용자가 눌러야 다시 시도한다. */
+    private val _olderFailed = MutableStateFlow(false)
+    val olderFailed: StateFlow<Boolean> = _olderFailed.asStateFlow()
+
     init {
         loadConversation()
         loadMessages()
@@ -181,31 +196,72 @@ class ChatRoomViewModel @Inject constructor(
 
     fun loadMessages() {
         if (conversationId.isBlank()) return
+        _olderFailed.value = false // 새로 불러오면 지난 메시지 자동 받기도 다시 켠다
         viewModelScope.loadInto(_messages) {
-            val list = chat.messages(conversationId)
+            // 개수를 직접 정해 보낸다. 서버 기본값에 기대면 '페이지가 가득 찼는가' 판단이 어긋날 수 있다.
+            val list = chat.messages(conversationId, size = CHAT_PAGE)
+            _hasOlder.value = list.size >= CHAT_PAGE
             list
+        }
+    }
+
+    /**
+     * 가장 오래된 메시지보다 앞의 한 페이지를 받아 앞에 붙인다(GET ...messages?before=첫 메시지 ID).
+     * [auto]는 스크롤로 저절로 부른 경우다. 직전에 실패했으면 오프라인에서 요청·오류 알림이 끝없이 반복되지 않게 건너뛴다.
+     */
+    fun loadOlder(auto: Boolean = false) {
+        if (conversationId.isBlank() || _loadingOlder.value || !_hasOlder.value) return
+        if (auto && _olderFailed.value) return
+        _olderFailed.value = false
+        val firstId = (_messages.value as? LoadState.Loaded)?.data?.firstOrNull()?.id?.toLongOrNull()
+        if (firstId == null || firstId <= 0) return
+        _loadingOlder.value = true
+        viewModelScope.launch {
+            try {
+                val older = chat.messages(conversationId, before = firstId, size = CHAT_PAGE)
+                var added = 0
+                _messages.update { state ->
+                    val now = (state as? LoadState.Loaded)?.data ?: return@update state
+                    val known = now.mapTo(HashSet()) { it.id }
+                    val fresh = older.filter { it.id !in known }
+                    added = fresh.size
+                    LoadState.Loaded(fresh + now)
+                }
+                // 새로 붙은 게 없으면 더 가도 같은 답이다(서버가 before를 무시하는 경우). 같은 요청을 반복하지 않게 멈춘다.
+                _hasOlder.value = older.size >= CHAT_PAGE && added > 0
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _olderFailed.value = true
+                _error.value = "이전 메시지를 불러오지 못했어요. 다시 시도해 주세요."
+            } finally {
+                _loadingOlder.value = false
+            }
         }
     }
 
     suspend fun pollNewMessages() {
         if (conversationId.isBlank()) return
         refreshConversation()
-        val current = (_messages.value as? LoadState.Loaded)?.data ?: return
-        val lastId = current.lastOrNull()?.id?.toLongOrNull()
+        // 빈 대화방(Loaded 빈 목록)도 폴링한다. lastId가 null이면 최근 메시지를 받는다.
+        val loaded = (_messages.value as? LoadState.Loaded)?.data ?: return
+        val lastId = loaded.lastOrNull()?.id?.toLongOrNull()
         try {
             val fresh = chat.messages(conversationId, after = lastId)
-            if (fresh.isNotEmpty()) {
-                val known = current.map { it.id }.toSet()
-                val added = fresh.filter { it.id !in known }
-                if (added.isNotEmpty()) {
-                    val updated = current + added
-                    _messages.value = LoadState.Loaded(updated)
-                }
-            }
+            if (fresh.isNotEmpty()) appendMessages(fresh)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
         acknowledgeVisibleMessages()
+    }
+
+    /** 새 메시지를 붙일 때는 지금 상태를 다시 읽는다. 받는 사이 지난 메시지가 앞에 붙었을 수 있다. */
+    private fun appendMessages(fresh: List<ChatMessage>) {
+        _messages.update { state ->
+            val now = (state as? LoadState.Loaded)?.data ?: return@update state
+            val known = now.mapTo(HashSet()) { it.id }
+            val added = fresh.filter { it.id !in known }
+            if (added.isEmpty()) state else LoadState.Loaded(now + added)
+        }
     }
 
     /**
@@ -233,9 +289,10 @@ class ChatRoomViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val msg = chat.sendMessage(conversationId, text)
-                val current = (_messages.value as? LoadState.Loaded)?.data ?: emptyList()
-                val updated = if (current.none { it.id == msg.id }) current + msg else current
-                _messages.value = LoadState.Loaded(updated)
+                _messages.update { state ->
+                    val now = (state as? LoadState.Loaded)?.data ?: emptyList()
+                    if (now.any { it.id == msg.id }) state else LoadState.Loaded(now + msg)
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _input.value = text
@@ -627,7 +684,7 @@ class InquiryViewModel @Inject constructor(
         saved["inquiry.owner"] = value?.receipt?.ownerId
         saved["inquiry.type"] = value?.type
         saved["inquiry.content"] = value?.content
-        saved["inquiry.uris"] = value?.uris?.let(::ArrayList)
+        saved.set<ArrayList<String>?>("inquiry.uris", value?.let { ArrayList(it.uris) })
         _pending.value = value
     }
 

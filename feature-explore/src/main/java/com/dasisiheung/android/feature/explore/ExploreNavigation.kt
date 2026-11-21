@@ -27,7 +27,7 @@ object ExploreRoutes {
     const val DONE = "explore/done/{kind}?id={id}&summary={summary}"
     const val CHAT = "explore/chat/{id}"
 
-    internal const val ARG_ID = "id"
+    const val ARG_ID = "id"
     internal const val ARG_KIND = "kind"
     internal const val ARG_SUMMARY = "summary"
 
