@@ -178,8 +178,10 @@ class RemoteSpaceRepository(
     }
 
     override suspend fun space(id: String): Space? {
+        // 잘못된 공유 링크 등 숫자가 아닌 ID는 서버에 물을 것도 없이 없는 공간이다.
+        val serverId = id.toLongOrNull() ?: return null
         val dto = try {
-            ApiCall.call { api.space(id.toLong()) }
+            ApiCall.call { api.space(serverId) }
         } catch (e: ApiException) {
             // 제공자가 공개를 멈췄거나 삭제한 공간: 찜해 둔 것이면 '비공개'로 남기고, 아니면 없는 공간이다.
             if (e.httpStatus == 404 || e.httpStatus == 403) return favoriteSummaries[id]?.copy(paused = true)

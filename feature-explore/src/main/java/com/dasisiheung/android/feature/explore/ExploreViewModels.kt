@@ -509,8 +509,24 @@ class SpaceDetailViewModel @Inject constructor(
     private val _booked = MutableStateFlow(emptySet<LocalDate>())
     val booked: StateFlow<Set<LocalDate>> = _booked.asStateFlow()
 
+    /** 서버가 '없는 공간'이라고 답했는지. true면 다시 불러와도 같으므로 없는 페이지를, false인 실패는 '다시 시도'를 보여 준다. */
+    private val _notFound = MutableStateFlow(false)
+    val notFound: StateFlow<Boolean> = _notFound.asStateFlow()
+
     init {
-        viewModelScope.loadInto(_space) { checkNotNull(spaces.space(id)) }
+        load()
+    }
+
+    /** 불러오기 실패(네트워크 등) 뒤 '다시 시도'. 불러오는 중이면 무시한다. */
+    fun retry() {
+        if (_space.value == LoadState.Failed) load()
+    }
+
+    private fun load() {
+        _notFound.value = false
+        viewModelScope.loadInto(_space) {
+            spaces.space(id) ?: run { _notFound.value = true; throw NoSuchElementException("space $id") }
+        }
         viewModelScope.launch { tryOrNull { spaces.bookedDates(id) }?.let { _booked.value = it } }
     }
 

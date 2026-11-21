@@ -55,6 +55,7 @@ import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
+import com.dasisiheung.android.core.ui.DsNotFoundScreen
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsToastHost
@@ -87,13 +88,18 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val booked by viewModel.booked.collectAsStateWithLifecycle()
+    val notFound by viewModel.notFound.collectAsStateWithLifecycle()
     val context = LocalContext.current
     when (val s = space) {
-        // 삭제·비공개된 공간. TODO(COM-404): 01 인증·온보딩 담당의 없는 페이지 화면이 붙으면 그 화면으로 바꾼다.
-        LoadState.Failed -> DsStatusScreen(
-            topTitle = "공간 상세", icon = UiR.drawable.ic_info, tone = DsStatusTone.Neutral,
+        // 삭제·비공개된 공간(또는 잘못된 공유 링크): COM-404 없는 페이지.
+        LoadState.Failed -> if (notFound) DsNotFoundScreen(
+            topTitle = "공간 상세", onBack = actions.onBack,
             title = "공간을 찾을 수 없어요", message = "삭제되었거나 비공개된 공간이에요.",
-            primaryLabel = "이전 화면으로", onPrimary = actions.onBack, onBack = actions.onBack,
+        ) else DsStatusScreen(
+            topTitle = "공간 상세", icon = UiR.drawable.ic_close, tone = DsStatusTone.Negative,
+            title = "공간을 불러오지 못했어요", message = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.",
+            primaryLabel = "다시 시도", onPrimary = viewModel::retry, onBack = actions.onBack,
+            secondaryLabel = "이전 화면으로", onSecondary = actions.onBack,
         )
         is LoadState.Loaded -> SpaceDetailContent(
             space = s.data,

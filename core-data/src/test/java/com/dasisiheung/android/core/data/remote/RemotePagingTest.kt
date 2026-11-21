@@ -159,6 +159,18 @@ class RemotePagingTest {
     }
 
     @Test
+    fun nonNumericSpaceIdIsMissingWithoutAskingTheServer() = runTest {
+        var called = false
+        val api = object : DasiApi by delegate {
+            override suspend fun space(id: Long): ApiResult<SpaceDetailDto> { called = true; error("must not be called") }
+        }
+        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()))
+        // 잘못된 공유 링크(dasi://space/abc)는 오류가 아니라 '없는 공간'이다.
+        assertEquals(null, repo.space("abc"))
+        assertFalse(called)
+    }
+
+    @Test
     fun spaceReviewSummaryAndListUseTheSameFullPopulation() = runTest {
         // 100건(별점 5) + 50건(별점 3). 첫 페이지만 보면 평균이 5.0이 된다.
         val requested = mutableListOf<Int>()

@@ -1,5 +1,7 @@
 # [백엔드 요청] 채팅 푸시 data-only 전환 · 상대 읽음 위치 내려주기
 
+> **상태 (2026-11-21): 반영됨.** 서버 스펙(`docs/openapi3.yaml`, fe9ad87)에 `counterpartLastReadMessageId`·`senderName`이 들어왔고, 앱은 1980325에서 data-only 채팅 푸시와 읽음 표시를 처리합니다. 푸시 본문은 스펙에 없으니 실제 data-only 전송 여부는 배포 서버에서 알림 쌓임·답장 버튼으로 확인합니다(앱은 `notification` 블록이 와도 동작).
+
 > 라벨 제안: `backend` `chat` `push`
 > 앱 PR: `feat/fcm-push` · 작성일 2026-11-13
 
