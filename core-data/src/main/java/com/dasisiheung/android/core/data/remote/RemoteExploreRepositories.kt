@@ -184,7 +184,9 @@ class RemoteSpaceRepository(
             ApiCall.call { api.space(serverId) }
         } catch (e: ApiException) {
             // 제공자가 공개를 멈췄거나 삭제한 공간: 찜해 둔 것이면 '비공개'로 남기고, 아니면 없는 공간이다.
-            if (e.httpStatus == 404 || e.httpStatus == 403) return favoriteSummaries[id]?.copy(paused = true)
+            // 서버가 JSON 오류(코드)로 답한 경우만 없는 공간이다. 호스팅이 서버 앞에서 HTML 404를 주는 장애(코드 없음)는
+            // '없는 공간'이 아니라 다시 시도할 실패로 둔다.
+            if ((e.httpStatus == 404 || e.httpStatus == 403) && e.code != null) return favoriteSummaries[id]?.copy(paused = true)
             throw e
         }
         // 서버가 아는 찜 여부와 앱의 찜 목록을 맞춘다.

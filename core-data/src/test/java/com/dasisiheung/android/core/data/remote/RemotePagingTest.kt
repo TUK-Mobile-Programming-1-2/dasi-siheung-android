@@ -15,7 +15,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -168,6 +170,28 @@ class RemotePagingTest {
         // 잘못된 공유 링크(dasi://space/abc)는 오류가 아니라 '없는 공간'이다.
         assertEquals(null, repo.space("abc"))
         assertFalse(called)
+    }
+
+    private fun spaceRepoFailingWith(status: Int, body: String, type: String): RemoteSpaceRepository {
+        val api = object : DasiApi by delegate {
+            override suspend fun space(id: Long): ApiResult<SpaceDetailDto> =
+                throw retrofit2.HttpException(retrofit2.Response.error<Any>(status, body.toResponseBody(type.toMediaType())))
+        }
+        return RemoteSpaceRepository(api, AuthRepository(TokenStore()))
+    }
+
+    @Test
+    fun serverNotFoundErrorMeansTheSpaceIsMissing() = runTest {
+        val repo = spaceRepoFailingWith(404, """{"success":false,"error":{"code":"SPACE_NOT_FOUND","message":"x"}}""", "application/json")
+        assertEquals(null, repo.space("999"))
+    }
+
+    @Test
+    fun hostingErrorPage404IsARetryableFailureNotAMissingSpace() = runTest {
+        // 서버가 내려가 호스팅(Cloudtype)이 모든 경로에 HTML 404를 줄 때: 없는 공간이 아니다.
+        val repo = spaceRepoFailingWith(404, "<!DOCTYPE html><html></html>", "text/html")
+        val error = runCatching { repo.space("1") }.exceptionOrNull()
+        assertTrue(error is ApiException && error.httpStatus == 404 && error.code == null)
     }
 
     @Test
