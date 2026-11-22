@@ -180,8 +180,12 @@ internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, 
 @Composable
 fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticeDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NoticeDetailContent(state = state, onBack = onBack)
+    NoticeDetailContent(state = state.onlyNotice(noticeId), onBack = onBack)
 }
+
+/** 불러온 공지가 요청한 [noticeId]의 것이 아니면 없는 공지(null)로 본다. */
+internal fun LoadState<Notice?>.onlyNotice(noticeId: String): LoadState<Notice?> =
+    if (this is LoadState.Loaded && data?.id != noticeId) LoadState.Loaded(null) else this
 
 /** [NoticeDetailScreen]의 UI. */
 @Composable

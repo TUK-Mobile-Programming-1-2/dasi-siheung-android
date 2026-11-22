@@ -223,6 +223,13 @@ class CommonViewModelsTest {
         assertEquals(listOf("2", "9"), opened)
     }
 
+    @Test fun `공지 상세는 다른 ID의 공지가 오면 없는 공지로 본다`() {
+        val n = Notice("2", "공지", "t", "d", listOf("본문"))
+        assertEquals(LoadState.Loaded(n), LoadState.Loaded<Notice?>(n).onlyNotice("2"))
+        assertEquals(LoadState.Loaded(null), LoadState.Loaded<Notice?>(n).onlyNotice("9"))
+        assertEquals(LoadState.Failed, LoadState.Failed.onlyNotice("9"))
+    }
+
     @Test fun `신고는 보내는 중에 다시 눌러도 한 번만 간다`() = runTest(dispatcher) {
         var sent = 0
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
