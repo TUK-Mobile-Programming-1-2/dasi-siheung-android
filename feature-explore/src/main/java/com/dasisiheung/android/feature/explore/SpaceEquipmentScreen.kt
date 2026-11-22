@@ -13,15 +13,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.Equipment
 import com.dasisiheung.android.core.data.explore.Space
-import com.dasisiheung.android.core.data.explore.SpaceRepository
-import com.dasisiheung.android.core.data.loadInto
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsSkeletonListRow
@@ -32,26 +27,6 @@ import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.R as UiR
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import javax.inject.Inject
-
-/** 공간 상세 '시설 및 비품 전체 n개' 상세 화면에 필요한 공간 하나를 불러온다. */
-@HiltViewModel
-class SpaceEquipmentViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    private val spaces: SpaceRepository,
-) : ViewModel() {
-    private val id: String = savedStateHandle[ExploreRoutes.ARG_ID] ?: ""
-    private val _space = MutableStateFlow<LoadState<Space>>(LoadState.Pending)
-    val space: StateFlow<LoadState<Space>> = _space.asStateFlow()
-
-    init { reload() }
-
-    fun reload() = viewModelScope.loadInto(_space) { checkNotNull(spaces.space(id)) }
-}
 
 /** 공간 상세에서 '전체 n개 >'를 눌러 여는 시설·비품 내역. 비품(이름·수량)과 보유 시설을 나눠 보여 준다. */
 @Composable
