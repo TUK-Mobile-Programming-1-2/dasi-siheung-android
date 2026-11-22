@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.DsColors
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsType
 import java.text.NumberFormat
@@ -60,7 +63,7 @@ internal fun LazyListScope.pendingSpaceItems(
                     Text(space?.name ?: "공간 정보 확인", style = DsType.bodyMedium, color = c.text, modifier = Modifier.semantics { heading() })
                     Text("대기 신청 ${requests.size}건", style = DsType.captionMedium, color = c.pointText)
                 }
-                Icon(R.drawable.provider_ic_right, 20)
+                DsIcon(R.drawable.provider_ic_right, tint = Ds.colors.textSub, size = 20.dp)
             }
         }
         items(requests, key = { "pending-request-${it.id}" }) { row ->
@@ -97,10 +100,7 @@ internal fun ProviderSpaceDetailScreen(
     }
     when {
         state.spaceInfoLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
-        state.spaceInfoError != null -> Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text(state.spaceInfoError, style = DsType.body, color = c.text)
-            TextButton(onRetry) { Text("다시 시도", color = c.pointText) }
-        }
+        state.spaceInfoError != null -> DsErrorState(title = state.spaceInfoError, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onRetry)
         state.spaceInfo != null -> {
             val detail = state.spaceInfo
             val d = detail.draft

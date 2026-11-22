@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,7 +92,7 @@ internal fun ProviderChoiceField(
                 color = when { value != null -> colors.text; shown is ProviderChoiceState.Error -> colors.danger; else -> colors.textSub },
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
             if (shown == ProviderChoiceState.Loading) CircularProgressIndicator(Modifier.size(18.dp), color = colors.point)
-            else if (loaded) Box(Modifier.rotate(90f)) { Icon(R.drawable.provider_ic_right, 18) }
+            else if (loaded) Box(Modifier.rotate(90f)) { DsIcon(R.drawable.provider_ic_right, tint = Ds.colors.textSub, size = 18.dp) }
         }
         if (loaded && selectedCodes.any { shown.choice(it) == null }) {
             Text("목록에 없는 항목은 자동으로 바꾸지 않아요. 해제하거나 다시 선택해 주세요.", style = DsType.caption, color = colors.textSub)

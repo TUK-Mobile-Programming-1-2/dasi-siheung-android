@@ -2,8 +2,6 @@ package com.dasisiheung.android.feature.auth
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,9 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +51,8 @@ import com.dasisiheung.android.core.data.AuthValidation
 import com.dasisiheung.android.core.data.UserRole
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsFakeDataBanner
+import com.dasisiheung.android.core.ui.DsTopBar
+import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsPrimaryButton
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsTextField
@@ -109,10 +106,6 @@ fun SignupRoute(
 
 // ---- shared pieces ----
 
-@Composable
-private fun Icon(@DrawableRes id: Int, size: Int, tint: Color, modifier: Modifier = Modifier, contentDescription: String? = null) =
-    Image(painterResource(id), contentDescription, modifier.size(size.dp), colorFilter = ColorFilter.tint(tint))
-
 /** v3/TopBar + progress (743:2989 / 743:2997) above a scrollable body and a pinned bottom CTA. */
 @Composable
 private fun SignupScaffold(
@@ -123,13 +116,7 @@ private fun SignupScaffold(
 ) {
     val c = Ds.colors
     Column(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), Alignment.Center) {
-                Icon(R.drawable.signup_ic_back, 24, c.text, contentDescription = "뒤로 가기")
-            }
-            Text("회원가입", style = DsType.heading, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
-        }
+        DsTopBar("회원가입", onBack, headingTitle = true)
         Column(Modifier.padding(16.dp, 4.dp, 16.dp, 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val index = step.ordinal + 1
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -168,7 +155,7 @@ private fun Note(title: String, body: String) {
 @Composable
 private fun Checkbox(checked: Boolean) {
     val c = Ds.colors
-    if (checked) Box(Modifier.size(24.dp).clip(CircleShape).background(c.point), Alignment.Center) { Icon(R.drawable.signup_ic_check, 16, c.onPoint) }
+    if (checked) Box(Modifier.size(24.dp).clip(CircleShape).background(c.point), Alignment.Center) { DsIcon(R.drawable.signup_ic_check, tint = c.onPoint, size = 16.dp) }
     else Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(c.surfaceRaised).border(1.5.dp, c.lineStrong, RoundedCornerShape(7.dp)))
 }
 
@@ -285,7 +272,7 @@ private fun DoneStep(
     Column(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 60.dp, 16.dp, 0.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(Modifier.size(80.dp).clip(CircleShape).background(c.pointTint), Alignment.Center) { Icon(R.drawable.signup_ic_party, 36, c.point) }
+            Box(Modifier.size(80.dp).clip(CircleShape).background(c.pointTint), Alignment.Center) { DsIcon(R.drawable.signup_ic_party, tint = c.point, size = 36.dp) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (s.demo) "가입 정보 확인" else "가입이 완료되었어요", style = DsType.display, color = c.text, modifier = Modifier.semantics { heading() })
                 Text(if (s.demo) "실제 가입은 서버 연결 후 가능해요." else "가입한 이메일로 로그인해 주세요.", style = DsType.body, color = c.textSub)
@@ -317,7 +304,7 @@ private fun DoneStep(
                             Text(title, style = DsType.bodyMedium, color = c.text)
                             Text(sub, style = DsType.caption, color = c.textSub)
                         }
-                        Box(Modifier.size(48.dp), Alignment.Center) { Icon(R.drawable.signup_ic_chevron, 24, c.textSub) }
+                        Box(Modifier.size(48.dp), Alignment.Center) { DsIcon(R.drawable.signup_ic_chevron, tint = c.textSub, size = 24.dp) }
                     }
                 }
             }

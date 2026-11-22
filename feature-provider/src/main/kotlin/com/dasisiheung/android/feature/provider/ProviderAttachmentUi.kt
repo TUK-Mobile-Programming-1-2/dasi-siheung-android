@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsIcon
+import androidx.compose.foundation.shape.CircleShape
 import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -93,7 +96,7 @@ internal fun LocalAttachmentSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         state.draft.proof?.let { proof ->
             AttachmentRow(proof, colors, !state.submitting, onRemove) {
-                Box(Modifier.size(40.dp).clip(PillShape).background(colors.surface), Alignment.Center) { Icon(R.drawable.provider_ic_file, 20) }
+                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.surface), Alignment.Center) { DsIcon(R.drawable.provider_ic_file, tint = Ds.colors.text, size = 20.dp) }
             }
         }
         photos.forEach { photo ->
@@ -151,7 +154,7 @@ private fun AttachmentRow(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         leading()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(file.name, style = BodyBold, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(file.name, style = DsType.bodyBold, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("$type · ${attachmentSize(file.sizeBytes)} · $status", style = DsType.caption,
                 color = if (file.access == AttachmentAccess.Unavailable) colors.danger else colors.textSub)
         }
@@ -170,7 +173,7 @@ private fun AddButton(label: String, colors: DsColors, enabled: Boolean, onClick
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).dashedBorder(colors.lineStrong, 14.dp).clip(RoundedCornerShape(14.dp))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), Alignment.Center) {
         Row(Modifier.alpha(if (enabled) 1f else 0.4f), verticalAlignment = Alignment.CenterVertically) {
-            Icon(R.drawable.provider_ic_upload, 20)
+            DsIcon(R.drawable.provider_ic_upload, tint = Ds.colors.textSub, size = 20.dp)
             Spacer(Modifier.width(8.dp))
             Text(label, style = DsType.label, color = colors.textSub)
         }
@@ -195,7 +198,7 @@ private fun PhotoThumb(file: LocalAttachment, colors: DsColors, reader: AndroidP
         when {
             bitmap != null -> Image(bitmap.asImageBitmap(), "${file.name} 미리보기", Modifier.size(40.dp), contentScale = ContentScale.Crop)
             preview.loading && file.access == AttachmentAccess.LocalSelected -> CircularProgressIndicator(Modifier.size(18.dp), color = colors.point)
-            else -> Icon(R.drawable.provider_ic_camera, 20)
+            else -> DsIcon(R.drawable.provider_ic_camera, tint = Ds.colors.text, size = 20.dp)
         }
     }
 }

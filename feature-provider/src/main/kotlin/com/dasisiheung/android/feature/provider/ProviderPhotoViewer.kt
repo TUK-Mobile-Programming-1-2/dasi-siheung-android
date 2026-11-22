@@ -88,7 +88,8 @@ internal fun ProviderPhotoViewer(photos: List<String>, startIndex: Int, title: S
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).dsClickable(onClick = onDismiss, onClickLabel = "사진 닫기"),
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).dsClickable(onClick = onDismiss, onClickLabel = "사진 닫기")
+                    .semantics { contentDescription = "사진 닫기" },
                     contentAlignment = Alignment.Center) { DsIcon(UiR.drawable.ic_close, tint = Color.White, size = 22.dp) }
                 if (photos.size > 1) Text("${pager.currentPage + 1} / ${photos.size}", style = DsType.captionMedium, color = Color.White,
                     modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 6.dp))
