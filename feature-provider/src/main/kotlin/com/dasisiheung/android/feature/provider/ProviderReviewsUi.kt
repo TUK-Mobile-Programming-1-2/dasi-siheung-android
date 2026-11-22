@@ -23,42 +23,50 @@ import com.dasisiheung.android.core.ui.DsType
 
 /** Functional extension using existing tokens; no Figma parity claim for the new inbox/reply screens. */
 @Composable
-private fun ReviewsHeader(title: String, busy: Boolean, vm: ProviderViewModel) {
+private fun ReviewsHeader(title: String, busy: Boolean, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { vm.back() }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("뒤로") }
+        TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("뒤로") }
         Text(title, style = DsType.heading, color = Ds.colors.text, modifier = Modifier.semantics { heading() })
     }
 }
 
+internal data class ProviderReviewsActions(
+    val back: () -> Unit,
+    val showAllSpaceReviews: () -> Unit,
+    val loadReviews: () -> Unit,
+    val filterReviews: (ReviewsFilter) -> Unit,
+    val openReply: (String) -> Unit,
+)
+
 @Composable
-internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel) {
+internal fun ProviderReviewsScreen(state: ProviderUiState, actions: ProviderReviewsActions) {
     val c = Ds.colors
     Column(Modifier.fillMaxSize()) {
-        ReviewsHeader("받은 후기", state.submitting, vm)
+        ReviewsHeader("받은 후기", state.submitting, actions.back)
         if (!state.serverBacked) Text("기기 안의 모의 후기", color = c.textSub, style = DsType.captionMedium, modifier = Modifier.padding(16.dp))
         val filter = state.reviewsFilter
         if (filter.spaceId != null) Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val name = state.spaces.firstOrNull { it.id == filter.spaceId }?.name
                 ?: state.reviewSpaceChoices.firstOrNull { it.first == filter.spaceId }?.second ?: "선택한 공간"
             Text("${name}의 후기만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
-            TextButton(vm::showAllSpaceReviews) { Text("전체 후기 보기") }
+            TextButton(actions.showAllSpaceReviews) { Text("전체 후기 보기") }
         }
         when {
             state.reviewsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
             state.reviewsError != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(state.reviewsError, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                TextButton(onClick = vm::loadReviews) { Text("다시 불러오기") }
+                TextButton(onClick = actions.loadReviews) { Text("다시 불러오기") }
             }
             state.reviews.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
                     Text(if (filter.spaceId != null) "이 공간에 받은 후기가 없어요" else "아직 받은 후기가 없어요", style = DsType.body, color = c.textSub)
-                    TextButton(onClick = vm::loadReviews, modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
+                    TextButton(onClick = actions.loadReviews, modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
                 }
             }
             else -> {
-                TextButton(onClick = vm::loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
+                TextButton(onClick = actions.loadReviews, modifier = Modifier.align(Alignment.End)) { Text("새로고침") }
                 val shown = state.reviews.filteredBy(filter)
-                ReviewsFilterRow(state.reviewSpaceChoices, filter, vm::filterReviews)
+                ReviewsFilterRow(state.reviewSpaceChoices, filter, actions.filterReviews)
                 if (shown.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                         Text(if (filter.pinned && state.reviews.none { it.spaceId == filter.spaceId }) "이 공간에 받은 후기가 없어요" else "조건에 맞는 후기가 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
@@ -72,7 +80,7 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, vm: ProviderViewModel
                                 Text(review.rating?.takeIf { it in 1..5 }?.let { "평점 $it / 5" } ?: "평점 정보 없음", color = c.textSub)
                                 Text(review.content, color = c.text)
                                 review.reply?.let { Text("내 답글\n$it", color = c.textSub) }
-                                TextButton(onClick = { vm.openReply(review.id) }) { Text(if (review.reply == null) "답글 쓰기" else "답글 수정") }
+                                TextButton(onClick = { actions.openReply(review.id) }) { Text(if (review.reply == null) "답글 쓰기" else "답글 수정") }
                             }
                         }
                     }
@@ -100,12 +108,19 @@ private fun ReviewsFilterRow(spaces: List<Pair<String, String>>, filter: Reviews
     }
 }
 
+internal data class ProviderReplyActions(
+    val back: () -> Unit,
+    val editReply: (String) -> Unit,
+    val refreshReviewsAfterReply: () -> Unit,
+    val sendReply: () -> Unit,
+)
+
 @Composable
-internal fun ProviderReplyScreen(state: ProviderUiState, id: String, vm: ProviderViewModel) {
+internal fun ProviderReplyScreen(state: ProviderUiState, id: String, actions: ProviderReplyActions) {
     val c = Ds.colors
     val review = state.reviews.firstOrNull { it.id == id }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-        ReviewsHeader("후기 답글", state.submitting, vm)
+        ReviewsHeader("후기 답글", state.submitting, actions.back)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (review == null) {
                 Text("후기를 다시 불러와 주세요", color = c.text)
@@ -114,16 +129,16 @@ internal fun ProviderReplyScreen(state: ProviderUiState, id: String, vm: Provide
                 Text(review.content, color = c.textSub)
                 if (!state.serverBacked) Text("기기 안에서만 모의 저장해요", color = c.textSub)
                 OutlinedTextField(
-                    value = state.replyText, onValueChange = vm::editReply,
+                    value = state.replyText, onValueChange = actions.editReply,
                     enabled = !state.submitting && !state.replyOutcomeUnknown,
                     label = { Text("답글") }, supportingText = { Text("${state.replyText.length} / $MAX_REVIEW_REPLY") },
                     isError = state.replyError != null, modifier = Modifier.fillMaxWidth(), minLines = 4,
                 )
                 state.replyError?.let { Text(it, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 if (state.replyOutcomeUnknown) {
-                    Button(onClick = vm::refreshReviewsAfterReply) { Text("목록에서 결과 확인") }
+                    Button(onClick = actions.refreshReviewsAfterReply) { Text("목록에서 결과 확인") }
                 } else {
-                    Button(onClick = vm::sendReply, enabled = !state.submitting, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Button(onClick = actions.sendReply, enabled = !state.submitting, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(if (state.submitting) "저장 중…" else "답글 저장")
                     }
                 }

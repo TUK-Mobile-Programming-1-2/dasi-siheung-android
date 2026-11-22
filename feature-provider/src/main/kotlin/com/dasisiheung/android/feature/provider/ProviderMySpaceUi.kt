@@ -33,21 +33,27 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Home-only grouped view. The received-request screen and its remembered filter remain independent. */
-internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors, vm: ProviderViewModel) {
+internal fun LazyListScope.pendingSpaceItems(
+    state: ProviderUiState,
+    c: DsColors,
+    onReload: () -> Unit,
+    onOpenSpace: (String) -> Unit,
+    onOpenRequest: (String) -> Unit,
+) {
     if (state.mySpaceRequestsLoading) item {
         Text("신청 인원을 확인하고 있어요", Modifier.padding(16.dp), style = DsType.caption, color = c.textSub)
     }
     if (state.mySpaceRequestsFailed) item {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("일부 신청 정보를 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.danger)
-            TextButton(vm::loadMySpaceRequestDetails, enabled = !state.mySpaceRequestsLoading) { Text("다시 시도", color = c.pointText) }
+            TextButton(onReload, enabled = !state.mySpaceRequestsLoading) { Text("다시 시도", color = c.pointText) }
         }
     }
     state.requests.pendingBySpace().forEach { (spaceId, requests) ->
         val space = state.spaces.firstOrNull { it.id == spaceId }
         item(key = "pending-space-$spaceId") {
             Row(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .background(c.surface).clickable(role = Role.Button, onClickLabel = "공간 상세 보기") { vm.openSpaceDetail(spaceId) }
+                .background(c.surface).clickable(role = Role.Button, onClickLabel = "공간 상세 보기") { onOpenSpace(spaceId) }
                 .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DsImage(space?.thumbnailUrl, Modifier.size(64.dp), corner = 8.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -60,7 +66,7 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
         items(requests, key = { "pending-request-${it.id}" }) { row ->
             val detail = state.mySpaceRequestDetails[row.id]
             Column(Modifier.padding(16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised)
-                .clickable(role = Role.Button, onClickLabel = "신청 상세 보기") { vm.openPendingRequest(row.id) }
+                .clickable(role = Role.Button, onClickLabel = "신청 상세 보기") { onOpenRequest(row.id) }
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${row.applicant} · 창작자", style = DsType.bodyMedium, color = c.text)
                 Text(row.activity, style = DsType.captionMedium, color = c.text)
@@ -78,16 +84,22 @@ internal fun LazyListScope.pendingSpaceItems(state: ProviderUiState, c: DsColors
 
 /** Uses the provider detail endpoint so unpublished spaces can also be inspected by their owner. */
 @Composable
-internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel) = Column(Modifier.fillMaxSize()) {
+internal fun ProviderSpaceDetailScreen(
+    state: ProviderUiState,
+    c: DsColors,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenReviews: (String) -> Unit,
+) = Column(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ vm.back() }) { Text("뒤로", color = c.text) }
+        TextButton(onBack) { Text("뒤로", color = c.text) }
         Text("공간 상세", style = DsType.heading, color = c.text, modifier = Modifier.semantics { heading() })
     }
     when {
         state.spaceInfoLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
         state.spaceInfoError != null -> Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Text(state.spaceInfoError, style = DsType.body, color = c.text)
-            TextButton(vm::retrySpaceDetail) { Text("다시 시도", color = c.pointText) }
+            TextButton(onRetry) { Text("다시 시도", color = c.pointText) }
         }
         state.spaceInfo != null -> {
             val detail = state.spaceInfo
@@ -111,7 +123,7 @@ internal fun ProviderSpaceDetailScreen(state: ProviderUiState, c: DsColors, vm: 
                     Text(d.name, style = DsType.title, color = c.text)
                     val shownId = (state.screen as? ProviderScreen.SpaceInfo)?.spaceId
                     if (shownId != null && (detail.status == SpaceStatus.Published || detail.status == SpaceStatus.Paused)) {
-                        TextButton({ vm.openReviews(shownId) }, enabled = !state.submitting) { Text("이 공간 받은 후기 보기", color = c.pointText) }
+                        TextButton({ onOpenReviews(shownId) }, enabled = !state.submitting) { Text("이 공간 받은 후기 보기", color = c.pointText) }
                     }
                     DetailField("검수·공개 상태", detail.status?.label ?: "상태 확인 필요", c)
                     detail.reviewComment?.takeIf { it.isNotBlank() }?.let { DetailField("검수 안내", it, c) }

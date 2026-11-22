@@ -19,19 +19,36 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.dasisiheung.android.core.ui.LightDarkPreview
+import com.dasisiheung.android.core.ui.PreviewTheme
+import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
 import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsType
 
 // region HST-00 내 공간 (Figma 802:13076)
+internal data class ProviderHomeActions(
+    val load: () -> Unit,
+    val retryRequests: () -> Unit,
+    val loadMySpaceRequestDetails: () -> Unit,
+    val selectMySpaceFilter: (MySpaceFilter) -> Unit,
+    val openReviews: (String?) -> Unit,
+    val showPendingRequests: (String) -> Unit,
+    val openSpaceDetail: (String) -> Unit,
+    val openPendingRequest: (String) -> Unit,
+    val editSpace: (String) -> Unit,
+    val askSpaceAction: (String, SpaceAction) -> Unit,
+    val register: () -> Unit,
+)
+
 @Composable
-internal fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, onNotifications: (() -> Unit)?) =
-    StateBox(state, c, vm) {
+internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHomeActions, onNotifications: (() -> Unit)?) =
+    StateBox(state, c, actions.load, actions.retryRequests) {
         val pendingCounts = remember(state.requests) {
             state.requests.filter { it.status == RequestStatus.Pending }.groupingBy { it.spaceId }.eachCount()
         }
         LaunchedEffect(state.requests) {
-            if (state.mySpaceFilter == MySpaceFilter.PendingRequests) vm.loadMySpaceRequestDetails()
+            if (state.mySpaceFilter == MySpaceFilter.PendingRequests) actions.loadMySpaceRequestDetails()
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -52,23 +69,23 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMod
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Stat(state.spaces.count { it.status == SpaceStatus.Published }, "공개 중", c.text, c,
-                        state.mySpaceFilter == MySpaceFilter.Published) { vm.selectMySpaceFilter(MySpaceFilter.Published) }
+                        state.mySpaceFilter == MySpaceFilter.Published) { actions.selectMySpaceFilter(MySpaceFilter.Published) }
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     // Paused/hidden spaces are neither public nor in review, so they are in neither count.
                     Stat(state.spaces.count { it.status?.inReview == true }, "검수 중", c.text, c,
-                        state.mySpaceFilter == MySpaceFilter.InReview) { vm.selectMySpaceFilter(MySpaceFilter.InReview) }
+                        state.mySpaceFilter == MySpaceFilter.InReview) { actions.selectMySpaceFilter(MySpaceFilter.InReview) }
                     Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                     Stat(state.pendingCount, "대기 신청", c.pointText, c,
-                        state.mySpaceFilter == MySpaceFilter.PendingRequests) { vm.selectMySpaceFilter(MySpaceFilter.PendingRequests) }
+                        state.mySpaceFilter == MySpaceFilter.PendingRequests) { actions.selectMySpaceFilter(MySpaceFilter.PendingRequests) }
                 }
             }
             item {
-                Btn(state.unrepliedReviews?.takeIf { it > 0 }?.let { "받은 후기 · 답글 대기 $it" } ?: "받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { vm.openReviews() }
+                Btn(state.unrepliedReviews?.takeIf { it > 0 }?.let { "받은 후기 · 답글 대기 $it" } ?: "받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { actions.openReviews(null) }
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.mySpaceFilter.label, Modifier.weight(1f), style = Subhead, color = c.text)
-                    TextButton({ vm.selectMySpaceFilter(MySpaceFilter.All) }) { Text("전체 보기", color = c.pointText) }
+                    TextButton({ actions.selectMySpaceFilter(MySpaceFilter.All) }) { Text("전체 보기", color = c.pointText) }
                 }
             }
             if (if (state.mySpaceFilter == MySpaceFilter.PendingRequests) state.pendingCount == 0 else state.mySpaces.isEmpty()) item {
@@ -83,17 +100,17 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, vm: ProviderViewMod
                     if (state.mySpaceFilter == MySpaceFilter.All) Text("첫 공간을 등록하면 검수 후 창작자에게 공개돼요", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
                 }
             }
-            if (state.mySpaceFilter == MySpaceFilter.PendingRequests) pendingSpaceItems(state, c, vm)
+            if (state.mySpaceFilter == MySpaceFilter.PendingRequests) pendingSpaceItems(state, c, actions.loadMySpaceRequestDetails, actions.openSpaceDetail, actions.openPendingRequest)
             else items(state.mySpaces, key = { it.id }) { space ->
-                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests = { vm.showPendingRequests(space.id) }, onReviews = { vm.openReviews(space.id) },
-                    onDetail = { vm.openSpaceDetail(space.id) },
-                    enabled = !state.submitting && !state.detailLoading, onEdit = { vm.editSpace(space.id) }, onAction = { vm.askSpaceAction(space.id, it) })
+                SpaceCard(space, pendingCounts[space.id] ?: 0, c, onReviewRequests = { actions.showPendingRequests(space.id) }, onReviews = { actions.openReviews(space.id) },
+                    onDetail = { actions.openSpaceDetail(space.id) },
+                    enabled = !state.submitting && !state.detailLoading, onEdit = { actions.editSpace(space.id) }, onAction = { actions.askSpaceAction(space.id, it) })
             }
             item {
                 Column(
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
                         .dashedBorder(c.inactive, 18.dp)
-                        .clickable(enabled = state.registrationAvailable, role = Role.Button) { vm.open(ProviderScreen.Register()) }.padding(vertical = 22.dp),
+                        .clickable(enabled = state.registrationAvailable, role = Role.Button) { actions.register() }.padding(vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(Modifier.size(44.dp).clip(PillShape).background(c.pointTint), Alignment.Center) { Icon(R.drawable.provider_ic_plus, 22) }
@@ -168,3 +185,25 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
     }
 }
 // endregion
+
+@LightDarkPreview
+@Composable
+private fun HomeScreenPreview() = PreviewTheme {
+    HomeScreen(
+        ProviderUiState(loading = false), Ds.colors,
+        ProviderHomeActions(
+            load = { },
+            retryRequests = { },
+            loadMySpaceRequestDetails = { },
+            selectMySpaceFilter = { },
+            openReviews = { },
+            showPendingRequests = { },
+            openSpaceDetail = { },
+            openPendingRequest = { },
+            editSpace = { },
+            askSpaceAction = { _, _ -> },
+            register = { },
+        ),
+        onNotifications = null,
+    )
+}
