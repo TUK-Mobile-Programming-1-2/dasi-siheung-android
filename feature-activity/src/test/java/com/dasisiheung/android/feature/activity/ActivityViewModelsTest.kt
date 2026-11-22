@@ -61,12 +61,16 @@ class ActivityViewModelsTest {
         assertTrue(ReviewDraft("a6", rating = 5, text = "조명이 좋아서 편했어요").canSubmit)
     }
 
-    @Test fun `신청 내역은 거절·취소를 빼고 상태 칩별로 센다`() = runTest(dispatcher) {
+    @Test fun `신청 내역은 취소만 빼고 거절은 남겨 상태 칩별로 센다`() = runTest(dispatcher) {
         val vm = activityVm()
         advanceUntilIdle()
         val s = vm.state.value
         val apps = (s.applications as LoadState.Loaded).data
-        assertTrue(apps.none { it.status == ApplicationStatus.REJECTED || it.status == ApplicationStatus.CANCELED })
+        assertTrue(apps.none { it.status == ApplicationStatus.CANCELED })
+        // 서버가 거절 알림을 주지 않아도 신청자가 거절을 알 수 있어야 하므로 목록과 '거절' 칩에 나온다.
+        val rejected = apps.count { it.status == ApplicationStatus.REJECTED }
+        assertTrue(rejected > 0)
+        assertEquals(rejected, s.count(ApplicationFilter.Rejected))
         assertEquals(apps.size, s.count(ApplicationFilter.All))
         assertEquals(1, s.count(ApplicationFilter.Waiting))
         vm.selectFilter(ApplicationFilter.Completed)
