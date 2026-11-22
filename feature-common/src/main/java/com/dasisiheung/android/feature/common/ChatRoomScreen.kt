@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -66,16 +65,11 @@ import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
-import com.dasisiheung.android.core.ui.DsImage
-import com.dasisiheung.android.core.ui.DsRadius
-import com.dasisiheung.android.core.ui.DsSkeleton
-import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
-import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.core.ui.R as UiR
