@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.data.LoadState
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper

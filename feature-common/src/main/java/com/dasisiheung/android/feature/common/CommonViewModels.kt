@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.loadInto
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -45,34 +47,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
-
-/** 목록 불러오기 상태. 300ms 안에 오면 스켈레톤 없이 바로 그린다(깜빡임 방지). */
-sealed interface LoadState<out T> {
-    data object Pending : LoadState<Nothing>
-    data object Skeleton : LoadState<Nothing>
-    data class Loaded<T>(val data: T) : LoadState<T>
-    data object Failed : LoadState<Nothing>
-}
-
-internal const val SKELETON_DELAY_MS = 300L
-
-/** [block]을 불러오며 300ms가 지나도 끝나지 않으면 Skeleton으로 바꾼다. */
-internal fun <T> CoroutineScope.loadInto(target: MutableStateFlow<LoadState<T>>, block: suspend () -> T) {
-    target.value = LoadState.Pending
-    val skeleton = launch {
-        delay(SKELETON_DELAY_MS)
-        if (target.value == LoadState.Pending) target.value = LoadState.Skeleton
-    }
-    launch {
-        target.value = try {
-            LoadState.Loaded(block())
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            LoadState.Failed
-        }
-        skeleton.cancel()
-    }
-}
 
 // ── COM-05 마이 ─────────────────────────────────────────────
 

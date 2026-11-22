@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.loadInto
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
