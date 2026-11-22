@@ -20,10 +20,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** A failed load. Pass no retry action if the caller cannot repeat the request. */
+/** A failed load. Omit [message] when [title] already carries the full explanation. */
 @Composable
 fun DsErrorState(
-    message: String,
+    message: String? = null,
     modifier: Modifier = Modifier,
     title: String = "불러오지 못했어요",
     onRetry: (() -> Unit)? = null,
@@ -51,7 +51,7 @@ internal fun DsStatusContent(
     tint: Color,
     background: Color,
     title: String,
-    message: String,
+    message: String?,
     modifier: Modifier,
     action: (@Composable () -> Unit)?,
 ) {
@@ -70,8 +70,10 @@ internal fun DsStatusContent(
             DsHeroIcon(icon, tint = tint, background = background)
             Spacer(Modifier.height(16.dp))
             Text(title, style = DsType.title, color = Ds.colors.text, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(message, style = DsType.body, color = Ds.colors.textSub, textAlign = TextAlign.Center)
+            if (message != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(message, style = DsType.body, color = Ds.colors.textSub, textAlign = TextAlign.Center)
+            }
             if (action != null) {
                 Spacer(Modifier.height(16.dp))
                 action()
