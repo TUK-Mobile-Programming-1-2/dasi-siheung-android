@@ -1,5 +1,9 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsStatusScreen
+import com.dasisiheung.android.core.ui.DsStatusTone
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -86,8 +90,8 @@ internal fun ReportContent(
 ) {
     when (s.phase) {
         ReportPhase.Done -> {
-            StatusScreen(
-                topTitle = "신고하기", icon = UiR.drawable.ic_check, tone = StatusTone.Positive,
+            DsStatusScreen(
+                topTitle = "신고하기", icon = UiR.drawable.ic_check, tone = DsStatusTone.Positive,
                 title = "신고를 접수했어요", message = "운영팀이 내용을 확인한 뒤\n필요한 조치를 진행해요.",
                 primaryLabel = "확인", onPrimary = onBack, onBack = onBack,
                 secondaryLabel = "내 신고 내역 보기", onSecondary = onMyReports,
@@ -95,8 +99,8 @@ internal fun ReportContent(
             return
         }
         ReportPhase.Failed -> {
-            StatusScreen(
-                topTitle = "신고하기", icon = UiR.drawable.ic_close, tone = StatusTone.Negative,
+            DsStatusScreen(
+                topTitle = "신고하기", icon = UiR.drawable.ic_close, tone = DsStatusTone.Negative,
                 title = "신고를 보내지 못했어요", message = "입력한 내용은 그대로 남아 있어요.\n연결 상태를 확인하고 다시 시도해 주세요.",
                 primaryLabel = "다시 보내기", onPrimary = onSubmit, onBack = onBackToEditing,
                 secondaryLabel = "내용 확인", onSecondary = onBackToEditing,
@@ -106,7 +110,7 @@ internal fun ReportContent(
         else -> Unit
     }
 
-    SubScreen(
+    DsSubScreen(
         title = "신고하기",
         onBack = onBack,
         bottomBar = { DsButton("신고 제출", enabled = s.canSubmit, onClick = onSubmit) },
@@ -210,8 +214,8 @@ internal fun PhotoRecordContent(
 ) {
     when (s.phase) {
         PhotoPhase.Saved -> {
-            StatusScreen(
-                topTitle = "사진 기록", icon = UiR.drawable.ic_check, tone = StatusTone.Positive,
+            DsStatusScreen(
+                topTitle = "사진 기록", icon = UiR.drawable.ic_check, tone = DsStatusTone.Positive,
                 title = "사진 기록을 저장했어요", message = "이용 전후 상태를 기록했어요.\n제공자와 운영자가 확인할 수 있어요.",
                 primaryLabel = "신청 상세 보기", onPrimary = onApplicationDetail, onBack = onBackToEditing,
                 secondaryLabel = "사진 기록으로", onSecondary = onBackToEditing,
@@ -219,8 +223,8 @@ internal fun PhotoRecordContent(
             return
         }
         PhotoPhase.Failed -> {
-            StatusScreen(
-                topTitle = "사진 업로드", icon = UiR.drawable.ic_image, tone = StatusTone.Negative,
+            DsStatusScreen(
+                topTitle = "사진 업로드", icon = UiR.drawable.ic_image, tone = DsStatusTone.Negative,
                 title = "사진을 올리지 못했어요",
                 message = s.errorMessage ?: "실패한 사진은 다시 올릴 수 있어요.\n원본 사진은 지우지 말고 다시 시도해 주세요.",
                 primaryLabel = "다시 올리기", onPrimary = onSave, onBack = onBackToEditing,
@@ -231,7 +235,7 @@ internal fun PhotoRecordContent(
         else -> Unit
     }
 
-    val toast = rememberToastState()
+    val toast = rememberDsToastState()
     LaunchedEffect(s.phase, s.errorMessage) {
         if (s.phase == PhotoPhase.Editing && s.errorMessage != null) {
             toast.show(s.errorMessage)
@@ -239,7 +243,7 @@ internal fun PhotoRecordContent(
         }
     }
 
-    SubScreen(
+    DsSubScreen(
         title = "사진 기록",
         onBack = onBack,
         toast = toast,
@@ -327,7 +331,7 @@ internal fun PhotoThumb(uri: String, size: Int, onRemove: () -> Unit) {
 @Composable
 fun PermissionGuideScreen(onBack: () -> Unit, onBrowseWithout: () -> Unit) {
     val context = LocalContext.current
-    SubScreen(
+    DsSubScreen(
         title = "권한 설정 안내",
         onBack = onBack,
         bottomBar = {
@@ -373,8 +377,8 @@ fun android.content.Context.openAppSettings() {
 /** SYS 로그인 만료(SYS-SessionExpired). */
 @Composable
 fun SessionExpiredScreen(onLogin: () -> Unit) {
-    StatusScreen(
-        topTitle = "로그인 필요", icon = UiR.drawable.ic_lock, tone = StatusTone.Positive,
+    DsStatusScreen(
+        topTitle = "로그인 필요", icon = UiR.drawable.ic_lock, tone = DsStatusTone.Positive,
         title = "로그인이 만료됐어요", message = "계정 보호를 위해 다시 로그인해 주세요.",
         primaryLabel = "다시 로그인", onPrimary = onLogin, onBack = onLogin,
     )
@@ -383,8 +387,8 @@ fun SessionExpiredScreen(onLogin: () -> Unit) {
 /** SYS 다른 기기 로그인(SYS-OtherDevice). 본인이 아니면 비밀번호 변경을 권한다. */
 @Composable
 fun OtherDeviceLoginScreen(onLogin: () -> Unit) {
-    StatusScreen(
-        topTitle = "로그아웃됨", icon = UiR.drawable.ic_device, tone = StatusTone.Negative,
+    DsStatusScreen(
+        topTitle = "로그아웃됨", icon = UiR.drawable.ic_device, tone = DsStatusTone.Negative,
         title = "다른 기기에서 로그인했어요",
         message = "한 계정은 한 기기에서만 쓸 수 있어서\n이 기기는 로그아웃됐어요. 본인이 아니라면\n다시 로그인한 뒤 비밀번호를 바꿔 주세요.",
         primaryLabel = "다시 로그인", onPrimary = onLogin, onBack = onLogin,

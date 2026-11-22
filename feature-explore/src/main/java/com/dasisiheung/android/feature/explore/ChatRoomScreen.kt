@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,16 +49,16 @@ import com.dasisiheung.android.core.data.explore.ChatRoom
 import com.dasisiheung.android.core.data.explore.PriceAgreement
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomSheet
+import com.dasisiheung.android.core.ui.DsChatBubble
+import com.dasisiheung.android.core.ui.DsChatDateDivider
+import com.dasisiheung.android.core.ui.DsChatSkeleton
+import com.dasisiheung.android.core.ui.DsChatSpaceBanner
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsDialog
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
-import com.dasisiheung.android.core.ui.DsSkeleton
-import com.dasisiheung.android.core.ui.DsSkeletonShape
-import com.dasisiheung.android.core.ui.DsImage
-import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.DsInputField
@@ -71,7 +68,6 @@ import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
-import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 import com.dasisiheung.android.core.ui.WonVisualTransformation
@@ -167,7 +163,7 @@ internal fun ChatRoomContent(
                 is LoadState.Loaded -> {
                     val data = room.data
                     // 이 대화가 어느 공간에 대한 것인지 보이고, 누르면 공간 상세로 간다.
-                    data.spaceId?.let { id -> SpaceBanner(data.spaceTitle, data.spaceThumbnailUrl, onClick = { actions.onOpenSpace(id) }) }
+                    data.spaceId?.let { id -> DsChatSpaceBanner(data.spaceTitle, data.spaceThumbnailUrl, onClick = { actions.onOpenSpace(id) }) }
                     // 합의안은 승인 전(검토 중) 신청에만 반영할 수 있다. 취소·확정된 신청이면 띠를 숨긴다.
                     val editable = application == null || application.status == ApplicationStatus.REVIEWING
                     if (data.agreement != null && data.applicationId != null && editable) AgreementBand(data.agreement!!, onAccept)
@@ -178,7 +174,7 @@ internal fun ChatRoomContent(
                         onPropose = { overlay = ChatOverlay.Proposal },
                     )
                 }
-                LoadState.Skeleton -> ChatSkeleton(Modifier.weight(1f))
+                LoadState.Skeleton -> DsChatSkeleton(Modifier.weight(1f))
                 LoadState.Failed -> DsStatusBody(
                     UiR.drawable.ic_wifi_off, c.danger, c.surface,
                     "대화를 불러오지 못했어요", "연결 상태를 확인하고 다시 들어와 주세요.", Modifier.weight(1f),
@@ -263,70 +259,16 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
         val reversed = room.messages.asReversed()
         reversed.forEachIndexed { i, m ->
             item(key = m.id) {
-                Bubble(m, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
+                DsChatBubble(m.mine, m.text, m.time, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
             }
             // 역방향 목록이라 이 메시지 '다음'(더 오래된 것)이 다른 날이면 이 메시지 위에 그날 날짜를 붙인다.
             val older = reversed.getOrNull(i + 1)
             if (m.date.isNotEmpty() && (older == null || older.date != m.date)) {
-                item(key = "date-${m.id}") { DateDivider(m.date) }
+                item(key = "date-${m.id}") { DsChatDateDivider(m.date) }
             }
         }
         // 날짜 없는 메시지만 있거나 비어 있을 때는 방 날짜를 맨 위에 보인다.
-        if (room.messages.none { it.date.isNotEmpty() }) item(key = "date") { DateDivider(room.date) }
-    }
-}
-
-@Composable
-private fun DateDivider(date: String) {
-    Text(date, style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
-}
-
-/** 말풍선 하나. 내 메시지는 오른쪽 주황, 상대 메시지는 왼쪽 회색. 시간은 말풍선 바깥 아래. */
-@Composable
-private fun Bubble(m: ChatMessage, read: Boolean = false) {
-    val c = Ds.colors
-    val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.text}, ${m.time}${if (read) ", 읽음" else ""}"
-        },
-        horizontalArrangement = Arrangement.spacedBy(6.dp, if (m.mine) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        if (m.mine) Column(horizontalAlignment = Alignment.End) {
-            // 상대가 읽은 내 메시지에는 시간 위에 "읽음"을 붙인다(카톡의 숫자 1 대신).
-            if (read) Text("읽음", style = DsType.caption, color = c.point)
-            Text(m.time, style = DsType.caption, color = c.textSub)
-        }
-        Box(
-            Modifier.widthIn(max = 256.dp).weight(1f, fill = false).clip(shape)
-                .background(if (m.mine) c.point else c.surface).padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Text(m.text, style = DsType.body, color = if (m.mine) c.onPoint else c.text)
-        }
-        if (!m.mine) Text(m.time, style = DsType.caption, color = c.textSub)
-    }
-}
-
-/** 대화방 위쪽 '이 공간에 대한 대화' 배너: 대표 사진 + 공간 이름 + 공간 보기. */
-@Composable
-private fun SpaceBanner(title: String, thumbnailUrl: String?, onClick: () -> Unit) {
-    val c = Ds.colors
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = DsSpace.gutter, vertical = 8.dp)
-            .clip(RoundedCornerShape(DsRadius.sm)).background(c.surface)
-            .dsClickable(onClickLabel = "공간 상세 보기", onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        DsImage(thumbnailUrl, Modifier.size(40.dp), corner = 8.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("이 공간에 대한 대화", style = DsType.caption, color = c.textSub)
-            Text(title, style = DsType.labelBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text("공간 보기", style = DsType.captionStrong, color = c.pointText)
-        DsIcon(UiR.drawable.ic_chevron_right, tint = c.textSub, size = 16.dp)
+        if (room.messages.none { it.date.isNotEmpty() }) item(key = "date") { DsChatDateDivider(room.date) }
     }
 }
 
@@ -334,7 +276,7 @@ private fun SpaceBanner(title: String, thumbnailUrl: String?, onClick: () -> Uni
 @Composable
 private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Unit, blocked: Boolean, canPropose: Boolean = true, onPropose: () -> Unit) {
     val c = Ds.colors
-    val canSend = input.isNotBlank() && !blocked
+    val canSend = input.isNotBlank()
     DsDivider()
     // 차단한 상대: 입력줄 대신 안내를 보여 준다. 설정 > 차단한 사용자에서 풀면 다시 쓸 수 있다.
     if (blocked) {
@@ -355,8 +297,8 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
         // 가격 협의를 받지 않는 공간이면 가격 제안(+)을 두지 않는다.
         if (canPropose) {
             DsIconButton(
-                UiR.drawable.ic_plus, contentDescription = "가격 제안", onClick = { if (!blocked) onPropose() },
-                tint = if (blocked) c.inactive else c.text, iconSize = 22.dp,
+                UiR.drawable.ic_plus, contentDescription = "가격 제안", onClick = onPropose,
+                tint = c.text, iconSize = 22.dp,
             )
         }
         Box(
@@ -366,7 +308,6 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
             BasicTextField(
                 value = input,
                 onValueChange = onInput,
-                enabled = !blocked,
                 textStyle = DsType.body.copy(color = c.text),
                 cursorBrush = SolidColor(c.point),
                 maxLines = 4,
@@ -375,7 +316,7 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "메시지 입력" },
                 decorationBox = { inner ->
                     if (input.isEmpty()) {
-                        Text(if (blocked) "차단한 사용자예요" else "메시지 입력", style = DsType.body, color = c.textSub)
+                        Text("메시지 입력", style = DsType.body, color = c.textSub)
                     }
                     inner()
                 },
@@ -416,18 +357,6 @@ internal fun ProposalSheet(initialPrice: Int?, application: Application?, onDism
         Text("창작자가 동의하면 신청서의 금액과 조건이 바로 바뀌어요.", style = DsType.caption, color = c.textSub)
         Spacer(Modifier.height(12.dp))
         DsButton("제안 보내기", { price.toIntOrNull()?.let { onSend(it, note.trim()) } }, enabled = price.toIntOrNull() != null)
-    }
-}
-
-@Composable
-private fun ChatSkeleton(modifier: Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(DsSpace.gutter).dsLoadingSemantics(),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
-    ) {
-        DsSkeleton(Modifier.fillMaxWidth(0.7f).height(64.dp), DsSkeletonShape.Box)
-        DsSkeleton(Modifier.fillMaxWidth(0.6f).height(44.dp).align(Alignment.End), DsSkeletonShape.Box)
-        DsSkeleton(Modifier.fillMaxWidth(0.7f).height(64.dp), DsSkeletonShape.Box)
     }
 }
 

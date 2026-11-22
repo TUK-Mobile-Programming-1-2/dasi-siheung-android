@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.dataOrNull
+import com.dasisiheung.android.core.data.updateLoaded
 import com.dasisiheung.android.core.data.community.Comment
 import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.community.FeedFilter
@@ -11,12 +13,11 @@ import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
-import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
+import com.dasisiheung.android.core.data.launchSkeletonTimer
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,8 +83,7 @@ class FeedViewModel @Inject constructor(private val repo: CommunityRepository) :
         _state.update { it.copy(first = LoadState.Pending, loadingMore = false, moreFailed = false) }
         job = viewModelScope.launch {
             // 정의서 로딩 정책: 300ms 안에 오면 스켈레톤 없이 바로 그린다(깜빡임 방지).
-            val skeleton = launch {
-                delay(SKELETON_DELAY_MS)
+            val skeleton = launchSkeletonTimer {
                 _state.update { if (it.first == LoadState.Pending) it.copy(first = LoadState.Skeleton) else it }
             }
             try {
@@ -159,10 +159,7 @@ class PostDetailViewModel @Inject constructor(
                 if (_commentPageLoad.value == CommentPageLoadState.Failed) {
                     _commentPageLoad.value = CommentPageLoadState.Idle
                 }
-                val skeleton = launch {
-                    delay(SKELETON_DELAY_MS)
-                    _state.value = LoadState.Skeleton
-                }
+                val skeleton = launchSkeletonTimer { _state.value = LoadState.Skeleton }
                 try {
                     refreshDetail(pagesToLoad = 1)
                 } catch (e: CancellationException) {
@@ -195,13 +192,13 @@ class PostDetailViewModel @Inject constructor(
     }
 
     fun loadMoreComments() {
-        val detail = (_state.value as? LoadState.Loaded)?.data ?: return
+        val detail = _state.value.dataOrNull ?: return
         if (!detail.hasMoreComments || _commentPageLoad.value == CommentPageLoadState.Loading) return
         _commentPageLoad.value = CommentPageLoadState.Loading
         viewModelScope.launch {
             detailRequests.withLock {
                 try {
-                    val current = (_state.value as? LoadState.Loaded)?.data ?: return@withLock
+                    val current = _state.value.dataOrNull ?: return@withLock
                     if (!current.hasMoreComments) return@withLock
                     // 서버는 페이지 번호로만 자른다. 그 사이 앞쪽 댓글이 지워지면 뒤 댓글이 한 칸씩 당겨져 다음 페이지 첫 댓글이
                     // 이전 페이지 끝으로 들어가 빠진다. 이전 페이지도 다시 받아 합치면(같은 id는 한 번) 빠지는 댓글이 없다.
@@ -244,7 +241,7 @@ class PostDetailViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val sent = detailRequests.withLock {
-                    val detail = (_state.value as? LoadState.Loaded)?.data ?: return@withLock false
+                    val detail = _state.value.dataOrNull ?: return@withLock false
                     val comment = tryOrNull { repo.addComment(id, text.trim()) } ?: return@withLock false
                     if (detail.comments.none { it.id == comment.id }) {
                         submittedComments = submittedComments + comment
@@ -279,9 +276,7 @@ class PostDetailViewModel @Inject constructor(
                         if (comment.id == commentId) comment.copy(text = edited.text, edited = true) else comment
                     }
                     submittedComments = submittedComments.map(applyEdit)
-                    _state.update { s ->
-                        if (s !is LoadState.Loaded) s else LoadState.Loaded(s.data.copy(comments = s.data.comments.map(applyEdit)))
-                    }
+                    _state.updateLoaded { it.copy(comments = it.comments.map(applyEdit)) }
                 }
                 onDone()
             } catch (e: CancellationException) {

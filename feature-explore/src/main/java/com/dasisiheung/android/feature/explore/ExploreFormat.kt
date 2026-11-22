@@ -22,12 +22,6 @@ internal val Space.capacityFact: String get() = if (capacity > 0) "최대 ${capa
 /** 목록·상세 캡션 뒤에 붙는 수용 인원(없으면 빈 문자열). */
 internal val Space.capacitySuffix: String get() = if (capacity > 0) " · 최대 ${capacity}명" else ""
 
-/** 30000 → "3만", 25000 → "2.5만"(지도 마커). */
-internal fun formatManWon(amount: Int): String {
-    val man = amount / 10_000.0
-    return if (man % 1.0 == 0.0) "${man.toInt()}만" else "${"%.1f".format(man)}만"
-}
-
 private fun DayOfWeek.ko() = when (this) {
     DayOfWeek.MONDAY -> "월"
     DayOfWeek.TUESDAY -> "화"

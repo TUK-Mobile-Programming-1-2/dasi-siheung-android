@@ -4,7 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
-import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
+import com.dasisiheung.android.core.data.dataOrNull
+import com.dasisiheung.android.core.data.launchSkeletonTimer
 import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.ReviewDraft
 import com.dasisiheung.android.core.data.activity.ReviewRepository
@@ -23,7 +24,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -73,7 +73,7 @@ data class ActivityState(
     /** 내 후기 목록을 받지 못했다. 후기 탭은 '다시 불러오기'를 보여 준다. */
     val reviewsFailed: Boolean = false,
 ) {
-    private val loadedApplications: List<Application> get() = (applications as? LoadState.Loaded)?.data.orEmpty()
+    private val loadedApplications: List<Application> get() = applications.dataOrNull.orEmpty()
 
     fun count(filter: ApplicationFilter) = loadedApplications.count(filter::matches)
 
@@ -146,8 +146,7 @@ class ActivityViewModel @Inject constructor(
         val missing = ordered.filter { it !in spaceCache }
         if (missing.isNotEmpty()) {
             if (favorites.value !is LoadState.Loaded) favorites.value = LoadState.Pending
-            val skeleton = launch {
-                delay(SKELETON_DELAY_MS)
+            val skeleton = launchSkeletonTimer {
                 if (favorites.value == LoadState.Pending) favorites.value = LoadState.Skeleton
             }
             try {
@@ -283,7 +282,7 @@ class WriteReviewViewModel @Inject constructor(
 
     /** '후기 등록' · '다시 등록하기'. 실패해도 작성한 내용은 그대로 남는다. */
     fun submit() {
-        val app = (application.value as? LoadState.Loaded)?.data ?: return
+        val app = application.value.dataOrNull ?: return
         val draft = form.value.draft
         if (!draft.canSubmit || form.value.phase == ReviewPhase.Submitting) return
         form.update { it.copy(phase = ReviewPhase.Submitting) }

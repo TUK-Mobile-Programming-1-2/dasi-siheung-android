@@ -109,24 +109,11 @@ internal class SessionPort(private val currentSession: () -> SessionSnapshot, pr
 }
 
 /** The shared bar is drawn by the host only on the two common tab roots; provider roots draw it inside ProviderRoute. */
-internal fun hostBarTab(route: String?): ProviderTabItem? = when (route) {
-    CommonRoutes.MY -> ProviderTabItem.My
-    CommonRoutes.CHAT_LIST -> ProviderTabItem.Chat
-    else -> null
-}
+internal fun hostBarTab(route: String?): ProviderTabItem? = providerCommonTab(route)
 
 /** Resolves which bottom navigation tab the host should highlight, or null if the bar should be hidden. */
-internal fun hostActiveTab(route: String?, providerTab: ProviderTab?, showsProviderBar: Boolean): ProviderTabItem? = when (route) {
-    CommonRoutes.MY -> ProviderTabItem.My
-    CommonRoutes.CHAT_LIST -> ProviderTabItem.Chat
-    HostRoutes.PROVIDER -> if (showsProviderBar) {
-        when (providerTab) {
-            ProviderTab.Requests -> ProviderTabItem.Requests
-            else -> ProviderTabItem.MySpace
-        }
-    } else null
-    else -> null
-}
+internal fun hostActiveTab(route: String?, providerTab: ProviderTab?, showsProviderBar: Boolean): ProviderTabItem? =
+    providerActiveTab(route, HostRoutes.PROVIDER, providerTab, showsProviderBar)
 
 internal fun ProviderTab.toItem() = ProviderTabItem.valueOf(name)
 internal fun ProviderTabItem.toProviderTab() = ProviderTab.valueOf(name)
