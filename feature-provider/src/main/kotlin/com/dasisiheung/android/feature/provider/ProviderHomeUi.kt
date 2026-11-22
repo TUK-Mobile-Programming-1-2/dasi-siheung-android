@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.DsButtonStyle
+import com.dasisiheung.android.core.ui.DsCompactButton
 import com.dasisiheung.android.core.ui.DsBadge
 import com.dasisiheung.android.core.ui.DsIcon
 import androidx.compose.foundation.shape.CircleShape
@@ -82,7 +84,7 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHo
                 }
             }
             item {
-                Btn(state.unrepliedReviews?.takeIf { it > 0 }?.let { "받은 후기 · 답글 대기 $it" } ?: "받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth().padding(16.dp, 8.dp), border = c.line) { actions.openReviews(null) }
+                DsCompactButton(state.unrepliedReviews?.takeIf { it > 0 }?.let { "받은 후기 · 답글 대기 $it" } ?: "받은 후기", { actions.openReviews(null) }, Modifier.fillMaxWidth().padding(16.dp, 8.dp))
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -162,8 +164,8 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
                     }
                     Spacer(Modifier.height(10.dp))
                 }
-                Btn("보완 내용 수정", c.surfaceRaised, c.text, Modifier.fillMaxWidth(), enabled = enabled, onClick = onEdit)
-                Btn("다시 검수 요청", c.point, c.onPoint, Modifier.fillMaxWidth(), enabled = enabled) { onAction(SpaceAction.Resubmit) }
+                DsCompactButton("보완 내용 수정", onEdit, Modifier.fillMaxWidth(), enabled = enabled)
+                DsCompactButton("다시 검수 요청", { onAction(SpaceAction.Resubmit) }, Modifier.fillMaxWidth(), DsButtonStyle.Primary, enabled)
             } else {
                 if (pending > 0) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.pointTint).padding(12.dp, 10.dp),
@@ -174,14 +176,14 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
                     Spacer(Modifier.height(10.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn("공간 수정", c.surfaceRaised, c.text, Modifier.weight(1f), border = c.line, enabled = enabled && space.status != null && space.status != SpaceStatus.Hidden, onClick = onEdit)
-                    Btn("받은 신청 검토", c.point, c.onPoint, Modifier.weight(1f), enabled = enabled, onClick = onReviewRequests)
+                    DsCompactButton("공간 수정", onEdit, Modifier.weight(1f), enabled = enabled && space.status != null && space.status != SpaceStatus.Hidden)
+                    DsCompactButton("받은 신청 검토", onReviewRequests, Modifier.weight(1f), DsButtonStyle.Primary, enabled)
                 }
             }
             if (space.status == SpaceStatus.Published || space.status == SpaceStatus.Paused) {
                 val action = if (space.status == SpaceStatus.Published) SpaceAction.Pause else SpaceAction.Resume
-                Btn("이 공간 받은 후기", c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled, onClick = onReviews)
-                Btn(action.label, c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled) { onAction(action) }
+                DsCompactButton("이 공간 받은 후기", onReviews, Modifier.fillMaxWidth(), enabled = enabled)
+                DsCompactButton(action.label, { onAction(action) }, Modifier.fillMaxWidth(), enabled = enabled)
             }
         }
     }

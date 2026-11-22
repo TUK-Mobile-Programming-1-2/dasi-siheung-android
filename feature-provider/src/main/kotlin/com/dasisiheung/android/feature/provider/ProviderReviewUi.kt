@@ -1,10 +1,12 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.DsTopBar
+import com.dasisiheung.android.core.ui.DsButtonStyle
+import com.dasisiheung.android.core.ui.DsCompactButton
 import com.dasisiheung.android.core.ui.DsBadge
 import com.dasisiheung.android.core.ui.DsIcon
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,12 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,7 +74,7 @@ internal data class ProviderReviewActions(
 @Composable
 internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, actions: ProviderRequestsActions, isRoot: Boolean) = Column {
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
-    TopBar("받은 신청", c, if (isRoot) null else ({ actions.back() }))
+    DsTopBar("받은 신청", if (isRoot) null else ({ actions.back() }), headingTitle = true)
     // Rows of a one-space view were read with the server's spaceId filter (ProviderViewModel.showPendingRequests); this only selects them.
     // One pass yields every tab's count and the selected tab's rows (in original order); recomputed only when these inputs change.
     val tabView = remember(state.requests, s.spaceId, s.tab) {
@@ -146,15 +146,15 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
 @Composable
 internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: DsColors, actions: ProviderReviewActions, onOpenChat: (String) -> Unit) {
     val r = state.requests.firstOrNull { it.id == s.requestId } ?: return Column(Modifier.fillMaxSize()) {
-        TopBar("받은 신청 검토", c, { actions.back() })
+        DsTopBar("받은 신청 검토", { actions.back() }, headingTitle = true)
         Text("신청을 찾을 수 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
     }
     val conflicts = conflictsOf(r, state.requests)
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {
-        TopBar("받은 신청 검토", c, { actions.back() }) {
+        DsTopBar("받은 신청 검토", { actions.back() }, headingTitle = true) {
             val opening = state.chatOpening == r.id
-            Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !state.submitting && !opening, role = Role.Button) { onOpenChat(r.id) }, verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !state.submitting && !opening, role = Role.Button) { onOpenChat(r.id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 DsIcon(R.drawable.provider_ic_chat, tint = Ds.colors.pointText, size = 18.dp); Text(if (opening) "채팅 여는 중…" else "채팅", style = DsType.captionBold, color = c.pointText)
             }
@@ -217,7 +217,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                     plan != null -> Text(plan, style = DsType.labelRegular, color = c.text, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("활동 계획서를 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
-                        Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { actions.retryReviewPlan() }
+                        DsCompactButton("다시 불러오기", actions.retryReviewPlan)
                     }
                     else -> Text("활동 계획서를 불러오고 있어요", style = DsType.caption, color = c.textSub)
                 }
@@ -302,22 +302,22 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                 if (answering) {
                     val offer = state.offerToAnswer
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 50, 14, DsType.bodyBold, c.line, !state.submitting && offer?.listTotal != null) { actions.askCounterOffer() }
-                        Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 50, 14,
-                            DsType.bodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { actions.askAcceptOffer() }
+                        DsCompactButton("역제안", actions.askCounterOffer, Modifier.weight(1f).heightIn(min = 52.dp), enabled = !state.submitting && offer?.listTotal != null)
+                        DsCompactButton(if (state.submitting) "처리 중…" else "제안 수락", actions.askAcceptOffer, Modifier.weight(1f).heightIn(min = 52.dp),
+                            DsButtonStyle.Primary, enabled = !state.submitting && offer?.pendingAmount != null)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("신청 거절", c.surfaceRaised, c.danger, Modifier.weight(1f), 42, 13, DsType.bodyBold, c.line, !state.submitting) { actions.askReject() }
-                        Btn("제안 거절", c.surfaceRaised, c.text, Modifier.weight(1f), 42, 13, DsType.bodyBold, c.line, !state.submitting && offer != null) { actions.askRejectOffer() }
+                        DsCompactButton("신청 거절", actions.askReject, Modifier.weight(1f), enabled = !state.submitting, destructive = true)
+                        DsCompactButton("제안 거절", actions.askRejectOffer, Modifier.weight(1f), enabled = !state.submitting && offer != null)
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (canReoffer) 84.dp else 104.dp), 52, 14, DsType.bodyBold, c.line, !state.submitting) { actions.askReject() }
+                        DsCompactButton("거절", actions.askReject, Modifier.width(if (canReoffer) 84.dp else 104.dp).heightIn(min = 52.dp), enabled = !state.submitting)
                         if (canReoffer) {
-                            Btn("다시 제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, DsType.bodyBold, c.line, !state.submitting) { actions.askCounterOffer() }
+                            DsCompactButton("다시 제안", actions.askCounterOffer, Modifier.weight(1f).heightIn(min = 52.dp), enabled = !state.submitting)
                         }
-                        Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                            DsType.bodyBold, enabled = !state.submitting && blockedBy == null && r.approvable) { actions.askApprove() }
+                        DsCompactButton(if (state.submitting) "처리 중…" else "승인하기", actions.askApprove, Modifier.weight(1f).heightIn(min = 52.dp),
+                            DsButtonStyle.Primary, enabled = !state.submitting && blockedBy == null && r.approvable)
                     }
                 }
             }
@@ -396,7 +396,7 @@ private fun OfferSection(state: ProviderUiState, c: DsColors, onRetry: () -> Uni
         pending != null -> KV("제안 금액", "${won.format(pending)}원", c)
         state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("제안 금액을 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
-            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { onRetry() }
+            DsCompactButton("다시 불러오기", onRetry)
         }
         else -> Text("제안 금액을 불러오고 있어요", style = DsType.caption, color = c.textSub)
     }

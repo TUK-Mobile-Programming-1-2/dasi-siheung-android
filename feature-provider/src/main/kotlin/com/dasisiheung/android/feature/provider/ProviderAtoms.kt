@@ -1,71 +1,28 @@
 package com.dasisiheung.android.feature.provider
 
-import com.dasisiheung.android.core.ui.DsIcon
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
+import com.dasisiheung.android.core.ui.DsCompactButton
 import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsType
-import androidx.compose.ui.unit.em
 import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+// Shared provider formats and the root lists' load states. Buttons, bars, icons and badges come from core-ui (Ds*).
 internal val won = NumberFormat.getInstance(Locale.KOREA)
 internal val md = DateTimeFormatter.ofPattern("MM.dd")
 internal val ymd = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 internal fun SpaceRequest.period() = "${md.format(start)} ~ ${md.format(end)}"
-
-/** Figma draws 44dp card buttons; height is raised to the 48dp minimum touch target. */
-@Composable
-internal fun Btn(
-    text: String, bg: Color, fg: Color, modifier: Modifier = Modifier, height: Int = 48, radius: Int = 12,
-    style: TextStyle = DsType.captionBold, border: Color? = null, enabled: Boolean = true, onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(radius.dp)
-    Box(
-        // alpha first: the button draws in its own layer, so one that appears when the state changes is drawn whole (issue #66).
-        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = maxOf(height, 48).dp).clip(shape).background(bg)
-            .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = style, color = fg, textAlign = TextAlign.Center) }
-}
-
-@Composable
-internal fun TopBar(title: String, c: DsColors, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) =
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), Alignment.Center) {
-            DsIcon(R.drawable.provider_ic_back, Modifier.semantics { contentDescription = "뒤로 가기" }, tint = c.text)
-        }
-        Text(title, style = DsType.heading, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
-        trailing()
-    }
 
 @Composable
 internal fun StateBox(state: ProviderUiState, c: DsColors, onLoad: () -> Unit, onRetryRequests: () -> Unit, content: @Composable () -> Unit) = when {
@@ -79,7 +36,7 @@ internal fun StateBox(state: ProviderUiState, c: DsColors, onLoad: () -> Unit, o
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("신청 목록이 최신이 아닐 수 있어요", Modifier.weight(1f), style = DsType.captionMedium, color = c.text)
-            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { onRetryRequests() }
+            DsCompactButton("다시 불러오기", onRetryRequests)
         }
         Box(Modifier.weight(1f)) { content() }
     }

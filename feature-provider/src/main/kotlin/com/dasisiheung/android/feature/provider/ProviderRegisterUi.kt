@@ -1,9 +1,12 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.DsButton
+import com.dasisiheung.android.core.ui.DsTopBar
+import com.dasisiheung.android.core.ui.DsButtonStyle
+import com.dasisiheung.android.core.ui.DsCompactButton
 import com.dasisiheung.android.core.ui.DsIcon
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,12 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,7 +78,9 @@ internal fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, acti
         // Keyed by step so advancing starts at the top without a LaunchedEffect that resets restored scroll on rotation.
         val scroll = key(step) { rememberScrollState() }
         val compact = LocalConfiguration.current.screenHeightDp < 480
-        TopBar(if (state.editing) "공간 수정" else "공간 등록", c, { actions.back() }) { DsIcon(R.drawable.provider_ic_help, tint = Ds.colors.text, size = 22.dp) }
+        DsTopBar(if (state.editing) "공간 수정" else "공간 등록", { actions.back() }, headingTitle = true) {
+            Box(Modifier.size(48.dp), Alignment.Center) { DsIcon(R.drawable.provider_ic_help, tint = Ds.colors.text, size = 22.dp) }
+        }
         Column(Modifier.padding(16.dp, 4.dp, 16.dp, 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 STEPS.indices.forEach { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (it <= step) c.point else c.surface)) }
@@ -136,16 +139,13 @@ internal fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, acti
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Btn(
-                                text = when {
+                            DsCompactButton(
+                                label = when {
                                     state.geocoding -> "좌표 찾는 중..."
                                     hasCoords -> "위치 좌표 다시 찾기"
                                     else -> "주소로 위치 좌표 찾기"
                                 },
-                                bg = c.surfaceRaised,
-                                fg = c.text,
                                 modifier = Modifier.weight(1f),
-                                border = c.line,
                                 enabled = !state.submitting && !state.geocoding && d.address.isNotBlank(),
                                 onClick = { actions.geocodeAddress() },
                             )
@@ -326,7 +326,7 @@ private fun RegisterActions(state: ProviderUiState, step: Int, c: DsColors, acti
             last -> "첨부 자료 수정" to { actions.goToStep(3) }
             else -> "이전" to { actions.back() }
         }
-        Btn(ghost, Color.Transparent, c.text, Modifier.fillMaxWidth(), 52, 14, DsType.heading, enabled = !state.submitting, onClick = action)
+        DsButton(ghost, action, style = DsButtonStyle.Ghost, enabled = !state.submitting)
     }
 
 @Composable
@@ -372,9 +372,7 @@ private fun EquipmentRows(rows: List<EquipmentRow>, enabled: Boolean, c: DsColor
             }
         }
         if (rows.size < MAX_EQUIPMENT) {
-            Btn("비품 추가", c.surfaceRaised, c.text, Modifier.fillMaxWidth(), border = c.line, enabled = enabled) {
-                onEditDraft { it.copy(equipment = it.equipment + EquipmentRow()) }
-            }
+            DsCompactButton("비품 추가", { onEditDraft { it.copy(equipment = it.equipment + EquipmentRow()) } }, Modifier.fillMaxWidth(), enabled = enabled)
         }
     }
 
