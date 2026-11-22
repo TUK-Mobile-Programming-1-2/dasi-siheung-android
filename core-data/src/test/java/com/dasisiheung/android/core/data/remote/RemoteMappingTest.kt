@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit
 
 /** 서버 응답(실제 서버가 내려 준 모양)을 읽고 앱 모델로 바꾸는 규칙. 네트워크는 쓰지 않는다. */
 class RemoteMappingTest {
+    private val imageUrls = ImageUrlResolver("")
+
     private inline fun <reified T> decode(json: String): T = ApiJson.decodeFromString(json)
 
     @Test
@@ -32,7 +34,7 @@ class RemoteMappingTest {
                "offers":[{"id":1,"proposerSide":"APPLICANT","proposerName":"창작","amount":70000,"createdAt":"2026-11-16T09:05:00"},
                          {"id":2,"proposerSide":"PROVIDER","proposerName":"제공","amount":90000,"message":"이 금액이 최선이에요","createdAt":"2026-11-16T14:30:00"}]}""",
         )
-        val app = dto.toApplication()
+        val app = dto.toApplication(imageUrls)
         assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.WAITING_APPLICANT, app.negotiation)
         assertTrue(app.awaitingMyAnswer)
         assertEquals(listOf(true, false), app.offers.map { it.fromMe })
@@ -74,7 +76,7 @@ class RemoteMappingTest {
                "availableDates":["2026-11-10"],"photos":[{"id":2,"url":"https://abc.supabase.co/b.jpg","sortOrder":1},{"id":1,"url":"https://abc.supabase.co/a.jpg","sortOrder":0}],
                "provider":{"id":3,"name":"제공자"},"favoriteCount":2,"reviewCount":1,"ratingAverage":4.5,"favorited":true,"futureField":123}""",
         )
-        val space = dto.toSpace()
+        val space = dto.toSpace(imageUrls)
         assertEquals("7", space.id)
         assertEquals(Region.BAEGOT, space.region)
         assertEquals(listOf(ActivityType.POPUP, ActivityType.MEETUP), space.activities)
@@ -91,7 +93,7 @@ class RemoteMappingTest {
 
     @Test
     fun `공간 가격이 0이면 가격 문의로 본다`() {
-        val space = decode<SpaceSummaryDto>("""{"id":1,"title":"a","dailyPrice":0}""").toSpace()
+        val space = decode<SpaceSummaryDto>("""{"id":1,"title":"a","dailyPrice":0}""").toSpace(imageUrls)
         assertNull(space.pricePerUnit)
     }
 
@@ -114,7 +116,7 @@ class RemoteMappingTest {
                "activityType":"EXHIBITION","activityTitle":"사진전","plan":"p","headcount":4,"startDate":"2026-12-01","endDate":"2026-12-03",
                "days":3,"listDailyPrice":20000,"listTotalPrice":60000,"totalPrice":50000,"negotiationStatus":"WAITING_PROVIDER",
                "pendingOfferAmount":50000,"offers":[],"createdAt":"2026-11-05T13:37:03.927019771+09:00"}""",
-        ).toApplication()
+        ).toApplication(imageUrls)
         assertEquals("12", app.id)
         assertEquals("5", app.spaceId)
         assertEquals("전시 · 사진전", app.activitySummary)
@@ -129,20 +131,20 @@ class RemoteMappingTest {
     fun `신청에 대화 번호가 있으면 그 번호를 쓴다`() {
         val app = decode<ApplicationDto>(
             """{"id":12,"status":"PENDING","space":{"id":5,"title":"공방"},"startDate":"2026-12-01","endDate":"2026-12-03","conversationId":77}""",
-        ).toApplication()
+        ).toApplication(imageUrls)
         assertEquals("77", app.conversationId)
         val summary = decode<ApplicationSummaryDto>(
             """{"id":13,"status":"PENDING","spaceId":5,"startDate":"2026-12-01","endDate":"2026-12-03","conversationId":null}""",
-        ).toApplication()
+        ).toApplication(imageUrls)
         assertEquals("application-13", summary.conversationId)
     }
 
     @Test
     fun `공간의 수용 인원과 협의 가능 여부를 읽는다`() {
-        val summary = decode<SpaceSummaryDto>("""{"id":1,"title":"a","maxCapacity":30,"priceNegotiable":false}""").toSpace()
+        val summary = decode<SpaceSummaryDto>("""{"id":1,"title":"a","maxCapacity":30,"priceNegotiable":false}""").toSpace(imageUrls)
         assertEquals(30, summary.capacity)
         assertFalse(summary.negotiable)
-        val unset = decode<SpaceSummaryDto>("""{"id":2,"title":"b","maxCapacity":null,"priceNegotiable":true}""").toSpace()
+        val unset = decode<SpaceSummaryDto>("""{"id":2,"title":"b","maxCapacity":null,"priceNegotiable":true}""").toSpace(imageUrls)
         assertEquals(0, unset.capacity)
         assertTrue(unset.negotiable)
     }
@@ -152,7 +154,7 @@ class RemoteMappingTest {
         val space = decode<SpaceDetailDto>(
             """{"id":7,"title":"a","facilities":["WIFI"],"equipment":[{"name":"빔 프로젝터","quantity":2},{"name":"의자","quantity":10}],
                "maxCapacity":15,"priceNegotiable":false}""",
-        ).toSpace()
+        ).toSpace(imageUrls)
         assertEquals(listOf("빔 프로젝터", "의자", "와이파이"), space.equipment.map { it.name })
         assertEquals("2개", space.equipment.first().note)
         assertEquals(15, space.capacity)
@@ -188,16 +190,17 @@ class RemoteMappingTest {
 
     @Test
     fun `사진 주소는 전체 주소면 그대로, 경로만 오면 서버 주소를 붙인다`() {
-        ImageUrls.baseUrl = "https://api.example.com"
-        try {
-            assertEquals("https://abc.supabase.co/a.jpg", ImageUrls.resolve("https://abc.supabase.co/a.jpg"))
-            assertEquals("https://api.example.com/files/a.jpg", ImageUrls.resolve("/files/a.jpg"))
-            assertEquals("https://api.example.com/files/a.jpg", ImageUrls.resolve("files/a.jpg"))
-            assertNull(ImageUrls.resolve(null))
-            assertNull(ImageUrls.resolve("  "))
-        } finally {
-            ImageUrls.baseUrl = ""
-        }
+        val first = ImageUrlResolver("https://api.example.com/")
+        val second = ImageUrlResolver("https://another.example")
+        val space = SpaceSummaryDto(id = 1, title = "Space", thumbnailUrl = "/files/a.jpg")
+
+        assertEquals("https://abc.supabase.co/a.jpg", first.resolve(" https://abc.supabase.co/a.jpg "))
+        assertEquals("http://images.example/a.jpg", first.resolve("http://images.example/a.jpg"))
+        assertEquals("https://api.example.com/files/a.jpg", space.toSpace(first).thumbnailUrl)
+        assertEquals("https://another.example/files/a.jpg", space.toSpace(second).thumbnailUrl)
+        assertEquals("https://api.example.com/files/a.jpg", first.resolve("files/a.jpg"))
+        assertNull(first.resolve(null))
+        assertNull(first.resolve("  "))
     }
 
     @Test
@@ -232,8 +235,8 @@ class RemoteMappingTest {
 
     @Test
     fun `공간 DTO의 위도 경도를 앱 모델로 전달하고 유효 좌표를 판별한다`() {
-        val valid = decode<SpaceDetailDto>("""{"id":1,"title":"배곧 공간","latitude":37.3696,"longitude":126.7279}""").toSpace()
-        val zero = decode<SpaceDetailDto>("""{"id":2,"title":"좌표 없음"}""").toSpace()
+        val valid = decode<SpaceDetailDto>("""{"id":1,"title":"배곧 공간","latitude":37.3696,"longitude":126.7279}""").toSpace(imageUrls)
+        val zero = decode<SpaceDetailDto>("""{"id":2,"title":"좌표 없음"}""").toSpace(imageUrls)
         assertEquals(37.3696, valid.latitude, 0.0001)
         assertEquals(126.7279, valid.longitude, 0.0001)
         assertTrue(valid.hasValidCoordinates)
@@ -245,7 +248,7 @@ class RemoteMappingTest {
         val server = MockWebServer().apply { start() }
         try {
             val api = backendRetrofit(server.url("/").toString(), OkHttpClient()).create<DasiApi>()
-            val repo = RemoteApplicationRepository(api)
+            val repo = RemoteApplicationRepository(api, imageUrls)
 
             // 1) 허용 활동(EXHIBITION만 허용), 정원 5명 클램프, dailyPrice=0이면 제안 금액(offerAmount) 생략
             server.enqueue(
@@ -334,7 +337,7 @@ class RemoteMappingTest {
                "negotiationStatus":"OFFER_REJECTED","respondingSide":null,"offerableSides":["APPLICANT","PROVIDER"],
                "offers":[{"id":1,"proposerSide":"PROVIDER","proposerName":"제공자","amount":90000,"rejectedAt":"2026-11-20T01:10:00","rejectionMessage":"정가로 부탁해요","createdAt":"2026-11-20T01:00:00"}]}""",
         )
-        val app = dto.toApplication()
+        val app = dto.toApplication(imageUrls)
         assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.OFFER_REJECTED, app.negotiation)
         assertFalse(app.awaitingMyAnswer)
         assertTrue(app.canCounterOffer)

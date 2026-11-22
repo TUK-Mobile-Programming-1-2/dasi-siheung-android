@@ -14,7 +14,7 @@ import com.dasisiheung.android.core.data.ProviderSpaceSummaryResponse
 import com.dasisiheung.android.core.data.ProviderUpload
 import com.dasisiheung.android.core.data.RejectApplicationRequest
 import com.dasisiheung.android.core.data.SpacePhotoResponse
-import com.dasisiheung.android.core.data.remote.ImageUrls
+import com.dasisiheung.android.core.data.remote.ImageUrlResolver
 import com.dasisiheung.android.core.data.SpaceProofResponse
 import com.dasisiheung.android.core.data.SpaceWriteRequest
 import com.dasisiheung.android.core.data.common.SessionSnapshot
@@ -41,13 +41,14 @@ class RemoteProviderRepository(
     private val origin: SessionSnapshot,
     private val calls: AuthorizedCalls,
     private val remote: ProviderRemote,
+    private val imageUrls: ImageUrlResolver,
 ) : ProviderRepository {
     override val registrationAvailable get() = true
     override val serverBacked get() = true
     override val sessionEnded: Flow<Unit> = calls.snapshot.filter { it != origin }.map { }
 
     override suspend fun spaces(): List<Space> =
-        allPages({ auth, page -> remote.spaces.list(auth, query = page) }, { it.toSpace() }) { it.id }
+        allPages({ auth, page -> remote.spaces.list(auth, query = page) }, { it.toSpace(imageUrls) }) { it.id }
 
     /** A status this build does not know has no tab and no action, so that row is not shown. */
     override suspend fun requests(): List<SpaceRequest> =
@@ -126,7 +127,7 @@ class RemoteProviderRepository(
         is ApiResult.Failure -> throw IOException("options read failed")
     }
 
-    override suspend fun space(id: String): SpaceDetail = read { remote.spaces.detail(it, id.toLong()) }.toDetail()
+    override suspend fun space(id: String): SpaceDetail = read { remote.spaces.detail(it, id.toLong()) }.toDetail(imageUrls)
 
     override suspend fun proofs(id: String): List<ServerProof> = read { remote.spaces.proofs(it, id.toLong()) }.map { it.toServerProof() }
 
@@ -150,13 +151,13 @@ class RemoteProviderRepository(
         if (files.isEmpty() || files.size > MAX_PHOTOS) throw SpaceRefusedException("사진 수를 확인해 주세요")
         return change { remote.writes.addPhotos(it, id.toLong(), files.map { f -> f.toUpload(open) }) }
             ?.takeIf { it.size >= files.size && it.map { p -> p.id }.distinct().size == it.size }
-            ?.sortedBy { it.sortOrder }?.map { it.toServerPhoto() } ?: throw outcomeUnknown()
+            ?.sortedBy { it.sortOrder }?.map { it.toServerPhoto(imageUrls) } ?: throw outcomeUnknown()
     }
 
     override suspend fun deletePhoto(id: String, photoId: String) { change { remote.writes.deletePhoto(it, id.toLong(), photoId.toLong()) } }
 
     override suspend fun reorderPhotos(id: String, photoIds: List<String>): List<ServerPhoto> =
-        change { remote.writes.reorderPhotos(it, id.toLong(), photoIds.map(String::toLong)) }?.sortedBy { it.sortOrder }?.map { it.toServerPhoto() } ?: throw outcomeUnknown()
+        change { remote.writes.reorderPhotos(it, id.toLong(), photoIds.map(String::toLong)) }?.sortedBy { it.sortOrder }?.map { it.toServerPhoto(imageUrls) } ?: throw outcomeUnknown()
 
     override suspend fun addProof(id: String, typeCode: String, file: LocalAttachment, open: (LocalAttachment) -> InputStream): ServerProof =
         change { remote.writes.addProof(it, id.toLong(), typeCode, file.toUpload(open)) }?.toServerProof() ?: throw outcomeUnknown()
@@ -256,11 +257,11 @@ class RemoteProviderRepository(
 private fun formatWon(value: Int) = NumberFormat.getInstance(Locale.KOREA).format(value)
 
 /** The server supplies remote public photos, never a local file/content URI or URL credentials. */
-internal fun providerPhotoUrl(value: String?): String? {
+internal fun providerPhotoUrl(value: String?, imageUrls: ImageUrlResolver? = null): String? {
     val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val source = runCatching { URI(raw) }.getOrNull() ?: return null
     if (source.scheme != null && source.scheme !in listOf("https", "http")) return null
-    val resolved = ImageUrls.resolve(raw) ?: return null
+    val resolved = imageUrls?.resolve(raw) ?: raw
     val uri = runCatching { URI(resolved) }.getOrNull() ?: return null
     return resolved.takeIf {
         uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
@@ -268,7 +269,7 @@ internal fun providerPhotoUrl(value: String?): String? {
 }
 
 /** Carry the server's representative photo into the card. */
-private fun ProviderSpaceSummaryResponse.toSpace(): Space {
+private fun ProviderSpaceSummaryResponse.toSpace(imageUrls: ImageUrlResolver): Space {
     val status = SpaceStatus.fromServer(status)
     return Space(
         id = id.toString(),
@@ -276,7 +277,7 @@ private fun ProviderSpaceSummaryResponse.toSpace(): Space {
         summary = "${formatWon(dailyPrice)}원 / 일 · 사진 ${photoCount}장 · 증빙 ${proofCount}건",
         status = status,
         fixReason = reviewComment?.takeIf { status == SpaceStatus.RevisionRequested || status == SpaceStatus.OnHold },
-        thumbnailUrl = providerPhotoUrl(thumbnailUrl),
+        thumbnailUrl = providerPhotoUrl(thumbnailUrl, imageUrls),
     )
 }
 
@@ -318,11 +319,11 @@ private fun ApplicationResponse.toRequest(): SpaceRequest? = RequestStatus.fromS
 
 private fun List<com.dasisiheung.android.core.data.OptionChoice>.choices() = map { ProviderChoice(it.code, it.label) }
 
-private fun SpacePhotoResponse.toServerPhoto() = ServerPhoto(id.toString(), sortOrder, providerPhotoUrl(url))
+private fun SpacePhotoResponse.toServerPhoto(imageUrls: ImageUrlResolver) = ServerPhoto(id.toString(), sortOrder, providerPhotoUrl(url, imageUrls))
 private fun SpaceProofResponse.toServerProof() = ServerProof(id.toString(), proofType, originalName, fileSize)
 
 /** The signed proof links stop here. Area text is normalized so "33.060" reads as the form's own "33.06". */
-private fun ProviderSpaceResponse.toDetail(): SpaceDetail {
+private fun ProviderSpaceResponse.toDetail(imageUrls: ImageUrlResolver): SpaceDetail {
     val (parsedEtc, cleanDescription) = extractBuildingUseEtc(buildingUse, description.orEmpty())
     val resolvedBuildingUseEtc = normalizedBuildingUseEtc(buildingUse, buildingUseEtc) ?: parsedEtc
     return SpaceDetail(
@@ -336,7 +337,7 @@ private fun ProviderSpaceResponse.toDetail(): SpaceDetail {
             capacity = maxCapacity?.toString().orEmpty(), equipment = equipment.map { EquipmentRow(it.name, it.quantity.toString()) },
             negotiable = priceNegotiable,
         ),
-        photos.sortedBy { it.sortOrder }.map { it.toServerPhoto() },
+        photos.sortedBy { it.sortOrder }.map { it.toServerPhoto(imageUrls) },
         proofs.map { it.toServerProof() },
         reviewComment = reviewComment,
     )

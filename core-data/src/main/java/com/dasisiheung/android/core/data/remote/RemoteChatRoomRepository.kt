@@ -15,6 +15,7 @@ import java.time.LocalDate
 class RemoteChatRoomRepository(
     private val api: DasiApi,
     private val badge: UnreadBadge,
+    private val imageUrls: ImageUrlResolver,
     private val blocks: ServerBlockList? = null,
 ) : ChatRoomRepository, AccountScoped {
     private val conversations = HashMap<String, ConversationDto>()
@@ -64,7 +65,7 @@ class RemoteChatRoomRepository(
             negotiable = negotiable,
             spaceId = conv.spaceId.takeIf { it != 0L }?.toString(),
             spaceTitle = conv.spaceTitle,
-            spaceThumbnailUrl = ImageUrls.resolve(conv.spaceThumbnailUrl),
+            spaceThumbnailUrl = imageUrls.resolve(conv.spaceThumbnailUrl),
             counterpartLastReadMessageId = conv.counterpartLastReadMessageId,
             counterpartId = conv.counterpart?.id?.toString(),
             counterpartName = conv.counterpart?.name.orEmpty(),

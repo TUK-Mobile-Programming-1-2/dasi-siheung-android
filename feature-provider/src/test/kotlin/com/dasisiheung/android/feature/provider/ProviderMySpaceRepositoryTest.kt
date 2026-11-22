@@ -5,7 +5,7 @@ import com.dasisiheung.android.core.data.SessionStore
 import com.dasisiheung.android.core.data.SessionTokens
 import com.dasisiheung.android.core.data.backendRetrofit
 import com.dasisiheung.android.core.data.providerRemote
-import com.dasisiheung.android.core.data.remote.ImageUrls
+import com.dasisiheung.android.core.data.remote.ImageUrlResolver
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -32,36 +32,29 @@ class ProviderMySpaceRepositoryTest {
         enqueue("""{"tokenType":"Bearer","accessToken":"a1","accessTokenExpiresIn":1800,"refreshToken":"r1","refreshTokenExpiresIn":1209600,"member":{"id":7,"email":"fixture@example.com","name":"fixture","role":"PROVIDER"}}""")
         session.login("fixture@example.com", "fixture")
         server.takeRequest()
-        repo = RemoteProviderRepository(session.snapshot.value, session, providerRemote(server.url("/").toString()))
+        val baseUrl = server.url("/").toString()
+        repo = RemoteProviderRepository(session.snapshot.value, session, providerRemote(baseUrl), ImageUrlResolver(baseUrl))
     }
     @After fun after() = server.close()
 
     @Test fun photoMappingRejectsLocalPathsWithoutABaseAndNonNetworkSchemesOrCredentials() {
-        val previous = ImageUrls.baseUrl
-        try {
-            ImageUrls.baseUrl = ""
-            assertNull(providerPhotoUrl("/data/user/0/fixture/files/private.jpg"))
-            assertNull(providerPhotoUrl("content://fixture/private.jpg"))
-            assertNull(providerPhotoUrl("file:///data/user/0/fixture/files/private.jpg"))
-            assertNull(providerPhotoUrl("https://user:secret@images.invalid/private.jpg"))
-            assertNull(providerPhotoUrl("https://"))
-            assertEquals("https://images.invalid/public.jpg", providerPhotoUrl(" https://images.invalid/public.jpg "))
-            ImageUrls.baseUrl = "https://api.invalid"
-            assertEquals("https://api.invalid/files/public.jpg", providerPhotoUrl("/files/public.jpg"))
-            assertNull(providerPhotoUrl("content://fixture/private.jpg"))
-            assertNull(providerPhotoUrl("file:///data/user/0/fixture/files/private.jpg"))
-            assertEquals("http://10.0.2.2/public.jpg", providerPhotoUrl("http://10.0.2.2/public.jpg"))
-        } finally {
-            ImageUrls.baseUrl = previous
-        }
+        val imageUrls = ImageUrlResolver("https://api.invalid")
+        assertNull(providerPhotoUrl("/data/user/0/fixture/files/private.jpg"))
+        assertNull(providerPhotoUrl("https://user:secret@images.invalid/private.jpg"))
+        assertNull(providerPhotoUrl("https://"))
+        assertEquals("https://images.invalid/public.jpg", providerPhotoUrl(" https://images.invalid/public.jpg "))
+        assertEquals("https://api.invalid/files/public.jpg", providerPhotoUrl("/files/public.jpg", imageUrls))
+        assertNull(providerPhotoUrl("content://fixture/private.jpg", imageUrls))
+        assertNull(providerPhotoUrl("file:///data/user/0/fixture/files/private.jpg", imageUrls))
+        assertEquals("http://10.0.2.2/public.jpg", providerPhotoUrl("http://10.0.2.2/public.jpg", imageUrls))
     }
 
     @Test fun listThumbnailIsMappedAndBlankUrlRemainsAbsent() = runBlocking {
-        enqueue("""{"content":[{"id":1,"status":"PUBLISHED","thumbnailUrl":"https://images.invalid/main.jpg","dailyPrice":50000,"photoCount":2,"proofCount":1,"availableDateCount":1},{"id":2,"status":"PENDING_REVIEW","thumbnailUrl":"  ","dailyPrice":0,"photoCount":0,"proofCount":0,"availableDateCount":0}],"page":0,"size":100,"totalElements":2,"totalPages":1,"hasNext":false}""")
+        enqueue("""{"content":[{"id":1,"status":"PUBLISHED","thumbnailUrl":"/files/main.jpg","dailyPrice":50000,"photoCount":2,"proofCount":1,"availableDateCount":1},{"id":2,"status":"PENDING_REVIEW","thumbnailUrl":"  ","dailyPrice":0,"photoCount":0,"proofCount":0,"availableDateCount":0}],"page":0,"size":100,"totalElements":2,"totalPages":1,"hasNext":false}""")
         val spaces = repo.spaces()
-        assertEquals("https://images.invalid/main.jpg", spaces[0].thumbnailUrl)
+        assertEquals(server.url("/files/main.jpg").toString(), spaces[0].thumbnailUrl)
         assertNull(spaces[1].thumbnailUrl)
-        assertFalse(spaces[0].toString().contains("images.invalid"))
+        assertFalse(spaces[0].toString().contains("/files/main.jpg"))
         assertEquals("/api/v1/provider/spaces?page=0&size=100", server.takeRequest().target)
     }
 

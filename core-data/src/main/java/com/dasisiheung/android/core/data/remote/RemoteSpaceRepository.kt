@@ -36,6 +36,7 @@ import java.time.LocalDate
 class RemoteSpaceRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
+    private val imageUrls: ImageUrlResolver,
 ) : SpaceRepository, AccountScoped {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val favs = MutableStateFlow<Set<String>>(linkedSetOf())
@@ -85,7 +86,7 @@ class RemoteSpaceRepository(
      * 찜은 100개를 넘을 수 있어 끝까지 받는다. 한 페이지라도 실패하면 예외를 던져 이전 목록을 그대로 둔다.
      */
     private suspend fun loadFavorites(owner: Long) {
-        val items = fetchAllPages({ it.id }) { page -> ApiCall.call { api.myFavorites(page = page, size = SERVER_PAGE_MAX) } }.map { it.toSpace() }
+        val items = fetchAllPages({ it.id }) { page -> ApiCall.call { api.myFavorites(page = page, size = SERVER_PAGE_MAX) } }.map { it.toSpace(imageUrls) }
         if (signedInMember() != owner) return
         favoriteSummaries.clear()
         items.forEach { favoriteSummaries[it.id] = it }
@@ -140,7 +141,7 @@ class RemoteSpaceRepository(
             page == 0 && !hasMore -> merged.size
             else -> null
         }
-        return SpacePage(merged.map { it.toSpace() }, total, hasMore)
+        return SpacePage(merged.map { it.toSpace(imageUrls) }, total, hasMore)
     }
 
     override suspend fun space(id: String): Space? {
@@ -157,14 +158,14 @@ class RemoteSpaceRepository(
         }
         // 서버가 아는 찜 여부와 앱의 찜 목록을 맞춘다.
         favs.update { if (dto.favorited) it + id else it - id }
-        return dto.toSpace()
+        return dto.toSpace(imageUrls)
     }
 
     override suspend fun popular(): List<Space> =
-        ApiCall.call { api.spaces(sort = "POPULAR", size = 4) }.content.map { it.toSpace() }
+        ApiCall.call { api.spaces(sort = "POPULAR", size = 4) }.content.map { it.toSpace(imageUrls) }
 
     override suspend fun nearby(region: Region?): List<Space> =
-        ApiCall.call { api.spaces(region = region?.toApi(), size = 3) }.content.map { it.toSpace() }
+        ApiCall.call { api.spaces(region = region?.toApi(), size = 3) }.content.map { it.toSpace(imageUrls) }
 
     /** 서버에 전후 사진 홍보 카드 API가 없다. */
     override suspend fun beforeAfter(): List<BeforeAfter> = emptyList()
