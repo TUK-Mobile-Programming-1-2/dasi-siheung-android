@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.data.LoadState
 import android.app.Activity
 import android.content.Context
@@ -113,10 +116,10 @@ fun BlockedUsersScreen(onBack: () -> Unit, viewModel: BlockedUsersViewModel = hi
 /** [BlockedUsersScreen]의 UI. */
 @Composable
 internal fun BlockedUsersContent(state: LoadState<List<BlockedUser>>, onBack: () -> Unit, onUnblock: (String) -> Unit) {
-    SubScreen(title = "차단한 사용자", onBack = onBack, scroll = false) {
+    DsSubScreen(title = "차단한 사용자", onBack = onBack, scroll = false) {
         val s = state
         if (s is LoadState.Loaded && s.data.isEmpty()) {
-            StatusBody(
+            DsStatusBody(
                 icon = UiR.drawable.ic_block,
                 tint = Ds.colors.textSub,
                 background = Ds.colors.surface,
@@ -151,7 +154,7 @@ fun NoticesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: Notic
 /** [NoticesScreen]의 UI. */
 @Composable
 internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    SubScreen(title = "공지사항", onBack = onBack) {
+    DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state) { list ->
             if (list.isEmpty()) Text("등록된 공지가 없어요.", style = DsType.body, color = Ds.colors.textSub)
@@ -183,7 +186,7 @@ fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticeDe
 /** [NoticeDetailScreen]의 UI. */
 @Composable
 internal fun NoticeDetailContent(noticeId: String, state: LoadState<List<Notice>>, onBack: () -> Unit) {
-    SubScreen(title = "공지사항", onBack = onBack) {
+    DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state) { list ->
             val n: Notice? = list.firstOrNull { it.id == noticeId }
@@ -228,7 +231,7 @@ internal fun FaqContent(
     initialExpanded: Int = 0,
 ) {
     var expanded by rememberSaveable { mutableIntStateOf(initialExpanded) }
-    SubScreen(title = "자주 묻는 질문", onBack = onBack) {
+    DsSubScreen(title = "자주 묻는 질문", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         LoadContent(state, onRetry = onRetry) { list ->
             if (list.isEmpty()) Text(FAQ_PREPARING, Modifier.padding(vertical = 24.dp), style = DsType.body, color = Ds.colors.textSub)
@@ -390,9 +393,9 @@ internal fun InquiryContent(
     var type by rememberSaveable { mutableStateOf(submittedType ?: InquiryTypes.first()) }
     var content by rememberSaveable { mutableStateOf(submittedContent ?: "") }
     var menuOpen by remember { mutableStateOf(false) }
-    val toast = rememberToastState(initialToast)
+    val toast = rememberDsToastState(initialToast)
 
-    SubScreen(
+    DsSubScreen(
         title = "1:1 문의",
         onBack = onBack,
         toast = toast,
@@ -499,7 +502,7 @@ fun MyReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}, viewModel
 /** [MyReportsScreen]의 UI. */
 @Composable
 internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit, onRetry: (() -> Unit)? = null, onOpen: (String) -> Unit = {}) {
-    SubScreen(title = "내 신고 내역", onBack = onBack) {
+    DsSubScreen(title = "내 신고 내역", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state, onRetry) { list ->
             if (list.isEmpty()) Text("신고한 내역이 없어요.", style = DsType.body, color = Ds.colors.textSub)
@@ -536,7 +539,7 @@ fun MyReportDetailScreen(onBack: () -> Unit, viewModel: MyReportDetailViewModel 
 @Composable
 internal fun MyReportDetailContent(state: LoadState<MyReport?>, onBack: () -> Unit, onRetry: (() -> Unit)? = null) {
     val c = Ds.colors
-    SubScreen(title = "신고 상세", onBack = onBack) {
+    DsSubScreen(title = "신고 상세", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         LoadContent(state, onRetry) { r ->
             if (r == null) {
@@ -631,7 +634,7 @@ fun DocumentScreen(
     externalUrl: String? = LegalConfig.urlForDocRoute(doc.route),
 ) {
     val context = LocalContext.current
-    SubScreen(title = doc.title, onBack = onBack) {
+    DsSubScreen(title = doc.title, onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         if (externalUrl != null) {
             Text(
@@ -684,7 +687,7 @@ private val libraries = listOf(
 
 @Composable
 fun LicensesScreen(onBack: () -> Unit, onOpen: (LicenseKind) -> Unit) {
-    SubScreen(title = "오픈소스 라이선스", onBack = onBack) {
+    DsSubScreen(title = "오픈소스 라이선스", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         libraries.forEach { (name, kind) -> DsListRow(name, subtitle = kind.title, onClick = { onOpen(kind) }) }
     }
@@ -693,7 +696,7 @@ fun LicensesScreen(onBack: () -> Unit, onOpen: (LicenseKind) -> Unit) {
 @Composable
 fun LicenseDetailScreen(kind: LicenseKind, onBack: () -> Unit) {
     val context = LocalContext.current
-    SubScreen(title = kind.title, onBack = onBack) {
+    DsSubScreen(title = kind.title, onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         Text(kind.intro, style = DsType.body, color = Ds.colors.text)
         Spacer(Modifier.height(16.dp))

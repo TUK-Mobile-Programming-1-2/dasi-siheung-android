@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.data.LoadState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -211,7 +212,7 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
 
 @Composable
 private fun EmptyChats(title: String, message: String, action: String?, onAction: () -> Unit) {
-    StatusBody(
+    DsStatusBody(
         icon = UiR.drawable.ic_nav_chat,
         tint = Ds.colors.point,
         background = Ds.colors.pointTint,
