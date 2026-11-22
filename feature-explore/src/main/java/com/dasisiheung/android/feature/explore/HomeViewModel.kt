@@ -1,0 +1,86 @@
+package com.dasisiheung.android.feature.explore
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.explore.ActivityType
+import com.dasisiheung.android.core.data.explore.BeforeAfter
+import com.dasisiheung.android.core.data.explore.Region
+import com.dasisiheung.android.core.data.explore.Space
+import com.dasisiheung.android.core.data.explore.SpaceFilter
+import com.dasisiheung.android.core.data.explore.SpaceRepository
+import com.dasisiheung.android.core.data.explore.SpaceSort
+import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.remote.searchablePeriod
+import com.dasisiheung.android.core.data.tryOrNull
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+// ── USR-01 홈 ───────────────────────────────────────────────
+
+data class HomeState(
+    val popular: LoadState<List<Space>> = LoadState.Pending,
+    val nearby: List<Space> = emptyList(),
+    val beforeAfter: List<BeforeAfter> = emptyList(),
+    val region: Region? = null,
+)
+
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val spaces: SpaceRepository,
+    private val conditions: SearchConditions,
+) : ViewModel() {
+    private val popular = MutableStateFlow<LoadState<List<Space>>>(LoadState.Pending)
+    private val _state = MutableStateFlow(HomeState())
+    val state: StateFlow<HomeState> = _state.asStateFlow()
+    val favorites = spaces.favorites
+    val dates = conditions.dates.asStateFlow()
+    val people = conditions.people.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            conditions.refreshStaleDates()
+            combine(dates, people) { range, headcount ->
+                // 검색할 수 있는 기간일 때만 날짜 조건을 넣는다(제목도 같은 기준으로 바뀐다).
+                SpaceFilter(dateRange = searchablePeriod(range, LocalDate.now()), headcount = headcount)
+            }.collectLatest { filter ->
+                coroutineScope {
+                    loadInto(popular) { spaces.search(filter, SpaceSort.POPULAR, 0, 4).items }
+                }
+            }
+        }
+        viewModelScope.launch { popular.collect { p -> _state.update { it.copy(popular = p) } } }
+        viewModelScope.launch { _state.update { it.copy(beforeAfter = spaces.beforeAfter()) } }
+        selectRegion(null)
+    }
+
+    /** '우리 동네 공간' 지역 칩. */
+    fun selectRegion(region: Region?) = viewModelScope.launch {
+        _state.update { it.copy(region = region) }
+        tryOrNull { spaces.nearby(region) }?.let { list -> _state.update { it.copy(nearby = list) } }
+    }
+
+    fun setDates(start: LocalDate, end: LocalDate) = conditions.setDates(start, end)
+    /** 고른 인원은 검색 조건(수용 인원)으로도 쓴다. */
+    fun setPeople(n: Int) {
+        conditions.people.value = n
+        conditions.filter.update { it.copy(headcount = n) }
+    }
+
+    /** 찜을 켜고 끈다. 켜졌으면 [onAdded](TOAST 찜 추가). */
+    fun toggleFavorite(id: String, onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
+
+    /** 홈 카테고리는 이전 검색어와 활동 유형을 대체한다. */
+    fun searchCategory(activity: ActivityType) {
+        conditions.filter.update { it.copy(keyword = "", activities = setOf(activity)) }
+    }
+}
