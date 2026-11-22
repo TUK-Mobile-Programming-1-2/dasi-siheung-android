@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.dataOrNull
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.Space
@@ -76,7 +77,7 @@ class SpaceDetailViewModel @Inject constructor(
     /** '신청하기': 작성 중 신청서를 열고 고른 날짜·인원을 미리 채운다. */
     fun startApply() {
         applications.startDraft(id)
-        val loaded = (_space.value as? LoadState.Loaded)?.data
+        val loaded = _space.value.dataOrNull
         val maxCap = loaded?.capacity?.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
         val defaultActivity = loaded?.activities?.firstOrNull()
         val (s, e) = conditions.dates.value

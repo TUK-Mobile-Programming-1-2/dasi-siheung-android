@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.common
 
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.dataOrNull
 import com.dasisiheung.android.core.data.loadInto
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -159,7 +160,7 @@ class ChatRoomViewModel @Inject constructor(
         if (conversationId.isBlank() || _loadingOlder.value || !_hasOlder.value) return
         if (auto && _olderFailed.value) return
         _olderFailed.value = false
-        val firstId = (_messages.value as? LoadState.Loaded)?.data?.firstOrNull()?.id?.toLongOrNull()
+        val firstId = _messages.value.dataOrNull?.firstOrNull()?.id?.toLongOrNull()
         if (firstId == null || firstId <= 0) return
         _loadingOlder.value = true
         viewModelScope.launch {
@@ -167,7 +168,7 @@ class ChatRoomViewModel @Inject constructor(
                 val older = chat.messages(conversationId, before = firstId, size = CHAT_PAGE)
                 var added = 0
                 _messages.update { state ->
-                    val now = (state as? LoadState.Loaded)?.data ?: return@update state
+                    val now = state.dataOrNull ?: return@update state
                     val known = now.mapTo(HashSet()) { it.id }
                     val fresh = older.filter { it.id !in known }
                     added = fresh.size
@@ -189,7 +190,7 @@ class ChatRoomViewModel @Inject constructor(
         if (conversationId.isBlank()) return
         refreshConversation()
         // 빈 대화방(Loaded 빈 목록)도 폴링한다. lastId가 null이면 최근 메시지를 받는다.
-        val loaded = (_messages.value as? LoadState.Loaded)?.data ?: return
+        val loaded = _messages.value.dataOrNull ?: return
         val lastId = loaded.lastOrNull()?.id?.toLongOrNull()
         try {
             val fresh = chat.messages(conversationId, after = lastId)
@@ -203,7 +204,7 @@ class ChatRoomViewModel @Inject constructor(
     /** 새 메시지를 붙일 때는 지금 상태를 다시 읽는다. 받는 사이 지난 메시지가 앞에 붙었을 수 있다. */
     private fun appendMessages(fresh: List<ChatMessage>) {
         _messages.update { state ->
-            val now = (state as? LoadState.Loaded)?.data ?: return@update state
+            val now = state.dataOrNull ?: return@update state
             val known = now.mapTo(HashSet()) { it.id }
             val added = fresh.filter { it.id !in known }
             if (added.isEmpty()) state else LoadState.Loaded(now + added)
@@ -236,7 +237,7 @@ class ChatRoomViewModel @Inject constructor(
             try {
                 val msg = chat.sendMessage(conversationId, text)
                 _messages.update { state ->
-                    val now = (state as? LoadState.Loaded)?.data ?: emptyList()
+                    val now = state.dataOrNull ?: emptyList()
                     if (now.any { it.id == msg.id }) state else LoadState.Loaded(now + msg)
                 }
             } catch (e: Exception) {
@@ -274,7 +275,7 @@ class ChatRoomViewModel @Inject constructor(
     /** Called only by the resumed room with IDs intersecting the list viewport; null means the room is hidden. */
     suspend fun visibleMessagesChanged(lastId: Long?) {
         visibleMessageId = lastId?.takeIf { id ->
-            id > 0 && (_messages.value as? LoadState.Loaded)?.data?.any { it.id.toLongOrNull() == id } == true
+            id > 0 && _messages.value.dataOrNull?.any { it.id.toLongOrNull() == id } == true
         }
         if (lastId != null) acknowledgeVisibleMessages()
     }

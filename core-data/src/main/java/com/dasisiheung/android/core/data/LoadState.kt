@@ -2,8 +2,10 @@ package com.dasisiheung.android.core.data
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /*
@@ -16,6 +18,14 @@ sealed interface LoadState<out T> {
     data object Skeleton : LoadState<Nothing>
     data class Loaded<T>(val data: T) : LoadState<T>
     data object Failed : LoadState<Nothing>
+}
+
+/** Loaded일 때의 데이터, 아니면 null. */
+val <T> LoadState<T>.dataOrNull: T? get() = (this as? LoadState.Loaded)?.data
+
+/** 지금 값이 Loaded일 때만 데이터를 [transform]으로 바꾼다(원자적 update). 아니면 그대로 둔다. */
+inline fun <T> MutableStateFlow<LoadState<T>>.updateLoaded(transform: (T) -> T) {
+    update { if (it is LoadState.Loaded) LoadState.Loaded(transform(it.data)) else it }
 }
 
 const val SKELETON_DELAY_MS = 300L
@@ -32,20 +42,34 @@ suspend inline fun <T> tryOrNull(block: () -> T): T? = try {
     null
 }
 
+/**
+ * [SKELETON_DELAY_MS] 뒤에 [onElapsed]를 부르는 타이머. 불러오기가 끝나면 돌려받은 Job을 cancel 한다.
+ * Pending인지 확인할지 말지는 [onElapsed]가 정한다(화면마다 조건이 다르다).
+ */
+fun CoroutineScope.launchSkeletonTimer(onElapsed: () -> Unit): Job = launch {
+    delay(SKELETON_DELAY_MS)
+    onElapsed()
+}
+
 /** [block]을 불러오며 300ms가 지나도 끝나지 않으면 Skeleton으로 바꾼다. */
-fun <T> CoroutineScope.loadInto(target: MutableStateFlow<LoadState<T>>, block: suspend () -> T) {
-    target.value = LoadState.Pending
-    val skeleton = launch {
-        delay(SKELETON_DELAY_MS)
-        if (target.value == LoadState.Pending) target.value = LoadState.Skeleton
+fun <T> CoroutineScope.loadInto(target: MutableStateFlow<LoadState<T>>, block: suspend () -> T) =
+    loadInto({ target.value }, { target.value = it }, block)
+
+/** 상태를 [get]·[set]으로 읽고 쓰는 [loadInto]. 상태가 StateFlow 하나가 아닌 UI 상태 안에 들어 있을 때 쓴다. */
+fun <T> CoroutineScope.loadInto(get: () -> LoadState<T>, set: (LoadState<T>) -> Unit, block: suspend () -> T) {
+    set(LoadState.Pending)
+    val skeleton = launchSkeletonTimer {
+        if (get() == LoadState.Pending) set(LoadState.Skeleton)
     }
     launch {
-        target.value = try {
-            LoadState.Loaded(block())
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            LoadState.Failed
-        }
+        set(
+            try {
+                LoadState.Loaded(block())
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                LoadState.Failed
+            }
+        )
         skeleton.cancel()
     }
 }
