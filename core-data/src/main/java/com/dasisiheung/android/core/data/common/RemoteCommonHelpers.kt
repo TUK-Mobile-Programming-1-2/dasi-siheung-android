@@ -34,7 +34,7 @@ internal suspend fun <T> completeList(maxPages: Int = 50, fetch: suspend (PageQu
     throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 200))
 }
 
-internal fun String.date() = take(10).replace('-', '.')
+internal fun String.apiDateText() = take(10).replace('-', '.')
 
 /** "010-****-4321", the shape the screens show. Only the last four digits ever reach the UI. */
 /** Only an absolute http(s) address reaches the image loader: a bare path, file: or content: could make it read a local resource. */

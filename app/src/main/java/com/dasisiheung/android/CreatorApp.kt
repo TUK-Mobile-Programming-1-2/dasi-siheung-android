@@ -45,7 +45,6 @@ import com.dasisiheung.android.feature.explore.ExploreRoutes
 import com.dasisiheung.android.feature.explore.SearchConditions
 import com.dasisiheung.android.feature.explore.exploreGraph
 
-/** 화면이 옆으로 밀리는 거리: 화면 너비의 1/8. */
 private val creatorTabs = mapOf(
     CreatorNavItem.Home to ExploreRoutes.HOME,
     CreatorNavItem.Community to CommunityRoutes.FEED,

@@ -2,6 +2,7 @@ package com.dasisiheung.android
 
 import android.content.Context
 import com.dasisiheung.android.core.data.AuthorizedCalls
+import com.dasisiheung.android.core.data.BuildConfig as CoreDataBuildConfig
 import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.auth.AuthRepository as TabAuthRepository
 import com.dasisiheung.android.core.data.auth.TokenStore
@@ -14,6 +15,7 @@ import com.dasisiheung.android.core.data.explore.InboxRepository
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.remote.ApiClient
 import com.dasisiheung.android.core.data.remote.DasiApi
+import com.dasisiheung.android.core.data.remote.PreferencesApplicationDraftStore
 import com.dasisiheung.android.core.data.remote.RemoteApplicationRepository
 import com.dasisiheung.android.core.data.remote.RemoteChatRoomRepository
 import com.dasisiheung.android.core.data.remote.RemoteCommunityRepository
@@ -28,8 +30,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
-import com.dasisiheung.android.core.data.BuildConfig as CoreDataBuildConfig
-import com.dasisiheung.android.core.data.remote.PreferencesApplicationDraftStore
 
 /**
  * 03 탐색·신청, 04 커뮤니티, 05 내 활동 저장소. 디버그·릴리스 공통.

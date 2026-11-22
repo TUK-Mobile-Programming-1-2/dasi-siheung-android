@@ -4,25 +4,25 @@ import android.content.ContentResolver
 import com.dasisiheung.android.core.data.ApiResult
 import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.remote.ACTIVITY_PHOTO_TYPES
-import com.dasisiheung.android.core.data.remote.PostCategory
-import com.dasisiheung.android.core.data.remote.RemoteCommunity
-import com.dasisiheung.android.core.data.remote.RemoteFaqs
-import com.dasisiheung.android.core.data.remote.MyReportResponse
-import com.dasisiheung.android.core.data.remote.RemoteReports
-import com.dasisiheung.android.core.data.remote.ReportReasonCode
-import com.dasisiheung.android.core.data.remote.ReportRequest
-import com.dasisiheung.android.core.data.remote.ReportTargetType
-import com.dasisiheung.android.core.data.remote.contentUriBody
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.RequestBody
 import com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_BYTES
 import com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_LIMIT
 import com.dasisiheung.android.core.data.remote.InquiryRequest
 import com.dasisiheung.android.core.data.remote.InquiryResponse
+import com.dasisiheung.android.core.data.remote.MyReportResponse
+import com.dasisiheung.android.core.data.remote.PostCategory
+import com.dasisiheung.android.core.data.remote.RemoteCommunity
+import com.dasisiheung.android.core.data.remote.RemoteFaqs
 import com.dasisiheung.android.core.data.remote.RemoteInquiries
+import com.dasisiheung.android.core.data.remote.RemoteReports
+import com.dasisiheung.android.core.data.remote.ReportReasonCode
+import com.dasisiheung.android.core.data.remote.ReportRequest
+import com.dasisiheung.android.core.data.remote.ReportTargetType
 import com.dasisiheung.android.core.data.remote.ServerBlockList
 import com.dasisiheung.android.core.data.remote.UploadRejectedException
+import com.dasisiheung.android.core.data.remote.contentUriBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.RequestBody
 
 private val BUILT_IN_FAQS = listOf(
     Faq("신청은 언제 확정되나요?", "제공자가 신청을 승인하면 확정돼요. 같은 기간에 겹치는 다른 신청은 자동으로 마감 처리돼요."),
@@ -105,7 +105,7 @@ class RemoteSupportRepository(
 
     // Bodies come from notice(id), which raises the view count once per open.
     override suspend fun notices(): List<Notice> = completeList { query -> community.posts(PostCategory.NOTICE, query = query) }
-        .distinctBy { it.id }.map { Notice(it.id.toString(), NOTICE_TAG, it.title.orEmpty(), it.createdAt?.date().orEmpty(), emptyList()) }
+        .distinctBy { it.id }.map { Notice(it.id.toString(), NOTICE_TAG, it.title.orEmpty(), it.createdAt?.apiDateText().orEmpty(), emptyList()) }
 
     override suspend fun notice(id: String): Notice? {
         val postId = id.toLongOrNull() ?: return null
@@ -113,7 +113,7 @@ class RemoteSupportRepository(
         if (result is ApiResult.Failure && result.status == 404) return null
         val post = result.dataOrThrow()
         if (post.category != PostCategory.NOTICE.name) return null // the route id must not open another category's post as a notice
-        return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.date().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
+        return Notice(id, NOTICE_TAG, post.title.orEmpty(), post.createdAt?.apiDateText().orEmpty(), post.content.orEmpty().split('\n').filter(String::isNotBlank))
     }
 
     // Public endpoint, admin order. A failure surfaces as an error instead of a made-up list; no client without the API keeps the built-in list.
@@ -151,7 +151,7 @@ class RemoteSupportRepository(
             else -> ReportStatus.UNKNOWN to null
         }
         return MyReport(
-            id = id.toString(), date = createdAt?.date().orEmpty(), title = "$kind · ${targetSummary ?: "삭제된 대상"}",
+            id = id.toString(), date = createdAt?.apiDateText().orEmpty(), title = "$kind · ${targetSummary ?: "삭제된 대상"}",
             result = listOfNotNull(reasonLabel, statusText).joinToString(" · "), status = shown,
             targetKind = kind, targetTitle = targetSummary ?: "삭제된 대상", reason = reasonLabel.orEmpty(), detail = detail.orEmpty(),
             reportedAt = createdAt?.let { it.take(16).replace('-', '.').replace('T', ' ') }.orEmpty(),

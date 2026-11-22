@@ -9,9 +9,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.navigation.NavBackStackEntry
 import androidx.compose.ui.unit.IntOffset
+import androidx.navigation.NavBackStackEntry
 
+/** 화면이 옆으로 밀리는 거리: 화면 너비의 1/8. */
 private const val SLIDE_DIVISOR = 8
 
 internal class TabNavigationTransitions(private val tabRoutes: Set<String>, private val reduceMotion: Boolean) {

@@ -10,14 +10,16 @@ import com.dasisiheung.android.core.data.common.AccountRepository
 import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.common.ChatRepository
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
+import com.dasisiheung.android.core.data.common.PhotoRecordRepository
 import com.dasisiheung.android.core.data.common.RemoteAccountRepository
 import com.dasisiheung.android.core.data.common.RemoteChatRepository
 import com.dasisiheung.android.core.data.common.RemoteNotificationSettingsRepository
 import com.dasisiheung.android.core.data.common.RemotePhotoRecordRepository
 import com.dasisiheung.android.core.data.common.RemoteSupportRepository
-import com.dasisiheung.android.core.data.common.PhotoRecordRepository
 import com.dasisiheung.android.core.data.common.SupportRepository
 import com.dasisiheung.android.core.data.remote.MobileRemote
+import com.dasisiheung.android.core.data.remote.ServerBlockList
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 import com.dasisiheung.android.core.data.remote.mobileRemote
 import com.dasisiheung.android.core.data.serverSession
 import dagger.Module
@@ -26,8 +28,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
-import com.dasisiheung.android.core.data.remote.UnreadBadge
-import com.dasisiheung.android.core.data.remote.ServerBlockList
 
 /**
  * Release bindings: real login, session and common repositories against the server. What the server has no endpoint

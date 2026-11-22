@@ -5,11 +5,11 @@ import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.remote.ConversationResponse
 import com.dasisiheung.android.core.data.remote.MessageResponse
 import com.dasisiheung.android.core.data.remote.RemoteConversations
+import com.dasisiheung.android.core.data.remote.ServerBlockList
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 import com.dasisiheung.android.core.data.toAccountRole
 import java.time.LocalDate
 import java.time.ZoneId
-import com.dasisiheung.android.core.data.remote.ServerBlockList
-import com.dasisiheung.android.core.data.remote.UnreadBadge
 
 class RemoteChatRepository(
     private val calls: AuthorizedCalls,

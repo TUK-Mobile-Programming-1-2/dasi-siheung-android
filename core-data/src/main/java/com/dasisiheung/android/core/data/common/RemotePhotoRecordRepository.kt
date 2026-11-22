@@ -36,7 +36,7 @@ class RemotePhotoRecordRepository internal constructor(
                 phase = phase,
                 url = url,
                 uploaderName = dto.uploaderName.orEmpty(),
-                createdAt = dto.createdAt?.date().orEmpty(),
+                createdAt = dto.createdAt?.apiDateText().orEmpty(),
             )
         }
     }

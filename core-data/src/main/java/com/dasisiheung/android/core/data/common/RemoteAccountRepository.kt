@@ -90,7 +90,7 @@ class RemoteAccountRepository internal constructor(
             // ponytail: the server has one name, no nickname, intro or region. The name stands in for the nickname until a contract exists.
             loaded.value = Loaded(origin.scope, MyProfile(
                 name = me.name, nickname = me.name, intro = "", role = role, loginId = me.email, region = "",
-                joinedAt = me.createdAt?.date().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
+                joinedAt = me.createdAt?.apiDateText().orEmpty(), maskedPhone = maskPhone(me.phone), hasConfirmedReservation = false, photoUrl = webImageUrl(me.profileImageUrl),
             ))
         }
     }
