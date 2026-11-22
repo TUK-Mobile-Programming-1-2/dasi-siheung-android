@@ -53,7 +53,7 @@ class ChatRoomViewModel @Inject constructor(
     fun consumeError() { _error.value = null }
 
     init {
-        viewModelScope.loadInto(_room) { rooms.room(id) }
+        load()
         viewModelScope.launch {
             room.collect { s ->
                 // 이전에 차단한 상대면 들어오자마자 입력을 막는다.
@@ -62,6 +62,12 @@ class ChatRoomViewModel @Inject constructor(
                 if (_application.value?.id != appId) _application.value = tryOrNull { applications.application(appId) }
             }
         }
+    }
+
+    private fun load() = viewModelScope.loadInto(_room) { rooms.room(id) }
+
+    fun retry() {
+        if (_room.value == LoadState.Failed) load()
     }
 
     /** 새 메시지를 한 번 물어본다. 화면이 보이는 동안 [CHAT_POLL_MS]마다 화면이 부른다(서버는 웹소켓 없이 5초 폴링을 안내한다). */

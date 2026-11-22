@@ -78,11 +78,7 @@ class ProviderScopedReadsTest {
         assertEquals("https://x.example/a.jpg", viewerPhotoUrl(" https://x.example/a.jpg "))
         assertEquals("http://x.example/a.jpg", viewerPhotoUrl("http://x.example/a.jpg"))
         listOf(null, "", "file:///sdcard/a.jpg", "content://media/1", "javascript:alert(1)", "custom://photo/a", "https://", "https://user:secret@x.example/a.jpg", "https://x.example/a b.jpg").forEach { assertNull(it, viewerPhotoSpec(it, 2400)) }
-        val previous = com.dasisiheung.android.core.data.remote.ImageUrls.baseUrl
-        try {
-            com.dasisiheung.android.core.data.remote.ImageUrls.baseUrl = "https://api.example"
-            assertEquals("https://api.example/files/a.jpg", viewerPhotoSpec("/files/a.jpg", 2400)?.url)
-        } finally { com.dasisiheung.android.core.data.remote.ImageUrls.baseUrl = previous }
+        assertNull(viewerPhotoSpec("/files/a.jpg", 2400))
     }
 
     @Test fun requestedDecodeSizeIsBoundedAtEveryZoom() {

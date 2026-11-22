@@ -3,19 +3,26 @@ package com.dasisiheung.android.feature.activity
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.activity.FakeReviewRepository
+import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.ReviewDraft
+import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.activity.reviewDaysLeft
+import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
+import com.dasisiheung.android.core.data.explore.Space
+import com.dasisiheung.android.core.data.explore.SpaceRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,7 +42,7 @@ class ActivityViewModelsTest {
 
     private fun activityVm(
         apps: FakeApplicationRepository = FakeApplicationRepository(),
-        spaces: FakeSpaceRepository = FakeSpaceRepository(),
+        spaces: SpaceRepository = FakeSpaceRepository(),
         reviews: FakeReviewRepository = FakeReviewRepository(),
         selector: ActivityTabSelector = ActivityTabSelector(),
     ) = ActivityViewModel(apps, spaces, reviews, selector)
@@ -100,6 +108,24 @@ class ActivityViewModelsTest {
         assertEquals(listOf("s2"), (s.favorites as LoadState.Loaded).data.map { it.id })
     }
 
+    @Test fun `찜한 공간 조회 실패 뒤에도 다음 찜 목록 변경을 받는다`() = runTest(dispatcher) {
+        val fake = FakeSpaceRepository()
+        val spaces = object : SpaceRepository by fake {
+            override suspend fun space(id: String): Space? {
+                if (id == "s1") throw IOException("offline")
+                return fake.space(id)
+            }
+        }
+        val vm = activityVm(spaces = spaces)
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.state.value.favorites)
+
+        fake.toggleFavorite("s1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("s2", "s99"), (vm.state.value.favorites as LoadState.Loaded).data.map { it.id })
+    }
+
     @Test fun `다른 화면에서 요청한 탭이 열린다`() = runTest(dispatcher) {
         val selector = ActivityTabSelector()
         val vm = activityVm(selector = selector)
@@ -125,12 +151,30 @@ class ActivityViewModelsTest {
         assertNull(vm.state.value.deleteTarget)
     }
 
-    private fun writeVm(reviews: FakeReviewRepository, applicationId: String = "a6", reviewId: String? = null) =
+    private fun writeVm(reviews: ReviewRepository, applicationId: String = "a6", reviewId: String? = null) =
         WriteReviewViewModel(
             SavedStateHandle(mapOf(ActivityRoutes.ARG_APPLICATION_ID to applicationId, ActivityRoutes.ARG_REVIEW_ID to reviewId)),
             FakeApplicationRepository(),
             reviews,
         )
+
+    @Test fun `후기 제출이 취소되면 작성 중 상태와 입력이 남는다`() = runTest(dispatcher) {
+        val reviews = object : ReviewRepository by FakeReviewRepository() {
+            override suspend fun submit(application: Application, draft: ReviewDraft): MyReview =
+                withTimeout(50) { awaitCancellation() }
+        }
+        val vm = writeVm(reviews)
+        advanceUntilIdle()
+        vm.setRating(5)
+        vm.setText("조명이 좋고 공간이 넓어서 편했어요.")
+        advanceUntilIdle()
+        val before = vm.state.value
+
+        vm.submit()
+        advanceUntilIdle()
+
+        assertEquals(before, vm.state.value)
+    }
 
     @Test fun `후기 등록이 실패하면 입력한 내용이 남고 다시 등록할 수 있다`() = runTest(dispatcher) {
         val reviews = FakeReviewRepository().apply { failNextSubmit = true }

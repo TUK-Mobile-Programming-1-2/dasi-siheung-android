@@ -59,7 +59,7 @@ import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
-import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsSubScreen
@@ -119,6 +119,7 @@ fun ApplicationStatusScreen(actions: ApplicationStatusActions, viewModel: Applic
         onCounterOffer = viewModel::counterOffer,
         message = message,
         onMessageShown = viewModel::consumeMessage,
+        onRetry = viewModel::retry,
     )
 }
 
@@ -136,6 +137,7 @@ internal fun ApplicationStatusContent(
     onCounterOffer: (amount: Int, note: String) -> Unit = { _, _ -> },
     message: String? = null,
     onMessageShown: () -> Unit = {},
+    onRetry: (() -> Unit)? = null,
 ) {
     val a = (app as? LoadState.Loaded)?.data
     val toast = rememberDsToastState()
@@ -146,9 +148,11 @@ internal fun ApplicationStatusContent(
         when {
             a == null -> DsSubScreen(title = "신청 상세", onBack = actions.onBack, scroll = false) {
                 when (app) {
-                    LoadState.Failed -> DsStatusBody(
-                        UiR.drawable.ic_wifi_off, Ds.colors.danger, Ds.colors.surface,
-                        "신청 내역을 불러오지 못했어요", "연결 상태를 확인하고 다시 들어와 주세요.", Modifier.weight(1f),
+                    LoadState.Failed -> DsErrorState(
+                        title = "신청 내역을 불러오지 못했어요",
+                        message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                        modifier = Modifier.weight(1f),
+                        onRetry = onRetry,
                     )
                     LoadState.Skeleton -> StatusSkeleton()
                     else -> Unit

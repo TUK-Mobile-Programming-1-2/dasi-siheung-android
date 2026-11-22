@@ -2,6 +2,7 @@ package com.dasisiheung.android.feature.common
 
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.data.LoadState
 import android.app.Activity
@@ -83,8 +84,10 @@ import com.dasisiheung.android.core.ui.R as UiR
 /** 목록 상태 공통 처리: 스켈레톤·실패·내용. */
 @Composable
 internal fun <T> LoadContent(
-    state: LoadState<T>, onRetry: (() -> Unit)? = null,
-    failedText: String = "불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", content: @Composable (T) -> Unit,
+    state: LoadState<T>,
+    failedTitle: String,
+    onRetry: (() -> Unit)?,
+    content: @Composable (T) -> Unit,
 ) {
     when (state) {
         LoadState.Pending -> Unit
@@ -97,10 +100,11 @@ internal fun <T> LoadContent(
                 }
             }
         }
-        LoadState.Failed -> Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(failedText, style = DsType.body, color = Ds.colors.textSub)
-            if (onRetry != null) DsButton("다시 시도", onRetry, style = DsButtonStyle.Secondary)
-        }
+        LoadState.Failed -> DsErrorState(
+            title = failedTitle,
+            message = "잠시 뒤 다시 시도해 주세요.",
+            onRetry = onRetry,
+        )
         is LoadState.Loaded -> content(state.data)
     }
 }
@@ -110,12 +114,17 @@ internal fun <T> LoadContent(
 @Composable
 fun BlockedUsersScreen(onBack: () -> Unit, viewModel: BlockedUsersViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    BlockedUsersContent(state = state, onBack = onBack, onUnblock = { id -> viewModel.unblock(id) })
+    BlockedUsersContent(state = state, onBack = onBack, onUnblock = { id -> viewModel.unblock(id) }, onRetry = viewModel::retry)
 }
 
 /** [BlockedUsersScreen]의 UI. */
 @Composable
-internal fun BlockedUsersContent(state: LoadState<List<BlockedUser>>, onBack: () -> Unit, onUnblock: (String) -> Unit) {
+internal fun BlockedUsersContent(
+    state: LoadState<List<BlockedUser>>,
+    onBack: () -> Unit,
+    onUnblock: (String) -> Unit,
+    onRetry: (() -> Unit)? = null,
+) {
     DsSubScreen(title = "차단한 사용자", onBack = onBack, scroll = false) {
         val s = state
         if (s is LoadState.Loaded && s.data.isEmpty()) {
@@ -129,7 +138,7 @@ internal fun BlockedUsersContent(state: LoadState<List<BlockedUser>>, onBack: ()
             )
         } else {
             Column(Modifier.weight(1f)) {
-                LoadContent(s) { list ->
+                LoadContent(s, "차단한 사용자를 불러오지 못했어요", onRetry) { list ->
                     list.forEach { user ->
                         DsListRow(
                             user.nickname,
@@ -148,15 +157,20 @@ internal fun BlockedUsersContent(state: LoadState<List<BlockedUser>>, onBack: ()
 @Composable
 fun NoticesScreen(onBack: () -> Unit, onOpen: (String) -> Unit, viewModel: NoticesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NoticesContent(state = state, onBack = onBack, onOpen = onOpen)
+    NoticesContent(state = state, onBack = onBack, onOpen = onOpen, onRetry = viewModel::retry)
 }
 
 /** [NoticesScreen]의 UI. */
 @Composable
-internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, onOpen: (String) -> Unit) {
+internal fun NoticesContent(
+    state: LoadState<List<Notice>>,
+    onBack: () -> Unit,
+    onOpen: (String) -> Unit,
+    onRetry: (() -> Unit)? = null,
+) {
     DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
-        LoadContent(state) { list ->
+        LoadContent(state, "공지사항을 불러오지 못했어요", onRetry) { list ->
             if (list.isEmpty()) Text("등록된 공지가 없어요.", style = DsType.body, color = Ds.colors.textSub)
             list.forEach { n ->
                 Row(
@@ -180,7 +194,7 @@ internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, 
 @Composable
 fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticeDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NoticeDetailContent(state = state.onlyNotice(noticeId), onBack = onBack)
+    NoticeDetailContent(state = state.onlyNotice(noticeId), onBack = onBack, onRetry = viewModel::retry)
 }
 
 /** 불러온 공지가 요청한 [noticeId]의 것이 아니면 없는 공지(null)로 본다. */
@@ -189,10 +203,10 @@ internal fun LoadState<Notice?>.onlyNotice(noticeId: String): LoadState<Notice?>
 
 /** [NoticeDetailScreen]의 UI. */
 @Composable
-internal fun NoticeDetailContent(state: LoadState<Notice?>, onBack: () -> Unit) {
+internal fun NoticeDetailContent(state: LoadState<Notice?>, onBack: () -> Unit, onRetry: (() -> Unit)? = null) {
     DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
-        LoadContent(state) { n ->
+        LoadContent(state, "공지를 불러오지 못했어요", onRetry) { n ->
             if (n == null) {
                 Text("삭제되었거나 없는 공지예요.", style = DsType.body, color = Ds.colors.textSub)
             } else {
@@ -236,7 +250,7 @@ internal fun FaqContent(
     var expanded by rememberSaveable { mutableIntStateOf(initialExpanded) }
     DsSubScreen(title = "자주 묻는 질문", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
-        LoadContent(state, onRetry = onRetry) { list ->
+        LoadContent(state, "자주 묻는 질문을 불러오지 못했어요", onRetry) { list ->
             if (list.isEmpty()) Text(FAQ_PREPARING, Modifier.padding(vertical = 24.dp), style = DsType.body, color = Ds.colors.textSub)
             list.forEachIndexed { i, faq ->
                 val open = expanded == i
@@ -507,7 +521,7 @@ fun MyReportsScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}, viewModel
 internal fun MyReportsContent(state: LoadState<List<MyReport>>, onBack: () -> Unit, onRetry: (() -> Unit)? = null, onOpen: (String) -> Unit = {}) {
     DsSubScreen(title = "내 신고 내역", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
-        LoadContent(state, onRetry) { list ->
+        LoadContent(state, "신고 내역을 불러오지 못했어요", onRetry) { list ->
             if (list.isEmpty()) Text("신고한 내역이 없어요.", style = DsType.body, color = Ds.colors.textSub)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 list.forEach { r ->
@@ -544,7 +558,7 @@ internal fun MyReportDetailContent(state: LoadState<MyReport?>, onBack: () -> Un
     val c = Ds.colors
     DsSubScreen(title = "신고 상세", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
-        LoadContent(state, onRetry) { r ->
+        LoadContent(state, "신고 상세를 불러오지 못했어요", onRetry) { r ->
             if (r == null) {
                 Text("신고 내역을 찾을 수 없어요.", style = DsType.body, color = c.textSub)
                 return@LoadContent

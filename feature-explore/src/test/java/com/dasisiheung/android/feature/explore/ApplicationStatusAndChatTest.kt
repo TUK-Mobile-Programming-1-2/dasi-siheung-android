@@ -3,6 +3,8 @@ package com.dasisiheung.android.feature.explore
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
+import com.dasisiheung.android.core.data.explore.ChatRoom
+import com.dasisiheung.android.core.data.explore.ChatRoomRepository
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeChatRoomRepository
@@ -22,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -113,6 +116,28 @@ class ApplicationStatusAndChatTest {
         advanceUntilIdle()
         assertEquals("a1", applied)
         assertEquals(85_000, apps.application("a1")?.proposedPrice)
+    }
+
+    @Test fun `대화방 다시 시도는 같은 대화의 로딩 실패를 복구한다`() = runTest(dispatcher) {
+        val fake = FakeChatRoomRepository()
+        val requests = mutableListOf<String>()
+        val rooms = object : ChatRoomRepository by fake {
+            override suspend fun room(id: String): ChatRoom {
+                requests += id
+                if (requests.size == 1) throw IOException("offline")
+                return fake.room(id)
+            }
+        }
+        val vm = ChatRoomViewModel(SavedStateHandle(mapOf(ExploreRoutes.ARG_ID to "c1")), rooms, FakeApplicationRepository())
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.room.value)
+
+        vm.retry()
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(listOf("c1", "c1"), requests)
+        assertTrue(vm.room.value is LoadState.Loaded)
     }
 
     @Test fun `보내기는 입력을 비우고 메시지를 붙인다 차단 뒤에는 못 보낸다`() = runTest(dispatcher) {

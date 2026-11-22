@@ -45,8 +45,6 @@ import com.dasisiheung.android.core.data.explore.ReviewSummary
 import com.dasisiheung.android.core.data.explore.ThemeArea
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsAvatar
-import com.dasisiheung.android.core.ui.DsButton
-import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsChip
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
@@ -57,6 +55,7 @@ import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
@@ -71,7 +70,11 @@ import com.dasisiheung.android.core.ui.R as UiR
 fun ThemeScreen(onBack: () -> Unit, onOpenArea: (Region) -> Unit, viewModel: ThemeViewModel = hiltViewModel()) {
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val themes by viewModel.themes.collectAsStateWithLifecycle()
-    ThemeContent(activity, themes, onBack, onSelect = viewModel::select, onOpenArea = { viewModel.openArea(it); onOpenArea(it) })
+    ThemeContent(
+        activity, themes, onBack, onSelect = viewModel::select,
+        onOpenArea = { viewModel.openArea(it); onOpenArea(it) },
+        onRetry = viewModel::retry,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -82,6 +85,7 @@ internal fun ThemeContent(
     onBack: () -> Unit,
     onSelect: (ActivityType) -> Unit,
     onOpenArea: (Region) -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     val c = Ds.colors
     DsSubScreen(title = "상권 테마 추천", onBack = onBack) {
@@ -105,7 +109,11 @@ internal fun ThemeContent(
                 }
             }
             LoadState.Skeleton -> Column(Modifier.dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(16.dp)) { repeat(2) { SkeletonSpaceCard() } }
-            LoadState.Failed -> Text("추천 상권을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", style = DsType.body, color = c.textSub)
+            LoadState.Failed -> DsErrorState(
+                title = "추천 상권을 불러오지 못했어요",
+                message = "잠시 뒤 다시 시도해 주세요.",
+                onRetry = onRetry,
+            )
             LoadState.Pending -> Unit
         }
         Spacer(Modifier.height(24.dp))
@@ -145,7 +153,7 @@ fun ReviewsScreen(onBack: () -> Unit, viewModel: ReviewsViewModel = hiltViewMode
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val reviews by viewModel.reviews.collectAsStateWithLifecycle()
-    ReviewsContent(space?.name.orEmpty(), summary, sort, reviews, onBack, onSort = viewModel::setSort)
+    ReviewsContent(space?.name.orEmpty(), summary, sort, reviews, onBack, onSort = viewModel::setSort, onRetry = viewModel::retry)
 }
 
 @Composable
@@ -156,6 +164,7 @@ internal fun ReviewsContent(
     reviews: LoadState<List<Review>>,
     onBack: () -> Unit,
     onSort: (ReviewSort) -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     val c = Ds.colors
     DsSubScreen(title = "이용 후기", onBack = onBack) {
@@ -175,7 +184,11 @@ internal fun ReviewsContent(
                 reviews.data.forEach { ReviewRow(it) }
             }
             LoadState.Skeleton -> Column(Modifier.padding(top = 16.dp).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(20.dp)) { repeat(3) { DsSkeletonListRow(avatar = 36.dp) } }
-            LoadState.Failed -> Text("후기를 불러오지 못했어요.", style = DsType.body, color = c.textSub, modifier = Modifier.padding(vertical = 24.dp))
+            LoadState.Failed -> DsErrorState(
+                title = "후기를 불러오지 못했어요",
+                message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                onRetry = onRetry,
+            )
             LoadState.Pending -> Unit
         }
         Spacer(Modifier.height(24.dp))
@@ -293,10 +306,12 @@ internal fun InboxContent(
                 items(items.data, key = { it.id }) { InboxRow(it) { onOpen(it) } }
             }
             LoadState.Skeleton -> Column(Modifier.padding(DsSpace.gutter).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(20.dp)) { repeat(5) { DsSkeletonListRow(avatar = 40.dp) } }
-            LoadState.Failed -> Column(Modifier.padding(DsSpace.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("알림을 불러오지 못했어요.", style = DsType.body, color = c.textSub)
-                DsButton("다시 불러오기", onRetry, style = DsButtonStyle.Secondary)
-            }
+            LoadState.Failed -> DsErrorState(
+                title = "알림을 불러오지 못했어요",
+                message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                modifier = Modifier.padding(horizontal = DsSpace.gutter),
+                onRetry = onRetry,
+            )
             LoadState.Pending -> Unit
         }
     }

@@ -15,6 +15,7 @@ import com.dasisiheung.android.core.data.explore.InboxRepository
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.remote.ApiClient
 import com.dasisiheung.android.core.data.remote.DasiApi
+import com.dasisiheung.android.core.data.remote.ImageUrlResolver
 import com.dasisiheung.android.core.data.remote.PreferencesApplicationDraftStore
 import com.dasisiheung.android.core.data.remote.RemoteApplicationRepository
 import com.dasisiheung.android.core.data.remote.RemoteChatRoomRepository
@@ -42,21 +43,33 @@ import javax.inject.Singleton
 object ExploreDataModule {
     @Provides @Singleton fun tokenStore() = TokenStore()
     @Provides @Singleton fun dasiApi(calls: AuthorizedCalls): DasiApi = ApiClient.create(CoreDataBuildConfig.API_BASE_URL.trimEnd('/'), calls)
+    @Provides @Singleton fun imageUrlResolver() = ImageUrlResolver(CoreDataBuildConfig.API_BASE_URL)
     @Provides @Singleton fun tabAuth(tokenStore: TokenStore) = TabAuthRepository(tokenStore)
     @Provides @Singleton fun unreadBadge(api: DasiApi) = UnreadBadge(api)
 
     // 03 탐색·신청
-    @Provides @Singleton fun remoteSpaces(api: DasiApi, auth: TabAuthRepository) = RemoteSpaceRepository(api, auth)
+    @Provides @Singleton fun remoteSpaces(api: DasiApi, auth: TabAuthRepository, imageUrls: ImageUrlResolver) =
+        RemoteSpaceRepository(api, auth, imageUrls)
     @Provides fun spaceRepository(repository: RemoteSpaceRepository): SpaceRepository = repository
-    @Provides @Singleton fun remoteApplications(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository) =
-        RemoteApplicationRepository(api, auth, PreferencesApplicationDraftStore(context.getSharedPreferences("application_drafts", Context.MODE_PRIVATE)))
+    @Provides @Singleton
+    fun remoteApplications(
+        @ApplicationContext context: Context,
+        api: DasiApi,
+        auth: TabAuthRepository,
+        imageUrls: ImageUrlResolver,
+    ) = RemoteApplicationRepository(
+        api, imageUrls, auth,
+        PreferencesApplicationDraftStore(context.getSharedPreferences("application_drafts", Context.MODE_PRIVATE)),
+    )
     @Provides fun applicationRepository(repository: RemoteApplicationRepository): ApplicationRepository = repository
     @Provides fun applicationDraftCleanup(repository: RemoteApplicationRepository): ApplicationDraftCleanup = repository
     @Provides @Singleton fun inboxRepository(api: DasiApi): InboxRepository = RemoteInboxRepository(api)
     @Provides @Singleton
     fun blockList(api: DasiApi, calls: AuthorizedCalls) =
         ServerBlockList(api, sessionScope = { calls.snapshot.value.scope })
-    @Provides @Singleton fun remoteChatRooms(api: DasiApi, badge: UnreadBadge, blocks: ServerBlockList) = RemoteChatRoomRepository(api, badge, blocks)
+    @Provides @Singleton
+    fun remoteChatRooms(api: DasiApi, badge: UnreadBadge, blocks: ServerBlockList, imageUrls: ImageUrlResolver) =
+        RemoteChatRoomRepository(api, badge, imageUrls, blocks)
     @Provides fun chatRoomRepository(repository: RemoteChatRoomRepository): ChatRoomRepository = repository
 
     @Provides @Singleton
@@ -68,8 +81,17 @@ object ExploreDataModule {
     ): List<AccountScoped> = listOf(spaces, applications, rooms, blocks)
 
     // 05 내 활동(후기). 신청 내역·찜한 공간은 03 저장소를 같이 쓴다.
-    @Provides @Singleton fun reviewRepository(api: DasiApi, auth: TabAuthRepository): ReviewRepository = RemoteReviewRepository(api, auth)
+    @Provides @Singleton
+    fun reviewRepository(api: DasiApi, auth: TabAuthRepository, imageUrls: ImageUrlResolver): ReviewRepository =
+        RemoteReviewRepository(api, auth, imageUrls)
 
     // 04 커뮤니티
-    @Provides @Singleton fun communityRepository(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository, blocks: ServerBlockList): CommunityRepository = RemoteCommunityRepository(api, auth, context.contentResolver, blocks)
+    @Provides @Singleton
+    fun communityRepository(
+        @ApplicationContext context: Context,
+        api: DasiApi,
+        auth: TabAuthRepository,
+        blocks: ServerBlockList,
+        imageUrls: ImageUrlResolver,
+    ): CommunityRepository = RemoteCommunityRepository(api, auth, imageUrls, context.contentResolver, blocks)
 }

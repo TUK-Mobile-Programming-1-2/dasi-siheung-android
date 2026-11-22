@@ -90,16 +90,6 @@ fun String?.agoLabel(now: LocalDateTime = LocalDateTime.now(seoul)): String {
     }
 }
 
-/** 대화 목록 시각: 오늘이면 시:분, 어제는 '어제', 그 밖에는 월.일. */
-fun String?.chatTimeLabel(today: LocalDate = LocalDate.now(seoul)): String {
-    val t = toDateTime() ?: return ""
-    return when (val days = java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), today)) {
-        0L -> "%02d:%02d".format(t.hour, t.minute)
-        1L -> "어제"
-        else -> if (days < 0) "%02d:%02d".format(t.hour, t.minute) else "%02d.%02d".format(t.monthValue, t.dayOfMonth)
-    }
-}
-
 fun String?.dotDate(): String = toDateTime()?.let { "%d.%02d.%02d".format(it.year, it.monthValue, it.dayOfMonth) } ?: ""
 
 // ───── 공간 ─────
@@ -138,11 +128,11 @@ private fun spaceBase(
     id: Long, title: String, region: String?, address: String, thumbnailUrl: String?, dailyPrice: Int, areaSqm: Double,
     theme: String?, activityTypes: List<String>, lat: Double, lng: Double, rating: Double, reviewCount: Int,
     facilities: Set<Facility>, photos: List<String>, host: SpaceHost, rules: List<String>, equipment: List<Equipment>,
-    maxCapacity: Int?, priceNegotiable: Boolean,
+    maxCapacity: Int?, priceNegotiable: Boolean, imageUrls: ImageUrlResolver,
 ): Space {
     val r = region.toRegion()
     val (mapX, mapY) = mapPosition(lat, lng)
-    val photoUrls = photos.mapNotNull { ImageUrls.resolve(it) }.ifEmpty { listOfNotNull(ImageUrls.resolve(thumbnailUrl)) }
+    val photoUrls = photos.mapNotNull(imageUrls::resolve).ifEmpty { listOfNotNull(imageUrls.resolve(thumbnailUrl)) }
     return Space(
         id = id.toString(),
         name = title,
@@ -183,13 +173,13 @@ fun spaceConversationRef(spaceId: Long): String = "space-$spaceId"
 fun applicationConversationRef(applicationId: Long, conversationId: Long?): String =
     conversationId?.toString() ?: "application-$applicationId"
 
-fun SpaceSummaryDto.toSpace(): Space = spaceBase(
+fun SpaceSummaryDto.toSpace(imageUrls: ImageUrlResolver): Space = spaceBase(
     id, title, region, address, thumbnailUrl, dailyPrice, areaSqm, commercialTheme, activityTypes, latitude, longitude,
     ratingAverage, reviewCount, emptySet(), emptyList(), SpaceHost("", "", spaceConversationRef(id)), emptyList(), emptyList(),
-    maxCapacity, priceNegotiable,
+    maxCapacity, priceNegotiable, imageUrls,
 )
 
-fun SpaceDetailDto.toSpace(): Space {
+fun SpaceDetailDto.toSpace(imageUrls: ImageUrlResolver): Space {
     val facilitySet = facilities.mapNotNull { it.toFacility() }.toSet()
     return spaceBase(
         id, title, region, address.let { a -> listOfNotNull(a, buildingName, unitNumber).filter { it.isNotBlank() }.joinToString(" ") },
@@ -200,7 +190,7 @@ fun SpaceDetailDto.toSpace(): Space {
         // 제공자가 적은 비품(이름·수량)을 먼저, 그다음 보유 시설을 '포함'으로 보인다.
         equipment.map { Equipment(it.name, "${it.quantity}개", EquipmentStatus.INCLUDED, quantity = it.quantity) } +
             facilitySet.map { Equipment(it.label, "", EquipmentStatus.INCLUDED) },
-        maxCapacity, priceNegotiable,
+        maxCapacity, priceNegotiable, imageUrls,
     )
 }
 
@@ -236,7 +226,7 @@ fun appStatus(server: String, end: LocalDate, today: LocalDate = LocalDate.now(s
 private fun activitySummary(type: String?, title: String): String =
     listOfNotNull(type.toActivityType()?.label, title.takeIf { it.isNotBlank() }).joinToString(" · ")
 
-fun ApplicationDto.toApplication(): Application {
+fun ApplicationDto.toApplication(imageUrls: ImageUrlResolver): Application {
     val start = startDate.toDate() ?: LocalDate.now(seoul)
     val end = endDate.toDate() ?: start
     val s = space
@@ -262,7 +252,7 @@ fun ApplicationDto.toApplication(): Application {
         rejectReason = statusReason.takeIf { status == ApplicationStatus.REJECTED },
         conflictAt = decidedAt.dotDate().takeIf { status == ApplicationStatus.AUTO_CLOSED && it.isNotEmpty() },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
-        thumbnailUrl = ImageUrls.resolve(s?.thumbnailUrl),
+        thumbnailUrl = imageUrls.resolve(s?.thumbnailUrl),
         negotiation = NegotiationStatus.from(negotiationStatus),
         respondingSide = respondingSide,
         offerableSides = offerableSides.toSet(),
@@ -305,7 +295,7 @@ fun NotificationDto.toInboxItem(now: LocalDateTime = LocalDateTime.now(seoul)): 
     )
 }
 
-fun ApplicationSummaryDto.toApplication(): Application {
+fun ApplicationSummaryDto.toApplication(imageUrls: ImageUrlResolver): Application {
     val start = startDate.toDate() ?: LocalDate.now(seoul)
     val end = endDate.toDate() ?: start
     val status = appStatus(status, end)
@@ -327,7 +317,7 @@ fun ApplicationSummaryDto.toApplication(): Application {
         conversationId = applicationConversationRef(id, conversationId),
         finalPrice = totalPrice.takeIf { agreed },
         completedAt = if (status == ApplicationStatus.COMPLETED) end else null,
-        thumbnailUrl = ImageUrls.resolve(thumbnailUrl),
+        thumbnailUrl = imageUrls.resolve(thumbnailUrl),
         negotiation = NegotiationStatus.from(negotiationStatus),
     )
 }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,15 +17,13 @@ import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.Equipment
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.Ds
-import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsSkeletonListRow
-import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
-import com.dasisiheung.android.core.ui.R as UiR
 
 /** 공간 상세에서 '전체 n개 >'를 눌러 여는 시설·비품 내역. 비품(이름·수량)과 보유 시설을 나눠 보여 준다. */
 @Composable
@@ -52,11 +49,12 @@ internal fun SpaceEquipmentContent(state: LoadState<Space>, onBack: () -> Unit, 
                 EquipmentGroup("보유 시설", facilities, empty = "등록된 시설 정보가 없어요.")
                 Spacer(Modifier.height(24.dp))
             }
-            LoadState.Failed -> DsStatusBody(
-                UiR.drawable.ic_wifi_off, c.danger, c.surface,
-                "시설 정보를 불러오지 못했어요", "연결 상태를 확인하고 다시 시도해 주세요.",
-                Modifier.fillMaxSize(),
-            ) { DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp)) }
+            LoadState.Failed -> DsErrorState(
+                title = "시설 정보를 불러오지 못했어요",
+                message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                modifier = Modifier.fillMaxSize(),
+                onRetry = onReload,
+            )
             else -> Column(Modifier.padding(top = 16.dp).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 repeat(5) { DsSkeletonListRow() }
             }

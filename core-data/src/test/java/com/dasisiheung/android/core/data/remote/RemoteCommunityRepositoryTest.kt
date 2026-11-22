@@ -13,6 +13,8 @@ import org.junit.Test
 import retrofit2.create
 
 class RemoteCommunityRepositoryTest {
+    private val imageUrls = ImageUrlResolver("")
+
     @Test
     fun commentPagesPreserveServerOrderMappingAndHasNextAfterBlockFiltering() = runTest {
         val postAuthor = AuthorDto(9, "작성자")
@@ -46,7 +48,7 @@ class RemoteCommunityRepositoryTest {
             )
         }
         val tokens = TokenStore().apply { save(StoredSession(myAuthor.id, myAuthor.name, "me@example.invalid", "USER")) }
-        val repo = RemoteCommunityRepository(api, AuthRepository(tokens), blocks = ServerBlockList(api))
+        val repo = RemoteCommunityRepository(api, AuthRepository(tokens), imageUrls, blocks = ServerBlockList(api))
 
         val detail = checkNotNull(repo.post("11"))
         assertEquals(listOf(Triple(11L, 0, 100)), requests)

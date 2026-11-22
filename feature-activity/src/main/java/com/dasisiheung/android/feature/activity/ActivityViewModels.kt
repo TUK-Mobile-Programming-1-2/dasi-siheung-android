@@ -19,8 +19,10 @@ import com.dasisiheung.android.core.data.explore.SpaceFilter
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.SpaceSort
 import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -104,6 +106,7 @@ class ActivityViewModel @Inject constructor(
     private val deleteTarget = MutableStateFlow<MyReview?>(null)
     /** 찜한 공간 상세를 한 번 받으면 다시 받지 않는다. */
     private val spaceCache = mutableMapOf<String, Space>()
+    private var favoritesObserver: Job? = null
 
     val state: StateFlow<ActivityState> = combine(
         combine(tab, filter, applications, ::Triple),
@@ -121,12 +124,18 @@ class ActivityViewModel @Inject constructor(
                 tabSelector.consume()
             }
         }
-        viewModelScope.loadInto(applications) { applicationRepository.myApplications() }
-        viewModelScope.launch { spaces.favorites.collectLatest(::resolveFavorites) }
+        loadApplications()
+        observeFavorites()
     }
 
     fun selectTab(t: ActivityTab) { tab.value = t }
     fun selectFilter(f: ApplicationFilter) { filter.value = f }
+
+    private fun loadApplications() = viewModelScope.loadInto(applications) { applicationRepository.myApplications() }
+
+    fun retryApplications() {
+        if (applications.value == LoadState.Failed) loadApplications()
+    }
 
     /**
      * 화면에 다시 들어올 때(신청 취소·후기 등록 뒤) 목록을 새로 받는다.
@@ -135,11 +144,22 @@ class ActivityViewModel @Inject constructor(
     fun refreshApplications() {
         if (applications.value !is LoadState.Loaded) return
         viewModelScope.launch {
-            runCatching { applicationRepository.myApplications() }.onSuccess { applications.value = LoadState.Loaded(it) }
+            tryOrNull { applicationRepository.myApplications() }?.let { applications.value = LoadState.Loaded(it) }
         }
     }
 
     // ── 찜한 공간 ──
+
+    private fun observeFavorites() {
+        favoritesObserver?.cancel()
+        favoritesObserver = viewModelScope.launch { spaces.favorites.collectLatest(::resolveFavorites) }
+    }
+
+    fun retryFavorites() {
+        if (favorites.value != LoadState.Failed) return
+        favorites.value = LoadState.Pending
+        observeFavorites()
+    }
 
     private suspend fun resolveFavorites(ids: Set<String>) = coroutineScope {
         val ordered = ids.reversed() // Set 마지막이 가장 최근에 찜한 공간이다.
@@ -150,8 +170,10 @@ class ActivityViewModel @Inject constructor(
                 if (favorites.value == LoadState.Pending) favorites.value = LoadState.Skeleton
             }
             try {
-                missing.map { id -> async { id to spaces.space(id) } }.awaitAll()
-                    .forEach { (id, space) -> if (space != null) spaceCache[id] = space }
+                val loaded = coroutineScope {
+                    missing.map { id -> async { id to spaces.space(id) } }.awaitAll()
+                }
+                loaded.forEach { (id, space) -> if (space != null) spaceCache[id] = space }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 skeleton.cancel()
@@ -163,7 +185,7 @@ class ActivityViewModel @Inject constructor(
         val list = ordered.mapNotNull { spaceCache[it] }
         favorites.value = LoadState.Loaded(list)
         edit.update { it.copy(selected = it.selected intersect ids) }
-        similar.value = runCatching { similarTo(list) }.getOrNull()
+        similar.value = tryOrNull { similarTo(list) }
     }
 
     /** 찜한 공개 공간들의 생활권 + 가장 많이 겹치는 활동 분류로 아직 찜하지 않은 빈 상가 수를 센다. */
@@ -216,7 +238,7 @@ class ActivityViewModel @Inject constructor(
     fun confirmDelete(onDone: () -> Unit) = viewModelScope.launch {
         val target = deleteTarget.value ?: return@launch
         deleteTarget.value = null
-        runCatching { reviews.delete(target.id) }.onSuccess { onDone() }
+        if (tryOrNull { reviews.delete(target.id) } != null) onDone()
     }
 }
 
@@ -258,11 +280,17 @@ class WriteReviewViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, form.value)
 
     init {
-        viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
+        loadApplication()
         viewModelScope.launch {
-            runCatching { reviews.recordedPhotos(applicationId) }
-                .onSuccess { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
+            tryOrNull { reviews.recordedPhotos(applicationId) }
+                ?.let { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
         }
+    }
+
+    private fun loadApplication() = viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
+
+    fun retryApplication() {
+        if (application.value == LoadState.Failed) loadApplication()
     }
 
     private fun updateDraft(transform: (ReviewDraft) -> ReviewDraft) = form.update { it.copy(draft = transform(it.draft)) }
@@ -277,17 +305,23 @@ class WriteReviewViewModel @Inject constructor(
 
     /** '전후 사진 기록에서 불러오기': 기록한 사진을 남은 칸만큼 붙인다. */
     fun importRecordedPhotos() = viewModelScope.launch {
-        runCatching { reviews.recordedPhotos(applicationId) }.onSuccess(::addPhotos)
+        tryOrNull { reviews.recordedPhotos(applicationId) }?.let(::addPhotos)
     }
 
     /** '후기 등록' · '다시 등록하기'. 실패해도 작성한 내용은 그대로 남는다. */
     fun submit() {
         val app = application.value.dataOrNull ?: return
         val draft = form.value.draft
-        if (!draft.canSubmit || form.value.phase == ReviewPhase.Submitting) return
+        val previous = form.value.phase
+        if (!draft.canSubmit || previous == ReviewPhase.Submitting) return
         form.update { it.copy(phase = ReviewPhase.Submitting) }
         viewModelScope.launch {
-            val ok = runCatching { reviews.submit(app, draft) }.isSuccess
+            val ok = try {
+                tryOrNull { reviews.submit(app, draft) } != null
+            } catch (e: CancellationException) {
+                form.update { if (it.phase == ReviewPhase.Submitting) it.copy(phase = previous) else it }
+                throw e
+            }
             form.update { it.copy(phase = if (ok) ReviewPhase.Done else ReviewPhase.Failed) }
         }
     }

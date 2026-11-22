@@ -46,6 +46,10 @@ class ThemeViewModel @Inject constructor(
         viewModelScope.loadInto(_themes) { spaces.themes(a) }
     }
 
+    fun retry() {
+        if (_themes.value == LoadState.Failed) select(_activity.value)
+    }
+
     /** 상권 카드 → 그 생활권·활동 분류로 공간 탐색 목록을 연다. 검색어는 비운다. */
     fun openArea(region: Region) = conditions.filter.update {
         it.copy(keyword = "", regions = setOf(region), activities = setOf(_activity.value))
@@ -76,6 +80,10 @@ class ReviewsViewModel @Inject constructor(
     fun setSort(s: ReviewSort) {
         _sort.value = s
         viewModelScope.loadInto(_reviews) { spaces.reviews(id, s) }
+    }
+
+    fun retry() {
+        if (_reviews.value == LoadState.Failed) setSort(_sort.value)
     }
 }
 
