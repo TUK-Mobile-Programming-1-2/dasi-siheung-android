@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.data
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -31,28 +32,34 @@ class LoadStateTest {
     }
 
     @Test
-    fun launchSkeletonTimer_firesAfterDelayAndStopsWhenCancelled() = runTest {
+    fun launchSkeletonTimer_firesExactlyAt300ms() = runTest {
         var fired = 0
-        val timer = launchSkeletonTimer { fired++ }
-        advanceTimeBy(SKELETON_DELAY_MS - 1); runCurrent()
+        launchSkeletonTimer { fired++ }
+        advanceTimeBy(299); runCurrent()
         assertEquals(0, fired)
         advanceTimeBy(1); runCurrent()
         assertEquals(1, fired)
-
-        val cancelled = launchSkeletonTimer { fired++ }
-        cancelled.cancel()
-        advanceTimeBy(SKELETON_DELAY_MS * 2); runCurrent()
-        assertEquals(1, fired)
-        timer.cancel()
     }
 
     @Test
-    fun loadInto_getSet_showsSkeletonAfterDelayThenLoaded() = runTest {
+    fun launchSkeletonTimer_cancelBeforeAndAfterStart() = runTest {
+        var fired = 0
+        launchSkeletonTimer { fired++ }.cancel()
+        val running = launchSkeletonTimer { fired++ }
+        runCurrent() // 지연에 들어간 뒤
+        advanceTimeBy(100)
+        running.cancel()
+        advanceTimeBy(1000); runCurrent()
+        assertEquals(0, fired)
+    }
+
+    @Test
+    fun loadInto_getSet_skeletonAt300msThenLoaded() = runTest {
         var state: LoadState<String> = LoadState.Failed
         val gate = CompletableDeferred<String>()
         loadInto({ state }, { state = it }) { gate.await() }
         assertEquals(LoadState.Pending, state)
-        advanceTimeBy(SKELETON_DELAY_MS - 1); runCurrent()
+        advanceTimeBy(299); runCurrent()
         assertEquals(LoadState.Pending, state)
         advanceTimeBy(1); runCurrent()
         assertEquals(LoadState.Skeleton, state)
@@ -61,16 +68,32 @@ class LoadStateTest {
     }
 
     @Test
-    fun loadInto_fastLoadSkipsSkeletonAndFailureIsFailed() = runTest {
+    fun loadInto_fastSuccessCancelsTimer() = runTest {
         var state: LoadState<String> = LoadState.Pending
         loadInto({ state }, { state = it }) { "fast" }
         runCurrent()
         assertEquals(LoadState.Loaded("fast"), state)
-        advanceTimeBy(SKELETON_DELAY_MS * 2); runCurrent()
-        assertEquals(LoadState.Loaded("fast"), state)
+        assertEquals(0, coroutineContext.job.children.count()) // 타이머가 취소되어 남지 않는다
+    }
 
+    @Test
+    fun loadInto_fastFailureCancelsTimer() = runTest {
+        var state: LoadState<String> = LoadState.Pending
         loadInto({ state }, { state = it }) { error("boom") }
         runCurrent()
         assertEquals(LoadState.Failed, state)
+        assertEquals(0, coroutineContext.job.children.count())
+    }
+
+    @Test
+    fun loadInto_slowLoadAfterSkeletonCancelsTimerAndLoads() = runTest {
+        var state: LoadState<String> = LoadState.Pending
+        val gate = CompletableDeferred<String>()
+        loadInto({ state }, { state = it }) { gate.await() }
+        advanceTimeBy(300); runCurrent()
+        assertEquals(LoadState.Skeleton, state)
+        gate.complete("late"); runCurrent()
+        assertEquals(LoadState.Loaded("late"), state)
+        assertEquals(0, coroutineContext.job.children.count())
     }
 }
