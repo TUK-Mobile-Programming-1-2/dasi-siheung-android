@@ -516,8 +516,11 @@ private fun SkeletonFavoriteRow() {
 @Composable
 private fun ReviewsTab(state: ActivityState, actions: ActivityActions, handlers: ActivityHandlers, modifier: Modifier) {
     LazyColumn(modifier, contentPadding = PaddingValues(DsSpace.gutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item(key = "head") {
-            Text("작성한 후기 ${state.reviews.size}개", style = DsType.bodyStrong, color = Ds.colors.text)
+        // 불러오지 못했을 때 "0개"로 보이면 후기가 없는 것처럼 오해하므로 개수는 성공했을 때만 보여 준다.
+        if (!state.reviewsFailed) {
+            item(key = "head") {
+                Text("작성한 후기 ${state.reviews.size}개", style = DsType.bodyStrong, color = Ds.colors.text)
+            }
         }
         if (state.reviewsFailed) {
             item(key = "reviews-failed") {
