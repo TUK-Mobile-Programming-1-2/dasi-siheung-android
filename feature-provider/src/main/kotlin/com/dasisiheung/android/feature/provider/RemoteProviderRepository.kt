@@ -256,7 +256,10 @@ class RemoteProviderRepository(
 
 private fun formatWon(value: Int) = NumberFormat.getInstance(Locale.KOREA).format(value)
 
-/** The server supplies remote public photos, never a local file/content URI or URL credentials. */
+/**
+ * The server supplies public photos without URL credentials.
+ * A null [imageUrls] validates an already resolved, absolute URL for the viewer.
+ */
 internal fun providerPhotoUrl(value: String?, imageUrls: ImageUrlResolver? = null): String? {
     val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val source = runCatching { URI(raw) }.getOrNull() ?: return null
