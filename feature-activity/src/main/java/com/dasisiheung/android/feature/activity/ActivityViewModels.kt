@@ -45,13 +45,17 @@ import javax.inject.Inject
 
 // ── 내 활동 탭(ACT-01·03·04) ────────────────────────────────
 
-/** ACT-01 상태 칩. Figma 순서: 전체 · 신청·대기 · 예약 확정 · 이용 완료 · 자동 취소. */
+/**
+ * ACT-01 상태 칩. Figma 순서: 전체 · 신청·대기 · 예약 확정 · 이용 완료 · 자동 취소. 뒤에 '거절'을 붙인다:
+ * 서버가 거절 알림을 주지 않아도 신청자가 거절된 신청과 사유를 찾을 수 있어야 한다(정의서 보류 항목).
+ */
 enum class ApplicationFilter(val label: String, private val status: ApplicationStatus?) {
     All("전체", null),
     Waiting("신청·대기", ApplicationStatus.REVIEWING),
     Confirmed("예약 확정", ApplicationStatus.CONFIRMED),
     Completed("이용 완료", ApplicationStatus.COMPLETED),
     AutoClosed("자동 취소", ApplicationStatus.AUTO_CLOSED),
+    Rejected("거절", ApplicationStatus.REJECTED),
     ;
 
     fun matches(a: Application) = status == null || a.status == status

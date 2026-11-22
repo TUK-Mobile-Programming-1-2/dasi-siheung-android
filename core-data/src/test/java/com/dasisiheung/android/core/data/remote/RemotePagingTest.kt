@@ -253,7 +253,7 @@ class RemotePagingTest {
     }
 
     @Test
-    fun myApplicationsAreLoadedToTheEndAndRejectedOrCanceledStayOut() = runTest {
+    fun myApplicationsAreLoadedToTheEndAndCanceledOnesStayOut() = runTest {
         val requested = mutableListOf<Int>()
         val apps = (1L..110L).map { id ->
             val status = when {
@@ -275,6 +275,29 @@ class RemotePagingTest {
         assertEquals(60, mine.size)
         assertEquals(50, mine.count { it.status == ApplicationStatus.REVIEWING })
         assertEquals(10, mine.count { it.status == ApplicationStatus.CONFIRMED })
+    }
+
+    @Test
+    fun rejectedApplicationsStayInMyListButCanceledOnesDoNot() = runTest {
+        val apps = listOf(
+            ApplicationSummaryDto(id = 1, status = "PENDING", startDate = "2999-01-01", endDate = "2999-01-02"),
+            ApplicationSummaryDto(id = 2, status = "REJECTED", startDate = "2999-02-01", endDate = "2999-02-02"),
+            ApplicationSummaryDto(id = 3, status = "CANCELLED", startDate = "2999-03-01", endDate = "2999-03-02"),
+            ApplicationSummaryDto(id = 4, status = "REJECTED", startDate = "2999-04-01", endDate = "2999-04-02"),
+        )
+        val serve = servedPages(apps, 100, mutableListOf())
+        val api = object : DasiApi by delegate {
+            override suspend fun myApplications(status: String?, page: Int, size: Int) = ApiResult(success = true, data = serve(page))
+        }
+
+        val mine = RemoteApplicationRepository(api, imageUrls).myApplications()
+
+        // 서버가 거절 알림을 만들지 않아도 신청자가 거절을 알 수 있게 거절은 남기고, 신청자가 직접 취소한 것만 뺀다.
+        assertEquals(listOf("1", "2", "4"), mine.map { it.id }.sortedBy { it.toInt() })
+        assertTrue(mine.none { it.status == ApplicationStatus.CANCELED })
+        // 거절은 대기·확정·완료·자동 취소 뒤에 온다.
+        assertEquals(ApplicationStatus.REVIEWING, mine.first().status)
+        assertEquals(listOf(ApplicationStatus.REJECTED, ApplicationStatus.REJECTED), mine.drop(1).map { it.status })
     }
 
     @Test

@@ -312,9 +312,17 @@ private fun cardSpec(a: Application, state: ActivityState, actions: ActivityActi
             "다른 신청이 겹치는 기간에 확정돼 자동 취소됐어요.", "남은 날짜 확인 후 다시 신청",
             "다른 날짜로 다시 신청하기", CardButtonStyle.Outline,
         ) { actions.onReapply(a.spaceId) }
-        // 거절·취소된 신청은 목록에 오지 않지만(정의서 보류 항목), 오면 신청 상세로 보낸다.
+        // 거절: 서버가 거절 알림을 주지 않아도 여기서 알 수 있게 목록에 남긴다.
+        // 거절 사유는 목록 응답에 없고 상세 응답에만 있어서, 카드는 사유가 상세에 있다고 안내한다.
+        ApplicationStatus.REJECTED -> CardSpec(
+            "신청 거절", c.pointTint, c.danger, "${shortDate(a.appliedAt)} 신청",
+            "$period · ${formatWon(a.proposedPrice)} 제안",
+            "제공자가 신청을 승인하지 않았어요. 사유는 상세에서 확인해요",
+            "신청 상세 보기", CardButtonStyle.Outline, detail,
+        )
+        // 취소된 신청은 목록에 오지 않지만, 오면 신청 상세로 보낸다.
         else -> CardSpec(
-            if (a.status == ApplicationStatus.REJECTED) "신청 거절" else "취소됨", c.surface, c.textSub,
+            "취소됨", c.surface, c.textSub,
             "${shortDate(a.appliedAt)} 신청", period, "신청 상세 확인", "신청 상세 보기", CardButtonStyle.Outline, detail,
         )
     }
@@ -325,7 +333,7 @@ private fun cardSpec(a: Application, state: ActivityState, actions: ActivityActi
 private fun ApplicationCard(a: Application, state: ActivityState, actions: ActivityActions, onMyReviews: () -> Unit, modifier: Modifier = Modifier) {
     val c = Ds.colors
     val spec = cardSpec(a, state, actions, onMyReviews)
-    val closed = a.status == ApplicationStatus.AUTO_CLOSED
+    val closed = a.status == ApplicationStatus.AUTO_CLOSED || a.status == ApplicationStatus.REJECTED
     val shape = RoundedCornerShape(DsRadius.card)
     Column(
         modifier.fillMaxWidth().clip(shape).border(1.dp, c.line, shape)

@@ -166,14 +166,15 @@ class RemoteApplicationRepository(
     }
 
     /**
-     * 내가 보낸 신청 목록. 거절·취소는 목록에서 뺀다(의도: 칩에 거절·취소가 없고 ActivityViewModelsTest가 이 규칙을 고정한다).
+     * 내가 보낸 신청 목록. 신청자가 직접 취소한 것은 뺀다.
+     * 거절된 신청은 남긴다: 서버가 승인·거절 알림을 만들지 않아도 신청자가 거절과 사유를 이 목록에서 알 수 있어야 한다.
      * 신청은 100건을 넘을 수 있어 끝까지 받은 뒤 거른다. 그래서 칩별 개수가 일부만 세지 않는다.
      */
     override suspend fun myApplications(): List<Application> {
-        val order = listOf(ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED)
+        val order = listOf(ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED, ApplicationStatus.REJECTED)
         return fetchAllPages({ it.id }) { page -> ApiCall.call { api.myApplications(page = page, size = SERVER_PAGE_MAX) } }
             .map { it.toApplication(imageUrls) }
-            .filter { it.status != ApplicationStatus.REJECTED && it.status != ApplicationStatus.CANCELED }
+            .filter { it.status != ApplicationStatus.CANCELED }
             .sortedWith(compareBy<Application> { order.indexOf(it.status) }.thenByDescending { it.id.toLong() })
     }
 

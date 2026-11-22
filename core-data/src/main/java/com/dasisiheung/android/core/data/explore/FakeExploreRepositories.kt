@@ -270,7 +270,7 @@ val FakeApplications: List<Application> = listOf(
 
 /** 내 신청 내역 정렬: 할 일이 남은 신청(검토 중·확정)을 위로, 끝난 신청을 아래로. */
 private val MY_APPLICATION_ORDER = listOf(
-    ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED,
+    ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED, ApplicationStatus.REJECTED,
 )
 
 class FakeApplicationRepository(
@@ -321,7 +321,7 @@ class FakeApplicationRepository(
     override suspend fun myApplications(): List<Application> {
         delay(FAKE_LATENCY)
         return apps.value.values
-            .filter { it.status != ApplicationStatus.REJECTED && it.status != ApplicationStatus.CANCELED }
+            .filter { it.status != ApplicationStatus.CANCELED }
             .sortedWith(compareBy<Application> { MY_APPLICATION_ORDER.indexOf(it.status) }.thenByDescending { it.appliedAt })
     }
 
