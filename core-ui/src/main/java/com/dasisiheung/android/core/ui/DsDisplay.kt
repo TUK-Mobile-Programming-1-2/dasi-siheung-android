@@ -32,11 +32,11 @@ fun DsIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color = 
     Icon(painterResource(icon), contentDescription = null, modifier = modifier.size(size), tint = tint)
 }
 
-/** v3/Badge. color/surface 바탕 + color/text 글자, 높이 20. */
+/** v3/Badge. 기본은 color/surface 바탕 + color/text 글자, 높이 20. 상태 배지는 [color]·[background] 로 톤을 바꾼다. */
 @Composable
-fun DsBadge(text: String, modifier: Modifier = Modifier, color: Color = Ds.colors.text) {
+fun DsBadge(text: String, modifier: Modifier = Modifier, color: Color = Ds.colors.text, background: Color = Ds.colors.surface) {
     Box(
-        modifier.heightIn(min = 20.dp).clip(CircleShape).background(Ds.colors.surface).padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier.heightIn(min = 20.dp).clip(CircleShape).background(background).padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = DsType.captionStrong, color = color) }
 }

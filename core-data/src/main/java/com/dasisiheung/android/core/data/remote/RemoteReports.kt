@@ -26,7 +26,6 @@ import retrofit2.http.Query
 @Serializable enum class ReportReasonCode { FRAUD, FALSE_INFORMATION, ABUSIVE, SPAM, INAPPROPRIATE, OTHER }
 
 /** The spec's limits for report evidence photos: JPG/PNG/WEBP like [ACTIVITY_PHOTO_TYPES]. Only admins see them. */
-const val REPORT_PHOTO_MAX_BYTES = 10L * 1024 * 1024
 const val REPORT_PHOTO_MAX_COUNT = 5
 
 class ReportRequest(val targetType: ReportTargetType, val targetId: Long, val reason: ReportReasonCode, val detail: String? = null)

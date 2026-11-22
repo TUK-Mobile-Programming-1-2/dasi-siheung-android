@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsType
 
 /** Functional extension using existing tokens; no Figma parity claim for the new inbox/reply screens. */
@@ -53,10 +54,12 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, actions: ProviderRevi
         }
         when {
             state.reviewsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
-            state.reviewsError != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.reviewsError, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                TextButton(onClick = actions.loadReviews) { Text("다시 불러오기") }
-            }
+            // Announced when it appears, as before; the retry button stays its own focus stop.
+            state.reviewsError != null -> DsErrorState(
+                title = state.reviewsError,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                onRetry = actions.loadReviews,
+            )
             state.reviews.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
                     Text(if (filter.spaceId != null) "이 공간에 받은 후기가 없어요" else "아직 받은 후기가 없어요", style = DsType.body, color = c.textSub)

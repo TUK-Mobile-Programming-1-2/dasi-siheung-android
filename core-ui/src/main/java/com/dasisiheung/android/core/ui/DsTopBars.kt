@@ -14,26 +14,35 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** v3/TopBar Type=Back. 높이 56, 직각, 배경 color/bg. 상태바 인셋을 스스로 처리한다. */
+/**
+ * v3/TopBar Type=Back. 높이 56, 직각, 배경 color/bg. 상태바 인셋을 스스로 처리한다.
+ * [onBack] 이 null 이면(뒤로 화살표가 없는 탭 루트) 제목이 왼쪽 여백에서 시작한다.
+ * [headingTitle] 을 켜면 제목이 TalkBack 화면 제목(heading)으로 읽힌다. 제목을 heading 으로 두던 화면을 옮길 때 켠다.
+ */
 @Composable
 fun DsTopBar(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    headingTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Box(modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(start = if (onBack == null) DsSpace.gutter else 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            DsIconButton(R.drawable.ic_back, contentDescription = "뒤로", onClick = onBack)
-            Text(title, style = DsType.heading, color = Ds.colors.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onBack != null) DsIconButton(R.drawable.ic_back, contentDescription = "뒤로", onClick = onBack)
+            Text(
+                title, style = DsType.heading, color = Ds.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).then(if (headingTitle) Modifier.semantics { heading() } else Modifier),
+            )
             actions()
         }
     }

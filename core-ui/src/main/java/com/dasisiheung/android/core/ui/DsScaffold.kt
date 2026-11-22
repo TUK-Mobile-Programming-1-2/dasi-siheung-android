@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /*
@@ -130,26 +127,7 @@ fun DsStatusBody(
     message: String,
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
-) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
-                .padding(horizontal = 8.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            DsHeroIcon(icon, tint = tint, background = background)
-            Spacer(Modifier.height(16.dp))
-            Text(title, style = DsType.title, color = Ds.colors.text, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(message, style = DsType.body, color = Ds.colors.textSub, textAlign = TextAlign.Center)
-            if (action != null) {
-                Spacer(Modifier.height(16.dp))
-                action()
-            }
-        }
-    }
-}
+) = DsStatusContent(icon, tint, background, title, message, modifier, action)
 
 /** 제출 중일 때만 쓰는 스피너(로딩 정책: 사용자가 누른 동작의 결과를 기다릴 때). */
 @Composable

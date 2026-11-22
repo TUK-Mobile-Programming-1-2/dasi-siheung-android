@@ -56,6 +56,7 @@ import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsSheetOption
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsTabHeader
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsType
@@ -194,16 +195,15 @@ internal fun ExploreListContent(
                         }
                     }
                     LoadState.Failed -> item(key = "failed") {
-                        DsStatusBody(
-                            UiR.drawable.ic_wifi_off, c.danger, c.surface,
-                            "공간을 불러오지 못했어요", "네트워크 상태를 확인한 뒤 다시 시도해 주세요.\n고른 조건은 그대로 남아 있어요.",
-                            Modifier.padding(horizontal = DsSpace.gutter).height(440.dp), // LazyColumn 안이라 높이를 정해 준다
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp))
+                        DsErrorState(
+                            title = "공간을 불러오지 못했어요",
+                            message = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.\n고른 조건은 그대로 남아 있어요.",
+                            modifier = Modifier.padding(horizontal = DsSpace.gutter),
+                            onRetry = onReload,
+                            secondaryAction = {
                                 DsButton("필터 조정", actions.onFilter, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Ghost)
-                            }
-                        }
+                            },
+                        )
                     }
                     is LoadState.Loaded -> {
                         if (state.items.isEmpty()) {

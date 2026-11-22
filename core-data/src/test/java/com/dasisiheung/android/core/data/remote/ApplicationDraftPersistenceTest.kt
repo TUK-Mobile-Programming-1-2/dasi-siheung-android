@@ -12,6 +12,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApplicationDraftPersistenceTest {
+    private val imageUrls = ImageUrlResolver("")
+
     private fun session(id: Long) = StoredSession(id, "user", "user@example.com", "USER")
     private fun api(): DasiApi = Proxy.newProxyInstance(DasiApi::class.java.classLoader, arrayOf(DasiApi::class.java)) { _, _, _ -> error("unexpected API call") } as DasiApi
 
@@ -40,12 +42,12 @@ class ApplicationDraftPersistenceTest {
         val values = mutableMapOf<String, String>()
         val tokens = TokenStore().apply { save(session(1)) }
         val auth = AuthRepository(tokens)
-        val first = RemoteApplicationRepository(api(), auth, PreferencesApplicationDraftStore(preferences(values)))
+        val first = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)))
         first.startDraft("11")
         first.updateDraft { it.copy(start = LocalDate.now().plusDays(10), end = LocalDate.now().plusDays(11), people = 3, noticeChecked = true, activityType = ActivityType.entries.first(), purpose = "purpose", visitors = "visitors", plan = "QA-DRAFT-2026", price = "1234", equipment = "equipment") }
         val expected = first.draft.value
         first.saveDraft()
-        val second = RemoteApplicationRepository(api(), auth, PreferencesApplicationDraftStore(preferences(values)))
+        val second = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)))
         second.startDraft("11")
         assertEquals(expected, second.draft.value)
         second.startDraft("12")
@@ -65,12 +67,12 @@ class ApplicationDraftPersistenceTest {
         val values = mutableMapOf<String, String>()
         val tokens = TokenStore().apply { save(session(1)) }
         val auth = AuthRepository(tokens)
-        RemoteApplicationRepository(api(), auth, PreferencesApplicationDraftStore(preferences(values))).apply {
+        RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values))).apply {
             startDraft("11"); updateDraft { it.copy(plan = "saved before process death") }; saveDraft()
         }
         // Cold start: the form opens before the stored session is restored.
         tokens.clear()
-        val repo = RemoteApplicationRepository(api(), auth, PreferencesApplicationDraftStore(preferences(values)))
+        val repo = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)))
         repo.startDraft("11")
         tokens.save(session(1))
         repo.updateDraft { it.copy(people = 4) }
@@ -82,7 +84,7 @@ class ApplicationDraftPersistenceTest {
 
     @Test fun `account cleanup keeps an unowned draft for the member who appears`() = runTest {
         val tokens = TokenStore()
-        val repo = RemoteApplicationRepository(api(), AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(mutableMapOf())))
+        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(mutableMapOf())))
         repo.startDraft("11"); repo.updateDraft { it.copy(plan = "typed before restore") }
         tokens.save(session(1))
         repo.clearAccountState() // AccountStateCleaner reacts to the scope change
@@ -100,7 +102,7 @@ class ApplicationDraftPersistenceTest {
         var clock = 1_000L
         val store = PreferencesApplicationDraftStore(preferences(values)) { clock }
         val tokens = TokenStore().apply { save(session(1)) }
-        RemoteApplicationRepository(api(), AuthRepository(tokens), store).apply {
+        RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), store).apply {
             startDraft("11"); updateDraft { it.copy(plan = "private text") }; saveDraft()
         }
         clock += PreferencesApplicationDraftStore.DRAFT_TTL_MILLIS - 1
@@ -114,7 +116,7 @@ class ApplicationDraftPersistenceTest {
         val values = mutableMapOf<String, String>()
         val tokens = TokenStore().apply { save(session(1)) }
         val auth = AuthRepository(tokens)
-        val repo = RemoteApplicationRepository(api(), auth, PreferencesApplicationDraftStore(preferences(values)))
+        val repo = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)))
         repo.startDraft("11"); repo.updateDraft { it.copy(plan = "a") }; repo.saveDraft()
         repo.startDraft("12"); repo.updateDraft { it.copy(plan = "b") }; repo.saveDraft()
         tokens.save(session(2)); repo.startDraft("11"); repo.updateDraft { it.copy(plan = "other") }; repo.saveDraft()
@@ -128,7 +130,7 @@ class ApplicationDraftPersistenceTest {
         var clock = 1_000L
         val store = PreferencesApplicationDraftStore(preferences(values)) { clock }
         val tokens = TokenStore().apply { save(session(1)) }
-        val repo = RemoteApplicationRepository(api(), AuthRepository(tokens), store)
+        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), store)
         repo.startDraft("11"); repo.updateDraft { it.copy(plan = "old own") }; repo.saveDraft()
         clock += PreferencesApplicationDraftStore.DRAFT_TTL_MILLIS + 1
         repo.startDraft("12"); repo.updateDraft { it.copy(plan = "fresh own") }; repo.saveDraft()
@@ -142,7 +144,7 @@ class ApplicationDraftPersistenceTest {
         val past = LocalDate.now().minusDays(3)
         val values = mutableMapOf("draft_1_11" to "{\"start\":\"$past\",\"end\":\"${past.plusDays(1)}\",\"plan\":\"kept\"}")
         val tokens = TokenStore().apply { save(session(1)) }
-        val repo = RemoteApplicationRepository(api(), AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(values)))
+        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(values)))
         repo.startDraft("11")
         assertEquals("kept", repo.draft.value!!.plan)
         assertNull(repo.draft.value!!.start)
@@ -152,7 +154,7 @@ class ApplicationDraftPersistenceTest {
     @Test fun `unreadable stored draft is discarded so saving works again`() = runTest {
         val values = mutableMapOf("draft_1_11" to "{\"activityType\":\"RENAMED_ENUM\",\"plan\":\"old\"}")
         val tokens = TokenStore().apply { save(session(1)) }
-        val repo = RemoteApplicationRepository(api(), AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(values)))
+        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(values)))
         repo.startDraft("11")
         assertEquals("", repo.draft.value!!.plan)
         assertFalse(values.containsKey("draft_1_11"))
@@ -163,7 +165,7 @@ class ApplicationDraftPersistenceTest {
 
     @Test fun `failed write or logged out session does not claim success`() = runTest {
         val tokens = TokenStore().apply { save(session(1)) }
-        val repo = RemoteApplicationRepository(api(), AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(mutableMapOf(), fail = true)))
+        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(mutableMapOf(), fail = true)))
         repo.startDraft("11"); repo.updateDraft { it.copy(plan = "draft") }
         assertTrue(runCatching { repo.saveDraft() }.isFailure)
         tokens.clear()

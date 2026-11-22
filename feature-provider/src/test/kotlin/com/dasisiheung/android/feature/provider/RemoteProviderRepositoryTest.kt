@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.dasisiheung.android.core.data.remote.ImageUrlResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -103,7 +104,7 @@ class RemoteProviderRepositoryTest {
         script("POST /api/v1/auth/login", 200, tokens("a1", "r1"))
         runBlocking { session.login("x@example.com", "p") }
         seen.clear()
-        repo = RemoteProviderRepository(session.snapshot.value, session, remote)
+        repo = RemoteProviderRepository(session.snapshot.value, session, remote, ImageUrlResolver(server.url("/").toString()))
     }
     @After fun tearDown() {
         holds.values.forEach { it.countDown() }

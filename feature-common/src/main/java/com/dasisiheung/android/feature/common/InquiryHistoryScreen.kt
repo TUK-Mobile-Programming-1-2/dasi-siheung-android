@@ -122,7 +122,7 @@ internal fun InquiryHistoryScreen(
         scroll = viewModel.isDetail,
     ) {
         Spacer(Modifier.height(16.dp))
-        LoadContent(state, onRetry = viewModel::retry) { page ->
+        LoadContent(state, "문의 내역을 불러오지 못했어요", onRetry = viewModel::retry) { page ->
             when (page) {
                 is InquiryHistoryPage.History -> InquiryHistoryList(page.entries, onOpen)
                 is InquiryHistoryPage.Detail -> InquiryDetail(page.entry)

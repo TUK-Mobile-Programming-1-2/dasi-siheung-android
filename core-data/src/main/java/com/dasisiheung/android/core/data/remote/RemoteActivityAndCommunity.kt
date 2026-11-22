@@ -15,6 +15,7 @@ import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
 import com.dasisiheung.android.core.data.community.PostPage
 import com.dasisiheung.android.core.data.explore.Application
+import com.dasisiheung.android.core.data.tryOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,7 @@ import java.time.LocalDate
 class RemoteReviewRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
+    private val imageUrls: ImageUrlResolver,
 ) : ReviewRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val reviews = MutableStateFlow<List<MyReview>>(emptyList())
@@ -115,7 +117,7 @@ class RemoteReviewRepository(
 
     /** 이용 전·후 활동 사진(서버: GET /applications/{id}/activity-photos)의 주소. */
     override suspend fun recordedPhotos(applicationId: String): List<String> =
-        ApiCall.call { api.activityPhotos(applicationId.toLong()) }.mapNotNull { ImageUrls.resolve(it.url) }
+        ApiCall.call { api.activityPhotos(applicationId.toLong()) }.mapNotNull { imageUrls.resolve(it.url) }
 }
 
 private fun ReviewDto.toMyReview(app: Application? = null): MyReview = MyReview(
@@ -143,6 +145,7 @@ internal object CommunityCategoryMap {
 class RemoteCommunityRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
+    private val imageUrls: ImageUrlResolver,
     private val resolver: ContentResolver? = null,
     /** 있으면 차단한 사용자의 글·댓글을 걸러 낸다(서버는 걸러 주지 않는다). */
     private val blocks: ServerBlockList? = null,
@@ -173,7 +176,7 @@ class RemoteCommunityRepository(
         } catch (e: ApiException) {
             if (e.httpStatus == 404) return null else throw e
         }
-        val post = detail.toPost()
+        val post = detail.toPost(imageUrls)
         val first = comments(post, page = 0)
         return PostDetail(post, first.items, hasMoreComments = first.hasMore)
     }
@@ -192,7 +195,7 @@ class RemoteCommunityRepository(
     override suspend fun addComment(postId: String, text: String): Comment {
         val dto = ApiCall.call { api.writeComment(postId.toLong(), CommentRequest(text.trim())) }
         _revision.update { it + 1 }
-        val post = runCatching { ApiCall.call { api.post(postId.toLong()) } }.getOrNull()
+        val post = tryOrNull { ApiCall.call { api.post(postId.toLong()) } }
         return dto.toComment(post?.author?.id, myId)
     }
 
@@ -214,10 +217,10 @@ class RemoteCommunityRepository(
         val dto = draft.editingId?.let { id -> ApiCall.call { api.editPost(id.toLong(), body) } }
             ?: ApiCall.call { api.writePost(body) }
         _revision.update { it + 1 }
-        if (files.isEmpty()) return dto.toPost()
+        if (files.isEmpty()) return dto.toPost(imageUrls)
         val parts = files.mapIndexed { i, f -> MultipartBody.Part.createFormData("files", "photo-$i", f) }
         val uploaded = ApiCall.call { api.addPostPhotos(dto.id, parts) }
-        return dto.copy(photos = dto.photos + uploaded).toPost()
+        return dto.copy(photos = dto.photos + uploaded).toPost(imageUrls)
     }
 
     override suspend fun delete(postId: String) {
@@ -244,7 +247,7 @@ private fun PostSummaryDto.toPost(myId: Long?): Post = Post(
     authorId = author?.id,
 )
 
-private fun PostDetailDto.toPost(): Post = Post(
+private fun PostDetailDto.toPost(imageUrls: ImageUrlResolver): Post = Post(
     id = id.toString(),
     category = CommunityCategoryMap.fromServer(category),
     region = null,
@@ -255,7 +258,7 @@ private fun PostDetailDto.toPost(): Post = Post(
     postedAgo = createdAt.agoLabel(),
     commentCount = commentCount,
     photoCount = photos.size,
-    photoUrls = photos.mapNotNull { ImageUrls.resolve(it.url) },
+    photoUrls = photos.mapNotNull { imageUrls.resolve(it.url) },
     mine = mine,
     authorId = author?.id,
 )

@@ -52,7 +52,7 @@ import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
-import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsSubScreen
@@ -92,6 +92,7 @@ internal data class WriteReviewHandlers(
     val onImportRecorded: () -> Unit,
     val onSubmit: () -> Unit,
     val onBackToEditing: () -> Unit,
+    val onRetryApplication: (() -> Unit)? = null,
 )
 
 @Composable
@@ -111,6 +112,7 @@ fun WriteReviewScreen(actions: WriteReviewActions, viewModel: WriteReviewViewMod
             onImportRecorded = { viewModel.importRecordedPhotos() },
             onSubmit = viewModel::submit,
             onBackToEditing = { viewModel.backToEditing() },
+            onRetryApplication = viewModel::retryApplication,
         ),
     )
 }
@@ -165,9 +167,10 @@ internal fun WriteReviewContent(s: WriteReviewState, actions: WriteReviewActions
             },
         ) {
             if (s.application == LoadState.Failed) {
-                DsStatusBody(
-                    UiR.drawable.ic_wifi_off, Ds.colors.danger, Ds.colors.surface,
-                    "이용 정보를 불러오지 못했어요", "연결 상태를 확인하고 다시 들어와 주세요.", Modifier.weight(1f),
+                DsErrorState(
+                    title = "이용 정보를 불러오지 못했어요",
+                    message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                    onRetry = h.onRetryApplication,
                 )
             } else {
                 Spacer(Modifier.height(8.dp))

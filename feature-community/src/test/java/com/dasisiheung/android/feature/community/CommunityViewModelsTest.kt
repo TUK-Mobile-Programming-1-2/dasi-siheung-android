@@ -8,15 +8,18 @@ import com.dasisiheung.android.core.data.community.CommunityRepository
 import com.dasisiheung.android.core.data.community.FakeCommunityRepository
 import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
+import com.dasisiheung.android.core.data.community.PostDraft
 import com.dasisiheung.android.core.data.remote.ApiException
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,6 +120,23 @@ class CommunityViewModelsTest {
         assertTrue(cleared)
         assertEquals(3, d.post.commentCount)
         assertTrue(d.comments.last().mine)
+    }
+
+    @Test fun `게시글 제출이 취소되면 작성 내용이 남고 완료 이벤트가 없다`() = runTest(dispatcher) {
+        val repo = object : CommunityRepository by FakeCommunityRepository() {
+            override suspend fun submit(draft: PostDraft): Post = withTimeout(50) { awaitCancellation() }
+        }
+        val vm = WriteViewModel(SavedStateHandle(), repo)
+        vm.update { it.copy(title = "진열 매대 양도해요", body = "직접 가져가실 분을 찾아요.") }
+        val draft = vm.draft.value
+        var posted: String? = null
+
+        vm.submit { posted = it }
+        advanceUntilIdle()
+
+        assertEquals(SubmitPhase.Editing, vm.phase.value)
+        assertEquals(draft, vm.draft.value)
+        assertNull(posted)
     }
 
     @Test fun `앞쪽 댓글이 지워져 페이지가 당겨져도 다음 페이지에서 빠지는 댓글이 없다`() = runTest(dispatcher) {

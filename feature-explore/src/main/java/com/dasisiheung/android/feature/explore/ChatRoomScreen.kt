@@ -60,7 +60,7 @@ import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsSpace
-import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
@@ -121,6 +121,7 @@ fun ChatRoomScreen(actions: ChatRoomActions, viewModel: ChatRoomViewModel = hilt
         onBlock = { done -> viewModel.block(done) },
         error = error,
         onErrorShown = viewModel::consumeError,
+        onRetry = viewModel::retry,
     )
 }
 
@@ -140,6 +141,7 @@ internal fun ChatRoomContent(
     initialToast: String? = null,
     error: String? = null,
     onErrorShown: () -> Unit = {},
+    onRetry: (() -> Unit)? = null,
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
@@ -175,9 +177,11 @@ internal fun ChatRoomContent(
                     )
                 }
                 LoadState.Skeleton -> DsChatSkeleton(Modifier.weight(1f))
-                LoadState.Failed -> DsStatusBody(
-                    UiR.drawable.ic_wifi_off, c.danger, c.surface,
-                    "대화를 불러오지 못했어요", "연결 상태를 확인하고 다시 들어와 주세요.", Modifier.weight(1f),
+                LoadState.Failed -> DsErrorState(
+                    title = "대화를 불러오지 못했어요",
+                    message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                    modifier = Modifier.weight(1f),
+                    onRetry = onRetry,
                 )
                 LoadState.Pending -> Spacer(Modifier.weight(1f))
             }

@@ -34,6 +34,8 @@ private fun <T> servedPages(items: List<T>, size: Int, requested: MutableList<In
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RemotePagingTest {
+    private val imageUrls = ImageUrlResolver("")
+
     private val delegate = backendRetrofit("https://example.invalid/", OkHttpClient()).create<DasiApi>()
 
     // ───── fetchAllPages 자체 ─────
@@ -152,7 +154,7 @@ class RemotePagingTest {
             override suspend fun myFavorites(page: Int, size: Int) = ApiResult(success = true, data = serve(page))
         }
         val tokens = TokenStore().apply { save(StoredSession(7, "회원", "member@example.invalid", "USER")) }
-        val repo = RemoteSpaceRepository(api, AuthRepository(tokens))
+        val repo = RemoteSpaceRepository(api, AuthRepository(tokens), imageUrls)
 
         val favs = withTimeout(5_000) { repo.favorites.first { it.size == 150 } }
         assertEquals(listOf(0, 1), requested)
@@ -166,7 +168,7 @@ class RemotePagingTest {
         val api = object : DasiApi by delegate {
             override suspend fun space(id: Long): ApiResult<SpaceDetailDto> { called = true; error("must not be called") }
         }
-        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()))
+        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()), imageUrls)
         // 잘못된 공유 링크(dasi://space/abc)는 오류가 아니라 '없는 공간'이다.
         assertEquals(null, repo.space("abc"))
         assertFalse(called)
@@ -177,7 +179,7 @@ class RemotePagingTest {
             override suspend fun space(id: Long): ApiResult<SpaceDetailDto> =
                 throw retrofit2.HttpException(retrofit2.Response.error<Any>(status, body.toResponseBody(type.toMediaType())))
         }
-        return RemoteSpaceRepository(api, AuthRepository(TokenStore()))
+        return RemoteSpaceRepository(api, AuthRepository(TokenStore()), imageUrls)
     }
 
     @Test
@@ -207,7 +209,7 @@ class RemotePagingTest {
                 return ApiResult(success = true, data = serve(page))
             }
         }
-        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()))
+        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()), imageUrls)
 
         // 상세 화면처럼 요약과 목록을 동시에 부르면 하나의 받기를 함께 쓴다(150건을 두 번 받지 않는다).
         val summaryCall = async { repo.reviewSummary("10") }
@@ -242,7 +244,7 @@ class RemotePagingTest {
                 startDate: String?, endDate: String?,
             ) = ApiResult(success = true, data = serve(page))
         }
-        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()))
+        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()), imageUrls)
 
         val themes = repo.themes(ActivityType.POPUP)
         assertEquals(listOf(0, 1), requested)
@@ -265,7 +267,7 @@ class RemotePagingTest {
         val api = object : DasiApi by delegate {
             override suspend fun myApplications(status: String?, page: Int, size: Int) = ApiResult(success = true, data = serve(page))
         }
-        val repo = RemoteApplicationRepository(api)
+        val repo = RemoteApplicationRepository(api, imageUrls)
 
         val mine = repo.myApplications()
         assertEquals(listOf(0, 1), requested)
@@ -298,7 +300,7 @@ class RemotePagingTest {
         }
         // 로그인 상태에서만 내 후기를 받는다(로그아웃이면 아무것도 받지 않는다).
         val tokens = TokenStore().apply { save(StoredSession(7, "회원", "member@example.invalid", "USER")) }
-        val repo: ReviewRepository = RemoteReviewRepository(api, AuthRepository(tokens))
+        val repo: ReviewRepository = RemoteReviewRepository(api, AuthRepository(tokens), imageUrls)
         val remote = repo as RemoteReviewRepository
 
         // 실패는 조용히 삼키지 않고 실패 상태로 남는다.
@@ -323,7 +325,7 @@ class RemotePagingTest {
         }
         val tokens = TokenStore().apply { save(StoredSession(1, "계정A", "a@example.invalid", "USER")) }
         val auth = AuthRepository(tokens)
-        val repo = RemoteSpaceRepository(api, auth)
+        val repo = RemoteSpaceRepository(api, auth, imageUrls)
         // 계정 A의 찜이 채워질 때까지 기다린다.
         val deadline = System.currentTimeMillis() + 5_000
         while (repo.favorites.value.isEmpty() && System.currentTimeMillis() < deadline) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(10) }

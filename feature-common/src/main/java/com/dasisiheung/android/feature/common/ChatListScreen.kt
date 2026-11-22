@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.common
 
 import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.data.LoadState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -131,11 +132,11 @@ internal fun ChatListContent(
                 Modifier.padding(horizontal = DsSpace.gutter, vertical = 8.dp).dsLoadingSemantics(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) { repeat(5) { DsSkeletonListRow() } }
-            LoadState.Failed -> EmptyChats(
+            LoadState.Failed -> DsErrorState(
                 title = "대화 목록을 불러오지 못했어요",
                 message = "연결 상태를 확인하고 다시 시도해 주세요.",
-                action = "다시 시도",
-                onAction = onReload,
+                modifier = Modifier.fillMaxSize().padding(horizontal = DsSpace.gutter),
+                onRetry = onReload,
             )
             is LoadState.Loaded -> {
                 val list = s.data.filteredBy(filter).matching(query)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,8 +57,8 @@ import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsNotFoundScreen
-import com.dasisiheung.android.core.ui.DsStatusScreen
-import com.dasisiheung.android.core.ui.DsStatusTone
+import com.dasisiheung.android.core.ui.DsErrorState
+import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -95,12 +96,17 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
         LoadState.Failed -> if (notFound) DsNotFoundScreen(
             topTitle = "공간 상세", onBack = actions.onBack,
             title = "공간을 찾을 수 없어요", message = "삭제되었거나 비공개된 공간이에요.",
-        ) else DsStatusScreen(
-            topTitle = "공간 상세", icon = UiR.drawable.ic_close, tone = DsStatusTone.Negative,
-            title = "공간을 불러오지 못했어요", message = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.",
-            primaryLabel = "다시 시도", onPrimary = viewModel::retry, onBack = actions.onBack,
-            secondaryLabel = "이전 화면으로", onSecondary = actions.onBack,
-        )
+        ) else DsSubScreen(title = "공간 상세", onBack = actions.onBack, scroll = false) {
+            DsErrorState(
+                title = "공간을 불러오지 못했어요",
+                message = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.",
+                modifier = Modifier.weight(1f),
+                onRetry = viewModel::retry,
+                secondaryAction = {
+                    DsButton("이전 화면으로", actions.onBack, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Ghost)
+                },
+            )
+        }
         is LoadState.Loaded -> SpaceDetailContent(
             space = s.data,
             favorite = s.data.id in favorites,
