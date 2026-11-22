@@ -55,7 +55,7 @@ fun ProviderRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val attachments = rememberProviderAttachments()
-    val pickers = rememberAttachmentPickers(viewModel)
+    val pickers = rememberAttachmentPickers(viewModel::selectAttachments, viewModel::attachmentPickerUnavailable)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.recheckAttachments(onlyIfNeeded = true) }
     val c = Ds.colors
     fun choices(items: List<ProviderChoice>?) = ProviderChoicePresentation(state.choiceState(items), viewModel::loadOptions)
@@ -128,7 +128,32 @@ fun ProviderRoute(
                         editOfferMessage = viewModel::editOfferMessage,
                     ),
                 ) { viewModel.openChat(it, onOpenChat) }
-                is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilityChoices, useChoices, proofChoices)
+                is ProviderScreen.Register -> RegisterScreen(
+                    state, s.step, c,
+                    ProviderRegisterActions(
+                        back = { viewModel.back() },
+                        nextStep = viewModel::nextStep,
+                        saveDraftAndExit = viewModel::saveDraftAndExit,
+                        goToStep = viewModel::goToStep,
+                        editDraft = viewModel::editDraft,
+                        geocodeAddress = { viewModel.geocodeAddress() },
+                        toggleManualCoordinates = viewModel::toggleManualCoordinates,
+                        selectBuildingUse = viewModel::selectBuildingUse,
+                        loadOptions = viewModel::loadOptions,
+                        selectActivity = viewModel::selectActivity,
+                        selectTheme = viewModel::selectTheme,
+                        setFacilitySelected = viewModel::setFacilitySelected,
+                        clearFacilities = viewModel::clearFacilities,
+                        askDeleteFile = viewModel::askDeleteFile,
+                        movePhoto = viewModel::movePhoto,
+                        removeAttachment = viewModel::removeAttachment,
+                        cancelAttachmentSelection = viewModel::cancelAttachmentSelection,
+                        recheckAttachments = { viewModel.recheckAttachments() },
+                        retryAfterUnknownOutcome = viewModel::retryAfterUnknownOutcome,
+                        discardAfterUnknownOutcome = viewModel::discardAfterUnknownOutcome,
+                    ),
+                    pickers, attachments, facilityChoices, useChoices, proofChoices,
+                )
                 ProviderScreen.Reviews -> ProviderReviewsScreen(
                     state,
                     ProviderReviewsActions(
@@ -161,7 +186,7 @@ fun ProviderRoute(
             confirmButton = { TextButton(viewModel::confirmSpaceAction, enabled = !state.submitting) { Text("요청 보내기") } },
             dismissButton = { TextButton(viewModel::cancelSpaceAction) { Text("취소") } })
     }
-    state.fileDeletion?.let { deletion -> FileDeletionDialog(deletion, viewModel) }
+    state.fileDeletion?.let { deletion -> FileDeletionDialog(deletion, viewModel::cancelDeleteFile, viewModel::confirmDeleteFile) }
 }
 
 /** Figma dashed 1.5dp outline (v3 dashed card / upload button). */

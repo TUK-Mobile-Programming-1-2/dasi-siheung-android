@@ -56,17 +56,20 @@ internal fun rememberProviderAttachments(): AndroidProviderAttachments {
 
 /** Register at the route, not inside a wizard step: result delivery survives rotation/navigation. */
 @Composable
-internal fun rememberAttachmentPickers(vm: ProviderViewModel): AttachmentPickerActions {
+internal fun rememberAttachmentPickers(
+    onSelect: (AttachmentKind, List<String>) -> Unit,
+    onUnavailable: () -> Unit,
+): AttachmentPickerActions {
     val proof = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        vm.selectAttachments(AttachmentKind.Proof, listOfNotNull(uri?.toString()))
+        onSelect(AttachmentKind.Proof, listOfNotNull(uri?.toString()))
     }
     // SAF's multi-image document chooser cannot cap a count; the ViewModel enforces MAX_PHOTOS.
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        vm.selectAttachments(AttachmentKind.Photo, uris.map { it.toString() })
+        onSelect(AttachmentKind.Photo, uris.map { it.toString() })
     }
     fun launch(block: () -> Unit) {
-        try { block() } catch (_: ActivityNotFoundException) { vm.attachmentPickerUnavailable() }
-        catch (_: IllegalStateException) { vm.attachmentPickerUnavailable() }
+        try { block() } catch (_: ActivityNotFoundException) { onUnavailable() }
+        catch (_: IllegalStateException) { onUnavailable() }
     }
     return AttachmentPickerActions(
         proof = { launch { proof.launch(AttachmentKind.Proof.mimeTypes.toTypedArray()) } },
@@ -79,21 +82,23 @@ internal fun rememberAttachmentPickers(vm: ProviderViewModel): AttachmentPickerA
 internal fun LocalAttachmentSection(
     state: ProviderUiState,
     colors: DsColors,
-    vm: ProviderViewModel,
     pickers: AttachmentPickerActions,
     reader: AndroidProviderAttachments,
+    onRemove: (LocalAttachment) -> Unit,
+    onCancel: () -> Unit,
+    onRecheck: () -> Unit,
 ) {
     val disabled = state.submitting || state.attachmentBusy
     val photos = state.draft.photos
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         state.draft.proof?.let { proof ->
-            AttachmentRow(proof, colors, !state.submitting, vm::removeAttachment) {
+            AttachmentRow(proof, colors, !state.submitting, onRemove) {
                 Box(Modifier.size(40.dp).clip(PillShape).background(colors.surface), Alignment.Center) { Icon(R.drawable.provider_ic_file, 20) }
             }
         }
         photos.forEach { photo ->
             key(photo.uri) {
-                AttachmentRow(photo, colors, !state.submitting, vm::removeAttachment) {
+                AttachmentRow(photo, colors, !state.submitting, onRemove) {
                     PhotoThumb(photo, colors, reader, state.previewTokens[photo.uri] ?: 0)
                 }
             }
@@ -108,7 +113,7 @@ internal fun LocalAttachmentSection(
                 Text("파일을 확인하고 있어요", style = DsType.caption, color = colors.textSub,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            TextButton(vm::cancelAttachmentSelection, Modifier.heightIn(min = 48.dp)) {
+            TextButton(onCancel, Modifier.heightIn(min = 48.dp)) {
                 Text("파일 확인 취소", color = colors.text)
             }
         }
@@ -116,7 +121,7 @@ internal fun LocalAttachmentSection(
             Text(it, style = DsType.caption, color = colors.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         if (state.draft.proof != null || photos.isNotEmpty()) {
-            TextButton(vm::recheckAttachments, Modifier.heightIn(min = 48.dp), enabled = !disabled) {
+            TextButton(onRecheck, Modifier.heightIn(min = 48.dp), enabled = !disabled) {
                 Text("선택한 파일 다시 확인", color = colors.pointText)
             }
         }
