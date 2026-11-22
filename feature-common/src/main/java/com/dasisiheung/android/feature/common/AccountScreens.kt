@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsStatusScreen
+import com.dasisiheung.android.core.ui.DsStatusTone
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -111,10 +114,10 @@ internal fun AccountInfoContent(
 
     when (event) {
         AccountUiEvent.PasswordChanged -> {
-            StatusScreen(
+            DsStatusScreen(
                 topTitle = "비밀번호 변경",
                 icon = UiR.drawable.ic_check,
-                tone = StatusTone.Positive,
+                tone = DsStatusTone.Positive,
                 title = "비밀번호를 바꿨어요",
                 message = "다음 로그인부터 새 비밀번호를 써 주세요.",
                 primaryLabel = "계정 정보로",
@@ -124,10 +127,10 @@ internal fun AccountInfoContent(
             return
         }
         AccountUiEvent.Withdrawn -> {
-            StatusScreen(
+            DsStatusScreen(
                 topTitle = "회원 탈퇴",
                 icon = UiR.drawable.ic_check,
-                tone = StatusTone.Positive,
+                tone = DsStatusTone.Positive,
                 title = "탈퇴 신청을 받았어요",
                 message = "탈퇴 신청이 접수됐어요.",
                 primaryLabel = "시작 화면으로",
@@ -139,7 +142,7 @@ internal fun AccountInfoContent(
         else -> Unit
     }
 
-    SubScreen(title = "계정 정보", onBack = onBack) {
+    DsSubScreen(title = "계정 정보", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
         DsInfoBox {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,7 +292,7 @@ internal fun ProfileContent(
     onRemovePhoto: () -> Unit,
     toast: DsToastState = rememberDsToastState(),
 ) {
-    SubScreen(
+    DsSubScreen(
         title = "프로필 관리",
         onBack = onBack,
         toast = toast,
@@ -344,9 +347,9 @@ internal fun PhoneChangeContent(
     onSubmit: () -> Unit,
     initialToast: String? = null,
 ) {
-    val toast = rememberToastState(initialToast)
+    val toast = rememberDsToastState(initialToast)
 
-    SubScreen(
+    DsSubScreen(
         title = "휴대폰 번호 변경",
         onBack = onBack,
         toast = toast,
@@ -404,12 +407,12 @@ internal fun DndContent(
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
 ) {
-    val toast = rememberToastState()
+    val toast = rememberDsToastState()
     androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it); onNoticeShown() } }
     // "start"(시작 시간) 또는 "end"(종료 시간) 선택 시트를 연다.
     var picking by rememberSaveable { mutableStateOf(initialPicking) }
 
-    SubScreen(title = "방해금지 시간", onBack = onBack, toast = toast) {
+    DsSubScreen(title = "방해금지 시간", onBack = onBack, toast = toast) {
         Spacer(Modifier.height(8.dp))
         DsListRow(
             "방해금지 사용",

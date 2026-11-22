@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.common.Faq
 import com.dasisiheung.android.core.data.common.PendingSupportRepository
 import com.dasisiheung.android.core.data.common.SupportRepository

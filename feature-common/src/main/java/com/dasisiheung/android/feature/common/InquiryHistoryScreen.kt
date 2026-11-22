@@ -1,5 +1,8 @@
 package com.dasisiheung.android.feature.common
 
+import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.loadInto
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -113,7 +116,7 @@ internal fun InquiryHistoryScreen(
     viewModel: InquiryHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    SubScreen(
+    DsSubScreen(
         title = if (viewModel.isDetail) "문의 상세" else "내 문의 내역",
         onBack = onBack,
         scroll = viewModel.isDetail,
