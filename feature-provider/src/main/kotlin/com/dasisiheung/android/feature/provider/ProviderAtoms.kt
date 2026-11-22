@@ -94,12 +94,12 @@ internal fun TopBar(title: String, c: DsColors, onBack: (() -> Unit)?, trailing:
     }
 
 @Composable
-internal fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel, content: @Composable () -> Unit) = when {
+internal fun StateBox(state: ProviderUiState, c: DsColors, onLoad: () -> Unit, onRetryRequests: () -> Unit, content: @Composable () -> Unit) = when {
     state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
     state.error != null -> Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Text(state.error, style = Subhead, color = c.text)
         Spacer(Modifier.height(12.dp))
-        Btn("다시 시도", c.point, c.onPoint, Modifier.width(160.dp)) { vm.load() }
+        Btn("다시 시도", c.point, c.onPoint, Modifier.width(160.dp)) { onLoad() }
     }
     else -> Column(Modifier.fillMaxSize()) {
         // A failed refresh after a decision leaves statuses/counts possibly outdated; retrying only reads the list again.
@@ -108,7 +108,7 @@ internal fun StateBox(state: ProviderUiState, c: DsColors, vm: ProviderViewModel
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("신청 목록이 최신이 아닐 수 있어요", Modifier.weight(1f), style = DsType.captionMedium, color = c.text)
-            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryRequests() }
+            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { onRetryRequests() }
         }
         Box(Modifier.weight(1f)) { content() }
     }

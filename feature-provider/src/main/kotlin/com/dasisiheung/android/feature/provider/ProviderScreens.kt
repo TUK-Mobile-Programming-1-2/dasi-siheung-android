@@ -74,8 +74,26 @@ fun ProviderRoute(
         // The bar owns the navigation-bar inset while shown; content above it must not pad for it again.
         Box(Modifier.weight(1f).then(if (bar != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
             when (val s = state.screen) {
-                ProviderScreen.Home -> HomeScreen(state, c, viewModel, onOpenNotifications)
-                is ProviderScreen.SpaceInfo -> ProviderSpaceDetailScreen(state, c, viewModel)
+                ProviderScreen.Home -> HomeScreen(
+                    state, c,
+                    ProviderHomeActions(
+                        load = viewModel::load,
+                        retryRequests = viewModel::retryRequests,
+                        loadMySpaceRequestDetails = viewModel::loadMySpaceRequestDetails,
+                        selectMySpaceFilter = viewModel::selectMySpaceFilter,
+                        openReviews = { viewModel.openReviews(it) },
+                        showPendingRequests = viewModel::showPendingRequests,
+                        openSpaceDetail = viewModel::openSpaceDetail,
+                        openPendingRequest = viewModel::openPendingRequest,
+                        editSpace = viewModel::editSpace,
+                        askSpaceAction = viewModel::askSpaceAction,
+                        register = { viewModel.open(ProviderScreen.Register()) },
+                    ),
+                    onOpenNotifications,
+                )
+                is ProviderScreen.SpaceInfo -> ProviderSpaceDetailScreen(
+                    state, c, { viewModel.back() }, viewModel::retrySpaceDetail, { viewModel.openReviews(it) },
+                )
                 is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
                 is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
                 is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilityChoices, useChoices, proofChoices)

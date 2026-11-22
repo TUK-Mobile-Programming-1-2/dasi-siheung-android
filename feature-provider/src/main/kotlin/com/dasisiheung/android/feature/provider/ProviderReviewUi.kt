@@ -75,7 +75,7 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
             }
         }
     }
-    StateBox(state, c, vm) {
+    StateBox(state, c, vm::load, vm::retryRequests) {
         if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
         else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
             items(list, key = { it.id }) { r ->
