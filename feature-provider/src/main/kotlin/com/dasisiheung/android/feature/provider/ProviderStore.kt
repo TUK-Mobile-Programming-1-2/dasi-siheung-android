@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.provider
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * What the parts of [ProviderViewModel] share: one state, one scope, one repository and the session gate. Each part
@@ -24,6 +25,13 @@ internal class ProviderStore(
      * navigation; not saved, since a link is a one-shot host event that a recreated host delivers again.
      */
     var deferredLink: String? = null
+
+    /** Validation errors belong to the step that raised them, so any in-place screen change clears them. */
+    fun replaceTop(screen: ProviderScreen) =
+        state.update { it.copy(stack = it.stack.dropLast(1) + screen, draftError = null) }
+
+    /** A host-owned destination (Chat/My) has no host screen wired; the current screen and drafts stay as they are. */
+    fun hostUnavailable(tab: ProviderTab) = state.update { it.copy(toast = "${tab.label} 화면은 아직 연결되지 않았어요") }
 }
 
 /** The calls a part makes into work that crosses parts. Only the ViewModel knows their order, so it answers them. */
@@ -47,4 +55,7 @@ internal abstract class ProviderPart(protected val store: ProviderStore, protect
     protected var deferredLink: String?
         get() = store.deferredLink
         set(value) { store.deferredLink = value }
+
+    protected fun replaceTop(screen: ProviderScreen) = store.replaceTop(screen)
+    protected fun hostUnavailable(tab: ProviderTab) = store.hostUnavailable(tab)
 }
