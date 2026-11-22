@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.explore
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
 import com.dasisiheung.android.core.data.explore.FakeSpaces
+import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceFilter
 import com.dasisiheung.android.core.data.explore.SpacePage
 import com.dasisiheung.android.core.data.explore.SpaceRepository
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,18 +60,36 @@ class ExploreListReloadTest {
     }
 
     @Test
-    fun `reload 하면 곧바로 Pending 이 되고 응답 뒤 Loaded 가 된다`() = runTest(dispatcher) {
+    fun `reload 하면 관측 상태가 Pending 이전 목록, Pending 새 목록, Loaded 새 목록 순서다`() = runTest(dispatcher) {
+        val oldItems = FakeSpaces.take(1)
+        val newItems = FakeSpaces.drop(1).take(1)
+        var calls = 0
         val repository = object : SpaceRepository by FakeSpaceRepository() {
             override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int) =
-                SpacePage(FakeSpaces.take(1), total = 1, hasMore = false)
+                SpacePage(if (calls++ == 0) oldItems else newItems, total = 1, hasMore = false)
         }
         val viewModel = ExploreListViewModel(repository, SearchConditions())
         runCurrent()
         assertEquals(LoadState.Loaded(Unit), viewModel.state.value.first)
+        assertEquals(oldItems, viewModel.state.value.items)
+
+        val seen = mutableListOf<Pair<LoadState<Unit>, List<Space>>>()
+        backgroundScope.launch(dispatcher) {
+            viewModel.state.collect { seen += it.first to it.items }
+        }
+        runCurrent()
+        seen.clear()
 
         viewModel.reload()
-        assertEquals(LoadState.Pending, viewModel.state.value.first)
         runCurrent()
-        assertEquals(LoadState.Loaded(Unit), viewModel.state.value.first)
+
+        assertEquals(
+            listOf(
+                LoadState.Pending to oldItems,
+                LoadState.Pending to newItems,
+                LoadState.Loaded(Unit) to newItems,
+            ),
+            seen,
+        )
     }
 }
