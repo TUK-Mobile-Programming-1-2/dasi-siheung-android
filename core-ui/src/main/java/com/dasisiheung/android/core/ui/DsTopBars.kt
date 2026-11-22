@@ -21,13 +21,15 @@ import androidx.compose.ui.unit.dp
 
 /**
  * v3/TopBar Type=Back. 높이 56, 직각, 배경 color/bg. 상태바 인셋을 스스로 처리한다.
- * [onBack] 이 null 이면(뒤로 화살표가 없는 탭 루트) 제목이 왼쪽 여백에서 시작한다. 제목은 화면 제목(heading)으로 읽힌다.
+ * [onBack] 이 null 이면(뒤로 화살표가 없는 탭 루트) 제목이 왼쪽 여백에서 시작한다.
+ * [headingTitle] 을 켜면 제목이 TalkBack 화면 제목(heading)으로 읽힌다. 제목을 heading 으로 두던 화면을 옮길 때 켠다.
  */
 @Composable
 fun DsTopBar(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    headingTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Box(modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding()) {
@@ -39,7 +41,7 @@ fun DsTopBar(
             if (onBack != null) DsIconButton(R.drawable.ic_back, contentDescription = "뒤로", onClick = onBack)
             Text(
                 title, style = DsType.heading, color = Ds.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
+                modifier = Modifier.weight(1f).then(if (headingTitle) Modifier.semantics { heading() } else Modifier),
             )
             actions()
         }
