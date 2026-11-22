@@ -3,19 +3,24 @@ package com.dasisiheung.android.feature.activity
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.activity.FakeReviewRepository
+import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.ReviewDraft
+import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.activity.reviewDaysLeft
+import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,12 +130,30 @@ class ActivityViewModelsTest {
         assertNull(vm.state.value.deleteTarget)
     }
 
-    private fun writeVm(reviews: FakeReviewRepository, applicationId: String = "a6", reviewId: String? = null) =
+    private fun writeVm(reviews: ReviewRepository, applicationId: String = "a6", reviewId: String? = null) =
         WriteReviewViewModel(
             SavedStateHandle(mapOf(ActivityRoutes.ARG_APPLICATION_ID to applicationId, ActivityRoutes.ARG_REVIEW_ID to reviewId)),
             FakeApplicationRepository(),
             reviews,
         )
+
+    @Test fun `후기 제출이 취소되면 작성 중 상태와 입력이 남는다`() = runTest(dispatcher) {
+        val reviews = object : ReviewRepository by FakeReviewRepository() {
+            override suspend fun submit(application: Application, draft: ReviewDraft): MyReview =
+                withTimeout(50) { awaitCancellation() }
+        }
+        val vm = writeVm(reviews)
+        advanceUntilIdle()
+        vm.setRating(5)
+        vm.setText("조명이 좋고 공간이 넓어서 편했어요.")
+        advanceUntilIdle()
+        val before = vm.state.value
+
+        vm.submit()
+        advanceUntilIdle()
+
+        assertEquals(before, vm.state.value)
+    }
 
     @Test fun `후기 등록이 실패하면 입력한 내용이 남고 다시 등록할 수 있다`() = runTest(dispatcher) {
         val reviews = FakeReviewRepository().apply { failNextSubmit = true }

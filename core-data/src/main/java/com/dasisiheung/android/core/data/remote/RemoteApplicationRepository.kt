@@ -11,6 +11,7 @@ import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.CancelResult
 import com.dasisiheung.android.core.data.explore.PriceAgreement
+import com.dasisiheung.android.core.data.tryOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,7 +81,7 @@ class RemoteApplicationRepository(
      * 저장과 같은 잠금 안에서 지운다. 로그아웃 직전에 시작한 저장이 지운 뒤에 다시 써 넣지 않게 한다.
      */
     override suspend fun forgetStoredDrafts(memberId: Long) {
-        draftMutex.withLock { runCatching { draftStore?.removeAll(memberId) } }
+        draftMutex.withLock { tryOrNull { draftStore?.removeAll(memberId) } }
     }
 
     /**
@@ -88,7 +89,7 @@ class RemoteApplicationRepository(
      * 다른 사람이 로그인한 뒤에도, 다시 읽히지 않아 무기한 남는 일을 막는다.
      */
     override suspend fun sweepStoredDrafts(signedInMember: Long) {
-        draftMutex.withLock { runCatching { draftStore?.removeOthersAndExpired(signedInMember) } }
+        draftMutex.withLock { tryOrNull { draftStore?.removeOthersAndExpired(signedInMember) } }
     }
 
     /**

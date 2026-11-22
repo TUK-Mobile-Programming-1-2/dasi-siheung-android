@@ -19,6 +19,7 @@ import com.dasisiheung.android.core.data.explore.SpaceFilter
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.SpaceSort
 import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -135,7 +136,7 @@ class ActivityViewModel @Inject constructor(
     fun refreshApplications() {
         if (applications.value !is LoadState.Loaded) return
         viewModelScope.launch {
-            runCatching { applicationRepository.myApplications() }.onSuccess { applications.value = LoadState.Loaded(it) }
+            tryOrNull { applicationRepository.myApplications() }?.let { applications.value = LoadState.Loaded(it) }
         }
     }
 
@@ -163,7 +164,7 @@ class ActivityViewModel @Inject constructor(
         val list = ordered.mapNotNull { spaceCache[it] }
         favorites.value = LoadState.Loaded(list)
         edit.update { it.copy(selected = it.selected intersect ids) }
-        similar.value = runCatching { similarTo(list) }.getOrNull()
+        similar.value = tryOrNull { similarTo(list) }
     }
 
     /** 찜한 공개 공간들의 생활권 + 가장 많이 겹치는 활동 분류로 아직 찜하지 않은 빈 상가 수를 센다. */
@@ -216,7 +217,7 @@ class ActivityViewModel @Inject constructor(
     fun confirmDelete(onDone: () -> Unit) = viewModelScope.launch {
         val target = deleteTarget.value ?: return@launch
         deleteTarget.value = null
-        runCatching { reviews.delete(target.id) }.onSuccess { onDone() }
+        if (tryOrNull { reviews.delete(target.id) } != null) onDone()
     }
 }
 
@@ -260,8 +261,8 @@ class WriteReviewViewModel @Inject constructor(
     init {
         viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
         viewModelScope.launch {
-            runCatching { reviews.recordedPhotos(applicationId) }
-                .onSuccess { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
+            tryOrNull { reviews.recordedPhotos(applicationId) }
+                ?.let { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
         }
     }
 
@@ -277,17 +278,23 @@ class WriteReviewViewModel @Inject constructor(
 
     /** '전후 사진 기록에서 불러오기': 기록한 사진을 남은 칸만큼 붙인다. */
     fun importRecordedPhotos() = viewModelScope.launch {
-        runCatching { reviews.recordedPhotos(applicationId) }.onSuccess(::addPhotos)
+        tryOrNull { reviews.recordedPhotos(applicationId) }?.let(::addPhotos)
     }
 
     /** '후기 등록' · '다시 등록하기'. 실패해도 작성한 내용은 그대로 남는다. */
     fun submit() {
         val app = application.value.dataOrNull ?: return
         val draft = form.value.draft
-        if (!draft.canSubmit || form.value.phase == ReviewPhase.Submitting) return
+        val previous = form.value.phase
+        if (!draft.canSubmit || previous == ReviewPhase.Submitting) return
         form.update { it.copy(phase = ReviewPhase.Submitting) }
         viewModelScope.launch {
-            val ok = runCatching { reviews.submit(app, draft) }.isSuccess
+            val ok = try {
+                tryOrNull { reviews.submit(app, draft) } != null
+            } catch (e: CancellationException) {
+                form.update { if (it.phase == ReviewPhase.Submitting) it.copy(phase = previous) else it }
+                throw e
+            }
             form.update { it.copy(phase = if (ok) ReviewPhase.Done else ReviewPhase.Failed) }
         }
     }

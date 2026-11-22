@@ -5,6 +5,7 @@ import com.dasisiheung.android.core.data.explore.ChatMessage
 import com.dasisiheung.android.core.data.explore.ChatRoom
 import com.dasisiheung.android.core.data.explore.ChatRoomRepository
 import com.dasisiheung.android.core.data.explore.PriceAgreement
+import com.dasisiheung.android.core.data.tryOrNull
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 
@@ -52,9 +53,9 @@ class RemoteChatRoomRepository(
             PriceAgreement(it.pendingOfferAmount!!, last?.message?.takeIf { m -> m.isNotBlank() } ?: "제공자가 가격을 제안했어요.", last?.message.orEmpty())
         }
         // 읽음 처리 직후 하단 탭 배지를 서버 값으로 맞춘다.
-        messages.lastOrNull()?.let { last -> runCatching { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } } }
+        messages.lastOrNull()?.let { last -> tryOrNull { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } } }
         badge.refresh()
-        val negotiable = runCatching { ApiCall.call { api.space(conv.spaceId) }.priceNegotiable }.getOrDefault(true)
+        val negotiable = tryOrNull { ApiCall.call { api.space(conv.spaceId) }.priceNegotiable } ?: true
         return ChatRoom(
             id = id,
             title = conv.counterpart?.name?.takeIf { it.isNotBlank() } ?: conv.spaceTitle,
@@ -74,8 +75,7 @@ class RemoteChatRoomRepository(
     }
 
     private suspend fun refreshed(conv: ConversationDto, ref: String): ConversationDto =
-        runCatching { ApiCall.call { api.conversation(conv.id) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-            .getOrNull()?.also { conversations[ref] = it } ?: conv
+        tryOrNull { ApiCall.call { api.conversation(conv.id) } }?.also { conversations[ref] = it } ?: conv
 
     /** 이 공간에 내가 보낸 신청 중 아직 살아 있는 것(검토 중 우선, 그다음 확정). */
     private suspend fun findApplication(spaceId: Long): ApplicationDto? {
@@ -105,7 +105,7 @@ class RemoteChatRoomRepository(
         val conv = resolve(roomId)
         val list = ApiCall.call { api.messages(conv.id, after = afterMessageId?.toLongOrNull()) }
         list.lastOrNull()?.let { last ->
-            runCatching { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } }
+            tryOrNull { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } }
             badge.refresh()
         }
         return list.map { it.toChatMessage() }

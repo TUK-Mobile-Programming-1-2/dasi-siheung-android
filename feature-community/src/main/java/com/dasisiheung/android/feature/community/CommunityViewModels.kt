@@ -296,8 +296,11 @@ class PostDetailViewModel @Inject constructor(
         if (_deleting.value) return
         _deleting.value = true
         viewModelScope.launch {
-            runCatching { repo.delete(id) }.onSuccess { onDeleted() }
-            _deleting.value = false
+            try {
+                if (tryOrNull { repo.delete(id) } != null) onDeleted()
+            } finally {
+                _deleting.value = false
+            }
         }
     }
 }
@@ -353,12 +356,22 @@ class WriteViewModel @Inject constructor(
         get() = if (isEdit) _draft.value != original else !_draft.value.isEmpty
 
     fun submit(onDone: (postId: String) -> Unit) {
-        if (!_draft.value.isComplete || _phase.value == SubmitPhase.Submitting) return
+        val previous = _phase.value
+        if (!_draft.value.isComplete || previous == SubmitPhase.Submitting) return
         _phase.value = SubmitPhase.Submitting
         viewModelScope.launch {
-            runCatching { repo.submit(_draft.value) }
-                .onSuccess { _phase.value = SubmitPhase.Editing; onDone(it.id) }
-                .onFailure { _phase.value = SubmitPhase.Failed }
+            val post = try {
+                tryOrNull { repo.submit(_draft.value) }
+            } catch (e: CancellationException) {
+                _phase.compareAndSet(SubmitPhase.Submitting, previous)
+                throw e
+            }
+            if (post == null) {
+                _phase.value = SubmitPhase.Failed
+            } else {
+                _phase.value = SubmitPhase.Editing
+                onDone(post.id)
+            }
         }
     }
 

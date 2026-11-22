@@ -15,6 +15,7 @@ import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
 import com.dasisiheung.android.core.data.community.PostPage
 import com.dasisiheung.android.core.data.explore.Application
+import com.dasisiheung.android.core.data.tryOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -194,7 +195,7 @@ class RemoteCommunityRepository(
     override suspend fun addComment(postId: String, text: String): Comment {
         val dto = ApiCall.call { api.writeComment(postId.toLong(), CommentRequest(text.trim())) }
         _revision.update { it + 1 }
-        val post = runCatching { ApiCall.call { api.post(postId.toLong()) } }.getOrNull()
+        val post = tryOrNull { ApiCall.call { api.post(postId.toLong()) } }
         return dto.toComment(post?.author?.id, myId)
     }
 

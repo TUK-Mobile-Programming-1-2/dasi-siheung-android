@@ -9,6 +9,7 @@ import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.CancelResult
 import com.dasisiheung.android.core.data.loadInto
 import com.dasisiheung.android.core.data.remote.ApiException
+import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,16 +79,22 @@ class ApplicationStatusViewModel @Inject constructor(
     fun cancelApplication(onDone: () -> Unit) = viewModelScope.launch {
         _dialog.value = null
         _busy.value = true
-        runCatching { applications.cancelApplication(id) }.onSuccess { onDone() }
-        _busy.value = false
+        try {
+            if (tryOrNull { applications.cancelApplication(id) } != null) onDone()
+        } finally {
+            _busy.value = false
+        }
     }
 
     /** '예약 취소하기' → 확인창 → 3일 전이면 취소, 지났으면 '제공자와 협의가 필요해요'. */
     fun cancelReservation(onDone: () -> Unit) = viewModelScope.launch {
         _dialog.value = null
         _busy.value = true
-        val result = runCatching { applications.cancelReservation(id) }.getOrNull()
-        _busy.value = false
+        val result = try {
+            tryOrNull { applications.cancelReservation(id) }
+        } finally {
+            _busy.value = false
+        }
         when (result) {
             CancelResult.CANCELED -> onDone()
             CancelResult.NEEDS_NEGOTIATION -> _dialog.value = StatusDialog.NeedsNegotiation
