@@ -8,13 +8,15 @@ import com.dasisiheung.android.core.data.remote.RemoteConversations
 import com.dasisiheung.android.core.data.toAccountRole
 import java.time.LocalDate
 import java.time.ZoneId
+import com.dasisiheung.android.core.data.remote.ServerBlockList
+import com.dasisiheung.android.core.data.remote.UnreadBadge
 
 class RemoteChatRepository(
     private val calls: AuthorizedCalls,
     private val conversations: RemoteConversations,
-    private val badge: com.dasisiheung.android.core.data.remote.UnreadBadge? = null,
+    private val badge: UnreadBadge? = null,
     private val today: () -> LocalDate = { LocalDate.now(SEOUL) },
-    private val blocks: com.dasisiheung.android.core.data.remote.ServerBlockList? = null,
+    private val blocks: ServerBlockList? = null,
 ) : ChatRepository {
     override suspend fun conversations(): List<Conversation> {
         val origin = calls.identity()

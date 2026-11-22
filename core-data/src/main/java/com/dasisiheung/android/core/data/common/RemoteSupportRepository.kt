@@ -16,6 +16,13 @@ import com.dasisiheung.android.core.data.remote.contentUriBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.RequestBody
+import com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_BYTES
+import com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_LIMIT
+import com.dasisiheung.android.core.data.remote.InquiryRequest
+import com.dasisiheung.android.core.data.remote.InquiryResponse
+import com.dasisiheung.android.core.data.remote.RemoteInquiries
+import com.dasisiheung.android.core.data.remote.ServerBlockList
+import com.dasisiheung.android.core.data.remote.UploadRejectedException
 
 private val BUILT_IN_FAQS = listOf(
     Faq("신청은 언제 확정되나요?", "제공자가 신청을 승인하면 확정돼요. 같은 기간에 겹치는 다른 신청은 자동으로 마감 처리돼요."),
@@ -31,15 +38,15 @@ class RemoteSupportRepository(
     private val reports: RemoteReports,
     private val community: RemoteCommunity,
     private val faqApi: RemoteFaqs? = null,
-    private val blocks: com.dasisiheung.android.core.data.remote.ServerBlockList? = null,
-    private val inquiries: com.dasisiheung.android.core.data.remote.RemoteInquiries? = null,
+    private val blocks: ServerBlockList? = null,
+    private val inquiries: RemoteInquiries? = null,
     private val inquiryPhotoBody: (String) -> RequestBody = { throw PendingBackendException() },
 ) : SupportRepository by PendingSupportRepository() {
     constructor(calls: AuthorizedCalls, reports: RemoteReports, community: RemoteCommunity, faqApi: RemoteFaqs?,
-        blocks: com.dasisiheung.android.core.data.remote.ServerBlockList?,
-        inquiries: com.dasisiheung.android.core.data.remote.RemoteInquiries, resolver: ContentResolver) :
+        blocks: ServerBlockList?,
+        inquiries: RemoteInquiries, resolver: ContentResolver) :
         this(calls, reports, community, faqApi, blocks, inquiries, { uri ->
-            contentUriBody(resolver, uri, ACTIVITY_PHOTO_TYPES, com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_BYTES)
+            contentUriBody(resolver, uri, ACTIVITY_PHOTO_TYPES, INQUIRY_PHOTO_BYTES)
         })
 
     override suspend fun createInquiry(type: String, content: String, photoUris: List<String>): InquiryReceipt {
@@ -51,14 +58,14 @@ class RemoteSupportRepository(
         validateInquiryPhotos(photoUris)
         // Resolve MIME/known size before creating anything. Streaming enforces the same byte cap during upload.
         withContext(Dispatchers.IO) { photoUris.forEach { inquiryPhotoBody(it) } }
-        val result = calls.mutateOnce(origin) { auth -> api.create(auth, com.dasisiheung.android.core.data.remote.InquiryRequest(category, content.trim())) }.dataOrThrow()
+        val result = calls.mutateOnce(origin) { auth -> api.create(auth, InquiryRequest(category, content.trim())) }.dataOrThrow()
         val id = result.id?.takeIf { it > 0 } ?: throw RemoteCallException(ApiResult.Failure(ApiResult.Kind.PROTOCOL, 201))
         return InquiryReceipt(id, origin.scope, owner)
     }
 
     private fun validateInquiryPhotos(uris: List<String>) {
-        if (uris.size > com.dasisiheung.android.core.data.remote.INQUIRY_PHOTO_LIMIT || uris.distinct().size != uris.size) {
-            throw com.dasisiheung.android.core.data.remote.UploadRejectedException("invalid inquiry photo count")
+        if (uris.size > INQUIRY_PHOTO_LIMIT || uris.distinct().size != uris.size) {
+            throw UploadRejectedException("invalid inquiry photo count")
         }
     }
 
@@ -80,13 +87,13 @@ class RemoteSupportRepository(
         }
     }
 
-    override suspend fun myInquiries(): List<com.dasisiheung.android.core.data.remote.InquiryResponse> {
+    override suspend fun myInquiries(): List<InquiryResponse> {
         val api = inquiries ?: throw PendingBackendException()
         val origin = calls.identity()
         return completeList { page -> calls.read(origin) { auth -> api.mine(auth, page.page, page.size) } }
     }
 
-    override suspend fun inquiry(id: Long): com.dasisiheung.android.core.data.remote.InquiryResponse? {
+    override suspend fun inquiry(id: Long): InquiryResponse? {
         val api = inquiries ?: throw PendingBackendException()
         if (id <= 0) return null
         val result = calls.read(calls.identity()) { auth -> api.detail(auth, id) }
