@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsType
 import androidx.compose.ui.unit.em
 import java.text.NumberFormat
@@ -96,11 +97,8 @@ internal fun TopBar(title: String, c: DsColors, onBack: (() -> Unit)?, trailing:
 @Composable
 internal fun StateBox(state: ProviderUiState, c: DsColors, onLoad: () -> Unit, onRetryRequests: () -> Unit, content: @Composable () -> Unit) = when {
     state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
-    state.error != null -> Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Text(state.error, style = Subhead, color = c.text)
-        Spacer(Modifier.height(12.dp))
-        Btn("다시 시도", c.point, c.onPoint, Modifier.width(160.dp)) { onLoad() }
-    }
+    // The message says why (a failed read or a refused account); retrying reads both lists again.
+    state.error != null -> DsErrorState(state.error, Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onLoad)
     else -> Column(Modifier.fillMaxSize()) {
         // A failed refresh after a decision leaves statuses/counts possibly outdated; retrying only reads the list again.
         if (state.requestsStale) Row(

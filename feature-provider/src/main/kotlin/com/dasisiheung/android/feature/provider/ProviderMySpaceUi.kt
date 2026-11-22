@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dasisiheung.android.core.ui.DsColors
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsType
 import java.text.NumberFormat
@@ -97,10 +98,7 @@ internal fun ProviderSpaceDetailScreen(
     }
     when {
         state.spaceInfoLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
-        state.spaceInfoError != null -> Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text(state.spaceInfoError, style = DsType.body, color = c.text)
-            TextButton(onRetry) { Text("다시 시도", color = c.pointText) }
-        }
+        state.spaceInfoError != null -> DsErrorState(state.spaceInfoError, Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onRetry)
         state.spaceInfo != null -> {
             val detail = state.spaceInfo
             val d = detail.draft
