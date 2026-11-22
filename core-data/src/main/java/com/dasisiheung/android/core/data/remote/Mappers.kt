@@ -90,16 +90,6 @@ fun String?.agoLabel(now: LocalDateTime = LocalDateTime.now(seoul)): String {
     }
 }
 
-/** 대화 목록 시각: 오늘이면 시:분, 어제는 '어제', 그 밖에는 월.일. */
-fun String?.chatTimeLabel(today: LocalDate = LocalDate.now(seoul)): String {
-    val t = toDateTime() ?: return ""
-    return when (val days = java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), today)) {
-        0L -> "%02d:%02d".format(t.hour, t.minute)
-        1L -> "어제"
-        else -> if (days < 0) "%02d:%02d".format(t.hour, t.minute) else "%02d.%02d".format(t.monthValue, t.dayOfMonth)
-    }
-}
-
 fun String?.dotDate(): String = toDateTime()?.let { "%d.%02d.%02d".format(it.year, it.monthValue, it.dayOfMonth) } ?: ""
 
 // ───── 공간 ─────
