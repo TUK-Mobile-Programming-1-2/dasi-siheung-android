@@ -36,7 +36,13 @@ class ApplicationStatusViewModel @Inject constructor(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    init { viewModelScope.loadInto(_app) { checkNotNull(applications.application(id)) } }
+    init { load() }
+
+    private fun load() = viewModelScope.loadInto(_app) { checkNotNull(applications.application(id)) }
+
+    fun retry() {
+        if (_app.value == LoadState.Failed) load()
+    }
 
     fun showDialog(d: StatusDialog?) { _dialog.value = d }
 

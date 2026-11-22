@@ -22,6 +22,7 @@ import com.dasisiheung.android.core.data.loadInto
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -105,6 +106,7 @@ class ActivityViewModel @Inject constructor(
     private val deleteTarget = MutableStateFlow<MyReview?>(null)
     /** 찜한 공간 상세를 한 번 받으면 다시 받지 않는다. */
     private val spaceCache = mutableMapOf<String, Space>()
+    private var favoritesObserver: Job? = null
 
     val state: StateFlow<ActivityState> = combine(
         combine(tab, filter, applications, ::Triple),
@@ -122,12 +124,18 @@ class ActivityViewModel @Inject constructor(
                 tabSelector.consume()
             }
         }
-        viewModelScope.loadInto(applications) { applicationRepository.myApplications() }
-        viewModelScope.launch { spaces.favorites.collectLatest(::resolveFavorites) }
+        loadApplications()
+        observeFavorites()
     }
 
     fun selectTab(t: ActivityTab) { tab.value = t }
     fun selectFilter(f: ApplicationFilter) { filter.value = f }
+
+    private fun loadApplications() = viewModelScope.loadInto(applications) { applicationRepository.myApplications() }
+
+    fun retryApplications() {
+        if (applications.value == LoadState.Failed) loadApplications()
+    }
 
     /**
      * 화면에 다시 들어올 때(신청 취소·후기 등록 뒤) 목록을 새로 받는다.
@@ -141,6 +149,17 @@ class ActivityViewModel @Inject constructor(
     }
 
     // ── 찜한 공간 ──
+
+    private fun observeFavorites() {
+        favoritesObserver?.cancel()
+        favoritesObserver = viewModelScope.launch { spaces.favorites.collectLatest(::resolveFavorites) }
+    }
+
+    fun retryFavorites() {
+        if (favorites.value != LoadState.Failed) return
+        favorites.value = LoadState.Pending
+        observeFavorites()
+    }
 
     private suspend fun resolveFavorites(ids: Set<String>) = coroutineScope {
         val ordered = ids.reversed() // Set 마지막이 가장 최근에 찜한 공간이다.
@@ -261,11 +280,17 @@ class WriteReviewViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, form.value)
 
     init {
-        viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
+        loadApplication()
         viewModelScope.launch {
             tryOrNull { reviews.recordedPhotos(applicationId) }
                 ?.let { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
         }
+    }
+
+    private fun loadApplication() = viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
+
+    fun retryApplication() {
+        if (application.value == LoadState.Failed) loadApplication()
     }
 
     private fun updateDraft(transform: (ReviewDraft) -> ReviewDraft) = form.update { it.copy(draft = transform(it.draft)) }

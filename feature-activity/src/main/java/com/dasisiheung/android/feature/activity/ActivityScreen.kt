@@ -59,6 +59,7 @@ import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsToastState
 import com.dasisiheung.android.core.ui.DsTopBarHome
@@ -101,6 +102,8 @@ internal data class ActivityHandlers(
     val onRequestDelete: (MyReview?) -> Unit,
     val onConfirmDelete: () -> Unit,
     val onRetryReviews: () -> Unit,
+    val onRetryApplications: (() -> Unit)? = null,
+    val onRetryFavorites: (() -> Unit)? = null,
 )
 
 @Composable
@@ -126,6 +129,8 @@ fun ActivityScreen(actions: ActivityActions, viewModel: ActivityViewModel = hilt
             onRequestDelete = viewModel::requestDelete,
             onConfirmDelete = { viewModel.confirmDelete { toast.show("후기를 삭제했어요") } },
             onRetryReviews = viewModel::retryReviews,
+            onRetryApplications = viewModel::retryApplications,
+            onRetryFavorites = viewModel::retryFavorites,
         ),
     )
 }
@@ -171,12 +176,12 @@ private fun ApplicationsTab(state: ActivityState, actions: ActivityActions, hand
             modifier.padding(DsSpace.gutter).dsLoadingSemantics(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { repeat(2) { SkeletonApplicationCard() } }
-        LoadState.Failed -> Column(modifier) {
-            DsStatusBody(
-                UiR.drawable.ic_wifi_off, Ds.colors.danger, Ds.colors.surface,
-                "신청 내역을 불러오지 못했어요", "연결 상태를 확인하고 다시 들어와 주세요.", Modifier.weight(1f),
-            )
-        }
+        LoadState.Failed -> DsErrorState(
+            title = "신청 내역을 불러오지 못했어요",
+            message = "연결 상태를 확인하고 다시 시도해 주세요.",
+            modifier = modifier.padding(horizontal = DsSpace.gutter),
+            onRetry = handlers.onRetryApplications,
+        )
         is LoadState.Loaded -> if (apps.data.isEmpty()) {
             Column(modifier) {
                 DsStatusBody(
@@ -381,12 +386,12 @@ private fun FavoritesTab(state: ActivityState, actions: ActivityActions, handler
             modifier.padding(DsSpace.gutter).dsLoadingSemantics(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { repeat(3) { SkeletonFavoriteRow() } }
-        LoadState.Failed -> Column(modifier) {
-            DsStatusBody(
-                UiR.drawable.ic_wifi_off, Ds.colors.danger, Ds.colors.surface,
-                "찜한 공간을 불러오지 못했어요", "연결 상태를 확인하고 다시 들어와 주세요.", Modifier.weight(1f),
-            )
-        }
+        LoadState.Failed -> DsErrorState(
+            title = "찜한 공간을 불러오지 못했어요",
+            message = "연결 상태를 확인하고 다시 시도해 주세요.",
+            modifier = modifier.padding(horizontal = DsSpace.gutter),
+            onRetry = handlers.onRetryFavorites,
+        )
         is LoadState.Loaded -> if (favs.data.isEmpty()) {
             // ACT-03 찜한 공간 없음
             Column(modifier) {
@@ -516,11 +521,11 @@ private fun ReviewsTab(state: ActivityState, actions: ActivityActions, handlers:
         }
         if (state.reviewsFailed) {
             item(key = "reviews-failed") {
-                SurfaceBox {
-                    Text("후기를 불러오지 못했어요", style = DsType.bodyStrong, color = Ds.colors.text)
-                    Text("네트워크를 확인하고 다시 불러와 주세요.", style = DsType.caption, color = Ds.colors.textSub)
-                    DsButton("다시 불러오기", handlers.onRetryReviews, style = DsButtonStyle.Secondary)
-                }
+                DsErrorState(
+                    title = "후기를 불러오지 못했어요",
+                    message = "네트워크를 확인하고 다시 시도해 주세요.",
+                    onRetry = handlers.onRetryReviews,
+                )
             }
         }
         items(state.reviews, key = { it.id }) { r ->

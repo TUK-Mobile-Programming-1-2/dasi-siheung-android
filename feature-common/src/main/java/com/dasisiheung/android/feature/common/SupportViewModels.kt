@@ -29,17 +29,23 @@ import javax.inject.Inject
 class NoticesViewModel @Inject constructor(private val support: SupportRepository) : ViewModel() {
     private val _state = MutableStateFlow<LoadState<List<Notice>>>(LoadState.Pending)
     val state: StateFlow<LoadState<List<Notice>>> = _state.asStateFlow()
-    init { viewModelScope.loadInto(_state) { support.notices() } }
+    init { load() }
+    private fun load() = viewModelScope.loadInto(_state) { support.notices() }
+    fun retry() {
+        if (_state.value == LoadState.Failed) load()
+    }
 }
 
 /** Opens one notice; the list is not reloaded for it. null means "gone". */
 @HiltViewModel
 class NoticeDetailViewModel @Inject constructor(private val support: SupportRepository, savedStateHandle: SavedStateHandle) : ViewModel() {
+    private val id = savedStateHandle.get<String>(CommonRoutes.ARG_ID).orEmpty()
     private val _state = MutableStateFlow<LoadState<Notice?>>(LoadState.Pending)
     val state: StateFlow<LoadState<Notice?>> = _state.asStateFlow()
-    init {
-        val id = savedStateHandle.get<String>(CommonRoutes.ARG_ID).orEmpty()
-        viewModelScope.loadInto(_state) { support.notice(id) }
+    init { load() }
+    private fun load() = viewModelScope.loadInto(_state) { support.notice(id) }
+    fun retry() {
+        if (_state.value == LoadState.Failed) load()
     }
 }
 
@@ -78,6 +84,9 @@ class BlockedUsersViewModel @Inject constructor(private val support: SupportRepo
     val state: StateFlow<LoadState<List<BlockedUser>>> = _state.asStateFlow()
     init { reload() }
     private fun reload() = viewModelScope.loadInto(_state) { support.blockedUsers() }
+    fun retry() {
+        if (_state.value == LoadState.Failed) reload()
+    }
     fun unblock(id: String) = viewModelScope.launch {
         attempt { support.unblock(id) }
         reload()

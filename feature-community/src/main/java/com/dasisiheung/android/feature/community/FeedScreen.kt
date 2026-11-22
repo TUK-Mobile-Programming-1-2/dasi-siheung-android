@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -60,6 +59,7 @@ import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsSearchBar
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsType
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
@@ -154,10 +154,12 @@ internal fun FeedContent(
                         Column(Modifier.padding(horizontal = DsSpace.gutter).dsLoadingSemantics()) { repeat(4) { SkeletonPostRow() } }
                     }
                     LoadState.Failed -> item(key = "failed") {
-                        FeedMessage(
-                            UiR.drawable.ic_wifi_off, c.danger, c.surface,
-                            "게시글을 불러오지 못했어요", "네트워크 상태를 확인한 뒤 다시 시도해 주세요.",
-                        ) { DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp)) }
+                        DsErrorState(
+                            title = "게시글을 불러오지 못했어요",
+                            message = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.",
+                            modifier = Modifier.padding(horizontal = DsSpace.gutter),
+                            onRetry = onReload,
+                        )
                     }
                     is LoadState.Loaded -> {
                         if (state.items.isEmpty() && filter.keyword.isNotEmpty()) {

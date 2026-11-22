@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -52,7 +51,7 @@ import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsSkeletonShape
 import com.dasisiheung.android.core.ui.DsSpace
-import com.dasisiheung.android.core.ui.DsStatusBody
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsSubmittingOverlay
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.rememberDsToastState
@@ -160,11 +159,12 @@ internal fun PostDetailContent(
                 when (state) {
                     LoadState.Pending -> Unit
                     LoadState.Skeleton -> DetailSkeleton()
-                    LoadState.Failed -> DsStatusBody(
-                        UiR.drawable.ic_wifi_off, c.danger, c.surface,
-                        "게시글을 불러오지 못했어요", "삭제된 글이거나 연결이 불안정해요.\n잠시 뒤 다시 시도해 주세요.",
-                        Modifier.fillMaxSize().padding(horizontal = DsSpace.gutter),
-                    ) { DsButton("다시 불러오기", onReload, Modifier.widthIn(max = 200.dp)) }
+                    LoadState.Failed -> DsErrorState(
+                        title = "게시글을 불러오지 못했어요",
+                        message = "삭제된 글이거나 연결이 불안정해요.\n잠시 뒤 다시 시도해 주세요.",
+                        modifier = Modifier.fillMaxSize().padding(horizontal = DsSpace.gutter),
+                        onRetry = onReload,
+                    )
                     is LoadState.Loaded -> DetailBody(
                         state.data,
                         commentPageLoad = commentPageLoad,

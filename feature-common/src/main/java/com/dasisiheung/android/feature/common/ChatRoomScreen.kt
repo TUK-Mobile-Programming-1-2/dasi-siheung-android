@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,6 +68,7 @@ import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
+import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.rememberReduceMotion
@@ -229,20 +229,13 @@ internal fun ChatRoomContent(
                         blocked = conversation?.blocked == true,
                     )
                 }
-                LoadState.Failed -> {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(DsSpace.gutter).semantics { liveRegion = LiveRegionMode.Polite },
-                        ) {
-                            Text("대화를 불러오지 못했어요", style = DsType.heading, color = c.text)
-                            Text("연결 상태를 확인하고 다시 들어와 주세요.", style = DsType.caption, color = c.textSub)
-                            Spacer(Modifier.height(4.dp))
-                            DsButton("다시 시도", onReload, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Secondary)
-                        }
-                    }
-                }
+                LoadState.Failed -> DsErrorState(
+                    title = "대화를 불러오지 못했어요",
+                    message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                    modifier = Modifier.weight(1f).padding(DsSpace.gutter)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    onRetry = onReload,
+                )
             }
         }
         DsToastHost(toast, bottomPadding = 84.dp)
