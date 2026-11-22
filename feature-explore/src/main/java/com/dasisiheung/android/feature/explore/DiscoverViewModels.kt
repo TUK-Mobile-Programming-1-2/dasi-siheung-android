@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.dataOrNull
+import com.dasisiheung.android.core.data.updateLoaded
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.InboxItem
 import com.dasisiheung.android.core.data.explore.InboxRepository
@@ -95,9 +97,7 @@ class InboxViewModel @Inject constructor(private val inbox: InboxRepository) : V
     fun noticeShown() { _notice.value = null }
 
     private fun setUnread(id: String, unread: Boolean) {
-        _items.update { state ->
-            if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id == id) it.copy(unread = unread) else it }) else state
-        }
+        _items.updateLoaded { list -> list.map { if (it.id == id) it.copy(unread = unread) else it } }
     }
 
     /** 알림을 읽음으로 바꾼다. 서버가 받지 못하면 안 읽음으로 되돌리고 실패를 알린다. */
@@ -126,28 +126,22 @@ class InboxViewModel @Inject constructor(private val inbox: InboxRepository) : V
      * 누르기 전 목록 통째로 되돌리면 그 사이 새로 받은 목록이나 따로 읽은 알림까지 덮는다.
      */
     fun markAllRead() {
-        val loaded = (_items.value as? LoadState.Loaded)?.data ?: return
+        val loaded = _items.value.dataOrNull ?: return
         val allLoaded = loaded.map { it.id }.toSet()
         val changed = loaded.filter { it.unread }.map { it.id }.toSet()
         if (changed.isEmpty()) return
-        _items.update { state ->
-            if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id in changed) it.copy(unread = false) else it }) else state
-        }
+        _items.updateLoaded { list -> list.map { if (it.id in changed) it.copy(unread = false) else it } }
         viewModelScope.launch {
             try {
                 inbox.markAllRead()
                 // 진행 중이던 개별 읽기가 뒤늦게 실패해도 안 읽음으로 되돌리지 않게 당시 불러온 전체를 확정한다.
                 confirmedRead += allLoaded
-                _items.update { state ->
-                    if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id in allLoaded) it.copy(unread = false) else it }) else state
-                }
+                _items.updateLoaded { list -> list.map { if (it.id in allLoaded) it.copy(unread = false) else it } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 val restore = changed - confirmedRead
-                _items.update { state ->
-                    if (state is LoadState.Loaded) LoadState.Loaded(state.data.map { if (it.id in restore) it.copy(unread = true) else it }) else state
-                }
+                _items.updateLoaded { list -> list.map { if (it.id in restore) it.copy(unread = true) else it } }
                 _notice.value = "모두 읽음으로 바꾸지 못했어요. 다시 시도해 주세요."
             }
         }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /*
@@ -16,6 +17,14 @@ sealed interface LoadState<out T> {
     data object Skeleton : LoadState<Nothing>
     data class Loaded<T>(val data: T) : LoadState<T>
     data object Failed : LoadState<Nothing>
+}
+
+/** Loaded일 때의 데이터, 아니면 null. */
+val <T> LoadState<T>.dataOrNull: T? get() = (this as? LoadState.Loaded)?.data
+
+/** 지금 값이 Loaded일 때만 데이터를 [transform]으로 바꾼다(원자적 update). 아니면 그대로 둔다. */
+inline fun <T> MutableStateFlow<LoadState<T>>.updateLoaded(transform: (T) -> T) {
+    update { if (it is LoadState.Loaded) LoadState.Loaded(transform(it.data)) else it }
 }
 
 const val SKELETON_DELAY_MS = 300L

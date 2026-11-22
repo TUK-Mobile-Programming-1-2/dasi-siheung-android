@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.dataOrNull
+import com.dasisiheung.android.core.data.updateLoaded
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ChatMessage
@@ -55,8 +57,8 @@ class ChatRoomViewModel @Inject constructor(
         viewModelScope.launch {
             room.collect { s ->
                 // 이전에 차단한 상대면 들어오자마자 입력을 막는다.
-                if ((s as? LoadState.Loaded)?.data?.blocked == true) _blocked.value = true
-                val appId = (s as? LoadState.Loaded)?.data?.applicationId ?: return@collect
+                if (s.dataOrNull?.blocked == true) _blocked.value = true
+                val appId = s.dataOrNull?.applicationId ?: return@collect
                 if (_application.value?.id != appId) _application.value = tryOrNull { applications.application(appId) }
             }
         }
@@ -64,23 +66,19 @@ class ChatRoomViewModel @Inject constructor(
 
     /** 새 메시지를 한 번 물어본다. 화면이 보이는 동안 [CHAT_POLL_MS]마다 화면이 부른다(서버는 웹소켓 없이 5초 폴링을 안내한다). */
     suspend fun pollNewMessages() {
-        val loaded = (_room.value as? LoadState.Loaded)?.data ?: return
+        val loaded = _room.value.dataOrNull ?: return
         val fresh = tryOrNull { rooms.newMessages(id, loaded.messages.lastOrNull()?.id) }.orEmpty()
         if (fresh.isNotEmpty()) appendMessages(fresh)
         // 내 메시지가 있을 때만 상대의 읽음 위치를 다시 확인한다(서버가 안 주면 null이라 아무 일도 없다).
         if (loaded.messages.any { it.mine } || fresh.any { it.mine }) {
             val read = tryOrNull { rooms.counterpartLastRead(id) }
-            if (read != null) _room.update { s ->
-                if (s is LoadState.Loaded && s.data.counterpartLastReadMessageId != read) LoadState.Loaded(s.data.copy(counterpartLastReadMessageId = read)) else s
-            }
+            if (read != null) _room.updateLoaded { if (it.counterpartLastReadMessageId != read) it.copy(counterpartLastReadMessageId = read) else it }
         }
     }
 
-    private fun appendMessages(list: List<ChatMessage>) = _room.update { s ->
-        if (s !is LoadState.Loaded) s else {
-            val known = s.data.messages.map { it.id }.toSet()
-            LoadState.Loaded(s.data.copy(messages = s.data.messages + list.filter { it.id !in known }))
-        }
+    private fun appendMessages(list: List<ChatMessage>) = _room.updateLoaded { room ->
+        val known = room.messages.map { it.id }.toSet()
+        room.copy(messages = room.messages + list.filter { it.id !in known })
     }
 
     fun onInput(v: String) { _input.value = v.take(1_000) }
@@ -136,7 +134,7 @@ class ChatRoomViewModel @Inject constructor(
 
     /** '제안 동의하고 신청서 고치기' → CHAT 가격 합의 반영. */
     fun acceptAgreement(onApplied: (applicationId: String, agreement: PriceAgreement) -> Unit) = viewModelScope.launch {
-        val r = (_room.value as? LoadState.Loaded)?.data ?: return@launch
+        val r = _room.value.dataOrNull ?: return@launch
         val appId = r.applicationId ?: return@launch
         val agreement = r.agreement ?: return@launch
         if (tryOrNull { applications.applyAgreement(appId, agreement) } == null) {
