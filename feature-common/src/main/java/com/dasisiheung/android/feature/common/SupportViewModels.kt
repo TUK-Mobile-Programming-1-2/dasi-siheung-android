@@ -32,14 +32,14 @@ class NoticesViewModel @Inject constructor(private val support: SupportRepositor
     init { viewModelScope.loadInto(_state) { support.notices() } }
 }
 
-/** Opens one notice; the list is not reloaded for it. Keeps the list's state shape, so the detail screen can show "gone". */
+/** Opens one notice; the list is not reloaded for it. null means "gone". */
 @HiltViewModel
 class NoticeDetailViewModel @Inject constructor(private val support: SupportRepository, savedStateHandle: SavedStateHandle) : ViewModel() {
-    private val _state = MutableStateFlow<LoadState<List<Notice>>>(LoadState.Pending)
-    val state: StateFlow<LoadState<List<Notice>>> = _state.asStateFlow()
+    private val _state = MutableStateFlow<LoadState<Notice?>>(LoadState.Pending)
+    val state: StateFlow<LoadState<Notice?>> = _state.asStateFlow()
     init {
         val id = savedStateHandle.get<String>(CommonRoutes.ARG_ID).orEmpty()
-        viewModelScope.loadInto(_state) { listOfNotNull(support.notice(id)) }
+        viewModelScope.loadInto(_state) { support.notice(id) }
     }
 }
 

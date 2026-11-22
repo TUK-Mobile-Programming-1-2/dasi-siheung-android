@@ -180,16 +180,15 @@ internal fun NoticesContent(state: LoadState<List<Notice>>, onBack: () -> Unit, 
 @Composable
 fun NoticeDetailScreen(noticeId: String, onBack: () -> Unit, viewModel: NoticeDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NoticeDetailContent(noticeId = noticeId, state = state, onBack = onBack)
+    NoticeDetailContent(state = state, onBack = onBack)
 }
 
 /** [NoticeDetailScreen]의 UI. */
 @Composable
-internal fun NoticeDetailContent(noticeId: String, state: LoadState<List<Notice>>, onBack: () -> Unit) {
+internal fun NoticeDetailContent(state: LoadState<Notice?>, onBack: () -> Unit) {
     DsSubScreen(title = "공지사항", onBack = onBack) {
         Spacer(Modifier.height(16.dp))
-        LoadContent(state) { list ->
-            val n: Notice? = list.firstOrNull { it.id == noticeId }
+        LoadContent(state) { n ->
             if (n == null) {
                 Text("삭제되었거나 없는 공지예요.", style = DsType.body, color = Ds.colors.textSub)
             } else {
@@ -754,7 +753,7 @@ private fun NoticesFailedPreview() = PreviewTheme {
 
 @Composable
 private fun NoticeDetailPreview(id: String) = PreviewTheme {
-    NoticeDetailContent(noticeId = id, state = LoadState.Loaded(previewNotices), onBack = {})
+    NoticeDetailContent(state = LoadState.Loaded(previewNotices.firstOrNull { it.id == id }), onBack = {})
 }
 
 /** [SET-05-1 공지 상세 · 정기 점검] */

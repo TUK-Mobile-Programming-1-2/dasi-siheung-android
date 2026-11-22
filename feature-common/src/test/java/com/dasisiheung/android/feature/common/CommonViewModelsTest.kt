@@ -217,9 +217,9 @@ class CommonViewModelsTest {
             override suspend fun notice(id: String): Notice? { opened += id; return if (id == "2") Notice("2", "공지", "t", "d", listOf("본문")) else null }
         }
         val found = NoticeDetailViewModel(support, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "2"))); advanceUntilIdle()
-        assertEquals(listOf("본문"), (found.state.value as LoadState.Loaded).data.single().body)
+        assertEquals(listOf("본문"), (found.state.value as LoadState.Loaded).data?.body)
         val gone = NoticeDetailViewModel(support, SavedStateHandle(mapOf(CommonRoutes.ARG_ID to "9"))); advanceUntilIdle()
-        assertEquals(emptyList<Notice>(), (gone.state.value as LoadState.Loaded).data)
+        assertEquals(null, (gone.state.value as LoadState.Loaded).data)
         assertEquals(listOf("2", "9"), opened)
     }
 
