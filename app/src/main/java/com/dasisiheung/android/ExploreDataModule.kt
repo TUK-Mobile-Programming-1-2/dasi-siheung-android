@@ -26,6 +26,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import com.dasisiheung.android.core.data.BuildConfig as CoreDataBuildConfig
+import com.dasisiheung.android.core.data.remote.PreferencesApplicationDraftStore
 
 /**
  * 03 탐색·신청, 04 커뮤니티, 05 내 활동 저장소. 디버그·릴리스 공통.
@@ -37,23 +39,23 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object ExploreDataModule {
     @Provides @Singleton fun tokenStore() = TokenStore()
-    @Provides @Singleton fun dasiApi(calls: com.dasisiheung.android.core.data.AuthorizedCalls): DasiApi = ApiClient.create(com.dasisiheung.android.core.data.BuildConfig.API_BASE_URL.trimEnd('/'), calls)
+    @Provides @Singleton fun dasiApi(calls: AuthorizedCalls): DasiApi = ApiClient.create(CoreDataBuildConfig.API_BASE_URL.trimEnd('/'), calls)
     @Provides @Singleton fun tabAuth(tokenStore: TokenStore) = TabAuthRepository(tokenStore)
     @Provides @Singleton fun unreadBadge(api: DasiApi) = UnreadBadge(api)
 
     // 03 탐색·신청
     @Provides @Singleton fun spaceRepository(api: DasiApi, auth: TabAuthRepository): SpaceRepository = RemoteSpaceRepository(api, auth)
     @Provides @Singleton fun applicationRepository(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository): ApplicationRepository =
-        RemoteApplicationRepository(api, auth, com.dasisiheung.android.core.data.remote.PreferencesApplicationDraftStore(context.getSharedPreferences("application_drafts", Context.MODE_PRIVATE)))
+        RemoteApplicationRepository(api, auth, PreferencesApplicationDraftStore(context.getSharedPreferences("application_drafts", Context.MODE_PRIVATE)))
     @Provides @Singleton fun inboxRepository(api: DasiApi): InboxRepository = RemoteInboxRepository(api)
     @Provides @Singleton
     fun blockList(api: DasiApi, calls: AuthorizedCalls) =
         ServerBlockList(api, sessionScope = { calls.snapshot.value.scope })
-    @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): ChatRoomRepository = RemoteChatRoomRepository(api, badge, blocks)
+    @Provides @Singleton fun chatRoomRepository(api: DasiApi, badge: UnreadBadge, blocks: ServerBlockList): ChatRoomRepository = RemoteChatRoomRepository(api, badge, blocks)
 
     // 05 내 활동(후기). 신청 내역·찜한 공간은 03 저장소를 같이 쓴다.
     @Provides @Singleton fun reviewRepository(api: DasiApi, auth: TabAuthRepository): ReviewRepository = RemoteReviewRepository(api, auth)
 
     // 04 커뮤니티
-    @Provides @Singleton fun communityRepository(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): CommunityRepository = RemoteCommunityRepository(api, auth, context.contentResolver, blocks)
+    @Provides @Singleton fun communityRepository(@ApplicationContext context: Context, api: DasiApi, auth: TabAuthRepository, blocks: ServerBlockList): CommunityRepository = RemoteCommunityRepository(api, auth, context.contentResolver, blocks)
 }

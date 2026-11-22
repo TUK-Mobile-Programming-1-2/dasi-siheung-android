@@ -26,6 +26,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import com.dasisiheung.android.core.data.remote.UnreadBadge
+import com.dasisiheung.android.core.data.remote.ServerBlockList
 
 /**
  * Release bindings: real login, session and common repositories against the server. What the server has no endpoint
@@ -37,7 +39,7 @@ object CommonDataModule {
     @Provides @Singleton fun serverSessionInstance(
         @ApplicationContext context: Context,
         tokenStore: TokenStore,
-        pushTokens: com.dasisiheung.android.PushTokenRegistrar,
+        pushTokens: PushTokenRegistrar,
     ): ServerSession = serverSession(context, beforeSignOut = { pushTokens.unregisterNow() }, onTokensChanged = { tokens ->
         if (tokens != null) { // 토큰은 넘기지 않는다: 화면용 계정 정보만 복사
             tokenStore.save(
@@ -60,9 +62,9 @@ object CommonDataModule {
         RemoteAccountRepository(session, session, remote.members, remote.profileImages, context.contentResolver)
     @Provides @Singleton fun notifications(session: ServerSession, remote: MobileRemote): NotificationSettingsRepository =
         RemoteNotificationSettingsRepository(session, remote.members)
-    @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote, badge: com.dasisiheung.android.core.data.remote.UnreadBadge, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): ChatRepository =
+    @Provides @Singleton fun chat(session: ServerSession, remote: MobileRemote, badge: UnreadBadge, blocks: ServerBlockList): ChatRepository =
         RemoteChatRepository(session, remote.conversations, badge = badge, blocks = blocks)
-    @Provides @Singleton fun support(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote, blocks: com.dasisiheung.android.core.data.remote.ServerBlockList): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs, blocks, remote.inquiries, context.contentResolver)
+    @Provides @Singleton fun support(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote, blocks: ServerBlockList): SupportRepository = RemoteSupportRepository(session, remote.reports, remote.community, remote.faqs, blocks, remote.inquiries, context.contentResolver)
     @Provides @Singleton fun photoRecord(@ApplicationContext context: Context, session: ServerSession, remote: MobileRemote): PhotoRecordRepository =
         RemotePhotoRecordRepository(session, remote.applications, context.contentResolver)
 }
