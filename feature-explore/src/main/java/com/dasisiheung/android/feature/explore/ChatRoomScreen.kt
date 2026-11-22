@@ -334,7 +334,7 @@ private fun SpaceBanner(title: String, thumbnailUrl: String?, onClick: () -> Uni
 @Composable
 private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Unit, blocked: Boolean, canPropose: Boolean = true, onPropose: () -> Unit) {
     val c = Ds.colors
-    val canSend = input.isNotBlank() && !blocked
+    val canSend = input.isNotBlank()
     DsDivider()
     // 차단한 상대: 입력줄 대신 안내를 보여 준다. 설정 > 차단한 사용자에서 풀면 다시 쓸 수 있다.
     if (blocked) {
@@ -355,8 +355,8 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
         // 가격 협의를 받지 않는 공간이면 가격 제안(+)을 두지 않는다.
         if (canPropose) {
             DsIconButton(
-                UiR.drawable.ic_plus, contentDescription = "가격 제안", onClick = { if (!blocked) onPropose() },
-                tint = if (blocked) c.inactive else c.text, iconSize = 22.dp,
+                UiR.drawable.ic_plus, contentDescription = "가격 제안", onClick = onPropose,
+                tint = c.text, iconSize = 22.dp,
             )
         }
         Box(
@@ -366,7 +366,6 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
             BasicTextField(
                 value = input,
                 onValueChange = onInput,
-                enabled = !blocked,
                 textStyle = DsType.body.copy(color = c.text),
                 cursorBrush = SolidColor(c.point),
                 maxLines = 4,
@@ -375,7 +374,7 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "메시지 입력" },
                 decorationBox = { inner ->
                     if (input.isEmpty()) {
-                        Text(if (blocked) "차단한 사용자예요" else "메시지 입력", style = DsType.body, color = c.textSub)
+                        Text("메시지 입력", style = DsType.body, color = c.textSub)
                     }
                     inner()
                 },
