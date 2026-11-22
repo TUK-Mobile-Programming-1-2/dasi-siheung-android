@@ -56,25 +56,10 @@ fun interface ProviderRepositories {
 private const val PROVIDER_ROOT = "provider"
 private const val PROVIDER_INBOX = "provider/inbox"
 
-/** The common tab a route belongs to. */
-internal fun commonTabOf(route: String?): ProviderTabItem? = when (route) {
-    CommonRoutes.MY -> ProviderTabItem.My
-    CommonRoutes.CHAT_LIST -> ProviderTabItem.Chat
-    else -> null
-}
+internal fun commonTabOf(route: String?): ProviderTabItem? = providerCommonTab(route)
 
-/** Resolves which bottom navigation tab should be highlighted, or null if the bar should be hidden. */
-internal fun activeTabOf(route: String?, providerTab: ProviderTab?, showsProviderBar: Boolean): ProviderTabItem? = when (route) {
-    CommonRoutes.MY -> ProviderTabItem.My
-    CommonRoutes.CHAT_LIST -> ProviderTabItem.Chat
-    PROVIDER_ROOT -> if (showsProviderBar) {
-        when (providerTab) {
-            ProviderTab.Requests -> ProviderTabItem.Requests
-            else -> ProviderTabItem.MySpace
-        }
-    } else null
-    else -> null
-}
+internal fun activeTabOf(route: String?, providerTab: ProviderTab?, showsProviderBar: Boolean): ProviderTabItem? =
+    providerActiveTab(route, PROVIDER_ROOT, providerTab, showsProviderBar)
 
 /**
  * Signed-in host of a server-confirmed PROVIDER: provider roots at the bottom of the stack, 마이/채팅 pushed above them.
