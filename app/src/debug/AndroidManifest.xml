@@ -14,5 +14,6 @@
         </activity-alias>
         <activity android:name=".ServerCheckActivity" android:exported="true" android:label="서버 연결 확인" />
         <activity android:name=".MapCheckActivity" android:exported="true" android:label="지도 확인" />
+        <activity android:name=".SpaceDetailCheckActivity" android:exported="true" android:label="공간 상세 확인" />
     </application>
 </manifest>

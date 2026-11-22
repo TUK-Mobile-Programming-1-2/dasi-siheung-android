@@ -1,5 +1,7 @@
 # [백엔드 요청] 사용자 차단 API (차단 · 해제 · 목록)
 
+> **상태 (2026-11-21): 반영됨.** 서버가 `PUT /api/v1/members/me/blocks/{memberId}`(요청안의 POST 대신)·`DELETE`·`GET` 목록과 대화 응답 `blockedByMe`를 제공합니다(fe9ad87). 앱은 1980325에서 서버 차단 목록으로 전환했고, `ServerBlockList`가 60초 캐시합니다.
+
 > 라벨 제안: `backend` `block`
 > 작성일 2026-11-13 · 기준: 배포 서버 Swagger `/v3/api-docs` (경로 77개 확인)
 

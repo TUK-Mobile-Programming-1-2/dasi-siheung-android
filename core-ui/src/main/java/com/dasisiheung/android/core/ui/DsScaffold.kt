@@ -103,6 +103,23 @@ fun DsStatusScreen(
     }
 }
 
+/**
+ * COM-404 없는 페이지. 삭제·비공개됐거나 링크가 잘못돼 대상이 없을 때 쓴다.
+ * 다시 불러와도 결과가 같으므로 '다시 시도' 없이 돌아가는 길만 둔다(일시 장애는 DsStatusScreen + 다시 시도).
+ */
+@Composable
+fun DsNotFoundScreen(
+    topTitle: String,
+    onBack: () -> Unit,
+    title: String = "페이지를 찾을 수 없어요",
+    message: String = "삭제되었거나 더 이상 볼 수 없는 페이지예요.",
+    backLabel: String = "이전 화면으로",
+) = DsStatusScreen(
+    topTitle = topTitle, icon = R.drawable.ic_info, tone = DsStatusTone.Neutral,
+    title = title, message = message,
+    primaryLabel = backLabel, onPrimary = onBack, onBack = onBack,
+)
+
 /** 가운데 정렬 상태 본문. 남는 높이에서 가운데, 글자가 커지면 스크롤된다. */
 @Composable
 fun DsStatusBody(
@@ -176,6 +193,13 @@ private fun DsStatusScreenNegativePreview() = PreviewTheme {
         title = "보내지 못했어요", message = "연결 상태를 확인하고 다시 시도해 주세요.",
         primaryLabel = "다시 시도", onPrimary = {}, onBack = {},
     )
+}
+
+/** DsNotFoundScreen - COM-404 없는 페이지 */
+@LightDarkPreview
+@Composable
+private fun DsNotFoundScreenPreview() = PreviewTheme {
+    DsNotFoundScreen(topTitle = "제목", onBack = {})
 }
 
 /** DsSubmittingOverlay - 제출 중 스피너 */
