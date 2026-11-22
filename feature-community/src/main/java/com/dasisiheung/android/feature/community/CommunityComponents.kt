@@ -57,15 +57,6 @@ internal fun PostTag(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 거래 방식 알약(pill · 양도): color/point-tint 바탕 + color/point-text Caption Bold. 전체 피드에서만 쓴다. */
-@Composable
-internal fun TradeTag(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text, style = DsType.captionBold, color = Ds.colors.pointText, maxLines = 1,
-        modifier = modifier.clip(CircleShape).background(Ds.colors.pointTint).padding(horizontal = 8.dp, vertical = 3.dp),
-    )
-}
-
 /**
  * 게시글 사진 자리(photo placeholder). 첨부 사진이 없을 때 시안처럼 그라데이션 + 그림 문자를 그린다.
  * 실제 앱은 첨부 사진을 Coil AsyncImage로 불러온다.
