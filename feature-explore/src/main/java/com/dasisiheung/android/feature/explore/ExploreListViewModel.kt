@@ -57,8 +57,10 @@ class ExploreListViewModel @Inject constructor(
         loadMoreJob?.cancel()
         page = 0
         _state.update { it.copy(first = LoadState.Pending, loadingMore = false) }
+        val first = MutableStateFlow<LoadState<Unit>>(LoadState.Pending)
         job = viewModelScope.launch {
-            loadInto({ _state.value.first }, { f -> _state.update { it.copy(first = f) } }) {
+            launch { first.collect { f -> _state.update { it.copy(first = f) } } }
+            loadInto(first) {
                 val p = spaces.search(conditions.filter.value, conditions.sort.value, 0)
                 _state.update { it.copy(items = p.items, total = p.total, hasMore = p.hasMore, loadingMore = false) }
             }
