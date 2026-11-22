@@ -13,12 +13,11 @@ import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
-import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
+import com.dasisiheung.android.core.data.launchSkeletonTimer
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,8 +83,7 @@ class FeedViewModel @Inject constructor(private val repo: CommunityRepository) :
         _state.update { it.copy(first = LoadState.Pending, loadingMore = false, moreFailed = false) }
         job = viewModelScope.launch {
             // 정의서 로딩 정책: 300ms 안에 오면 스켈레톤 없이 바로 그린다(깜빡임 방지).
-            val skeleton = launch {
-                delay(SKELETON_DELAY_MS)
+            val skeleton = launchSkeletonTimer {
                 _state.update { if (it.first == LoadState.Pending) it.copy(first = LoadState.Skeleton) else it }
             }
             try {
@@ -161,10 +159,7 @@ class PostDetailViewModel @Inject constructor(
                 if (_commentPageLoad.value == CommentPageLoadState.Failed) {
                     _commentPageLoad.value = CommentPageLoadState.Idle
                 }
-                val skeleton = launch {
-                    delay(SKELETON_DELAY_MS)
-                    _state.value = LoadState.Skeleton
-                }
+                val skeleton = launchSkeletonTimer { _state.value = LoadState.Skeleton }
                 try {
                     refreshDetail(pagesToLoad = 1)
                 } catch (e: CancellationException) {

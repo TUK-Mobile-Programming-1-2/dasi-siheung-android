@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.dataOrNull
-import com.dasisiheung.android.core.data.SKELETON_DELAY_MS
+import com.dasisiheung.android.core.data.launchSkeletonTimer
 import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.ReviewDraft
 import com.dasisiheung.android.core.data.activity.ReviewRepository
@@ -24,7 +24,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -147,8 +146,7 @@ class ActivityViewModel @Inject constructor(
         val missing = ordered.filter { it !in spaceCache }
         if (missing.isNotEmpty()) {
             if (favorites.value !is LoadState.Loaded) favorites.value = LoadState.Pending
-            val skeleton = launch {
-                delay(SKELETON_DELAY_MS)
+            val skeleton = launchSkeletonTimer {
                 if (favorites.value == LoadState.Pending) favorites.value = LoadState.Skeleton
             }
             try {
