@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.Ds
+import com.dasisiheung.android.core.ui.DsIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -61,7 +63,7 @@ internal fun LazyListScope.pendingSpaceItems(
                     Text(space?.name ?: "공간 정보 확인", style = DsType.bodyMedium, color = c.text, modifier = Modifier.semantics { heading() })
                     Text("대기 신청 ${requests.size}건", style = DsType.captionMedium, color = c.pointText)
                 }
-                Icon(R.drawable.provider_ic_right, 20)
+                DsIcon(R.drawable.provider_ic_right, tint = Ds.colors.textSub, size = 20.dp)
             }
         }
         items(requests, key = { "pending-request-${it.id}" }) { row ->

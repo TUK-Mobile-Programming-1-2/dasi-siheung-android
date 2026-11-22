@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.DsIcon
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,44 +35,16 @@ import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Bold variants missing from DsType (Figma v3 Caption Bold / Label Bold / Subhead / Body Bold).
-internal fun t(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = (-0.01).em)
-internal val Subhead = t(15, 22, FontWeight.Bold)
-internal val LabelBold = t(13, 18, FontWeight.Bold)
-internal val CaptionBold = t(12, 16, FontWeight.Bold)
-internal val BodyBold = t(14, 22, FontWeight.Bold)
-
 internal val won = NumberFormat.getInstance(Locale.KOREA)
 internal val md = DateTimeFormatter.ofPattern("MM.dd")
 internal val ymd = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 internal fun SpaceRequest.period() = "${md.format(start)} ~ ${md.format(end)}"
-internal val PillShape = RoundedCornerShape(999.dp)
-
-/** Drawables are single-colour light-mode strokes; tint from tokens so dark mode stays legible. */
-@Composable
-internal fun Icon(@DrawableRes id: Int, size: Int, contentDescription: String? = null) {
-    val c = Ds.colors
-    val tint = when (id) {
-        R.drawable.provider_ic_alert -> c.warning
-        R.drawable.provider_ic_bell_small, R.drawable.provider_ic_chat -> c.pointText
-        R.drawable.provider_ic_plus -> c.point
-        R.drawable.provider_ic_calendar, R.drawable.provider_ic_edit, R.drawable.provider_ic_info,
-        R.drawable.provider_ic_right, R.drawable.provider_ic_upload -> c.textSub
-        else -> c.text
-    }
-    Image(painterResource(id), contentDescription, Modifier.size(size.dp), colorFilter = ColorFilter.tint(tint))
-}
-
-@Composable
-internal fun Pill(text: String, bg: Color, fg: Color) =
-    Text(text, style = CaptionBold, color = fg, modifier = Modifier.clip(PillShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp))
 
 /** Figma draws 44dp card buttons; height is raised to the 48dp minimum touch target. */
 @Composable
 internal fun Btn(
     text: String, bg: Color, fg: Color, modifier: Modifier = Modifier, height: Int = 48, radius: Int = 12,
-    style: TextStyle = CaptionBold, border: Color? = null, enabled: Boolean = true, onClick: () -> Unit,
+    style: TextStyle = DsType.captionBold, border: Color? = null, enabled: Boolean = true, onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(radius.dp)
     Box(
@@ -88,7 +61,7 @@ internal fun Btn(
 internal fun TopBar(title: String, c: DsColors, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) =
     Row(Modifier.fillMaxWidth().height(56.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), Alignment.Center) {
-            Icon(R.drawable.provider_ic_back, 24, contentDescription = "뒤로 가기")
+            DsIcon(R.drawable.provider_ic_back, Modifier.semantics { contentDescription = "뒤로 가기" }, tint = c.text)
         }
         Text(title, style = DsType.heading, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()

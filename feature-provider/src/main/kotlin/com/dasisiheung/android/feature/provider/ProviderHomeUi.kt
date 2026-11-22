@@ -1,5 +1,9 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.DsBadge
+import com.dasisiheung.android.core.ui.DsIcon
+import androidx.compose.foundation.shape.CircleShape
+import com.dasisiheung.android.core.ui.DsIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,12 +59,10 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHo
                 Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("내 공간", style = DsType.display, color = c.text)
                     Spacer(Modifier.width(8.dp))
-                    Pill("제공자", c.pointTint, c.pointText)
+                    DsBadge("제공자", color = c.pointText, background = c.pointTint)
                     Spacer(Modifier.weight(1f))
-                    if (onNotifications == null) Icon(R.drawable.provider_ic_bell, 22)
-                    else Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onNotifications), Alignment.Center) {
-                        Icon(R.drawable.provider_ic_bell, 22, contentDescription = "알림")
-                    }
+                    if (onNotifications == null) DsIcon(R.drawable.provider_ic_bell, tint = Ds.colors.text, size = 22.dp)
+                    else DsIconButton(R.drawable.provider_ic_bell, contentDescription = "알림", onClick = onNotifications, iconSize = 22.dp)
                 }
                 Row(
                     Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
@@ -84,7 +86,7 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHo
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(state.mySpaceFilter.label, Modifier.weight(1f), style = Subhead, color = c.text)
+                    Text(state.mySpaceFilter.label, Modifier.weight(1f), style = DsType.subhead, color = c.text)
                     TextButton({ actions.selectMySpaceFilter(MySpaceFilter.All) }) { Text("전체 보기", color = c.pointText) }
                 }
             }
@@ -96,7 +98,7 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHo
                         MySpaceFilter.Published -> "공개 중인 공간이 없어요"
                         MySpaceFilter.InReview -> "검수 중인 공간이 없어요"
                         MySpaceFilter.PendingRequests -> "대기 중인 신청이 없어요"
-                    }, style = Subhead, color = c.text)
+                    }, style = DsType.subhead, color = c.text)
                     if (state.mySpaceFilter == MySpaceFilter.All) Text("첫 공간을 등록하면 검수 후 창작자에게 공개돼요", style = DsType.caption, color = c.textSub, textAlign = TextAlign.Center)
                 }
             }
@@ -113,8 +115,8 @@ internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHo
                         .clickable(enabled = state.registrationAvailable, role = Role.Button) { actions.register() }.padding(vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.size(44.dp).clip(PillShape).background(c.pointTint), Alignment.Center) { Icon(R.drawable.provider_ic_plus, 22) }
-                    Text("새 공간 등록하기", style = LabelBold, color = c.text)
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(c.pointTint), Alignment.Center) { DsIcon(R.drawable.provider_ic_plus, tint = Ds.colors.point, size = 22.dp) }
+                    Text("새 공간 등록하기", style = DsType.labelBold, color = c.text)
                     Text(if (state.registrationAvailable) "빈 상가 정보를 올리면 검수 후 지도에 공개돼요" else "공간 등록은 아직 앱에서 준비 중이에요", style = DsType.caption, color = c.textSub)
                 }
             }
@@ -139,22 +141,22 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
         DsImage(space.thumbnailUrl, Modifier.fillMaxWidth().height(150.dp), contentDescription = "${space.name} 대표 사진") {
             Box(Modifier.padding(12.dp)) {
                 when (val status = space.status) {
-                    SpaceStatus.Published -> Pill(status.label, c.surface, c.success)
-                    else -> Pill(status?.label ?: "상태 확인 필요", c.pointTint, c.warning)
+                    SpaceStatus.Published -> DsBadge(status.label, color = c.success, background = c.surface)
+                    else -> DsBadge(status?.label ?: "상태 확인 필요", color = c.warning, background = c.pointTint)
                 }
             }
         }
         Column(Modifier.padding(16.dp, 14.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(space.name, style = Subhead, color = c.text)
+            Text(space.name, style = DsType.subhead, color = c.text)
             Text(space.summary, style = DsType.caption, color = c.textSub)
             if (space.status == SpaceStatus.PendingReview) Text("관리자가 공간 정보와 제공 권한 증빙을 검수하고 있어요", style = DsType.caption, color = c.textSub)
             Spacer(Modifier.height(8.dp))
             if (SpaceAction.Resubmit.allowedFrom(space.status)) {
                 if (space.fixReason != null) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.pointTint).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(R.drawable.provider_ic_alert, 16)
+                        DsIcon(R.drawable.provider_ic_alert, tint = Ds.colors.warning, size = 16.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(if (space.status == SpaceStatus.OnHold) "검수 보류 사유" else "보완 요청 사유", style = CaptionBold, color = c.warning)
+                            Text(if (space.status == SpaceStatus.OnHold) "검수 보류 사유" else "보완 요청 사유", style = DsType.captionBold, color = c.warning)
                             Text(space.fixReason, style = DsType.captionMedium, color = c.text)
                         }
                     }
@@ -166,8 +168,8 @@ private fun SpaceCard(space: Space, pending: Int, c: DsColors, onReviewRequests:
                 if (pending > 0) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.pointTint).padding(12.dp, 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(R.drawable.provider_ic_bell_small, 16)
-                        Text("새 신청 ${pending}건이 검토를 기다리고 있어요", style = CaptionBold, color = c.pointText)
+                        DsIcon(R.drawable.provider_ic_bell_small, tint = Ds.colors.pointText, size = 16.dp)
+                        Text("새 신청 ${pending}건이 검토를 기다리고 있어요", style = DsType.captionBold, color = c.pointText)
                     }
                     Spacer(Modifier.height(10.dp))
                 }

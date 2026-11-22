@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import com.dasisiheung.android.core.ui.DsIcon
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,7 +77,7 @@ internal fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, acti
         // Keyed by step so advancing starts at the top without a LaunchedEffect that resets restored scroll on rotation.
         val scroll = key(step) { rememberScrollState() }
         val compact = LocalConfiguration.current.screenHeightDp < 480
-        TopBar(if (state.editing) "공간 수정" else "공간 등록", c, { actions.back() }) { Icon(R.drawable.provider_ic_help, 22) }
+        TopBar(if (state.editing) "공간 수정" else "공간 등록", c, { actions.back() }) { DsIcon(R.drawable.provider_ic_help, tint = Ds.colors.text, size = 22.dp) }
         Column(Modifier.padding(16.dp, 4.dp, 16.dp, 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 STEPS.indices.forEach { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (it <= step) c.point else c.surface)) }
@@ -103,7 +104,7 @@ internal fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, acti
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("공간 위치 좌표", style = LabelBold, color = c.text)
+                        Text("공간 위치 좌표", style = DsType.labelBold, color = c.text)
                         when {
                             state.geocoding -> Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -162,7 +163,7 @@ internal fun RegisterScreen(state: ProviderUiState, step: Int, c: DsColors, acti
                                     .padding(horizontal = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(manualToggleLabel, style = CaptionBold, color = if (manualToggleEnabled) c.pointText else c.textSub)
+                                Text(manualToggleLabel, style = DsType.captionBold, color = if (manualToggleEnabled) c.pointText else c.textSub)
                             }
                         }
                         if (state.manualCoordinatesOpen) {
@@ -337,7 +338,7 @@ private fun Headline(title: String, sub: String, c: DsColors) = Column(verticalA
 @Composable
 private fun Note(@DrawableRes icon: Int, title: String, body: String, c: DsColors) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, 20)
+        DsIcon(icon, tint = Ds.colors.textSub, size = 20.dp)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = DsType.captionMedium, color = c.text)
             Text(body, style = DsType.caption, color = c.textSub)
@@ -365,7 +366,7 @@ private fun EquipmentRows(rows: List<EquipmentRow>, enabled: Boolean, c: DsColor
                     }
                     Box(Modifier.size(48.dp).clickable(enabled, role = Role.Button) { onEditDraft { d -> d.copy(equipment = d.equipment.filterNot { it.id == row.id }) } }
                         .semantics { contentDescription = "비품 ${i + 1} 삭제" }, Alignment.Center) {
-                        Text("삭제", style = CaptionBold, color = c.textSub)
+                        Text("삭제", style = DsType.captionBold, color = c.textSub)
                     }
                 }
             }
@@ -390,13 +391,12 @@ private fun Summary(label: String, value: String, c: DsColors) = Column(vertical
 @Composable
 private fun Field(
     label: String, value: String, c: DsColors, modifier: Modifier = Modifier, number: Boolean = false, decimal: Boolean = false,
-    unit: VisualTransformation = VisualTransformation.None, @DrawableRes trailing: Int? = null, enabled: Boolean = true, onChange: (String) -> Unit,
+    unit: VisualTransformation = VisualTransformation.None, enabled: Boolean = true, onChange: (String) -> Unit,
 ) = DsTextField(
     label, value, onChange, modifier,
     enabled = enabled,
     keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Text),
     visualTransformation = unit,
-    trailing = trailing?.let { { Box(Modifier.padding(end = 8.dp)) { Icon(it, 20) } } },
 )
 
 // endregion
