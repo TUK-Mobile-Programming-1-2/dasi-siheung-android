@@ -141,60 +141,8 @@ class RemoteApplicationRepository(
         val spaceId = d.spaceId.toLong()
         // 공간이 허용하는 활동·수용 인원·가격 협의/정가 상한·예약 가능일 안에 맞춰 신청한다.
         val space = ApiCall.call { api.space(spaceId) }
-        val allowedTypes = space.activityTypes.toSet()
-        val chosenType = d.activityType?.toApi()?.takeIf { allowedTypes.isEmpty() || it in allowedTypes }
-        val purposeMatched = ActivityType.entries
-            .filter { allowedTypes.isEmpty() || it.toApi() in allowedTypes }
-            .firstOrNull { d.purpose.contains(it.label) }
-            ?.toApi()
-        val type = chosenType
-            ?: purposeMatched
-            ?: space.activityTypes.firstOrNull()
-            ?: "POPUP_STORE"
-        val apiType = runCatching { com.dasisiheung.android.core.data.remote.ActivityType.valueOf(type) }
-            .getOrDefault(com.dasisiheung.android.core.data.remote.ActivityType.POPUP_STORE)
-
-        val openDates = space.availableDates.mapNotNull { it.toDate() }.toSet()
-        if (openDates.isNotEmpty()) {
-            val daysCount = ChronoUnit.DAYS.between(start, end)
-            val closedDay = (0L..daysCount).map { start.plusDays(it) }.firstOrNull { it !in openDates }
-            if (closedDay != null) {
-                throw ApiException(409, "PERIOD_NOT_AVAILABLE", "고른 기간에 예약할 수 없는 날짜(${closedDay})가 포함돼 있어요.")
-            }
-        }
-
-        val maxCap = space.maxCapacity?.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
-        val headcount = d.people.coerceIn(1, maxCap)
-        val days = (ChronoUnit.DAYS.between(start, end) + 1).toInt().coerceAtLeast(1)
-        val listTotal = space.dailyPrice.takeIf { it > 0 }?.let { it.toLong() * days }
-        // 가격 협의를 받지 않거나 정가가 0원인 공간은 제안 금액 없이 신청한다(정가 0원에 양수 제안 시 INVALID_OFFER_PRICE).
-        val negotiable = space.priceNegotiable && listTotal != null
-        val rawOffer = d.price.trim().replace(",", "").toIntOrNull()
-        val offer = rawOffer?.takeIf { it > 0 && negotiable }
-        if (offer != null && listTotal != null && offer.toLong() > listTotal) {
-            throw ApiException(400, "INVALID_OFFER_PRICE", "희망 대관료(${offer}원)가 정가 합계(${listTotal}원)를 넘길 수 없어요.")
-        }
-
-        val plan = buildString {
-            append(d.plan.ifBlank { d.purpose })
-            if (d.visitors.isNotBlank()) append("\n예상 방문객: ${d.visitors.trim()}")
-            if (offer == null && d.equipment.isNotBlank()) append("\n필요 비품: ${d.equipment.trim()}")
-        }.take(2_000) // 서버 기준 활동 계획 최대 2000자
-        val dto = ApiCall.call {
-            api.apply(
-                ApplicationRequest(
-                    spaceId = spaceId,
-                    activityType = apiType,
-                    activityTitle = d.purpose.ifBlank { "이용 신청" }.take(60),
-                    plan = plan,
-                    headcount = headcount,
-                    startDate = start.toString(),
-                    endDate = end.toString(),
-                    offerAmount = offer,
-                    offerMessage = d.equipment.takeIf { it.isNotBlank() && offer != null }?.let { "필요 비품: ${it.trim()}" },
-                ),
-            )
-        }
+        val request = buildApplicationRequest(space, d, spaceId, start, end)
+        val dto = ApiCall.call { api.apply(request) }
         val clearedCurrent = synchronized(draftLock) {
             if (!draftGeneration.compareAndSet(submissionGeneration, submissionGeneration + 1)) return@synchronized false
             if (owner == submissionOwner && _draft.value?.spaceId == d.spaceId) _draft.value = null
@@ -253,4 +201,63 @@ class RemoteApplicationRepository(
     /** 제공자가 보낸 가격 제안을 받아들인다. */
     override suspend fun applyAgreement(applicationId: String, agreement: PriceAgreement): Application =
         ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication()
+}
+
+internal fun buildApplicationRequest(
+    space: SpaceDetailDto,
+    d: ApplicationDraft,
+    spaceId: Long,
+    start: LocalDate,
+    end: LocalDate,
+): ApplicationRequest {
+    val allowedTypes = space.activityTypes.toSet()
+    val chosenType = d.activityType?.toApi()?.takeIf { allowedTypes.isEmpty() || it in allowedTypes }
+    val purposeMatched = ActivityType.entries
+        .filter { allowedTypes.isEmpty() || it.toApi() in allowedTypes }
+        .firstOrNull { d.purpose.contains(it.label) }
+        ?.toApi()
+    val type = chosenType
+        ?: purposeMatched
+        ?: space.activityTypes.firstOrNull()
+        ?: "POPUP_STORE"
+    val apiType = runCatching { com.dasisiheung.android.core.data.remote.ActivityType.valueOf(type) }
+        .getOrDefault(com.dasisiheung.android.core.data.remote.ActivityType.POPUP_STORE)
+
+    val openDates = space.availableDates.mapNotNull { it.toDate() }.toSet()
+    if (openDates.isNotEmpty()) {
+        val daysCount = ChronoUnit.DAYS.between(start, end)
+        val closedDay = (0L..daysCount).map { start.plusDays(it) }.firstOrNull { it !in openDates }
+        if (closedDay != null) {
+            throw ApiException(409, "PERIOD_NOT_AVAILABLE", "고른 기간에 예약할 수 없는 날짜(${closedDay})가 포함돼 있어요.")
+        }
+    }
+
+    val maxCap = space.maxCapacity?.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
+    val headcount = d.people.coerceIn(1, maxCap)
+    val days = (ChronoUnit.DAYS.between(start, end) + 1).toInt().coerceAtLeast(1)
+    val listTotal = space.dailyPrice.takeIf { it > 0 }?.let { it.toLong() * days }
+    // 가격 협의를 받지 않거나 정가가 0원인 공간은 제안 금액 없이 신청한다(정가 0원에 양수 제안 시 INVALID_OFFER_PRICE).
+    val negotiable = space.priceNegotiable && listTotal != null
+    val rawOffer = d.price.trim().replace(",", "").toIntOrNull()
+    val offer = rawOffer?.takeIf { it > 0 && negotiable }
+    if (offer != null && listTotal != null && offer.toLong() > listTotal) {
+        throw ApiException(400, "INVALID_OFFER_PRICE", "희망 대관료(${offer}원)가 정가 합계(${listTotal}원)를 넘길 수 없어요.")
+    }
+
+    val plan = buildString {
+        append(d.plan.ifBlank { d.purpose })
+        if (d.visitors.isNotBlank()) append("\n예상 방문객: ${d.visitors.trim()}")
+        if (offer == null && d.equipment.isNotBlank()) append("\n필요 비품: ${d.equipment.trim()}")
+    }.take(2_000) // 서버 기준 활동 계획 최대 2000자
+    return ApplicationRequest(
+        spaceId = spaceId,
+        activityType = apiType,
+        activityTitle = d.purpose.ifBlank { "이용 신청" }.take(60),
+        plan = plan,
+        headcount = headcount,
+        startDate = start.toString(),
+        endDate = end.toString(),
+        offerAmount = offer,
+        offerMessage = d.equipment.takeIf { it.isNotBlank() && offer != null }?.let { "필요 비품: ${it.trim()}" },
+    )
 }
