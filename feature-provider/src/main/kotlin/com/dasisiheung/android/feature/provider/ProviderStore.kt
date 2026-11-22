@@ -1,0 +1,50 @@
+package com.dasisiheung.android.feature.provider
+
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * What the parts of [ProviderViewModel] share: one state, one scope, one repository and the session gate. Each part
+ * owns its own jobs and tickets. Work that crosses parts (a denial, the session end, navigation) is ordered by the
+ * ViewModel alone, which the parts reach through [ProviderCoordinator].
+ */
+internal class ProviderStore(
+    val repo: ProviderRepository,
+    val saved: SavedStateHandle,
+    /** The ViewModel's scope: ending the session cancels it, and with it every part's work. */
+    val scope: CoroutineScope,
+    val state: MutableStateFlow<ProviderUiState>,
+) {
+    /** False once the identity is gone: this ViewModel never works again. */
+    var active = true
+
+    /**
+     * Request link waiting for a load to settle, so it is judged against a real list. Dropped by any later user
+     * navigation; not saved, since a link is a one-shot host event that a recreated host delivers again.
+     */
+    var deferredLink: String? = null
+}
+
+/** The calls a part makes into work that crosses parts. Only the ViewModel knows their order, so it answers them. */
+internal interface ProviderCoordinator {
+    /** 401/403 on a read: what this account saw must not stay on screen. */
+    fun denied(message: String?)
+    fun load()
+    fun open(screen: ProviderScreen)
+    fun back(): Boolean
+}
+
+/**
+ * One part of [ProviderViewModel]'s work. It reads the shared store under the ViewModel's own names, so code moved out
+ * of the ViewModel reads the same; every call into another part goes through [vm].
+ */
+internal abstract class ProviderPart(protected val store: ProviderStore, protected val vm: ProviderCoordinator) {
+    protected val _state: MutableStateFlow<ProviderUiState> get() = store.state
+    protected val repo: ProviderRepository get() = store.repo
+    protected val viewModelScope: CoroutineScope get() = store.scope
+    protected val active: Boolean get() = store.active
+    protected var deferredLink: String?
+        get() = store.deferredLink
+        set(value) { store.deferredLink = value }
+}
