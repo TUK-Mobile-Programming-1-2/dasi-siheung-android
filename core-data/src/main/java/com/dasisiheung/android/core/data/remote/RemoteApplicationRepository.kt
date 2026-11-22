@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.explore.AccountScoped
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
+import com.dasisiheung.android.core.data.explore.ApplicationDraftCleanup
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.CancelResult
@@ -26,7 +27,7 @@ class RemoteApplicationRepository(
     private val api: DasiApi,
     private val auth: AuthRepository? = null,
     private val draftStore: ApplicationDraftStore? = null,
-) : ApplicationRepository, AccountScoped {
+) : ApplicationRepository, AccountScoped, ApplicationDraftCleanup {
     private val _draft = MutableStateFlow<ApplicationDraft?>(null)
     /** [owner]와 [_draft]는 화면(메인)과 계정 정리(백그라운드)가 함께 바꾸므로 이 잠금 안에서만 바꾼다. */
     private val draftLock = Any()
@@ -77,7 +78,7 @@ class RemoteApplicationRepository(
      * 로그아웃·계정 전환 뒤 이전 회원이 기기에 저장한 초안을 모두 지운다(AccountStateCleaner가 부른다).
      * 저장과 같은 잠금 안에서 지운다. 로그아웃 직전에 시작한 저장이 지운 뒤에 다시 써 넣지 않게 한다.
      */
-    suspend fun forgetStoredDrafts(memberId: Long) {
+    override suspend fun forgetStoredDrafts(memberId: Long) {
         draftMutex.withLock { runCatching { draftStore?.removeAll(memberId) } }
     }
 
@@ -85,7 +86,7 @@ class RemoteApplicationRepository(
      * 로그인한 회원 말고 다른 회원의 초안과 보관 기간이 지난 초안을 지운다. 토큰 만료로 남겨 둔 초안이
      * 다른 사람이 로그인한 뒤에도, 다시 읽히지 않아 무기한 남는 일을 막는다.
      */
-    suspend fun sweepStoredDrafts(signedInMember: Long) {
+    override suspend fun sweepStoredDrafts(signedInMember: Long) {
         draftMutex.withLock { runCatching { draftStore?.removeOthersAndExpired(signedInMember) } }
     }
 
