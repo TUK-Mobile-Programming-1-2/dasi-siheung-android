@@ -1,14 +1,5 @@
 package com.dasisiheung.android
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -22,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -56,8 +46,6 @@ import com.dasisiheung.android.feature.explore.SearchConditions
 import com.dasisiheung.android.feature.explore.exploreGraph
 
 /** 화면이 옆으로 밀리는 거리: 화면 너비의 1/8. */
-private const val SLIDE_DIVISOR = 8
-
 private val creatorTabs = mapOf(
     CreatorNavItem.Home to ExploreRoutes.HOME,
     CreatorNavItem.Community to CommunityRoutes.FEED,
@@ -113,31 +101,8 @@ internal fun CreatorApp(
     val route = entry?.destination?.route
     // 홈 탭 안의 탐색 목록·지도도 탭바를 보이고 '홈'을 고른 상태로 둔다.
     val selectedTab = if (route in ExploreRoutes.tabRoutes) CreatorNavItem.Home else creatorTabs.entries.firstOrNull { it.value == route }?.key
-    // 화면 전환 300ms, 애니메이션 줄이기가 켜져 있으면 0ms.
-    val reduceMotion = rememberReduceMotion()
-    val transition = if (reduceMotion) 0 else 300
-    // 하단 탭끼리 오갈 때는 옆으로 밀지 않고 페이드만, 그 밖의 화면 이동은 옆으로 살짝 밀리며 페이드한다.
     val tabRoutes = remember { creatorTabs.values.toSet() + ExploreRoutes.tabRoutes }
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
-        initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
-    // 앞으로 열 때: 새 화면은 오른쪽에서 살짝 들어오고, 이전 화면은 왼쪽으로 살짝 밀리며 사라진다.
-    val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        if (isTabSwitch() || reduceMotion) fadeIn(tween(transition))
-        else fadeIn(tween(transition)) + slideInHorizontally(tween(transition, easing = FastOutSlowInEasing)) { it / SLIDE_DIVISOR }
-    }
-    val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-        if (isTabSwitch() || reduceMotion) fadeOut(tween(transition))
-        else fadeOut(tween(transition)) + slideOutHorizontally(tween(transition, easing = FastOutSlowInEasing)) { -it / SLIDE_DIVISOR }
-    }
-    // 뒤로 갈 때(버튼·제스처 모두): 이전 화면은 왼쪽에서 돌아오고, 지금 화면은 오른쪽으로 밀려 나간다. 화면이 줄어들지 않는다.
-    val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        if (isTabSwitch() || reduceMotion) fadeIn(tween(transition))
-        else fadeIn(tween(transition)) + slideInHorizontally(tween(transition, easing = FastOutSlowInEasing)) { -it / SLIDE_DIVISOR }
-    }
-    val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-        if (isTabSwitch() || reduceMotion) fadeOut(tween(transition))
-        else fadeOut(tween(transition)) + slideOutHorizontally(tween(transition, easing = FastOutSlowInEasing)) { it / SLIDE_DIVISOR }
-    }
+    val transitions = TabNavigationTransitions(tabRoutes, rememberReduceMotion())
 
     Scaffold(
         containerColor = Ds.colors.bg,
@@ -165,13 +130,13 @@ internal fun CreatorApp(
             navController = nav,
             startDestination = ExploreRoutes.HOME,
             modifier = Modifier.padding(padding),
-            enterTransition = enter,
-            exitTransition = exit,
-            popEnterTransition = popEnter,
-            popExitTransition = popExit,
+            enterTransition = transitions.enter,
+            exitTransition = transitions.exit,
+            popEnterTransition = transitions.popEnter,
+            popExitTransition = transitions.popExit,
             // 뒤로가기 제스처를 끌 때도 같은 전환을 쓴다(기본값은 화면이 0.9배로 줄어드는 효과).
-            predictivePopEnterTransition = { popEnter() },
-            predictivePopExitTransition = { popExit() },
+            predictivePopEnterTransition = { transitions.popEnter(this) },
+            predictivePopExitTransition = { transitions.popExit(this) },
         ) {
             commonGraph(
                 nav,
