@@ -56,6 +56,10 @@ import com.dasisiheung.android.core.data.common.ChatMessage
 import com.dasisiheung.android.core.data.common.Conversation
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomSheet
+import com.dasisiheung.android.core.ui.DsChatBubble
+import com.dasisiheung.android.core.ui.DsChatDateDivider
+import com.dasisiheung.android.core.ui.DsChatSkeleton
+import com.dasisiheung.android.core.ui.DsChatSpaceBanner
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsDialog
@@ -183,7 +187,7 @@ internal fun ChatRoomContent(
             val spaceId = conversation?.spaceId
             // 이 대화가 어느 공간에 대한 것인지 보이고, 누르면 공간 상세로 간다(창작자 대화방과 같다).
             if (spaceId != null) {
-                SpaceBanner(contextDesc?.ifBlank { null } ?: "공간", conversation.spaceThumbnailUrl, actions.onOpenSpace?.let { open -> { open(spaceId) } })
+                DsChatSpaceBanner(contextDesc?.ifBlank { null } ?: "공간", conversation.spaceThumbnailUrl, actions.onOpenSpace?.let { open -> { open(spaceId) } })
             } else if (!contextDesc.isNullOrBlank()) {
                 Row(
                     Modifier.fillMaxWidth().background(c.surface).padding(horizontal = DsSpace.gutter, vertical = 8.dp),
@@ -222,7 +226,7 @@ internal fun ChatRoomContent(
                     )
                 }
                 LoadState.Skeleton, LoadState.Pending -> {
-                    ChatRoomSkeleton(Modifier.weight(1f))
+                    DsChatSkeleton(Modifier.weight(1f))
                     Composer(
                         input = input,
                         onInput = onInput,
@@ -354,12 +358,12 @@ private fun MessagesList(
     ) {
         reversed.forEachIndexed { i, message ->
             item(key = message.id, contentType = if (message.mine) "mine" else "theirs") {
-                MessageBubble(message, read = message.readBy(counterpartLastRead))
+                DsChatBubble(message.mine, message.content, message.time, read = message.readBy(counterpartLastRead), hideBlankTime = true)
             }
             // 역방향 목록이라 '다음'(더 오래된) 메시지가 다른 날이면 이 메시지 위에 그날 날짜를 붙인다.
             val older = reversed.getOrNull(i + 1)
             if (message.date.isNotEmpty() && (older == null || older.date != message.date)) {
-                item(key = "date-${message.id}", contentType = "date") { DateDivider(message.date) }
+                item(key = "date-${message.id}", contentType = "date") { DsChatDateDivider(message.date) }
             }
         }
         if (hasOlder) item(key = "older-messages", contentType = "loader") {
@@ -381,71 +385,6 @@ private fun OlderMessagesLoader(loading: Boolean, failed: Boolean, onClick: () -
             color = Ds.colors.textSub,
             modifier = if (loading) Modifier else Modifier.dsClickable(onClick = onClick, onClickLabel = "이전 메시지 더 보기"),
         )
-    }
-}
-
-@Composable
-private fun DateDivider(date: String) {
-    Text(
-        date, style = DsType.caption, color = Ds.colors.textSub, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-    )
-}
-
-@Composable
-private fun MessageBubble(m: ChatMessage, read: Boolean = false) {
-    val c = Ds.colors
-    val shape = if (m.mine) {
-        RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
-    } else {
-        RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
-    }
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "${if (m.mine) "내 메시지" else "상대 메시지"}, ${m.content}, ${m.time}${if (read) ", 읽음" else ""}"
-        },
-        horizontalArrangement = Arrangement.spacedBy(6.dp, if (m.mine) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        if (m.mine) Column(horizontalAlignment = Alignment.End) {
-            // 상대가 읽은 내 메시지에는 시간 위에 "읽음"을 붙인다(창작자 대화방과 같은 모양).
-            if (read) Text("읽음", style = DsType.caption, color = c.point)
-            if (m.time.isNotBlank()) Text(m.time, style = DsType.caption, color = c.textSub)
-        }
-        Box(
-            Modifier.widthIn(max = 256.dp).weight(1f, fill = false).clip(shape)
-                .background(if (m.mine) c.point else c.surface)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Text(m.content, style = DsType.body, color = if (m.mine) c.onPoint else c.text)
-        }
-        if (!m.mine && m.time.isNotBlank()) {
-            Text(m.time, style = DsType.caption, color = c.textSub)
-        }
-    }
-}
-
-/** 대화 중인 공간. [onClick]이 null이면 누를 수 없는 안내 줄이다. */
-@Composable
-private fun SpaceBanner(title: String, thumbnailUrl: String?, onClick: (() -> Unit)?) {
-    val c = Ds.colors
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = DsSpace.gutter, vertical = 8.dp)
-            .clip(RoundedCornerShape(DsRadius.sm)).background(c.surface)
-            .then(if (onClick != null) Modifier.dsClickable(onClickLabel = "공간 상세 보기", onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        DsImage(thumbnailUrl, Modifier.size(40.dp), corner = 8.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("이 공간에 대한 대화", style = DsType.caption, color = c.textSub)
-            Text(title, style = DsType.labelBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (onClick != null) {
-            Text("공간 보기", style = DsType.captionStrong, color = c.pointText)
-            DsIcon(UiR.drawable.ic_chevron_right, tint = c.textSub, size = 16.dp)
-        }
     }
 }
 
@@ -504,17 +443,5 @@ private fun Composer(
         ) {
             DsIcon(UiR.drawable.ic_send, tint = c.onPoint, size = 20.dp)
         }
-    }
-}
-
-@Composable
-private fun ChatRoomSkeleton(modifier: Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(DsSpace.gutter).dsLoadingSemantics(),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
-    ) {
-        DsSkeleton(Modifier.fillMaxWidth(0.7f).height(64.dp), DsSkeletonShape.Box)
-        DsSkeleton(Modifier.fillMaxWidth(0.6f).height(44.dp).align(Alignment.End), DsSkeletonShape.Box)
-        DsSkeleton(Modifier.fillMaxWidth(0.7f).height(64.dp), DsSkeletonShape.Box)
     }
 }
