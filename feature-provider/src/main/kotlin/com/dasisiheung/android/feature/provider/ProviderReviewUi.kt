@@ -26,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.dasisiheung.android.core.ui.LightDarkPreview
+import com.dasisiheung.android.core.ui.PreviewTheme
+import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsColors
 import com.dasisiheung.android.core.ui.DsType
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,10 +39,39 @@ import com.dasisiheung.android.core.ui.DsTextField
 import com.dasisiheung.android.core.ui.NumberUnitTransformation
 
 // region HST-03 받은 신청 — UNVERIFIED provisional layout: no Figma node observed yet (backlog), not design-accepted.
+internal data class ProviderRequestsActions(
+    val back: () -> Unit,
+    val showAllSpaceRequests: () -> Unit,
+    val selectRequestTab: (RequestStatus) -> Unit,
+    val openReview: (String) -> Unit,
+    val load: () -> Unit,
+    val retryRequests: () -> Unit,
+)
+
+internal data class ProviderReviewActions(
+    val back: () -> Unit,
+    val retryReviewPlan: () -> Unit,
+    val askCounterOffer: () -> Unit,
+    val askAcceptOffer: () -> Unit,
+    val askReject: () -> Unit,
+    val askRejectOffer: () -> Unit,
+    val askApprove: () -> Unit,
+    val cancelConfirm: () -> Unit,
+    val confirmApprove: () -> Unit,
+    val confirmReject: () -> Unit,
+    val confirmAcceptOffer: () -> Unit,
+    val confirmRejectOffer: () -> Unit,
+    val confirmCounterOffer: () -> Unit,
+    val editRejectReason: (String) -> Unit,
+    val editOfferRejectMessage: (String) -> Unit,
+    val editOfferAmount: (String) -> Unit,
+    val editOfferMessage: (String) -> Unit,
+)
+
 @Composable
-internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, vm: ProviderViewModel, isRoot: Boolean) = Column {
+internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, actions: ProviderRequestsActions, isRoot: Boolean) = Column {
     // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
-    TopBar("받은 신청", c, if (isRoot) null else ({ vm.back() }))
+    TopBar("받은 신청", c, if (isRoot) null else ({ actions.back() }))
     // Rows of a one-space view were read with the server's spaceId filter (ProviderViewModel.showPendingRequests); this only selects them.
     // One pass yields every tab's count and the selected tab's rows (in original order); recomputed only when these inputs change.
     val tabView = remember(state.requests, s.spaceId, s.tab) {
@@ -60,13 +92,13 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
     s.spaceId?.let { id ->
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("${spaceNames[id] ?: "선택한 공간"}의 신청만 보고 있어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
-            TextButton(vm::showAllSpaceRequests) { Text("전체 공간 보기", color = c.pointText) }
+            TextButton(actions.showAllSpaceRequests) { Text("전체 공간 보기", color = c.pointText) }
         }
     }
     Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RequestStatus.tabs.forEach { tab ->
             val sel = tab == s.tab
-            Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { vm.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.heightIn(min = 48.dp).clip(PillShape).selectable(sel, role = Role.Tab) { actions.selectRequestTab(tab) }, contentAlignment = Alignment.Center) {
                 Text(
                     "${tab.tabLabel} ${tabCounts[tab.ordinal]}", style = if (sel) CaptionBold else DsType.captionMedium,
                     color = if (sel) c.bg else c.textSub,
@@ -75,13 +107,13 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
             }
         }
     }
-    StateBox(state, c, vm::load, vm::retryRequests) {
+    StateBox(state, c, actions.load, actions.retryRequests) {
         if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
         else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
             items(list, key = { it.id }) { r ->
                 Row(
                     Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
-                        .clickable { vm.open(ProviderScreen.Review(r.id)) }.padding(16.dp),
+                        .clickable { actions.openReview(r.id) }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -109,15 +141,15 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
 
 // region HST-04 받은 신청 검토 (Figma 802:13078)
 @Composable
-internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: DsColors, vm: ProviderViewModel, onOpenChat: (String) -> Unit) {
+internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: DsColors, actions: ProviderReviewActions, onOpenChat: (String) -> Unit) {
     val r = state.requests.firstOrNull { it.id == s.requestId } ?: return Column(Modifier.fillMaxSize()) {
-        TopBar("받은 신청 검토", c, { vm.back() })
+        TopBar("받은 신청 검토", c, { actions.back() })
         Text("신청을 찾을 수 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
     }
     val conflicts = conflictsOf(r, state.requests)
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {
-        TopBar("받은 신청 검토", c, { vm.back() }) {
+        TopBar("받은 신청 검토", c, { actions.back() }) {
             val opening = state.chatOpening == r.id
             Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !state.submitting && !opening, role = Role.Button) { onOpenChat(r.id) }, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -182,7 +214,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                     plan != null -> Text(plan, style = t(13, 18), color = c.text, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("활동 계획서를 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
-                        Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
+                        Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { actions.retryReviewPlan() }
                     }
                     else -> Text("활동 계획서를 불러오고 있어요", style = DsType.caption, color = c.textSub)
                 }
@@ -200,7 +232,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                     Text("승인 전 확인", style = DsType.heading, color = c.text)
                     when (r.negotiation) {
                         Negotiation.Settled -> Unit
-                        Negotiation.WaitingForProvider -> OfferSection(state, c, vm)
+                        Negotiation.WaitingForProvider -> OfferSection(state, c, actions.retryReviewPlan)
                         Negotiation.WaitingForApplicant -> {
                             Text("상대 답변 대기 중", style = LabelBold, color = c.warning)
                             Text("보낸 제안에 신청자의 답을 기다리고 있어요. 답이 오면 승인할 수 있어요", style = DsType.caption, color = c.textSub)
@@ -267,22 +299,22 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                 if (answering) {
                     val offer = state.offerToAnswer
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 50, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { vm.askCounterOffer() }
+                        Btn("역제안", c.surfaceRaised, c.text, Modifier.weight(1f), 50, 14, BodyBold, c.line, !state.submitting && offer?.listTotal != null) { actions.askCounterOffer() }
                         Btn(if (state.submitting) "처리 중…" else "제안 수락", c.point, c.onPoint, Modifier.weight(1f), 50, 14,
-                            BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { vm.askAcceptOffer() }
+                            BodyBold, enabled = !state.submitting && offer?.pendingAmount != null) { actions.askAcceptOffer() }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("신청 거절", c.surfaceRaised, c.danger, Modifier.weight(1f), 42, 13, BodyBold, c.line, !state.submitting) { vm.askReject() }
-                        Btn("제안 거절", c.surfaceRaised, c.text, Modifier.weight(1f), 42, 13, BodyBold, c.line, !state.submitting && offer != null) { vm.askRejectOffer() }
+                        Btn("신청 거절", c.surfaceRaised, c.danger, Modifier.weight(1f), 42, 13, BodyBold, c.line, !state.submitting) { actions.askReject() }
+                        Btn("제안 거절", c.surfaceRaised, c.text, Modifier.weight(1f), 42, 13, BodyBold, c.line, !state.submitting && offer != null) { actions.askRejectOffer() }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (canReoffer) 84.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { vm.askReject() }
+                        Btn("거절", c.surfaceRaised, c.text, Modifier.width(if (canReoffer) 84.dp else 104.dp), 52, 14, BodyBold, c.line, !state.submitting) { actions.askReject() }
                         if (canReoffer) {
-                            Btn("다시 제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting) { vm.askCounterOffer() }
+                            Btn("다시 제안", c.surfaceRaised, c.text, Modifier.weight(1f), 52, 14, BodyBold, c.line, !state.submitting) { actions.askCounterOffer() }
                         }
                         Btn(if (state.submitting) "처리 중…" else "승인하기", c.point, c.onPoint, Modifier.weight(1f), 52, 14,
-                            BodyBold, enabled = !state.submitting && blockedBy == null && r.approvable) { vm.askApprove() }
+                            BodyBold, enabled = !state.submitting && blockedBy == null && r.approvable) { actions.askApprove() }
                     }
                 }
             }
@@ -291,62 +323,62 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
     // Figma "HOST 신청 승인 확인"; M3 dialog supplies the scrim + tap-outside dismiss. Confirm buttons call the guarded VM actions directly.
     when (s.confirm) {
         ReviewConfirm.Approve -> AlertDialog(
-            onDismissRequest = vm::cancelConfirm,
+            onDismissRequest = actions.cancelConfirm,
             title = { Text("이 신청을 승인할까요?") },
             text = { Text(if (conflicts.isEmpty()) "승인하면 예약이 확정돼요." else "겹치는 신청 ${conflicts.size}건은 자동 마감돼요.") },
-            confirmButton = { TextButton(vm::confirmApprove) { Text("승인하기", color = c.pointText) } },
-            dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+            confirmButton = { TextButton(actions.confirmApprove) { Text("승인하기", color = c.pointText) } },
+            dismissButton = { TextButton(actions.cancelConfirm) { Text("취소", color = c.text) } },
         )
         ReviewConfirm.Reject -> AlertDialog(
-            onDismissRequest = vm::cancelConfirm,
+            onDismissRequest = actions.cancelConfirm,
             title = { Text("이 신청을 거절할까요?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("거절하면 되돌릴 수 없어요. 사유는 신청자도 볼 수 있어요.")
                     // Server requires a reason (1..500 chars); the VM refuses growth past the limit and validates on confirm.
-                    DsTextField("거절 사유", state.rejectReason, vm::editRejectReason, enabled = !state.submitting,
+                    DsTextField("거절 사유", state.rejectReason, actions.editRejectReason, enabled = !state.submitting,
                         error = state.rejectError, helper = "${state.rejectReason.trim().length} / $MAX_REJECT_REASON")
                 }
             },
-            confirmButton = { TextButton(vm::confirmReject, enabled = !state.submitting) { Text("거절하기", color = c.danger) } },
-            dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+            confirmButton = { TextButton(actions.confirmReject, enabled = !state.submitting) { Text("거절하기", color = c.danger) } },
+            dismissButton = { TextButton(actions.cancelConfirm) { Text("취소", color = c.text) } },
         )
         ReviewConfirm.AcceptOffer -> state.offerToAnswer?.pendingAmount?.let { pending ->
             AlertDialog(
-                onDismissRequest = vm::cancelConfirm,
+                onDismissRequest = actions.cancelConfirm,
                 title = { Text("${won.format(pending)}원으로 합의할까요?") },
                 text = { Text("합의해도 예약은 아직 확정되지 않아요. 합의 후 승인해 주세요.") },
-                confirmButton = { TextButton(vm::confirmAcceptOffer, enabled = !state.submitting) { Text("제안 수락", color = c.pointText) } },
-                dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+                confirmButton = { TextButton(actions.confirmAcceptOffer, enabled = !state.submitting) { Text("제안 수락", color = c.pointText) } },
+                dismissButton = { TextButton(actions.cancelConfirm) { Text("취소", color = c.text) } },
             )
         }
         ReviewConfirm.RejectOffer -> AlertDialog(
-            onDismissRequest = vm::cancelConfirm,
+            onDismissRequest = actions.cancelConfirm,
             title = { Text("가격 제안을 거절할까요?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("제안을 거절해도 신청은 검토 중으로 남고, 양쪽 모두 다시 제안할 수 있어요.")
-                    DsTextField("거절 사유 (선택)", state.offerRejectMessage, vm::editOfferRejectMessage, enabled = !state.submitting,
+                    DsTextField("거절 사유 (선택)", state.offerRejectMessage, actions.editOfferRejectMessage, enabled = !state.submitting,
                         error = state.offerRejectMessageError, helper = "${state.offerRejectMessage.trim().length} / $MAX_OFFER_MESSAGE")
                 }
             },
-            confirmButton = { TextButton(vm::confirmRejectOffer, enabled = !state.submitting) { Text("제안 거절", color = c.danger) } },
-            dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+            confirmButton = { TextButton(actions.confirmRejectOffer, enabled = !state.submitting) { Text("제안 거절", color = c.danger) } },
+            dismissButton = { TextButton(actions.cancelConfirm) { Text("취소", color = c.text) } },
         )
         ReviewConfirm.CounterOffer -> AlertDialog(
-            onDismissRequest = vm::cancelConfirm,
+            onDismissRequest = actions.cancelConfirm,
             title = { Text("역제안을 보낼까요?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DsTextField("제안 금액 (기간 합계)", state.offerAmount, vm::editOfferAmount, enabled = !state.submitting, error = state.offerError,
+                    DsTextField("제안 금액 (기간 합계)", state.offerAmount, actions.editOfferAmount, enabled = !state.submitting, error = state.offerError,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = NumberUnitTransformation("원", grouped = true),
                         helper = state.offerToAnswer?.listTotal?.let { "정가 합계 ${won.format(it)}원 이하" })
-                    DsTextField("한마디 (선택)", state.offerMessage, vm::editOfferMessage, enabled = !state.submitting, error = state.offerMessageError,
+                    DsTextField("한마디 (선택)", state.offerMessage, actions.editOfferMessage, enabled = !state.submitting, error = state.offerMessageError,
                         helper = "${state.offerMessage.trim().length} / $MAX_OFFER_MESSAGE")
                 }
             },
-            confirmButton = { TextButton(vm::confirmCounterOffer, enabled = !state.submitting) { Text("보내기", color = c.pointText) } },
-            dismissButton = { TextButton(vm::cancelConfirm) { Text("취소", color = c.text) } },
+            confirmButton = { TextButton(actions.confirmCounterOffer, enabled = !state.submitting) { Text("보내기", color = c.pointText) } },
+            dismissButton = { TextButton(actions.cancelConfirm) { Text("취소", color = c.text) } },
         )
         null -> Unit
     }
@@ -354,14 +386,14 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
 
 /** It is the provider's turn; the 역제안/제안 수락 buttons are in the bottom bar. Layout is provisional: no Figma node was checked for it. */
 @Composable
-private fun OfferSection(state: ProviderUiState, c: DsColors, vm: ProviderViewModel) {
+private fun OfferSection(state: ProviderUiState, c: DsColors, onRetry: () -> Unit) {
     val pending = state.offerToAnswer?.pendingAmount
     Text("신청자가 가격을 제안했어요. 합의해야 승인할 수 있어요", style = LabelBold, color = c.warning)
     when {
         pending != null -> KV("제안 금액", "${won.format(pending)}원", c)
         state.reviewPlanFailed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("제안 금액을 불러오지 못했어요", Modifier.weight(1f), style = DsType.caption, color = c.textSub)
-            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { vm.retryReviewPlan() }
+            Btn("다시 불러오기", c.surfaceRaised, c.text, border = c.line) { onRetry() }
         }
         else -> Text("제안 금액을 불러오고 있어요", style = DsType.caption, color = c.textSub)
     }
@@ -392,3 +424,28 @@ private fun KV(k: String, v: String, c: DsColors) = Row(Modifier.fillMaxWidth(),
     Text(v, style = DsType.captionMedium, color = c.text, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
 }
 // endregion
+
+@LightDarkPreview
+@Composable
+private fun RequestsScreenPreview() = PreviewTheme {
+    RequestsScreen(
+        ProviderUiState(loading = false), ProviderScreen.Requests(), Ds.colors,
+        ProviderRequestsActions(
+            back = { },
+            showAllSpaceRequests = { },
+            selectRequestTab = { },
+            openReview = { },
+            load = { },
+            retryRequests = { },
+        ),
+        isRoot = true,
+    )
+}
+
+@LightDarkPreview
+@Composable
+private fun OfferSectionPreview() = PreviewTheme {
+    Column {
+        OfferSection(ProviderUiState(reviewPlanFailed = true), Ds.colors, onRetry = {})
+    }
+}

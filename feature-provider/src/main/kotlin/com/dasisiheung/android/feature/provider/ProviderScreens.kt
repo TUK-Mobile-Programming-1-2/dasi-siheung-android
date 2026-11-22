@@ -94,11 +94,60 @@ fun ProviderRoute(
                 is ProviderScreen.SpaceInfo -> ProviderSpaceDetailScreen(
                     state, c, { viewModel.back() }, viewModel::retrySpaceDetail, { viewModel.openReviews(it) },
                 )
-                is ProviderScreen.Requests -> RequestsScreen(state, s, c, viewModel, isRoot = state.stack.size == 1)
-                is ProviderScreen.Review -> ReviewScreen(state, s, c, viewModel) { viewModel.openChat(it, onOpenChat) }
+                is ProviderScreen.Requests -> RequestsScreen(
+                    state, s, c,
+                    ProviderRequestsActions(
+                        back = { viewModel.back() },
+                        showAllSpaceRequests = viewModel::showAllSpaceRequests,
+                        selectRequestTab = viewModel::selectRequestTab,
+                        openReview = { viewModel.open(ProviderScreen.Review(it)) },
+                        load = viewModel::load,
+                        retryRequests = viewModel::retryRequests,
+                    ),
+                    isRoot = state.stack.size == 1,
+                )
+                is ProviderScreen.Review -> ReviewScreen(
+                    state, s, c,
+                    ProviderReviewActions(
+                        back = { viewModel.back() },
+                        retryReviewPlan = viewModel::retryReviewPlan,
+                        askCounterOffer = viewModel::askCounterOffer,
+                        askAcceptOffer = viewModel::askAcceptOffer,
+                        askReject = viewModel::askReject,
+                        askRejectOffer = viewModel::askRejectOffer,
+                        askApprove = viewModel::askApprove,
+                        cancelConfirm = viewModel::cancelConfirm,
+                        confirmApprove = viewModel::confirmApprove,
+                        confirmReject = viewModel::confirmReject,
+                        confirmAcceptOffer = viewModel::confirmAcceptOffer,
+                        confirmRejectOffer = viewModel::confirmRejectOffer,
+                        confirmCounterOffer = viewModel::confirmCounterOffer,
+                        editRejectReason = viewModel::editRejectReason,
+                        editOfferRejectMessage = viewModel::editOfferRejectMessage,
+                        editOfferAmount = viewModel::editOfferAmount,
+                        editOfferMessage = viewModel::editOfferMessage,
+                    ),
+                ) { viewModel.openChat(it, onOpenChat) }
                 is ProviderScreen.Register -> RegisterScreen(state, s.step, c, viewModel, pickers, attachments, facilityChoices, useChoices, proofChoices)
-                ProviderScreen.Reviews -> ProviderReviewsScreen(state, viewModel)
-                is ProviderScreen.Reply -> ProviderReplyScreen(state, s.reviewId, viewModel)
+                ProviderScreen.Reviews -> ProviderReviewsScreen(
+                    state,
+                    ProviderReviewsActions(
+                        back = { viewModel.back() },
+                        showAllSpaceReviews = viewModel::showAllSpaceReviews,
+                        loadReviews = viewModel::loadReviews,
+                        filterReviews = viewModel::filterReviews,
+                        openReply = viewModel::openReply,
+                    ),
+                )
+                is ProviderScreen.Reply -> ProviderReplyScreen(
+                    state, s.reviewId,
+                    ProviderReplyActions(
+                        back = { viewModel.back() },
+                        editReply = viewModel::editReply,
+                        refreshReviewsAfterReply = viewModel::refreshReviewsAfterReply,
+                        sendReply = viewModel::sendReply,
+                    ),
+                )
             }
             if (state.detailLoading) Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = .9f)), Alignment.Center) { CircularProgressIndicator(color = c.point) }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
