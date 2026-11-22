@@ -26,6 +26,16 @@ internal class ProviderStore(
      */
     var deferredLink: String? = null
 
+    /** Bumped per dataset by every completed mutation, so an earlier load cannot overwrite that dataset only. */
+    var spacesRevision = 0
+
+    /** Server fields and dates of the space being edited as last read or saved, so a save sends only what changed. */
+    var initialDraft: SpaceDraft? = null
+    var initialDates: List<String> = emptyList()
+
+    /** The new-space form an edit interrupted; it comes back when the edit ends. */
+    var parkedDraft: SpaceDraft? = null
+
     /** Validation errors belong to the step that raised them, so any in-place screen change clears them. */
     fun replaceTop(screen: ProviderScreen) =
         state.update { it.copy(stack = it.stack.dropLast(1) + screen, draftError = null) }
@@ -41,6 +51,10 @@ internal interface ProviderCoordinator {
     fun load()
     fun open(screen: ProviderScreen)
     fun back(): Boolean
+    /** Drops a running attachment read; the draft keeps what it had. */
+    fun cancelAttachmentWork()
+    /** Drops a running address lookup. */
+    fun cancelGeocoding()
 }
 
 /**
@@ -58,4 +72,10 @@ internal abstract class ProviderPart(protected val store: ProviderStore, protect
 
     protected fun replaceTop(screen: ProviderScreen) = store.replaceTop(screen)
     protected fun hostUnavailable(tab: ProviderTab) = store.hostUnavailable(tab)
+}
+
+/** What a refused or failed space write tells the user. */
+internal fun spaceError(e: Exception) = when (e) {
+    is SpaceRefusedException, is ProviderAccessException, is DecisionOutcomeUnknownException -> e.message
+    else -> "처리하지 못했어요. 입력한 내용은 그대로 있어요"
 }
