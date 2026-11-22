@@ -151,8 +151,10 @@ class ActivityViewModel @Inject constructor(
                 if (favorites.value == LoadState.Pending) favorites.value = LoadState.Skeleton
             }
             try {
-                missing.map { id -> async { id to spaces.space(id) } }.awaitAll()
-                    .forEach { (id, space) -> if (space != null) spaceCache[id] = space }
+                val loaded = coroutineScope {
+                    missing.map { id -> async { id to spaces.space(id) } }.awaitAll()
+                }
+                loaded.forEach { (id, space) -> if (space != null) spaceCache[id] = space }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 skeleton.cancel()

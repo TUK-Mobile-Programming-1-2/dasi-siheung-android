@@ -12,6 +12,8 @@ import com.dasisiheung.android.core.data.explore.ApplicationStatus
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
+import com.dasisiheung.android.core.data.explore.Space
+import com.dasisiheung.android.core.data.explore.SpaceRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -28,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,7 +42,7 @@ class ActivityViewModelsTest {
 
     private fun activityVm(
         apps: FakeApplicationRepository = FakeApplicationRepository(),
-        spaces: FakeSpaceRepository = FakeSpaceRepository(),
+        spaces: SpaceRepository = FakeSpaceRepository(),
         reviews: FakeReviewRepository = FakeReviewRepository(),
         selector: ActivityTabSelector = ActivityTabSelector(),
     ) = ActivityViewModel(apps, spaces, reviews, selector)
@@ -103,6 +106,24 @@ class ActivityViewModelsTest {
         val s = vm.state.value
         assertFalse(s.editingFavorites)
         assertEquals(listOf("s2"), (s.favorites as LoadState.Loaded).data.map { it.id })
+    }
+
+    @Test fun `찜한 공간 조회 실패 뒤에도 다음 찜 목록 변경을 받는다`() = runTest(dispatcher) {
+        val fake = FakeSpaceRepository()
+        val spaces = object : SpaceRepository by fake {
+            override suspend fun space(id: String): Space? {
+                if (id == "s1") throw IOException("offline")
+                return fake.space(id)
+            }
+        }
+        val vm = activityVm(spaces = spaces)
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.state.value.favorites)
+
+        fake.toggleFavorite("s1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("s2", "s99"), (vm.state.value.favorites as LoadState.Loaded).data.map { it.id })
     }
 
     @Test fun `다른 화면에서 요청한 탭이 열린다`() = runTest(dispatcher) {
