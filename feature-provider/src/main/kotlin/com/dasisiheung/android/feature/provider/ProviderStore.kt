@@ -55,6 +55,8 @@ internal interface ProviderCoordinator {
     fun cancelAttachmentWork()
     /** Drops a running address lookup. */
     fun cancelGeocoding()
+    /** Ends an edit: the form that names a server space goes away, so it can never reach a new registration. */
+    fun closeEditing()
 }
 
 /**
