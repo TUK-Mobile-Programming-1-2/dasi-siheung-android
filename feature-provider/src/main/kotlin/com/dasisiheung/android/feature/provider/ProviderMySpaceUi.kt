@@ -98,7 +98,7 @@ internal fun ProviderSpaceDetailScreen(
     }
     when {
         state.spaceInfoLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
-        state.spaceInfoError != null -> DsErrorState(state.spaceInfoError, Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onRetry)
+        state.spaceInfoError != null -> DsErrorState(title = state.spaceInfoError, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onRetry)
         state.spaceInfo != null -> {
             val detail = state.spaceInfo
             val d = detail.draft

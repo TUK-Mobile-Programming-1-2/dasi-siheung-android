@@ -56,8 +56,8 @@ internal fun ProviderReviewsScreen(state: ProviderUiState, actions: ProviderRevi
             state.reviewsLoading -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
             // Announced when it appears, as before; the retry button stays its own focus stop.
             state.reviewsError != null -> DsErrorState(
-                state.reviewsError,
-                Modifier.weight(1f).padding(horizontal = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                title = state.reviewsError,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 onRetry = actions.loadReviews,
             )
             state.reviews.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {

@@ -98,7 +98,7 @@ internal fun TopBar(title: String, c: DsColors, onBack: (() -> Unit)?, trailing:
 internal fun StateBox(state: ProviderUiState, c: DsColors, onLoad: () -> Unit, onRetryRequests: () -> Unit, content: @Composable () -> Unit) = when {
     state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.point) }
     // The message says why (a failed read or a refused account); retrying reads both lists again.
-    state.error != null -> DsErrorState(state.error, Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onLoad)
+    state.error != null -> DsErrorState(title = state.error, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), onRetry = onLoad)
     else -> Column(Modifier.fillMaxSize()) {
         // A failed refresh after a decision leaves statuses/counts possibly outdated; retrying only reads the list again.
         if (state.requestsStale) Row(
