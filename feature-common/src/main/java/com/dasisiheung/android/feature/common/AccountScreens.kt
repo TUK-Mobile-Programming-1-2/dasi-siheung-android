@@ -268,14 +268,14 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val toast = rememberDsToastState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.changePhoto(uri.toString(), toast::show)
+        if (uri != null) viewModel.changePhoto(uri.toString()) { toast.show(it, photoResultTone(it)) }
     }
     ProfileContent(
         profile = profile,
         busy = busy,
         onBack = onBack,
         onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        onRemovePhoto = { viewModel.removePhoto(toast::show) },
+        onRemovePhoto = { viewModel.removePhoto { toast.show(it, photoResultTone(it)) } },
         toast = toast,
     )
 }

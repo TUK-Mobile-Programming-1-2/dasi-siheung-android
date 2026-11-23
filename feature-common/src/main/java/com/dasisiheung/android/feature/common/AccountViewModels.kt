@@ -185,6 +185,11 @@ internal const val PHOTO_LIMITS = "JPG·PNG·WEBP 사진을 5MB 이하로 올려
 internal const val PHOTO_CHANGE_FAILED = "사진을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요"
 internal const val PHOTO_REMOVE_FAILED = "사진을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요"
 
+/** 프로필 사진 결과 문구의 토스트 톤: 성공 문구 두 개만 Success, 나머지(실패·제한)는 Error. */
+internal fun photoResultTone(text: String): com.dasisiheung.android.core.ui.DsToastTone =
+    if (text == PHOTO_CHANGED || text == PHOTO_REMOVED) com.dasisiheung.android.core.ui.DsToastTone.Success
+    else com.dasisiheung.android.core.ui.DsToastTone.Error
+
 /** Refused on the device before sending, or by the server's own type/size check (backend UploadPolicy.PROFILE_IMAGE). */
 private fun Throwable.breaksPhotoLimits() = this is UploadRejectedException ||
     this is RemoteCallException && (failure.status == 413 || failure.error?.code in setOf("FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "FILE_REQUIRED"))
