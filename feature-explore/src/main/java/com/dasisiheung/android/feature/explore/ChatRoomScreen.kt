@@ -68,6 +68,7 @@ import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 import com.dasisiheung.android.core.ui.WonVisualTransformation
@@ -147,7 +148,7 @@ internal fun ChatRoomContent(
     val toast = rememberDsToastState(initialToast)
     LaunchedEffect(error) {
         if (error != null) {
-            toast.show(error)
+            toast.show(error, DsToastTone.Error)
             onErrorShown()
         }
     }
@@ -196,7 +197,7 @@ internal fun ChatRoomContent(
                 overlay = null
                 val memberId = r?.counterpartId
                 if (r != null && memberId != null) actions.onReport(memberId, r.counterpartName.ifBlank { r.title })
-                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요")
+                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요", DsToastTone.Error)
             }
             SheetActionRow(UiR.drawable.ic_block, "차단하기", danger = true) { overlay = ChatOverlay.Block }
             Spacer(Modifier.height(12.dp))

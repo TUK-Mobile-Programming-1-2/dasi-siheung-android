@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.common
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.DsErrorState
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.data.LoadState
 import android.app.Activity
@@ -421,7 +422,7 @@ internal fun InquiryContent(
                 DsButton(if (submitted) "사진 다시 보내기" else "문의 보내기", enabled = (submitted || content.isNotBlank()) && !busy, onClick = {
                     onSend(type, content,
                         { content = ""; toast.show("문의를 보냈어요. 답변이 오면 알려 드릴게요") },
-                        { message -> toast.show(message) })
+                        { message -> toast.show(message, DsToastTone.Error) })
                 })
                 if (submitted && onFinishAcceptedInquiry != null) DsButton("접수된 문의로 마치기", style = DsButtonStyle.Ghost, enabled = !busy, onClick = {
                     onFinishAcceptedInquiry { content = ""; toast.show("접수된 문의를 확인했어요") }

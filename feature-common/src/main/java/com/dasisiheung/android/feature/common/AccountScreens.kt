@@ -56,6 +56,7 @@ import com.dasisiheung.android.core.ui.DsToastState
 import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 
@@ -267,14 +268,14 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val toast = rememberDsToastState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.changePhoto(uri.toString(), toast::show)
+        if (uri != null) viewModel.changePhoto(uri.toString()) { toast.show(it, photoResultTone(it)) }
     }
     ProfileContent(
         profile = profile,
         busy = busy,
         onBack = onBack,
         onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        onRemovePhoto = { viewModel.removePhoto(toast::show) },
+        onRemovePhoto = { viewModel.removePhoto { toast.show(it, photoResultTone(it)) } },
         toast = toast,
     )
 }
@@ -408,7 +409,7 @@ internal fun DndContent(
     onNoticeShown: () -> Unit = {},
 ) {
     val toast = rememberDsToastState()
-    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it); onNoticeShown() } }
+    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it, DsToastTone.Error); onNoticeShown() } }
     // "start"(시작 시간) 또는 "end"(종료 시간) 선택 시트를 연다.
     var picking by rememberSaveable { mutableStateOf(initialPicking) }
 

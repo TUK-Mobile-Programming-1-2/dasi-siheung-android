@@ -54,6 +54,7 @@ import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsSubmittingOverlay
 import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
@@ -139,7 +140,7 @@ internal fun PostDetailContent(
     // 꾹 누른 댓글 번호. 내 댓글이면 수정하기, 남의 댓글이면 신고하기 메뉴가 뜬다.
     var commentMenuId by rememberSaveable { mutableStateOf<String?>(null) }
     val toast = rememberDsToastState()
-    androidx.compose.runtime.LaunchedEffect(message) { message?.let { toast.show(it); onMessageShown() } }
+    androidx.compose.runtime.LaunchedEffect(message) { message?.let { toast.show(it, DsToastTone.Error); onMessageShown() } }
     val detail = (state as? LoadState.Loaded)?.data
 
     Box(Modifier.fillMaxSize().background(c.bg)) {

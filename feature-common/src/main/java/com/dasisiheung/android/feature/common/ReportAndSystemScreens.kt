@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.common
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import android.content.Intent
 import android.net.Uri
@@ -238,7 +239,7 @@ internal fun PhotoRecordContent(
     val toast = rememberDsToastState()
     LaunchedEffect(s.phase, s.errorMessage) {
         if (s.phase == PhotoPhase.Editing && s.errorMessage != null) {
-            toast.show(s.errorMessage)
+            toast.show(s.errorMessage, DsToastTone.Error)
             onConsumeError()
         }
     }

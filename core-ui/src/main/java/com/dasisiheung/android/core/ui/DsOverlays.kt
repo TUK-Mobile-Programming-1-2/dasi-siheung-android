@@ -111,15 +111,21 @@ fun DsBottomSheet(onDismiss: () -> Unit, title: String?, content: @Composable Co
     }
 }
 
+/** 토스트 톤. [Success]는 주황 체크, [Error]는 경고 아이콘(color/danger)을 붙인다. */
+enum class DsToastTone { Success, Error }
+
 /** 토스트 상태. show() 하면 1.5초 뒤 저절로 닫힌다. */
 @Stable
 class DsToastState {
     var message by mutableStateOf<String?>(null)
         private set
+    var tone by mutableStateOf(DsToastTone.Success)
+        private set
     private var serial by mutableIntStateOf(0)
 
-    fun show(text: String) {
+    fun show(text: String, tone: DsToastTone = DsToastTone.Success) {
         message = text
+        this.tone = tone
         serial++
     }
 
@@ -161,7 +167,8 @@ fun BoxScope.DsToastHost(state: DsToastState, bottomPadding: androidx.compose.ui
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            DsIcon(R.drawable.ic_check, tint = c.point, size = 18.dp)
+            if (state.tone == DsToastTone.Error) DsIcon(R.drawable.ic_info_18, tint = c.danger, size = 18.dp)
+            else DsIcon(R.drawable.ic_check, tint = c.point, size = 18.dp)
             Text(message.orEmpty(), style = DsType.bodyStrong, color = c.toastText)
         }
     }
