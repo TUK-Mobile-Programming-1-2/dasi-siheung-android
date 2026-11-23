@@ -47,6 +47,7 @@ import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsStatusScreen
 import com.dasisiheung.android.core.ui.DsStatusTone
 import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -187,7 +188,7 @@ internal fun ApplyFormContent(
         actions = {
             Text(
                 "임시저장", style = DsType.labelBold, color = c.textSub,
-                modifier = Modifier.heightIn(min = 48.dp).dsClickable(onClick = { onSaveDraft { saved -> toast.show(if (saved) "이 기기에 임시저장했어요" else "임시저장하지 못했어요. 다시 시도해 주세요") } }).padding(horizontal = 12.dp, vertical = 15.dp),
+                modifier = Modifier.heightIn(min = 48.dp).dsClickable(onClick = { onSaveDraft { saved -> if (saved) toast.show("이 기기에 임시저장했어요") else toast.show("임시저장하지 못했어요. 다시 시도해 주세요", DsToastTone.Error) } }).padding(horizontal = 12.dp, vertical = 15.dp),
             )
         },
         bottomBar = { DsButton("다음", onNext) },
@@ -299,8 +300,9 @@ internal fun applyConfirmAttendanceRows(
     draft: ApplicationDraft,
     capacity: Int?,
 ): List<Pair<String, String>> = buildList {
-    val maxCapacity = capacity?.takeIf { it > 0 }?.coerceAtMost(200)
-    val people = draft.people.coerceIn(1, maxCapacity ?: Int.MAX_VALUE)
+    // Same cap as the submission (RemoteApplicationRepository) and the stepper (ApplyViewModel): an unknown capacity is still 200.
+    val maxCapacity = capacity?.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
+    val people = draft.people.coerceIn(1, maxCapacity)
     add("동시 이용 인원" to "${people}명")
     val visitors = draft.visitors.trim()
     if (visitors.isNotEmpty()) {

@@ -29,11 +29,18 @@ class ApplyConfirmRowsTest {
     }
 
     @Test
-    fun `preserves the headcount when the capacity is unknown`() {
+    fun `caps the headcount at 200 as submitted when the capacity is unknown`() {
         val draft = ApplicationDraft(spaceId = "1", people = 205)
 
-        assertEquals(listOf("동시 이용 인원" to "205명"), applyConfirmAttendanceRows(draft, capacity = null))
-        assertEquals(listOf("동시 이용 인원" to "205명"), applyConfirmAttendanceRows(draft, capacity = 0))
+        assertEquals(listOf("동시 이용 인원" to "200명"), applyConfirmAttendanceRows(draft, capacity = null))
+        assertEquals(listOf("동시 이용 인원" to "200명"), applyConfirmAttendanceRows(draft, capacity = 0))
+        assertEquals(listOf("동시 이용 인원" to "150명"), applyConfirmAttendanceRows(draft.copy(people = 150), capacity = null))
+    }
+
+    @Test
+    fun `keeps a headcount exactly at the capacity and at the 200 cap`() {
+        assertEquals(listOf("동시 이용 인원" to "40명"), applyConfirmAttendanceRows(ApplicationDraft(spaceId = "1", people = 40), capacity = 40))
+        assertEquals(listOf("동시 이용 인원" to "200명"), applyConfirmAttendanceRows(ApplicationDraft(spaceId = "1", people = 200), capacity = 200))
     }
 
     @Test
