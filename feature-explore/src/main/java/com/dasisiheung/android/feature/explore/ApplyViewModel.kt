@@ -10,9 +10,11 @@ import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.submittedPlanText
 import com.dasisiheung.android.core.data.remote.ApiException
-import com.dasisiheung.android.core.data.tryOrNull
+import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.loadInto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +45,12 @@ class ApplyViewModel @Inject constructor(
     private val spaceId: String = savedStateHandle[ExploreRoutes.ARG_ID] ?: ""
     private val _space = MutableStateFlow<Space?>(null)
     val space: StateFlow<Space?> = _space.asStateFlow()
+    /** 공간 정보 불러오기 상태. 불러오지 못하면 신청서를 진행·제출할 수 없다. */
+    private val _spaceState = MutableStateFlow<LoadState<Space>>(LoadState.Pending)
+    val spaceState: StateFlow<LoadState<Space>> = _spaceState.asStateFlow()
+    /** 서버가 '없는 공간'이라고 답했는지(다시 시도해도 같다). */
+    private val _notFound = MutableStateFlow(false)
+    val notFound: StateFlow<Boolean> = _notFound.asStateFlow()
     private val _booked = MutableStateFlow(emptySet<LocalDate>())
     val booked: StateFlow<Set<LocalDate>> = _booked.asStateFlow()
     private val _bookedLoaded = MutableStateFlow(false)
@@ -58,22 +66,18 @@ class ApplyViewModel @Inject constructor(
 
     init {
         applications.startDraft(spaceId)
-        viewModelScope.launch {
-            val loaded = tryOrNull { spaces.space(spaceId) }
-            _space.value = loaded
-            if (loaded != null) {
-                val maxCap = loaded.capacity.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
-                applications.updateDraft { cur ->
-                    val validActivity = cur.activityType?.takeIf { loaded.activities.isEmpty() || it in loaded.activities }
-                        ?: loaded.activities.firstOrNull()
-                    cur.copy(
-                        people = cur.people.coerceIn(1, maxCap),
-                        activityType = validActivity,
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
+        loadSpace()
+        loadBooked()
+    }
+
+    private var bookedJob: Job? = null
+    private var bookedGeneration = 0
+
+    /** 예약일 조회는 한 번에 하나만 둔다. 다시 부르면 이전 요청은 취소하고, 늦게 도착한 이전 결과는 세대 번호로 버린다. */
+    private fun loadBooked() {
+        bookedJob?.cancel()
+        val generation = ++bookedGeneration
+        bookedJob = viewModelScope.launch {
             val result = try {
                 Result.success(spaces.bookedDates(spaceId))
             } catch (e: CancellationException) {
@@ -81,15 +85,50 @@ class ApplyViewModel @Inject constructor(
             } catch (t: Throwable) {
                 Result.failure(t)
             }
+            if (generation != bookedGeneration) return@launch
             _booked.value = result.getOrNull().orEmpty()
             _bookedLoaded.value = result.isSuccess
         }
     }
 
+    /** 공간 정보를 불러오지 못한 뒤 '다시 시도'. 불러오는 중이거나 이미 불러왔으면 무시한다. 작성 중인 초안은 건드리지 않는다. */
+    fun retryLoadSpace() {
+        if (_spaceState.value == LoadState.Failed && !_notFound.value) {
+            loadSpace()
+            if (!_bookedLoaded.value) loadBooked()
+        }
+    }
+
+    private fun loadSpace() {
+        _notFound.value = false
+        viewModelScope.loadInto(_spaceState) {
+            val loaded = spaces.space(spaceId) ?: run { _notFound.value = true; throw NoSuchElementException("space $spaceId") }
+            // 리포지토리는 멈춘·비공개 공간의 찜 요약을 돌려줄 수 있다. 신청은 받을 수 없으니 불러온 것으로 보지 않는다.
+            if (loaded.paused) { _notFound.value = true; throw NoSuchElementException("space $spaceId is not open") }
+            applySpaceToDraft(loaded)
+            _space.value = loaded
+            loaded
+        }
+    }
+
+    /** 공간의 수용 인원·허용 활동 유형에 맞게 초안을 보정한다(처음 불러올 때와 다시 시도 뒤 모두). */
+    private fun applySpaceToDraft(loaded: Space) {
+        val maxCap = loaded.capacity.takeIf { it > 0 }?.coerceAtMost(200) ?: 200
+        applications.updateDraft { cur ->
+            val validActivity = cur.activityType?.takeIf { loaded.activities.isEmpty() || it in loaded.activities }
+                ?: loaded.activities.firstOrNull()
+            cur.copy(
+                people = cur.people.coerceIn(1, maxCap),
+                activityType = validActivity,
+            )
+        }
+    }
+
     fun update(transform: (ApplicationDraft) -> ApplicationDraft) = applications.updateDraft(transform)
 
-    /** APP-02 '다음': 필수 항목이 비면 오류를 켜고 false. */
+    /** APP-02 '다음': 필수 항목이 비면 오류를 켜고 false. 공간 정보를 못 불러왔으면 항상 false. */
     fun validateForm(): Boolean {
+        if (_spaceState.value !is LoadState.Loaded) return false
         val ok = draft.value?.let { d ->
             val unitPrice = _space.value?.pricePerUnit?.takeIf { it > 0 }
             val negotiable = _space.value?.let { it.negotiable && unitPrice != null } ?: true
@@ -113,6 +152,7 @@ class ApplyViewModel @Inject constructor(
 
     /** APP-03 '신청하기'. 성공하면 [onDone](신청 id), 실패하면 APP 신청 실패 화면(입력은 남는다). */
     fun submit(onDone: (String) -> Unit) = viewModelScope.launch {
+        if (_spaceState.value !is LoadState.Loaded) return@launch
         _errorMessage.value = null
         _phase.value = SubmitPhase.Sending
         try {
