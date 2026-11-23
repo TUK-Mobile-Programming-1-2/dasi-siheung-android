@@ -39,6 +39,29 @@ class ApplyPlanLengthTest {
     }
 
     @Test
+    fun planOnlyErrorOmitsVisitorsAndEquipment() {
+        val over = draft.copy(
+            plan = "가".repeat(PLAN_MAX + 1),
+            visitors = " \t",
+            equipment = "접이식 의자",
+            price = "1,000",
+        )
+        assertEquals(
+            "활동 계획서는 2,000자까지 쓸 수 있어요",
+            formErrors(over, negotiable = true, maxTotalPrice = 2_000)["plan"],
+        )
+    }
+
+    @Test
+    fun equipmentOnlyErrorOmitsVisitors() {
+        val over = draft.copy(plan = "가".repeat(PLAN_MAX), visitors = "", equipment = "접이식 의자")
+        assertEquals(
+            "활동 계획서와 추가 비품을 합쳐 2,000자까지 쓸 수 있어요",
+            formErrors(over, negotiable = false)["plan"],
+        )
+    }
+
+    @Test
     fun equipmentCountsOnlyWhenItIsSentInPlan() {
         val maxPlanLength = PLAN_MAX - "\n예상 방문객: 하루 평균 50명".length
         val withEquipment = draft.copy(plan = "가".repeat(maxPlanLength), equipment = "접이식 의자", price = "1,000")

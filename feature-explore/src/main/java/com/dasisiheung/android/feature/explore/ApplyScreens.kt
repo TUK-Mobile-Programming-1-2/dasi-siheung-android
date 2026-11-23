@@ -230,12 +230,14 @@ internal fun ApplyFormContent(
         Spacer(Modifier.height(20.dp))
         val planLength = submittedPlanText(draft, negotiable).length
         val remaining = (PLAN_MAX - planLength).coerceAtLeast(0)
+        val planCount = "전송 기준 ${planLength} / 2,000자"
+        val planError = errors["plan"]
         DsInputField(
             draft.plan, { v -> onChange { it.copy(plan = v) } },
             label = "활동 계획서", placeholder = "어떤 활동을 하는지, 공간을 어떻게 쓰는지 적어 주세요",
             singleLine = false, minHeight = 124.dp,
-            isError = "plan" in errors,
-            helper = errors["plan"] ?: "전송 기준 ${planLength} / 2,000자 · ${remaining}자 남음",
+            isError = planError != null,
+            helper = planError?.let { "$it\n$planCount" } ?: "$planCount · ${remaining}자 남음",
         )
         Spacer(Modifier.height(20.dp))
         if (negotiable) {

@@ -158,13 +158,16 @@ internal fun formErrors(
     } else {
         val planLength = submittedPlanText(d, negotiable).length
         if (planLength > PLAN_MAX) {
-            val includesEquipment = planLength > submittedPlanText(d.copy(equipment = ""), negotiable).length
-            val fields = if (includesEquipment) {
-                "활동 계획서와 예상 방문 인원, 추가 비품을"
-            } else {
-                "활동 계획서와 예상 방문 인원을"
+            val lengthWithoutEquipment = submittedPlanText(d.copy(equipment = ""), negotiable).length
+            val includesVisitors = lengthWithoutEquipment > d.plan.length
+            val includesEquipment = planLength > lengthWithoutEquipment
+            val message = when {
+                includesVisitors && includesEquipment -> "활동 계획서와 예상 방문 인원, 추가 비품을 합쳐 2,000자까지 쓸 수 있어요"
+                includesVisitors -> "활동 계획서와 예상 방문 인원을 합쳐 2,000자까지 쓸 수 있어요"
+                includesEquipment -> "활동 계획서와 추가 비품을 합쳐 2,000자까지 쓸 수 있어요"
+                else -> "활동 계획서는 2,000자까지 쓸 수 있어요"
             }
-            put("plan", "${fields} 합쳐 2,000자까지 쓸 수 있어요")
+            put("plan", message)
         }
     }
     // 가격 협의를 받지 않거나 등록가가 0원인 공간은 정가(또는 가격 문의)로만 신청하므로 희망 대관료를 받지 않는다.
