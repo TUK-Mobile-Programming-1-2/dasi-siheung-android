@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,7 +35,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
+import com.dasisiheung.android.core.ui.DsErrorState
+import com.dasisiheung.android.core.ui.DsNotFoundScreen
+import com.dasisiheung.android.core.ui.DsSkeletonListRow
+import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
@@ -66,13 +72,53 @@ import java.time.LocalDate
 
 // ── APP-01 이용 날짜·인원 선택 ──────────────────────────────
 
+/**
+ * 세 단계 화면 공통: 공간 정보를 불러온 뒤에만 신청서를 보여 준다.
+ * 불러오는 중이면 로딩, 못 불러왔으면 '다시 시도'(없는 공간이면 없는 페이지)를 보이고 입력·'다음'·'신청하기'를 막는다.
+ */
+@Composable
+private fun ApplySpaceGate(
+    state: LoadState<Space>,
+    notFound: Boolean,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    when (state) {
+        is LoadState.Loaded -> content()
+        LoadState.Failed -> if (notFound) DsNotFoundScreen(
+            topTitle = "이용 신청", onBack = onBack,
+            title = "공간을 찾을 수 없어요", message = "삭제되었거나 비공개된 공간이에요.",
+        ) else DsSubScreen(title = "이용 신청", onBack = onBack, scroll = false) {
+            DsErrorState(
+                title = "공간 정보를 불러오지 못했어요",
+                message = "네트워크 상태를 확인한 뒤 다시 시도해 주세요.\n작성한 내용은 그대로 남아 있어요.",
+                modifier = Modifier.weight(1f),
+                onRetry = onRetry,
+                secondaryAction = {
+                    DsButton("이전 화면으로", onBack, Modifier.widthIn(max = 200.dp), style = DsButtonStyle.Ghost)
+                },
+            )
+        }
+        else -> DsSubScreen(title = "이용 신청", onBack = onBack) {
+            Column(Modifier.padding(top = 16.dp).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                repeat(5) { DsSkeletonListRow() }
+            }
+        }
+    }
+}
+
 @Composable
 fun ApplyDateScreen(onBack: () -> Unit, onNext: () -> Unit, viewModel: ApplyViewModel = hiltViewModel()) {
     val space by viewModel.space.collectAsStateWithLifecycle()
+    val spaceState by viewModel.spaceState.collectAsStateWithLifecycle()
+    val notFound by viewModel.notFound.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val booked by viewModel.booked.collectAsStateWithLifecycle()
     val d = draft ?: return
-    ApplyDateContent(space, d, booked, onBack, onNext, onChange = { viewModel.update(it) })
+    ApplySpaceGate(spaceState, notFound, onBack, viewModel::retryLoadSpace) {
+        ApplyDateContent(space, d, booked, onBack, onNext, onChange = { viewModel.update(it) })
+    }
 }
 
 @Composable
@@ -150,15 +196,19 @@ internal fun ApplyDateContent(
 @Composable
 fun ApplyFormScreen(onBack: () -> Unit, onNext: () -> Unit, viewModel: ApplyViewModel = hiltViewModel()) {
     val space by viewModel.space.collectAsStateWithLifecycle()
+    val spaceState by viewModel.spaceState.collectAsStateWithLifecycle()
+    val notFound by viewModel.notFound.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val showErrors by viewModel.showErrors.collectAsStateWithLifecycle()
     val d = draft ?: return
-    ApplyFormContent(
-        space, d, showErrors, onBack,
-        onNext = { if (viewModel.validateForm()) onNext() },
-        onChange = { viewModel.update(it) },
-        onSaveDraft = { done -> viewModel.saveDraft(done) },
-    )
+    ApplySpaceGate(spaceState, notFound, onBack, viewModel::retryLoadSpace) {
+        ApplyFormContent(
+            space, d, showErrors, onBack,
+            onNext = { if (viewModel.validateForm()) onNext() },
+            onChange = { viewModel.update(it) },
+            onSaveDraft = { done -> viewModel.saveDraft(done) },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -284,16 +334,20 @@ private fun priceHint(total: Int?, price: Int?, days: Int): String? {
 @Composable
 fun ApplyConfirmScreen(onBack: () -> Unit, onSubmitted: (applicationId: String) -> Unit, viewModel: ApplyViewModel = hiltViewModel()) {
     val space by viewModel.space.collectAsStateWithLifecycle()
+    val spaceState by viewModel.spaceState.collectAsStateWithLifecycle()
+    val notFound by viewModel.notFound.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val phase by viewModel.phase.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val d = draft ?: return
-    ApplyConfirmContent(
-        space, d, phase, onBack,
-        onSubmit = { viewModel.submit(onSubmitted) },
-        onBackToEditing = viewModel::backToEditing,
-        errorMessage = errorMessage,
-    )
+    ApplySpaceGate(spaceState, notFound, onBack, viewModel::retryLoadSpace) {
+        ApplyConfirmContent(
+            space, d, phase, onBack,
+            onSubmit = { viewModel.submit(onSubmitted) },
+            onBackToEditing = viewModel::backToEditing,
+            errorMessage = errorMessage,
+        )
+    }
 }
 
 internal fun applyConfirmAttendanceRows(
