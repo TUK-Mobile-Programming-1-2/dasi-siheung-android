@@ -295,10 +295,16 @@ fun ApplyConfirmScreen(onBack: () -> Unit, onSubmitted: (applicationId: String) 
     )
 }
 
-internal fun applyConfirmAttendanceRows(draft: ApplicationDraft): List<Pair<String, String>> = buildList {
-    add("동시 이용 인원" to "${draft.people}명")
-    if (draft.visitors.isNotBlank()) {
-        add("예상 방문 인원" to draft.visitors)
+internal fun applyConfirmAttendanceRows(
+    draft: ApplicationDraft,
+    capacity: Int?,
+): List<Pair<String, String>> = buildList {
+    val maxCapacity = capacity?.takeIf { it > 0 }?.coerceAtMost(200)
+    val people = draft.people.coerceIn(1, maxCapacity ?: Int.MAX_VALUE)
+    add("동시 이용 인원" to "${people}명")
+    val visitors = draft.visitors.trim()
+    if (visitors.isNotEmpty()) {
+        add("예상 방문 인원" to visitors)
     }
 }
 
@@ -348,7 +354,7 @@ internal fun ApplyConfirmContent(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             KeyValueRow("공간", space?.name.orEmpty())
             if (draft.start != null && draft.end != null) KeyValueRow("이용 기간", formatShortRange(draft.start!!, draft.end!!))
-            applyConfirmAttendanceRows(draft).forEach { (label, value) ->
+            applyConfirmAttendanceRows(draft, space?.capacity).forEach { (label, value) ->
                 KeyValueRow(label, value)
             }
             KeyValueRow("목적", draft.purpose)
