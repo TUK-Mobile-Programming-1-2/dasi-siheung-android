@@ -8,7 +8,7 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import com.dasisiheung.android.core.data.ThemeModeRepository
-import com.kakao.vectormap.KakaoMapSdk
+import com.dasisiheung.android.feature.explore.KakaoMapStartup
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,7 +40,8 @@ class DasiApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.KAKAO_NATIVE_APP_KEY.isNotEmpty()) KakaoMapSdk.init(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
+        // Never let the map SDK crash app start (it has no x86/x86_64 native library); the map screen falls back instead.
+        KakaoMapStartup.init(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
         accountCleaner.start()
         chatNotifier.start(this)
         pushTokens.start()

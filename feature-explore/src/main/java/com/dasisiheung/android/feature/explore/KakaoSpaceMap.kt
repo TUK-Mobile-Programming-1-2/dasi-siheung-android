@@ -107,7 +107,7 @@ internal fun KakaoSpaceMap(
     var mapError by remember { mutableStateOf(false) }
     if (!sdkReady || mapError) {
         MapUnavailableFallback(
-            hasKey = sdkReady,
+            status = if (mapError) KakaoMapStatus.InitFailed else KakaoMapStartup.status,
             onFallbackList = onFallbackList,
             modifier = modifier,
         )
@@ -158,7 +158,7 @@ internal fun KakaoSpaceMap(
     }
 
     if (mapView == null || mapError) {
-        MapUnavailableFallback(hasKey = sdkReady, onFallbackList = onFallbackList, modifier = modifier)
+        MapUnavailableFallback(status = KakaoMapStatus.InitFailed, onFallbackList = onFallbackList, modifier = modifier)
         return
     }
 
@@ -246,7 +246,7 @@ internal fun KakaoSpaceMap(
 
 @Composable
 private fun MapUnavailableFallback(
-    hasKey: Boolean,
+    status: KakaoMapStatus,
     onFallbackList: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -267,11 +267,7 @@ private fun MapUnavailableFallback(
                 textAlign = TextAlign.Center,
             )
             Text(
-                if (hasKey) {
-                    "카카오맵을 불러오지 못했어요.\n목록 보기에서 공간을 살펴보실 수 있어요."
-                } else {
-                    "카카오맵 앱 키 설정이 필요해요.\n목록 보기에서 공간을 살펴보실 수 있어요."
-                },
+                mapFallbackMessage(status),
                 style = DsType.body,
                 color = c.textSub,
                 textAlign = TextAlign.Center,
