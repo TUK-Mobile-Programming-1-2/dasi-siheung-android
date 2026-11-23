@@ -64,6 +64,10 @@ class ApplyViewModel @Inject constructor(
     init {
         applications.startDraft(spaceId)
         loadSpace()
+        loadBooked()
+    }
+
+    private fun loadBooked() {
         viewModelScope.launch {
             val result = try {
                 Result.success(spaces.bookedDates(spaceId))
@@ -79,13 +83,18 @@ class ApplyViewModel @Inject constructor(
 
     /** 공간 정보를 불러오지 못한 뒤 '다시 시도'. 불러오는 중이거나 이미 불러왔으면 무시한다. 작성 중인 초안은 건드리지 않는다. */
     fun retryLoadSpace() {
-        if (_spaceState.value == LoadState.Failed && !_notFound.value) loadSpace()
+        if (_spaceState.value == LoadState.Failed && !_notFound.value) {
+            loadSpace()
+            if (!_bookedLoaded.value) loadBooked()
+        }
     }
 
     private fun loadSpace() {
         _notFound.value = false
         viewModelScope.loadInto(_spaceState) {
             val loaded = spaces.space(spaceId) ?: run { _notFound.value = true; throw NoSuchElementException("space $spaceId") }
+            // 리포지토리는 멈춘·비공개 공간의 찜 요약을 돌려줄 수 있다. 신청은 받을 수 없으니 불러온 것으로 보지 않는다.
+            if (loaded.paused) { _notFound.value = true; throw NoSuchElementException("space $spaceId is not open") }
             applySpaceToDraft(loaded)
             _space.value = loaded
             loaded

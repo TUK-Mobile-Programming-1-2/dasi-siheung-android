@@ -36,12 +36,16 @@ class ApplySpaceLoadTest {
 
     private val small = FakeSpaces.first().copy(id = "s9", capacity = 6, activities = listOf(ActivityType.EXHIBIT))
 
-    private class Spaces(var failures: Int, private val target: Space?) : SpaceRepository by FakeSpaceRepository() {
+    private class Spaces(var failures: Int, private val target: Space?, var bookedFailures: Int = 0) : SpaceRepository by FakeSpaceRepository() {
+        val booked = setOf(LocalDate.now().plusDays(1))
         override suspend fun space(id: String): Space? {
             if (failures > 0) { failures--; throw IOException("offline") }
             return target
         }
-        override suspend fun bookedDates(spaceId: String): Set<LocalDate> = emptySet()
+        override suspend fun bookedDates(spaceId: String): Set<LocalDate> {
+            if (bookedFailures > 0) { bookedFailures--; throw IOException("offline") }
+            return booked
+        }
     }
 
     private class CountingApps(private val base: FakeApplicationRepository) : ApplicationRepository by base {
@@ -99,6 +103,43 @@ class ApplySpaceLoadTest {
         advanceUntilIdle()
         assertEquals(LoadState.Failed, vm.spaceState.value)
         assertTrue(vm.notFound.value)
+        vm.retryLoadSpace()
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.spaceState.value)
+        assertTrue(vm.notFound.value)
         assertFalse(vm.validateForm())
+    }
+
+    @Test fun retryThatFailsAgainStaysBlockedAndRetryableAgain() = runTest(dispatcher) {
+        val vm = vm(Spaces(failures = 2, target = small), FakeApplicationRepository().also(::fill))
+        advanceUntilIdle()
+        vm.retryLoadSpace()
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.spaceState.value)
+        assertFalse(vm.notFound.value)
+        assertFalse(vm.validateForm())
+        vm.retryLoadSpace()
+        advanceUntilIdle()
+        assertTrue(vm.spaceState.value is LoadState.Loaded)
+    }
+
+    @Test fun pausedSummaryIsNotApplicable() = runTest(dispatcher) {
+        val vm = vm(Spaces(failures = 0, target = small.copy(paused = true)), FakeApplicationRepository().also(::fill))
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.spaceState.value)
+        assertTrue(vm.notFound.value)
+        assertFalse(vm.validateForm())
+    }
+
+    @Test fun retryAlsoReloadsBookedDates() = runTest(dispatcher) {
+        val spaces = Spaces(failures = 1, target = small, bookedFailures = 1)
+        val vm = vm(spaces, FakeApplicationRepository().also(::fill))
+        advanceUntilIdle()
+        assertFalse(vm.bookedLoaded.value)
+        assertTrue(vm.booked.value.isEmpty())
+        vm.retryLoadSpace()
+        advanceUntilIdle()
+        assertTrue(vm.bookedLoaded.value)
+        assertEquals(spaces.booked, vm.booked.value)
     }
 }

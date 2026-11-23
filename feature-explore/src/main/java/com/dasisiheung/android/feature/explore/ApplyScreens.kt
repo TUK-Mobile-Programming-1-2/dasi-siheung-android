@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -88,7 +89,7 @@ private fun ApplySpaceGate(
         is LoadState.Loaded -> content()
         LoadState.Failed -> if (notFound) DsNotFoundScreen(
             topTitle = "이용 신청", onBack = onBack,
-            title = "공간을 찾을 수 없어요", message = "삭제되었거나 비공개된 공간이에요.",
+            title = "신청할 수 없는 공간이에요", message = "삭제되었거나 비공개된 공간이라 신청을 받을 수 없어요.",
         ) else DsSubScreen(title = "이용 신청", onBack = onBack, scroll = false) {
             DsErrorState(
                 title = "공간 정보를 불러오지 못했어요",
@@ -100,7 +101,9 @@ private fun ApplySpaceGate(
                 },
             )
         }
-        else -> DsSubScreen(title = "이용 신청", onBack = onBack) {
+        // 300ms 안에 불러오면 스켈레톤 없이 바로 그린다(로딩 정책, LoadState.Skeleton).
+        LoadState.Pending -> Box(Modifier.fillMaxSize())
+        LoadState.Skeleton -> DsSubScreen(title = "이용 신청", onBack = onBack) {
             Column(Modifier.padding(top = 16.dp).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 repeat(5) { DsSkeletonListRow() }
             }
