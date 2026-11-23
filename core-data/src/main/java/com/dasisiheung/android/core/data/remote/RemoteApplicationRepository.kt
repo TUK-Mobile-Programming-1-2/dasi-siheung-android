@@ -6,6 +6,8 @@ import com.dasisiheung.android.core.data.explore.AccountScoped
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
+import com.dasisiheung.android.core.data.explore.SUBMITTED_PLAN_MAX
+import com.dasisiheung.android.core.data.explore.submittedPlanText
 import com.dasisiheung.android.core.data.explore.ApplicationDraftCleanup
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
@@ -247,11 +249,7 @@ internal fun buildApplicationRequest(
         throw ApiException(400, "INVALID_OFFER_PRICE", "희망 대관료(${offer}원)가 정가 합계(${listTotal}원)를 넘길 수 없어요.")
     }
 
-    val plan = buildString {
-        append(d.plan.ifBlank { d.purpose })
-        if (d.visitors.isNotBlank()) append("\n예상 방문객: ${d.visitors.trim()}")
-        if (offer == null && d.equipment.isNotBlank()) append("\n필요 비품: ${d.equipment.trim()}")
-    }.take(2_000) // 서버 기준 활동 계획 최대 2000자
+    val plan = submittedPlanText(d, negotiable).take(SUBMITTED_PLAN_MAX)
     return ApplicationRequest(
         spaceId = spaceId,
         activityType = apiType,

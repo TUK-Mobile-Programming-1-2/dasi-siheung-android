@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
+import com.dasisiheung.android.core.data.explore.submittedPlanText
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
@@ -227,11 +228,14 @@ internal fun ApplyFormContent(
         Spacer(Modifier.height(20.dp))
         DsInputField(draft.visitors, { v -> onChange { it.copy(visitors = v.take(40)) } }, label = "예상 방문 인원", placeholder = "예: 하루 평균 50명")
         Spacer(Modifier.height(20.dp))
+        val planLength = submittedPlanText(draft, negotiable).length
+        val remaining = (PLAN_MAX - planLength).coerceAtLeast(0)
         DsInputField(
-            draft.plan, { v -> onChange { it.copy(plan = v.take(PLAN_MAX)) } },
-            label = "활동 계획서 (최대 2,000자)", placeholder = "어떤 활동을 하는지, 공간을 어떻게 쓰는지 적어 주세요",
+            draft.plan, { v -> onChange { it.copy(plan = v) } },
+            label = "활동 계획서", placeholder = "어떤 활동을 하는지, 공간을 어떻게 쓰는지 적어 주세요",
             singleLine = false, minHeight = 124.dp,
-            isError = "plan" in errors, helper = errors["plan"] ?: "${draft.plan.length} / 2,000자",
+            isError = "plan" in errors,
+            helper = errors["plan"] ?: "전송 기준 ${planLength} / 2,000자 · ${remaining}자 남음",
         )
         Spacer(Modifier.height(20.dp))
         if (negotiable) {

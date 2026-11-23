@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
+import com.dasisiheung.android.core.data.explore.SUBMITTED_PLAN_MAX
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
+import com.dasisiheung.android.core.data.explore.submittedPlanText
 import com.dasisiheung.android.core.data.remote.ApiException
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +29,7 @@ enum class SubmitPhase { Editing, Sending, Failed }
 
 /** 활동 계획서 최대 글자 수. */
 /** 서버 기준: 활동 계획은 최대 2000자(openapi3.yaml). */
-const val PLAN_MAX = 2_000
+const val PLAN_MAX = SUBMITTED_PLAN_MAX
 
 /**
  * 신청 3단계가 함께 쓴다. 작성 중 내용은 [ApplicationRepository.draft]에 있어 단계를 오가도 남는다.
@@ -151,7 +153,20 @@ internal fun formErrors(
 ): Map<String, String> = buildMap {
     if (!d.noticeChecked) put("notice", "안내를 확인해 주세요")
     if (d.purpose.isBlank()) put("purpose", "활동 분류와 목적을 적어 주세요")
-    if (d.plan.isBlank()) put("plan", "활동 계획서를 적어 주세요")
+    if (d.plan.isBlank()) {
+        put("plan", "활동 계획서를 적어 주세요")
+    } else {
+        val planLength = submittedPlanText(d, negotiable).length
+        if (planLength > PLAN_MAX) {
+            val includesEquipment = planLength > submittedPlanText(d.copy(equipment = ""), negotiable).length
+            val fields = if (includesEquipment) {
+                "활동 계획서와 예상 방문 인원, 추가 비품을"
+            } else {
+                "활동 계획서와 예상 방문 인원을"
+            }
+            put("plan", "${fields} 합쳐 2,000자까지 쓸 수 있어요")
+        }
+    }
     // 가격 협의를 받지 않거나 등록가가 0원인 공간은 정가(또는 가격 문의)로만 신청하므로 희망 대관료를 받지 않는다.
     if (negotiable) {
         val parsed = d.price.trim().replace(",", "").toIntOrNull()
