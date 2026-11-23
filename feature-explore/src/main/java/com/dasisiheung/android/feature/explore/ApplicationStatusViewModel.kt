@@ -49,6 +49,8 @@ class ApplicationStatusViewModel @Inject constructor(
     /** 제안을 수락·역제안했는데 서버가 거절했을 때 화면에 한 번 알릴 문구. */
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+    private val _messageIsError = MutableStateFlow(false)
+    val messageIsError: StateFlow<Boolean> = _messageIsError.asStateFlow()
     fun consumeMessage() { _message.value = null }
 
     /** 제공자가 보낸 제안 수락. 성공하면 신청을 다시 받아 합의 상태를 보여 준다. */
@@ -69,12 +71,15 @@ class ApplicationStatusViewModel @Inject constructor(
             call()
             // 제안 내역·협상 상태는 서버 값으로 다시 받는다.
             applications.application(id)?.let { _app.value = LoadState.Loaded(it) }
+            _messageIsError.value = false
             _message.value = success
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
+            _messageIsError.value = true
             _message.value = e.message
         } catch (e: Exception) {
+            _messageIsError.value = true
             _message.value = "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
         } finally {
             _busy.value = false

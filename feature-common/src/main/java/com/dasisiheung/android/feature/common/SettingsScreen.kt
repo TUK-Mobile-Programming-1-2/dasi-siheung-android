@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.common
 
 import com.dasisiheung.android.core.ui.DsSubScreen
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
@@ -124,9 +125,9 @@ internal fun SettingsContent(
     val supportEmail = LegalConfig.supportEmail
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
     val toast = rememberDsToastState(initialToast)
-    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it); onNoticeShown() } }
+    androidx.compose.runtime.LaunchedEffect(notice) { notice?.let { toast.show(it, DsToastTone.Error); onNoticeShown() } }
     val other = switchTarget(profile.role)
-    val logoutUnavailable = { toast.show("지금은 로그아웃할 수 없어요. 잠시 뒤 다시 시도해 주세요") }
+    val logoutUnavailable = { toast.show("지금은 로그아웃할 수 없어요. 잠시 뒤 다시 시도해 주세요", DsToastTone.Error) }
 
     DsSubScreen(title = "설정", onBack = actions.onBack, toast = toast) {
         Spacer(Modifier.height(16.dp))

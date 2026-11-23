@@ -70,6 +70,7 @@ import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.rememberReduceMotion
 import com.dasisiheung.android.core.ui.R as UiR
@@ -157,7 +158,7 @@ internal fun ChatRoomContent(
     val toast = rememberDsToastState()
     LaunchedEffect(error) {
         if (error != null) {
-            toast.show(error)
+            toast.show(error, DsToastTone.Error)
             onErrorShown()
         }
     }
@@ -248,11 +249,11 @@ internal fun ChatRoomContent(
                 // 서버 신고 대상에 '채팅' 종류가 없어서 대화 상대 회원을 신고한다(창작자 대화방과 같다).
                 val memberId = conversation?.counterpartId
                 if (conversation != null && memberId != null) actions.onReport(ReportKinds.USER, memberId, conversation.title)
-                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요")
+                else toast.show("신고할 대상을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요", DsToastTone.Error)
             }
             SheetActionRow(UiR.drawable.ic_block, "차단하기", danger = true) {
                 if (conversation?.counterpartId != null) overlay = ChatRoomOverlay.Block
-                else { overlay = null; toast.show("차단할 상대를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요") }
+                else { overlay = null; toast.show("차단할 상대를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요", DsToastTone.Error) }
             }
             Spacer(Modifier.height(12.dp))
             DsButton("닫기", { overlay = null }, style = DsButtonStyle.Secondary)

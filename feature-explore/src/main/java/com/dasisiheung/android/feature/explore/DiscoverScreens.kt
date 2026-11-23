@@ -60,6 +60,7 @@ import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 
@@ -254,7 +255,7 @@ fun InboxScreen(onBack: () -> Unit, onOpen: (InboxItem) -> Unit, viewModel: Inbo
     val items by viewModel.items.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val toast = rememberDsToastState()
-    LaunchedEffect(notice) { notice?.let { toast.show(it); viewModel.noticeShown() } }
+    LaunchedEffect(notice) { notice?.let { toast.show(it, DsToastTone.Error); viewModel.noticeShown() } }
     Box(Modifier.fillMaxSize()) {
         InboxContent(
             items = items,

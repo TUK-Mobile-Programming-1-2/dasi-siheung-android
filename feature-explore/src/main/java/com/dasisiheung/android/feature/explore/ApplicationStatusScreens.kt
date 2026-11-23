@@ -55,6 +55,7 @@ import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsOfferHistory
 import com.dasisiheung.android.core.ui.DsOfferRow
 import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
@@ -106,6 +107,7 @@ fun ApplicationStatusScreen(actions: ApplicationStatusActions, viewModel: Applic
     val dialog by viewModel.dialog.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val messageIsError by viewModel.messageIsError.collectAsStateWithLifecycle()
     ApplicationStatusContent(
         app = app,
         dialog = dialog,
@@ -118,6 +120,7 @@ fun ApplicationStatusScreen(actions: ApplicationStatusActions, viewModel: Applic
         onRejectOffer = viewModel::rejectOffer,
         onCounterOffer = viewModel::counterOffer,
         message = message,
+        messageIsError = messageIsError,
         onMessageShown = viewModel::consumeMessage,
         onRetry = viewModel::retry,
     )
@@ -136,6 +139,7 @@ internal fun ApplicationStatusContent(
     onRejectOffer: (note: String) -> Unit = {},
     onCounterOffer: (amount: Int, note: String) -> Unit = { _, _ -> },
     message: String? = null,
+    messageIsError: Boolean = false,
     onMessageShown: () -> Unit = {},
     onRetry: (() -> Unit)? = null,
 ) {
@@ -143,7 +147,7 @@ internal fun ApplicationStatusContent(
     val toast = rememberDsToastState()
     var rejectNote by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(dialog) { if (dialog != StatusDialog.RejectOffer) rejectNote = "" }
-    LaunchedEffect(message) { message?.let { toast.show(it); onMessageShown() } }
+    LaunchedEffect(message) { message?.let { toast.show(it, if (messageIsError) DsToastTone.Error else DsToastTone.Success); onMessageShown() } }
     Box(Modifier.fillMaxSize()) {
         when {
             a == null -> DsSubScreen(title = "신청 상세", onBack = actions.onBack, scroll = false) {

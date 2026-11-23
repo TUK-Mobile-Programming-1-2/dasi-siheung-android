@@ -70,6 +70,7 @@ import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
 import com.dasisiheung.android.core.ui.dsClickable
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.rememberDsToastState
 import com.dasisiheung.android.core.ui.R as UiR
 import com.dasisiheung.android.core.ui.WonVisualTransformation
@@ -219,10 +220,10 @@ internal fun MapContent(
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
             if (!moveToLastKnownLocation()) {
-                toast.show("현재 위치를 찾을 수 없어요")
+                toast.show("현재 위치를 찾을 수 없어요", DsToastTone.Error)
             }
         } else {
-            toast.show("위치 권한을 허용해 주세요")
+            toast.show("위치 권한을 허용해 주세요", DsToastTone.Error)
             actions.onPermissionGuide()
         }
     }
@@ -308,7 +309,7 @@ internal fun MapContent(
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasPermission) {
                             if (!moveToLastKnownLocation()) {
-                                toast.show("현재 위치를 찾을 수 없어요")
+                                toast.show("현재 위치를 찾을 수 없어요", DsToastTone.Error)
                             }
                         } else {
                             permissionLauncher.launch(
