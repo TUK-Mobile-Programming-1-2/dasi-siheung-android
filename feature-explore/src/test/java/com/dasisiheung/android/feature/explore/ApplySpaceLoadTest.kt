@@ -12,7 +12,10 @@ import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -38,7 +41,9 @@ class ApplySpaceLoadTest {
 
     private class Spaces(var failures: Int, private val target: Space?, var bookedFailures: Int = 0) : SpaceRepository by FakeSpaceRepository() {
         val booked = setOf(LocalDate.now().plusDays(1))
+        var spaceCalls = 0
         override suspend fun space(id: String): Space? {
+            spaceCalls++
             if (failures > 0) { failures--; throw IOException("offline") }
             return target
         }
@@ -99,7 +104,8 @@ class ApplySpaceLoadTest {
     }
 
     @Test fun missingSpaceIsNotFoundAndNotRetried() = runTest(dispatcher) {
-        val vm = vm(Spaces(failures = 0, target = null), FakeApplicationRepository().also(::fill))
+        val spaces = Spaces(failures = 0, target = null)
+        val vm = vm(spaces, FakeApplicationRepository().also(::fill))
         advanceUntilIdle()
         assertEquals(LoadState.Failed, vm.spaceState.value)
         assertTrue(vm.notFound.value)
@@ -107,6 +113,7 @@ class ApplySpaceLoadTest {
         advanceUntilIdle()
         assertEquals(LoadState.Failed, vm.spaceState.value)
         assertTrue(vm.notFound.value)
+        assertEquals(1, spaces.spaceCalls)
         assertFalse(vm.validateForm())
     }
 
@@ -141,5 +148,52 @@ class ApplySpaceLoadTest {
         advanceUntilIdle()
         assertTrue(vm.bookedLoaded.value)
         assertEquals(spaces.booked, vm.booked.value)
+    }
+
+    @Test fun lateBookedFailureDoesNotOverwriteRetrySuccess() = runTest(dispatcher) {
+        val first = CompletableDeferred<Set<LocalDate>>()
+        val second = CompletableDeferred<Set<LocalDate>>()
+        val queue = ArrayDeque(listOf(first, second))
+        val day = LocalDate.now().plusDays(3)
+        val spaces = object : SpaceRepository by FakeSpaceRepository() {
+            var spaceFailures = 1
+            override suspend fun space(id: String): Space? {
+                if (spaceFailures > 0) { spaceFailures--; throw IOException("offline") }
+                return small
+            }
+            // 취소돼도 늦게 실패하는 요청을 흉내 낸다.
+            override suspend fun bookedDates(spaceId: String): Set<LocalDate> =
+                withContext(NonCancellable) { queue.removeFirst().await() }
+        }
+        val vm = vm(spaces, FakeApplicationRepository().also(::fill))
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.spaceState.value)
+
+        vm.retryLoadSpace()
+        advanceUntilIdle()
+        second.complete(setOf(day))
+        advanceUntilIdle()
+        assertTrue(vm.bookedLoaded.value)
+        first.completeExceptionally(IOException("late"))
+        advanceUntilIdle()
+        assertTrue(vm.bookedLoaded.value)
+        assertEquals(setOf(day), vm.booked.value)
+    }
+
+    @Test fun retryDoesNotRefetchBookedDatesAlreadyLoaded() = runTest(dispatcher) {
+        var bookedCalls = 0
+        val spaces = object : SpaceRepository by FakeSpaceRepository() {
+            var spaceFailures = 1
+            override suspend fun space(id: String): Space? {
+                if (spaceFailures > 0) { spaceFailures--; throw IOException("offline") }
+                return small
+            }
+            override suspend fun bookedDates(spaceId: String): Set<LocalDate> { bookedCalls++; return emptySet() }
+        }
+        val vm = vm(spaces, FakeApplicationRepository().also(::fill))
+        advanceUntilIdle()
+        vm.retryLoadSpace()
+        advanceUntilIdle()
+        assertEquals(1, bookedCalls)
     }
 }

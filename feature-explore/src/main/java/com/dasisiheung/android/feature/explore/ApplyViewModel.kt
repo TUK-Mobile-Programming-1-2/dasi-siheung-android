@@ -12,6 +12,7 @@ import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.loadInto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,8 +68,14 @@ class ApplyViewModel @Inject constructor(
         loadBooked()
     }
 
+    private var bookedJob: Job? = null
+    private var bookedGeneration = 0
+
+    /** 예약일 조회는 한 번에 하나만 둔다. 다시 부르면 이전 요청은 취소하고, 늦게 도착한 이전 결과는 세대 번호로 버린다. */
     private fun loadBooked() {
-        viewModelScope.launch {
+        bookedJob?.cancel()
+        val generation = ++bookedGeneration
+        bookedJob = viewModelScope.launch {
             val result = try {
                 Result.success(spaces.bookedDates(spaceId))
             } catch (e: CancellationException) {
@@ -76,6 +83,7 @@ class ApplyViewModel @Inject constructor(
             } catch (t: Throwable) {
                 Result.failure(t)
             }
+            if (generation != bookedGeneration) return@launch
             _booked.value = result.getOrNull().orEmpty()
             _bookedLoaded.value = result.isSuccess
         }
