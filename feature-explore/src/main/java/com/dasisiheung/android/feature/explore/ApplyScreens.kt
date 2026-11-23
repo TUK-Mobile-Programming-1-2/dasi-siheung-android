@@ -295,6 +295,13 @@ fun ApplyConfirmScreen(onBack: () -> Unit, onSubmitted: (applicationId: String) 
     )
 }
 
+internal fun applyConfirmAttendanceRows(draft: ApplicationDraft): List<Pair<String, String>> = buildList {
+    add("동시 이용 인원" to "${draft.people}명")
+    if (draft.visitors.isNotBlank()) {
+        add("예상 방문 인원" to draft.visitors)
+    }
+}
+
 @Composable
 internal fun ApplyConfirmContent(
     space: Space?,
@@ -341,6 +348,9 @@ internal fun ApplyConfirmContent(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             KeyValueRow("공간", space?.name.orEmpty())
             if (draft.start != null && draft.end != null) KeyValueRow("이용 기간", formatShortRange(draft.start!!, draft.end!!))
+            applyConfirmAttendanceRows(draft).forEach { (label, value) ->
+                KeyValueRow(label, value)
+            }
             KeyValueRow("목적", draft.purpose)
             KeyValueRow("활동 계획", draft.plan.lineSequence().firstOrNull().orEmpty().take(24))
             KeyValueRow("추가 비품", draft.equipment.ifBlank { "없음" })
