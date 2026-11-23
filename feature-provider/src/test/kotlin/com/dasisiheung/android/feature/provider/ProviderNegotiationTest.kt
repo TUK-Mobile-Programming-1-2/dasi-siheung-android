@@ -328,6 +328,8 @@ class ProviderNegotiationTest {
     @Test fun anOfferAmountIsOneWonToTheListTotal() {
         assertNull(offerAmountError("1", 100)); assertNull(offerAmountError("100", 100)); assertNull(offerAmountError("100", null))
         for (bad in listOf("", "0", "-1", "101", "1.5", "99999999999")) assertNotNull(bad, offerAmountError(bad, 100))
+        // 10 digits that overflow Int are "too large", not "not a number".
+        for (big in listOf("2147483648", "9999999999")) assertEquals(big, "제안 금액은 정가 합계 이하로 입력해 주세요", offerAmountError(big, 100))
     }
 
     @Test fun sentOfferAmountDropsOldAmountOnTurnChangeAndWaitsForDetail() = runTest(dispatcher) {

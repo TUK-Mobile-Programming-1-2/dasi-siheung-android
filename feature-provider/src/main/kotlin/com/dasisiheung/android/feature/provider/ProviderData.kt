@@ -121,6 +121,8 @@ const val MAX_OFFER_MESSAGE = 300
 fun offerAmountError(text: String, listTotal: Int?): String? {
     val amount = text.toIntOrNull()
     return when {
+        // Digits that overflow Int are a number too large, not "not a number".
+        amount == null && listTotal != null && text.isNotEmpty() && text.all(Char::isDigit) -> "제안 금액은 정가 합계 이하로 입력해 주세요"
         amount == null || amount < 1 -> "제안 금액을 1원 이상 숫자로 입력해 주세요"
         listTotal != null && amount > listTotal -> "제안 금액은 정가 합계 이하로 입력해 주세요"
         else -> null
@@ -392,6 +394,9 @@ fun SpaceDraft.stepError(step: Int): String? = when (step) {
     }
     1 -> if (activityCodes.isEmpty()) "허용 활동을 한 개 이상 선택해 주세요" else equipmentError()
     2 -> when {
+        // Digits that overflow Int (10 digits past 2,147,483,647) are a number too large, not "not a number".
+        pricePerDay.isNotEmpty() && pricePerDay.all(Char::isDigit) && pricePerDay.toIntOrNull() == null ->
+            "기본 요금은 1일 10,000,000원까지 입력할 수 있어요"
         pricePerDay.toIntOrNull()?.takeIf { it >= 0 } == null -> "기본 요금을 숫자로 입력해 주세요"
         pricePerDay.toInt() > MAX_DAILY_PRICE -> "기본 요금은 1일 10,000,000원까지 입력할 수 있어요"
         availableDates.isEmpty() && spaceId == null -> "이용 가능 기간을 선택해 주세요"

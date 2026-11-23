@@ -157,6 +157,10 @@ class ProviderViewModelTest {
         listOf("0", "10000000").forEach { assertNull(it, ok.copy(pricePerDay = it).stepError(2)) }
         assertEquals("기본 요금을 숫자로 입력해 주세요", ok.copy(pricePerDay = "").stepError(2))
         assertEquals("기본 요금은 1일 10,000,000원까지 입력할 수 있어요", ok.copy(pricePerDay = "10000001").stepError(2))
+        // 10 digits are accepted as typed but overflow Int: that is "too large", not "not a number".
+        listOf("2147483648", "9999999999").forEach {
+            assertEquals(it, "기본 요금은 1일 10,000,000원까지 입력할 수 있어요", ok.copy(pricePerDay = it).stepError(2))
+        }
     }
 
     @Test fun registrationValidatesEachStepAndSubmitsSnapshotOnce() = runTest(dispatcher) {
@@ -514,7 +518,7 @@ class ProviderViewModelTest {
         assertEquals("9999999999", vm.state.value.draft.pricePerDay)
         vm.nextStep()
         assertEquals(ProviderScreen.Register(2), vm.state.value.screen)
-        assertEquals("기본 요금을 숫자로 입력해 주세요", vm.state.value.draftError)
+        assertEquals("기본 요금은 1일 10,000,000원까지 입력할 수 있어요", vm.state.value.draftError)
         vm.goToStep(4); vm.nextStep(); advanceUntilIdle()
         assertEquals(0, spy.submitCalls)
         assertTrue((vm.state.value.screen as ProviderScreen.Register).step < 4)
