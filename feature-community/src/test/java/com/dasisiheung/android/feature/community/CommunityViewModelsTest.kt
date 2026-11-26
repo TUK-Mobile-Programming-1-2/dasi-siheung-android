@@ -315,4 +315,29 @@ class CommunityViewModelsTest {
         assertFalse(detail.hasMoreComments)
         assertTrue("c101" in detail.comments.map { it.id })
     }
+
+    @Test fun `게시글 삭제 실패 시 완료 콜백을 부르지 않고 오류 메시지를 남긴다`() = runTest(dispatcher) {
+        val base = FakeCommunityRepository(total = 6)
+        var failure: Throwable = ApiException(403, "FORBIDDEN", "작성자만 게시글을 삭제할 수 있어요.")
+        val repo = object : CommunityRepository by base {
+            override suspend fun delete(postId: String) = throw failure
+        }
+        val vm = PostDetailViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p3")), repo)
+        advanceUntilIdle()
+
+        var deleted = false
+        vm.delete { deleted = true }
+        advanceUntilIdle()
+        assertFalse(deleted)
+        assertFalse(vm.deleting.value)
+        assertEquals("작성자만 게시글을 삭제할 수 있어요.", vm.message.value)
+        vm.consumeMessage()
+
+        failure = IOException("offline")
+        vm.delete { deleted = true }
+        advanceUntilIdle()
+        assertFalse(deleted)
+        assertFalse(vm.deleting.value)
+        assertTrue(vm.message.value!!.contains("삭제"))
+    }
 }
