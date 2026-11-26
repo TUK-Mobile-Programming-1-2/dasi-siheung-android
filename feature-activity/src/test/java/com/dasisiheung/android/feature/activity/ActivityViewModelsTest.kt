@@ -5,6 +5,7 @@ import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.activity.FakeReviewRepository
 import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.ReviewDraft
+import com.dasisiheung.android.core.data.activity.ReviewPhoto
 import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.activity.reviewDaysLeft
 import com.dasisiheung.android.core.data.explore.Application
@@ -14,9 +15,13 @@ import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
+import com.dasisiheung.android.core.data.remote.ApiException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -26,6 +31,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -43,7 +49,7 @@ class ActivityViewModelsTest {
     private fun activityVm(
         apps: FakeApplicationRepository = FakeApplicationRepository(),
         spaces: SpaceRepository = FakeSpaceRepository(),
-        reviews: FakeReviewRepository = FakeReviewRepository(),
+        reviews: ReviewRepository = FakeReviewRepository(),
         selector: ActivityTabSelector = ActivityTabSelector(),
     ) = ActivityViewModel(apps, spaces, reviews, selector)
 
@@ -217,5 +223,210 @@ class ActivityViewModelsTest {
         assertEquals(ReviewPhase.Done, vm.state.value.phase)
         assertEquals(1, reviews.myReviews.value.size)
         assertEquals(4, reviews.myReviews.value.first().rating)
+    }
+
+    @Test fun `후기 삭제 실패 시 완료 콜백을 부르지 않고 후기와 오류 메시지를 유지한다`() = runTest(dispatcher) {
+        val fake = FakeReviewRepository()
+        var failure: Throwable = ApiException(403, "FORBIDDEN", "본인 후기만 삭제할 수 있어요.")
+        val reviews = object : ReviewRepository by fake {
+            override suspend fun delete(reviewId: String) = throw failure
+        }
+        val vm = activityVm(reviews = reviews)
+        advanceUntilIdle()
+        val target = vm.state.value.reviews.first()
+        vm.requestDelete(target)
+        advanceUntilIdle()
+
+        var deleted = false
+        vm.confirmDelete { deleted = true }
+        advanceUntilIdle()
+        assertFalse(deleted)
+        assertNull(vm.state.value.deleteTarget)
+        assertTrue(fake.myReviews.value.any { it.id == target.id })
+        assertEquals("본인 후기만 삭제할 수 있어요.", vm.error.value)
+        vm.consumeError()
+
+        failure = IOException("offline")
+        vm.requestDelete(target)
+        vm.confirmDelete { deleted = true }
+        advanceUntilIdle()
+        assertFalse(deleted)
+        assertTrue(fake.myReviews.value.any { it.id == target.id })
+        assertTrue(vm.error.value!!.contains("삭제"))
+    }
+
+    @Test fun `내 활동 찜 해제와 일괄 해제 실패 시 오류를 알리고 실패한 항목만 남긴다`() = runTest(dispatcher) {
+        val real = FakeSpaceRepository()
+        val failingIds = mutableSetOf("s1")
+        val spaces = object : SpaceRepository by real {
+            override suspend fun toggleFavorite(spaceId: String): Boolean {
+                if (spaceId in failingIds) throw IOException("offline")
+                return real.toggleFavorite(spaceId)
+            }
+        }
+        val vm = activityVm(spaces = spaces)
+        advanceUntilIdle()
+
+        var unfavorited = false
+        vm.unfavorite("s1") { unfavorited = true }
+        advanceUntilIdle()
+        assertFalse(unfavorited)
+        assertTrue("s1" in real.favorites.value)
+        assertNotNull(vm.error.value)
+        vm.consumeError()
+
+        vm.toggleEditFavorites()
+        vm.toggleFavoriteSelection("s1")
+        vm.toggleFavoriteSelection("s99")
+        var bulkDone = false
+        vm.removeSelectedFavorites { bulkDone = true }
+        advanceUntilIdle()
+        assertFalse(bulkDone)
+        assertTrue(vm.state.value.editingFavorites)
+        assertEquals(setOf("s1"), vm.state.value.selectedFavorites)
+        assertTrue("s1" in real.favorites.value)
+        assertFalse("s99" in real.favorites.value)
+        assertNotNull(vm.error.value)
+    }
+
+    private fun sampleReview(photos: List<String> = emptyList()) = MyReview(
+        id = "mr1",
+        applicationId = "a7",
+        spaceId = "s2",
+        spaceName = "정왕역 인근 공방 갤러리",
+        activity = "체험 클래스",
+        usedAt = LocalDate.of(2026, 10, 10),
+        usedDays = 1,
+        rating = 5,
+        text = "기존에 작성해 둔 상세한 후기 본문 내용입니다.",
+        photos = photos,
+        writtenAt = LocalDate.of(2026, 10, 12),
+    )
+
+    @Test fun `후기 수정 진입 시 목록이 비어 있어도 다시 조회해 별점 본문 사진을 채운다`() = runTest(dispatcher) {
+        val fake = FakeReviewRepository()
+        val reviewFlow = MutableStateFlow<List<MyReview>>(emptyList())
+        val existingPhotos = listOf("https://cdn.example.com/r1.jpg", "https://cdn.example.com/r2.jpg")
+        val reviews = object : ReviewRepository by fake {
+            override val myReviews: StateFlow<List<MyReview>> = reviewFlow.asStateFlow()
+            override suspend fun reloadMyReviews() {
+                reviewFlow.value = listOf(sampleReview(existingPhotos))
+            }
+        }
+        val vm = writeVm(reviews, applicationId = "a7", reviewId = "mr1")
+        advanceUntilIdle()
+
+        val s = vm.state.value
+        assertTrue(s.isEdit)
+        assertEquals(LoadState.Loaded(Unit), s.existingReview)
+        assertEquals("mr1", s.draft.reviewId)
+        assertEquals(5, s.draft.rating)
+        assertEquals("기존에 작성해 둔 상세한 후기 본문 내용입니다.", s.draft.text)
+        assertEquals(existingPhotos, s.draft.photos)
+        assertEquals(existingPhotos, s.draft.keptExistingPhotos)
+        assertTrue(s.draft.addedLocalPhotos.isEmpty())
+    }
+
+    @Test fun `후기 수정 진입 시 비동기 myReviews 스트림 방출만으로도 폼을 채운다`() = runTest(dispatcher) {
+        val fake = FakeReviewRepository()
+        val reviewFlow = MutableStateFlow<List<MyReview>>(emptyList())
+        val reviews = object : ReviewRepository by fake {
+            override val myReviews: StateFlow<List<MyReview>> = reviewFlow.asStateFlow()
+            override suspend fun reloadMyReviews() = Unit
+        }
+        val vm = writeVm(reviews, applicationId = "a7", reviewId = "mr1")
+        reviewFlow.value = listOf(sampleReview(listOf("https://cdn.example.com/async.jpg")))
+        advanceUntilIdle()
+
+        val s = vm.state.value
+        assertEquals(LoadState.Loaded(Unit), s.existingReview)
+        assertEquals(5, s.draft.rating)
+        assertEquals("기존에 작성해 둔 상세한 후기 본문 내용입니다.", s.draft.text)
+        assertEquals(listOf("https://cdn.example.com/async.jpg"), s.draft.photos)
+    }
+
+    @Test fun `후기 수정 데이터 조회 실패 후 다시 시도로 복구해 폼을 채운다`() = runTest(dispatcher) {
+        val fake = FakeReviewRepository()
+        val reviewFlow = MutableStateFlow<List<MyReview>>(emptyList())
+        var shouldFail = true
+        val reviews = object : ReviewRepository by fake {
+            override val myReviews: StateFlow<List<MyReview>> = reviewFlow.asStateFlow()
+            override suspend fun reloadMyReviews() {
+                if (shouldFail) throw IOException("offline")
+                reviewFlow.value = listOf(sampleReview(listOf("https://cdn.example.com/recovered.jpg")))
+            }
+        }
+        val vm = writeVm(reviews, applicationId = "a7", reviewId = "mr1")
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.state.value.existingReview)
+
+        shouldFail = false
+        vm.retryApplication()
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertEquals(LoadState.Loaded(Unit), s.existingReview)
+        assertEquals(5, s.draft.rating)
+        assertEquals("기존에 작성해 둔 상세한 후기 본문 내용입니다.", s.draft.text)
+        assertEquals(listOf("https://cdn.example.com/recovered.jpg"), s.draft.photos)
+    }
+
+    @Test fun `후기 수정 시 기존 서버 사진과 새 로컬 사진을 구분해 유지와 삭제가 동작한다`() = runTest(dispatcher) {
+        val existing1 = "https://cdn.example.com/1.jpg"
+        val existing2 = "https://cdn.example.com/2.jpg"
+        val local1 = "content://media/picker/101"
+        val fake = FakeReviewRepository()
+        val reviewFlow = MutableStateFlow(listOf(sampleReview(listOf(existing1, existing2))))
+        var submittedDraft: ReviewDraft? = null
+        val reviews = object : ReviewRepository by fake {
+            override val myReviews: StateFlow<List<MyReview>> = reviewFlow.asStateFlow()
+            override suspend fun submit(application: Application, draft: ReviewDraft): MyReview {
+                submittedDraft = draft
+                return fake.submit(application, draft)
+            }
+        }
+        val vm = writeVm(reviews, applicationId = "a7", reviewId = "mr1")
+        advanceUntilIdle()
+
+        vm.addPhotos(listOf(local1))
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                ReviewPhoto.Existing(existing1),
+                ReviewPhoto.Existing(existing2),
+                ReviewPhoto.Local(local1),
+            ),
+            vm.state.value.draft.photoItems,
+        )
+
+        vm.removePhoto(existing1)
+        advanceUntilIdle()
+        assertEquals(listOf(existing2), vm.state.value.draft.keptExistingPhotos)
+        assertEquals(listOf(local1), vm.state.value.draft.addedLocalPhotos)
+        assertEquals(listOf(existing2, local1), vm.state.value.draft.photos)
+
+        vm.removePhoto(local1)
+        advanceUntilIdle()
+        assertEquals(listOf(existing2), vm.state.value.draft.keptExistingPhotos)
+        assertTrue(vm.state.value.draft.addedLocalPhotos.isEmpty())
+
+        vm.addPhotos(listOf(local1))
+        advanceUntilIdle()
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals(ReviewPhase.Done, vm.state.value.phase)
+        assertEquals(listOf(existing2, local1), submittedDraft?.photos)
+        assertEquals(listOf(existing2), submittedDraft?.keptExistingPhotos)
+        assertEquals(listOf(local1), submittedDraft?.addedLocalPhotos)
+    }
+
+    @Test fun `후기 첨부 사진 모델은 유효한 원격·로컬 URI만 렌더링하고 가짜 스킴은 자리표시자로 보낸다`() {
+        assertEquals("https://cdn.example.com/a.jpg", ReviewPhoto.Existing("https://cdn.example.com/a.jpg").renderModel())
+        assertEquals("http://cdn.example.com/a.jpg", ReviewPhoto.Existing("http://cdn.example.com/a.jpg").renderModel())
+        assertEquals("content://media/picker/1", ReviewPhoto.Local("content://media/picker/1").renderModel())
+        assertEquals("file:///tmp/photo.jpg", ReviewPhoto.Local("file:///tmp/photo.jpg").renderModel())
+        assertNull(ReviewPhoto.Existing("existing://mr1/0").renderModel())
+        assertNull(ReviewPhoto.Existing("record://a7/1").renderModel())
+        assertNull(ReviewPhoto.Local("preview://1").renderModel())
+        assertNull(ReviewPhoto.Local("").renderModel())
     }
 }

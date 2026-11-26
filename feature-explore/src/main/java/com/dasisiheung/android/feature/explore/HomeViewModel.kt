@@ -76,8 +76,14 @@ class HomeViewModel @Inject constructor(
         conditions.filter.update { it.copy(headcount = n) }
     }
 
-    /** 찜을 켜고 끈다. 켜졌으면 [onAdded](TOAST 찜 추가). */
-    fun toggleFavorite(id: String, onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
+    /** 찜을 켜고 끈다. 켜졌으면 [onAdded](TOAST 찜 추가), 실패하면 [onError]. */
+    fun toggleFavorite(id: String, onAdded: () -> Unit, onError: (String) -> Unit = {}) = viewModelScope.launch {
+        when (val outcome = spaces.toggleFavoriteResult(id)) {
+            FavoriteToggleOutcome.Added -> onAdded()
+            FavoriteToggleOutcome.Removed -> Unit
+            is FavoriteToggleOutcome.Failed -> onError(outcome.message)
+        }
+    }
 
     /** 홈 카테고리는 이전 검색어와 활동 유형을 대체한다. */
     fun searchCategory(activity: ActivityType) {

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +61,7 @@ import com.dasisiheung.android.core.ui.DsNotFoundScreen
 import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsSubScreen
 import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
@@ -90,6 +92,8 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val booked by viewModel.booked.collectAsStateWithLifecycle()
     val notFound by viewModel.notFound.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val messageIsError by viewModel.messageIsError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     when (val s = space) {
         // 삭제·비공개된 공간(또는 잘못된 공유 링크): COM-404 없는 페이지.
@@ -117,13 +121,16 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
                 onMap = { viewModel.focusOnMap(); actions.onMap() },
             ),
             onDates = viewModel::setDates,
-            onFavorite = { onAdded -> viewModel.toggleFavorite(onAdded) },
+            onFavorite = viewModel::toggleFavorite,
             onShare = {
                 val send = Intent(Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, SpaceShareLink.shareText(s.data.id, s.data.name, s.data.address))
                 runCatching { context.startActivity(Intent.createChooser(send, "공간 공유")) }
             },
+            message = message,
+            messageIsError = messageIsError,
+            onMessageShown = viewModel::consumeMessage,
         )
         else -> SpaceDetailSkeleton()
     }
@@ -137,12 +144,21 @@ internal fun SpaceDetailContent(
     booked: Set<LocalDate>,
     actions: SpaceDetailActions,
     onDates: (LocalDate, LocalDate) -> Unit,
-    onFavorite: (onAdded: () -> Unit) -> Unit,
+    onFavorite: () -> Unit,
     onShare: () -> Unit,
     initialToast: String? = null,
+    message: String? = null,
+    messageIsError: Boolean = false,
+    onMessageShown: () -> Unit = {},
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
+    LaunchedEffect(message) {
+        message?.let {
+            toast.show(it, if (messageIsError) DsToastTone.Error else DsToastTone.Success)
+            onMessageShown()
+        }
+    }
     var picking by rememberSaveable { mutableStateOf(false) }
     // 더보기(⋯) 시트(REPORT-ENTRY): 신고하기 · 닫기.
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -173,7 +189,7 @@ internal fun SpaceDetailContent(
                         CircleButton(UiR.drawable.ic_back, "뒤로", actions.onBack)
                         Spacer(Modifier.weight(1f))
                         Box(Modifier.size(44.dp).clip(CircleShape).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
-                            FavButton(favorite, { onFavorite { toast.show("찜한 공간에 추가했어요") } }, onPhoto = false, iconSize = 20.dp)
+                            FavButton(favorite, onFavorite, onPhoto = false, iconSize = 20.dp)
                         }
                         CircleButton(UiR.drawable.ic_share, "공유", onShare)
                         CircleButton(UiR.drawable.ic_more, "더보기", { menuOpen = true })

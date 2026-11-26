@@ -2,7 +2,9 @@ package com.dasisiheung.android.feature.explore
 
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
+import com.dasisiheung.android.core.data.explore.CancelResult
 import com.dasisiheung.android.core.data.explore.ChatRoom
 import com.dasisiheung.android.core.data.explore.ChatRoomRepository
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
@@ -10,6 +12,7 @@ import com.dasisiheung.android.core.data.explore.FakeApplications
 import com.dasisiheung.android.core.data.explore.FakeChatRoomRepository
 import com.dasisiheung.android.core.data.explore.FakeInboxRepository
 import com.dasisiheung.android.core.data.explore.NegotiationStatus
+import com.dasisiheung.android.core.data.remote.ApiException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -191,5 +194,62 @@ class ApplicationStatusAndChatTest {
         val afterAll = (vm.items.value as LoadState.Loaded).data
         assertTrue(afterAll.none { it.unread })
         assertEquals(0, repo.unreadCount())
+    }
+
+    @Test fun `신청 취소 실패 시 완료 콜백을 부르지 않고 오류 메시지를 띄운다`() = runTest(dispatcher) {
+        val base = FakeApplicationRepository()
+        var error: Throwable = ApiException(409, "CANNOT_CANCEL", "이미 처리된 신청은 취소할 수 없어요.")
+        val repo = object : ApplicationRepository by base {
+            override suspend fun cancelApplication(id: String) = throw error
+        }
+        val vm = ApplicationStatusViewModel(SavedStateHandle(mapOf(ExploreRoutes.ARG_ID to "a1")), repo)
+        advanceUntilIdle()
+        vm.showDialog(StatusDialog.CancelApplication)
+        var done = false
+        vm.cancelApplication { done = true }
+        advanceUntilIdle()
+        assertFalse(done)
+        assertFalse(vm.busy.value)
+        assertNull(vm.dialog.value)
+        assertTrue(vm.messageIsError.value)
+        assertEquals("이미 처리된 신청은 취소할 수 없어요.", vm.message.value)
+        vm.consumeMessage()
+
+        error = IOException("offline")
+        vm.cancelApplication { done = true }
+        advanceUntilIdle()
+        assertFalse(done)
+        assertFalse(vm.busy.value)
+        assertTrue(vm.messageIsError.value)
+        assertTrue(vm.message.value!!.contains("취소"))
+    }
+
+    @Test fun `예약 취소 실패 시 완료 콜백을 부르지 않고 오류 메시지를 띄운다`() = runTest(dispatcher) {
+        val base = FakeApplicationRepository(today = { LocalDate.of(2026, 10, 1) })
+        var error: Throwable = ApiException(500, "SERVER_ERROR", "예약 취소 요청이 실패했어요.")
+        val repo = object : ApplicationRepository by base {
+            override suspend fun cancelReservation(id: String): CancelResult = throw error
+        }
+        val vm = ApplicationStatusViewModel(SavedStateHandle(mapOf(ExploreRoutes.ARG_ID to "a2")), repo)
+        advanceUntilIdle()
+        vm.showDialog(StatusDialog.CancelReservation)
+        var done = false
+        vm.cancelReservation { done = true }
+        advanceUntilIdle()
+        assertFalse(done)
+        assertFalse(vm.busy.value)
+        assertNull(vm.dialog.value)
+        assertTrue(vm.messageIsError.value)
+        assertEquals("예약 취소 요청이 실패했어요.", vm.message.value)
+        vm.consumeMessage()
+
+        error = IOException("offline")
+        vm.cancelReservation { done = true }
+        advanceUntilIdle()
+        assertFalse(done)
+        assertFalse(vm.busy.value)
+        assertNull(vm.dialog.value)
+        assertTrue(vm.messageIsError.value)
+        assertTrue(vm.message.value!!.contains("취소"))
     }
 }
