@@ -17,6 +17,7 @@ interface CommunityRepository {
     /** [page]는 0부터. 한 번에 [pageSize]개(정의서: 20개). */
     suspend fun feed(filter: FeedFilter, page: Int, pageSize: Int = PAGE_SIZE): PostPage
     suspend fun post(id: String): PostDetail?
+    suspend fun postContent(id: String): Post? = post(id)?.post
     /** [page]는 0부터. 글 상세에 첫 페이지가 포함된다. */
     suspend fun comments(post: Post, page: Int): CommentPage {
         val detail = if (page == 0) post(post.id) else null

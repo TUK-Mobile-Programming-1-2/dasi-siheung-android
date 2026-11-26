@@ -12,7 +12,9 @@ import com.dasisiheung.android.core.data.community.FeedFilter
 import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
+import com.dasisiheung.android.core.data.community.PostCreationUnconfirmed
 import com.dasisiheung.android.core.data.community.PostDraft
+import com.dasisiheung.android.core.data.community.PostPhotosIncomplete
 import com.dasisiheung.android.core.data.launchSkeletonTimer
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -308,7 +310,7 @@ class PostDetailViewModel @Inject constructor(
 // ── COMM-03 글쓰기·수정 ─────────────────────────────────────
 
 /** 글쓰기 제출 단계: 쓰는 중 → 올리는 중 → (실패하면) POST 게시글 등록 실패. 성공하면 완료 화면으로 넘어간다. */
-enum class SubmitPhase { Editing, Submitting, Failed }
+enum class SubmitPhase { Editing, Submitting, Failed, CreationUnconfirmed, PhotosUnconfirmed }
 
 @HiltViewModel
 class WriteViewModel @Inject constructor(
@@ -324,20 +326,32 @@ class WriteViewModel @Inject constructor(
     private val _phase = MutableStateFlow(SubmitPhase.Editing)
     val phase: StateFlow<SubmitPhase> = _phase.asStateFlow()
 
-    /** 수정이면 불러온 원래 글. 바뀐 게 없으면 뒤로 갈 때 확인창을 띄우지 않는다. */
     private var original: PostDraft? = null
     val isEdit: Boolean get() = editId != null
 
-    init {
-        if (editId != null) viewModelScope.launch {
-            repo.post(editId)?.post?.let { p ->
-                val d = PostDraft(
-                    category = p.category, title = p.title, body = p.body,
-                    photos = List(p.photoCount) { i -> "existing://${p.id}/$i" }, editingId = p.id,
-                )
-                original = d
-                _draft.value = d
+    private val _editLoad = MutableStateFlow<LoadState<Unit>>(if (isEdit) LoadState.Pending else LoadState.Loaded(Unit))
+    val editLoad = _editLoad.asStateFlow()
+    private var editLoadJob: Job? = null
+
+    init { reloadOriginal() }
+
+    fun reloadOriginal() {
+        val id = editId ?: return
+        if (original != null || editLoadJob?.isActive == true) return
+        _editLoad.value = LoadState.Pending
+        editLoadJob = viewModelScope.launch {
+            val post = tryOrNull { repo.postContent(id) }
+            if (post == null) {
+                _editLoad.value = LoadState.Failed
+                return@launch
             }
+            val initial = PostDraft(
+                category = post.category, title = post.title, body = post.body,
+                editingId = post.id, existingPhotos = post.photoAttachments,
+            )
+            original = initial
+            _draft.value = initial
+            _editLoad.value = LoadState.Loaded(Unit)
         }
     }
 
@@ -346,35 +360,40 @@ class WriteViewModel @Inject constructor(
             n.copy(
                 title = n.title.take(PostDraft.TITLE_MAX),
                 body = n.body.take(PostDraft.BODY_MAX),
-                photos = n.photos.take(PostDraft.PHOTO_MAX),
+                photos = n.photos.take((PostDraft.PHOTO_MAX - n.existingPhotos.size).coerceAtLeast(0)),
             )
         }
     }
 
     /** 뒤로 갈 때 '작성을 그만둘까요?'를 물을지. */
     val needsLeaveConfirm: Boolean
-        get() = if (isEdit) _draft.value != original else !_draft.value.isEmpty
+        get() = if (isEdit) original?.let { _draft.value != it } == true else !_draft.value.isEmpty
 
     fun submit(onDone: (postId: String) -> Unit) {
         val previous = _phase.value
-        if (!_draft.value.isComplete || previous == SubmitPhase.Submitting) return
+        val snapshot = _draft.value
+        if (!snapshot.isComplete || (isEdit && original == null) ||
+            (previous != SubmitPhase.Editing && previous != SubmitPhase.Failed)
+        ) return
         _phase.value = SubmitPhase.Submitting
         viewModelScope.launch {
-            val post = try {
-                tryOrNull { repo.submit(_draft.value) }
+            try {
+                val post = repo.submit(snapshot)
+                _phase.value = SubmitPhase.Editing
+                onDone(post.id)
+            } catch (e: PostCreationUnconfirmed) {
+                _phase.value = SubmitPhase.CreationUnconfirmed
+            } catch (e: PostPhotosIncomplete) {
+                _draft.value = e.draft
+                _phase.value = if (e.needsReview) SubmitPhase.PhotosUnconfirmed else SubmitPhase.Failed
             } catch (e: CancellationException) {
                 _phase.compareAndSet(SubmitPhase.Submitting, previous)
                 throw e
-            }
-            if (post == null) {
+            } catch (e: Exception) {
                 _phase.value = SubmitPhase.Failed
-            } else {
-                _phase.value = SubmitPhase.Editing
-                onDone(post.id)
             }
         }
     }
 
-    /** POST 게시글 등록 실패 > 작성 내용 확인: 쓰던 화면으로 돌아간다(내용은 그대로). */
-    fun backToEditing() { _phase.value = SubmitPhase.Editing }
+    fun backToEditing() { _phase.compareAndSet(SubmitPhase.Failed, SubmitPhase.Editing) }
 }

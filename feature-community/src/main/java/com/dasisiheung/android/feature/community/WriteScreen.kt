@@ -1,5 +1,7 @@
 package com.dasisiheung.android.feature.community
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.dasisiheung.android.core.data.LoadState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -72,6 +76,7 @@ data class WriteActions(
     val onBack: () -> Unit,
     /** 올리기(수정)가 끝나면 그 글 번호와 함께 부른다. */
     val onPosted: (postId: String) -> Unit,
+    val onViewSavedPost: (postId: String) -> Unit = onPosted,
 )
 
 /**
@@ -82,8 +87,9 @@ data class WriteActions(
 fun WriteScreen(actions: WriteActions, viewModel: WriteViewModel = hiltViewModel()) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val phase by viewModel.phase.collectAsStateWithLifecycle()
+    val editLoad by viewModel.editLoad.collectAsStateWithLifecycle()
     // 사진 첨부(최대 5장). 시스템 사진 선택기를 쓰므로 저장소 권한이 필요 없다.
-    val remaining = (PostDraft.PHOTO_MAX - draft.photos.size).coerceAtLeast(2)
+    val remaining = (PostDraft.PHOTO_MAX - draft.photoCount).coerceAtLeast(2)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(remaining)) { uris ->
         if (uris.isNotEmpty()) viewModel.update { d -> d.copy(photos = d.photos + uris.map { it.toString() }) }
     }
@@ -95,6 +101,8 @@ fun WriteScreen(actions: WriteActions, viewModel: WriteViewModel = hiltViewModel
         needsLeaveConfirm = { viewModel.needsLeaveConfirm },
         onAddPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onBackToEditing = viewModel::backToEditing,
+        editLoad = editLoad, onRetryOriginal = viewModel::reloadOriginal,
+        onViewSavedPost = actions.onViewSavedPost,
     )
 }
 
@@ -110,8 +118,45 @@ internal fun WriteContent(
     onAddPhoto: () -> Unit,
     onBackToEditing: () -> Unit,
     initialLeaveDialog: Boolean = false,
+    editLoad: LoadState<Unit> = LoadState.Loaded(Unit),
+    onRetryOriginal: () -> Unit = {},
+    onViewSavedPost: (String) -> Unit = {},
 ) {
     var leaveDialog by rememberSaveable { mutableStateOf(initialLeaveDialog) }
+
+    if (editLoad == LoadState.Failed) {
+        BackHandler(onBack = onBack)
+        DsStatusScreen(
+            topTitle = "게시글 수정", icon = UiR.drawable.ic_wifi_off, tone = DsStatusTone.Negative,
+            title = "게시글을 불러오지 못했어요", message = "연결을 확인하고 다시 시도해 주세요.",
+            primaryLabel = "다시 시도", onPrimary = onRetryOriginal, onBack = onBack,
+        )
+        return
+    }
+
+    if (phase == SubmitPhase.CreationUnconfirmed || phase == SubmitPhase.PhotosUnconfirmed) {
+        val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+        var copied by rememberSaveable { mutableStateOf(false) }
+        val savedId = draft.savedWrite?.post?.id
+        val open = { if (savedId == null) onBack() else onViewSavedPost(savedId) }
+        BackHandler(onBack = onBack)
+        DsStatusScreen(
+            topTitle = if (isEdit) "게시글 수정" else "게시글 등록",
+            icon = UiR.drawable.ic_wifi_off, tone = DsStatusTone.Neutral,
+            title = if (savedId == null) "등록 결과를 확인하지 못했어요" else "사진 변경 결과를 확인해 주세요",
+            message = if (savedId == null) "동네생활 목록에서 글이 올라갔는지 확인해 주세요." else "사진이 이미 반영됐을 수 있어요. 저장된 글에서 확인해 주세요.",
+            primaryLabel = if (savedId == null) "동네생활 목록 보기" else "저장된 글 보기",
+            onPrimary = open, onBack = onBack,
+            secondaryLabel = if (copied) "작성 내용 복사됨" else "작성 내용 복사",
+            onSecondary = {
+                clipboard?.let {
+                    it.setPrimaryClip(ClipData.newPlainText("게시글", "${draft.title}\n\n${draft.body}"))
+                    copied = true
+                }
+            },
+        )
+        return
+    }
 
     // POST 게시글 등록 실패: 작성 내용은 그대로 두고 다시 올리거나 쓰던 화면으로 돌아간다.
     if (phase == SubmitPhase.Failed) {
@@ -120,9 +165,14 @@ internal fun WriteContent(
             topTitle = if (isEdit) "게시글 수정" else "게시글 등록",
             icon = UiR.drawable.ic_wifi_off,
             tone = DsStatusTone.Negative,
-            title = if (isEdit) "게시글을 고치지 못했어요" else "게시글을 올리지 못했어요",
-            message = "작성한 내용은 그대로 남아 있어요.\n연결을 확인한 뒤 다시 올려 주세요.",
-            primaryLabel = "다시 올리기",
+            title = when {
+                draft.savedWrite != null -> "본문은 저장됐어요"
+                isEdit -> "게시글을 고치지 못했어요"
+                else -> "게시글을 올리지 못했어요"
+            },
+            message = if (draft.savedWrite != null) "사진 변경을 완료하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+                else "작성한 내용은 그대로 남아 있어요.\n연결을 확인한 뒤 다시 올려 주세요.",
+            primaryLabel = "다시 시도",
             onPrimary = onSubmit,
             onBack = onBackToEditing,
             secondaryLabel = "작성 내용 확인",
@@ -139,12 +189,12 @@ internal fun WriteContent(
             title = if (isEdit) "게시글 수정" else "글쓰기",
             onBack = tryLeave,
             bottomBar = {
-                DsButton(if (isEdit) "수정 완료" else "등록하기", onSubmit, enabled = draft.isComplete && phase == SubmitPhase.Editing)
+                DsButton(if (isEdit) "수정 완료" else "등록하기", onSubmit, enabled = editLoad is LoadState.Loaded && draft.isComplete && phase == SubmitPhase.Editing)
             },
         ) {
-            WriteForm(draft, onChange, onAddPhoto)
+            if (editLoad is LoadState.Loaded) WriteForm(draft, onChange, onAddPhoto)
         }
-        DsSubmittingOverlay(phase == SubmitPhase.Submitting)
+        DsSubmittingOverlay(phase == SubmitPhase.Submitting || editLoad !is LoadState.Loaded)
     }
 
     if (leaveDialog) {
@@ -196,11 +246,19 @@ private fun WriteForm(draft: PostDraft, onChange: ((PostDraft) -> PostDraft) -> 
         }
         // 사진(최대 5장)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (draft.photos.size < PostDraft.PHOTO_MAX) AddPhotoBox(draft.photos.size, onAddPhoto)
+            if (draft.photoCount < PostDraft.PHOTO_MAX) AddPhotoBox(draft.photoCount, onAddPhoto)
             var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
-            viewing?.let { PhotoViewer(draft.photos, it) { viewing = null } }
+            val urls = draft.existingPhotos.map { it.url } + draft.photos
+            viewing?.let { PhotoViewer(urls, it) { viewing = null } }
+            draft.existingPhotos.forEachIndexed { index, photo ->
+                AttachedPhoto(photo.url, onOpen = { viewing = index }) {
+                    onChange { d -> d.copy(existingPhotos = d.existingPhotos - photo, removedPhotoIds = d.removedPhotoIds + photo.id) }
+                }
+            }
             draft.photos.forEachIndexed { index, uri ->
-                AttachedPhoto(uri, onOpen = { viewing = index }) { onChange { d -> d.copy(photos = d.photos - uri) } }
+                AttachedPhoto(uri, onOpen = { viewing = draft.existingPhotos.size + index }) {
+                    onChange { d -> d.copy(photos = d.photos - uri) }
+                }
             }
         }
         if (draft.isComplete) {
@@ -244,7 +302,7 @@ private fun AddPhotoBox(count: Int, onClick: () -> Unit) {
 
 /** 첨부한 사진(80) + 오른쪽 위 빼기 버튼. */
 @Composable
-private fun AttachedPhoto(uri: String, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun AttachedPhoto(uri: String?, onOpen: () -> Unit, onRemove: () -> Unit) {
     Box(Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.skeleton).dsClickable(onClickLabel = "사진 크게 보기", onClick = onOpen)) {
         AsyncImage(model = uri, contentDescription = "첨부한 사진", contentScale = ContentScale.Crop, modifier = Modifier.size(80.dp))
         Box(Modifier.align(Alignment.TopEnd), contentAlignment = Alignment.Center) {
