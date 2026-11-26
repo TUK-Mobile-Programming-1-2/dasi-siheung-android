@@ -45,6 +45,9 @@ class RemoteSpaceRepository(
     /** 찜한 공간 요약. 제공자가 공개를 멈춰 상세가 안 열리는 공간을 '비공개'로 보여 주려고 들고 있는다. */
     private val favoriteSummaries = java.util.concurrent.ConcurrentHashMap<String, Space>()
 
+    override fun favoriteSummary(id: String): Space? =
+        favoriteSummaries[id]?.takeIf { id in favs.value }
+
     private val recent = MutableStateFlow(emptyList<String>())
     override val recentSearches: StateFlow<List<String>> = recent.asStateFlow()
 
