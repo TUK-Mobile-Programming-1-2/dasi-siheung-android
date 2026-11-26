@@ -174,20 +174,14 @@ class ActivityViewModel @Inject constructor(
                 if (favorites.value == LoadState.Pending) favorites.value = LoadState.Skeleton
             }
             try {
-                val loaded = coroutineScope {
-                    missing.map { id -> async { id to spaces.space(id) } }.awaitAll()
-                }
+                val loaded = missing.map { id -> async { id to tryOrNull { spaces.space(id) } } }.awaitAll()
                 loaded.forEach { (id, space) -> if (space != null) spaceCache[id] = space }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
+            } finally {
                 skeleton.cancel()
-                favorites.value = LoadState.Failed
-                return@coroutineScope
             }
-            skeleton.cancel()
         }
-        val list = ordered.mapNotNull { spaceCache[it] }
-        favorites.value = LoadState.Loaded(list)
+        val list = ordered.mapNotNull { spaceCache[it] ?: spaces.favoriteSummary(it) }
+        favorites.value = if (ordered.isNotEmpty() && list.isEmpty()) LoadState.Failed else LoadState.Loaded(list)
         edit.update { it.copy(selected = it.selected intersect ids) }
         similar.value = tryOrNull { similarTo(list) }
     }

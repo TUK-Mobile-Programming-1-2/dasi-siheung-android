@@ -112,9 +112,11 @@ class ActivityViewModelsTest {
         assertEquals(listOf("s2"), (s.favorites as LoadState.Loaded).data.map { it.id })
     }
 
-    @Test fun `찜한 공간 조회 실패 뒤에도 다음 찜 목록 변경을 받는다`() = runTest(dispatcher) {
+    @Test fun `일부 찜 상세가 실패하면 요약을 쓰고 다음 목록 변경도 받는다`() = runTest(dispatcher) {
         val fake = FakeSpaceRepository()
+        val summary = checkNotNull(fake.space("s1")).copy(name = "요약 정보")
         val spaces = object : SpaceRepository by fake {
+            override fun favoriteSummary(id: String): Space? = summary.takeIf { it.id == id }
             override suspend fun space(id: String): Space? {
                 if (id == "s1") throw IOException("offline")
                 return fake.space(id)
@@ -122,7 +124,9 @@ class ActivityViewModelsTest {
         }
         val vm = activityVm(spaces = spaces)
         advanceUntilIdle()
-        assertEquals(LoadState.Failed, vm.state.value.favorites)
+        val initial = (vm.state.value.favorites as LoadState.Loaded).data
+        assertEquals(listOf("s1", "s2", "s99"), initial.map { it.id })
+        assertEquals(summary, initial.single { it.id == "s1" })
 
         fake.toggleFavorite("s1")
         advanceUntilIdle()
