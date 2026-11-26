@@ -174,7 +174,7 @@ internal fun PhotoBox(label: String, modifier: Modifier = Modifier, url: String?
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoViewer(urls: List<String>, startIndex: Int, onDismiss: () -> Unit) {
+internal fun PhotoViewer(urls: List<String?>, startIndex: Int, onDismiss: () -> Unit) {
     if (urls.isEmpty()) return
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,

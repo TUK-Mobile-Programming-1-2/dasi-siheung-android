@@ -14,12 +14,18 @@ import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDetail
 import com.dasisiheung.android.core.data.community.PostDraft
 import com.dasisiheung.android.core.data.community.PostPage
+import com.dasisiheung.android.core.data.community.SavedPostWrite
+import com.dasisiheung.android.core.data.community.PostPhotosIncomplete
+import com.dasisiheung.android.core.data.community.PostCreationUnconfirmed
+import com.dasisiheung.android.core.data.community.PostAttachment
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.tryOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -171,14 +177,18 @@ class RemoteCommunityRepository(
     }
 
     override suspend fun post(id: String): PostDetail? {
-        val detail = try {
-            ApiCall.call { api.post(id.toLong()) }
-        } catch (e: ApiException) {
-            if (e.httpStatus == 404) return null else throw e
-        }
-        val post = detail.toPost(imageUrls)
+        val post = postContent(id) ?: return null
         val first = comments(post, page = 0)
         return PostDetail(post, first.items, hasMoreComments = first.hasMore)
+    }
+
+    override suspend fun postContent(id: String): Post? {
+        val numericId = id.toLongOrNull() ?: return null
+        return try {
+            ApiCall.call { api.post(numericId) }.toPost(imageUrls)
+        } catch (e: ApiException) {
+            if (e.httpStatus == 404) null else throw e
+        }
     }
 
     override suspend fun comments(post: Post, page: Int): CommentPage {
@@ -204,23 +214,79 @@ class RemoteCommunityRepository(
 
     /** 글(분류·제목·내용)을 먼저 올린 뒤 새로 고른 사진(content://)을 글 번호로 올린다. 이미 올라간 사진(existing://)은 다시 올리지 않는다. */
     override suspend fun submit(draft: PostDraft): Post {
-        val category = checkNotNull(draft.category) { "category" }
-        val body = PostRequest(com.dasisiheung.android.core.data.remote.PostCategory.valueOf(CommunityCategoryMap.toServer(category)), draft.title.trim(), draft.body.trim())
-        // 글을 만들기 전에 사진을 먼저 읽어 형식·크기를 검사한다. 사진이 거절돼 글만 남는 일을 줄인다.
-        val files = withContext(Dispatchers.IO) {
-            val r = resolver
-            draft.photos.filter { it.startsWith("content://") }.take(PostDraft.PHOTO_MAX).map { uri ->
-                checkNotNull(r) { "photo upload needs a resolver" }
-                contentUriBody(r, uri, POST_PHOTO_TYPES, POST_PHOTO_MAX_BYTES)
+        // Validate local photos before sending a write that may succeed independently of the upload.
+        val parts = withContext(Dispatchers.IO) {
+            draft.photos.filter { it.startsWith("content://") }.take(PostDraft.PHOTO_MAX).mapIndexed { index, uri ->
+                val source = checkNotNull(resolver) { "photo upload needs a resolver" }
+                val file = contentUriBody(source, uri, POST_PHOTO_TYPES, POST_PHOTO_MAX_BYTES)
+                MultipartBody.Part.createFormData("files", "photo-$index", file)
             }
         }
-        val dto = draft.editingId?.let { id -> ApiCall.call { api.editPost(id.toLong(), body) } }
-            ?: ApiCall.call { api.writePost(body) }
-        _revision.update { it + 1 }
-        if (files.isEmpty()) return dto.toPost(imageUrls)
-        val parts = files.mapIndexed { i, f -> MultipartBody.Part.createFormData("files", "photo-$i", f) }
-        val uploaded = ApiCall.call { api.addPostPhotos(dto.id, parts) }
-        return dto.copy(photos = dto.photos + uploaded).toPost(imageUrls)
+        return submitPrepared(draft, parts)
+    }
+
+    internal suspend fun submitPrepared(draft: PostDraft, parts: List<MultipartBody.Part>): Post {
+        val category = checkNotNull(draft.category) { "category" }
+        val body = PostRequest(com.dasisiheung.android.core.data.remote.PostCategory.valueOf(CommunityCategoryMap.toServer(category)), draft.title.trim(), draft.body.trim())
+        val owner = myId
+        val saved = draft.savedWrite
+        val id = draft.editingId?.toLong()
+        val sameBody = saved?.post?.let {
+            it.category == category && it.title == draft.title.trim() && it.body == draft.body.trim()
+        } == true
+        val current = if (id != null && saved != null) ApiCall.call { api.post(id) } else null
+        val beforeUpload = saved?.photoIdsBeforeUpload
+        if (parts.isNotEmpty() && beforeUpload != null && current?.photos?.any { it.id !in beforeUpload } == true) {
+            throw PostPhotosIncomplete(draft, needsReview = true)
+        }
+
+        fun requireSameAccount() {
+            check(myId == owner) { "account changed during post save" }
+        }
+        currentCoroutineContext().ensureActive()
+        requireSameAccount()
+        val dto = when {
+            current != null && sameBody -> current
+            id != null -> ApiCall.call { api.editPost(id, body) }.also { _revision.update { it + 1 } }
+            else -> try {
+                ApiCall.call { api.writePost(body) }.also {
+                    if (it.id <= 0) throw PostCreationUnconfirmed()
+                    _revision.update { n -> n + 1 }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (e is ApiException && e.httpStatus in 400..499 && e.httpStatus != 408 && myId == owner) throw e
+                _revision.update { it + 1 }
+                throw PostCreationUnconfirmed()
+            }
+        }
+
+        val available = (current ?: dto).photos.mapTo(HashSet()) { it.id }
+        var pending = draft.copy(
+            editingId = dto.id.toString(),
+            savedWrite = SavedPostWrite(dto.toPost(imageUrls), beforeUpload),
+            removedPhotoIds = if (current == null) draft.removedPhotoIds else draft.removedPhotoIds intersect available,
+        )
+        val attachments = dto.photos.toMutableList()
+        try {
+            for (photoId in pending.removedPhotoIds) {
+                requireSameAccount()
+                ApiCall.callUnit { api.deletePostPhoto(dto.id, photoId) }
+                pending = pending.copy(removedPhotoIds = pending.removedPhotoIds - photoId)
+                attachments.removeAll { it.id == photoId }
+                _revision.update { it + 1 }
+            }
+            if (parts.isNotEmpty()) {
+                requireSameAccount()
+                pending = pending.copy(savedWrite = SavedPostWrite(dto.toPost(imageUrls), attachments.map { it.id }.toSet()))
+                attachments += ApiCall.call { api.addPostPhotos(dto.id, parts) }
+                _revision.update { it + 1 }
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            throw PostPhotosIncomplete(pending)
+        }
+        return dto.copy(photos = attachments).toPost(imageUrls)
     }
 
     override suspend fun delete(postId: String) {
@@ -259,6 +325,7 @@ private fun PostDetailDto.toPost(imageUrls: ImageUrlResolver): Post = Post(
     commentCount = commentCount,
     photoCount = photos.size,
     photoUrls = photos.mapNotNull { imageUrls.resolve(it.url) },
+    photoAttachments = photos.filter { it.id > 0 }.map { PostAttachment(it.id, imageUrls.resolve(it.url)) },
     mine = mine,
     authorId = author?.id,
 )
