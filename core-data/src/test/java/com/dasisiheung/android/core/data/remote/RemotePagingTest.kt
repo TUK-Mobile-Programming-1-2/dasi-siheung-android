@@ -361,4 +361,48 @@ class RemotePagingTest {
         while (repo.favorites.value.isNotEmpty() && System.currentTimeMillis() < deadline2) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(10) }
         assertTrue(repo.favorites.value.isEmpty())
     }
+
+    @Test
+    fun toggleFavoriteUpdatesStateOnSuccessAndThrowsWithoutMutatingOnFailure() = runBlocking {
+        var failFavorite = false
+        var failUnfavorite = false
+        val api = object : DasiApi by delegate {
+            override suspend fun myFavorites(page: Int, size: Int) = ApiResult(
+                success = true,
+                data = PageDto(content = emptyList<SpaceSummaryDto>(), page = 0, size = 100, hasNext = false),
+            )
+
+            override suspend fun favorite(id: Long): ApiResult<FavoriteDto> {
+                if (failFavorite) throw java.io.IOException("network down")
+                return ApiResult(success = true, data = FavoriteDto(spaceId = id, favorited = true, favoriteCount = 1))
+            }
+
+            override suspend fun unfavorite(id: Long): ApiResult<FavoriteDto> {
+                if (failUnfavorite) throw ApiException(500, "SERVER_ERROR", "찜 해제에 실패했어요.")
+                return ApiResult(success = true, data = FavoriteDto(spaceId = id, favorited = false, favoriteCount = 0))
+            }
+        }
+        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()), imageUrls)
+
+        // 1) 추가 실패 시 예외를 던지고 상태는 비어 있다.
+        failFavorite = true
+        assertTrue(runCatching { repo.toggleFavorite("10") }.isFailure)
+        assertFalse("10" in repo.favorites.value)
+
+        // 2) 추가 성공 시 true 반환 및 favorites 반영.
+        failFavorite = false
+        assertTrue(repo.toggleFavorite("10"))
+        assertTrue("10" in repo.favorites.value)
+
+        // 3) 해제 실패 시 예외를 던지고 기존 찜 상태를 유지한다.
+        failUnfavorite = true
+        val removeErr = runCatching { repo.toggleFavorite("10") }.exceptionOrNull()
+        assertTrue(removeErr is ApiException)
+        assertTrue("10" in repo.favorites.value)
+
+        // 4) 해제 성공 시 false 반환 및 favorites에서 제거.
+        failUnfavorite = false
+        assertFalse(repo.toggleFavorite("10"))
+        assertFalse("10" in repo.favorites.value)
+    }
 }

@@ -59,6 +59,7 @@ import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsTabHeader
 import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
@@ -97,7 +98,7 @@ fun ExploreListScreen(actions: ExploreListActions, viewModel: ExploreListViewMod
         onClearRecent = viewModel::clearRecent,
         onReload = viewModel::reload,
         onLoadMore = viewModel::loadMore,
-        onFavorite = { id, added -> viewModel.toggleFavorite(id, added) },
+        onFavorite = { id, added, error -> viewModel.toggleFavorite(id, added, error) },
     )
 }
 
@@ -116,7 +117,7 @@ internal fun ExploreListContent(
     onClearRecent: () -> Unit,
     onReload: () -> Unit,
     onLoadMore: () -> Unit,
-    onFavorite: (id: String, onAdded: () -> Unit) -> Unit,
+    onFavorite: (id: String, onAdded: () -> Unit, onError: (String) -> Unit) -> Unit,
     initialSortSheet: Boolean = false,
     initialToast: String? = null,
 ) {
@@ -217,7 +218,12 @@ internal fun ExploreListContent(
                         } else {
                             items(state.items, key = { it.id }) { s ->
                                 Box(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 20.dp)) {
-                                    SpaceListCard(s, s.id in favorites, { onFavorite(s.id) { toast.show("찜한 공간에 추가했어요") } }, { actions.onSpace(s.id) })
+                                    SpaceListCard(
+                                        s,
+                                        s.id in favorites,
+                                        { onFavorite(s.id, { toast.show("찜한 공간에 추가했어요") }) { toast.show(it, DsToastTone.Error) } },
+                                        { actions.onSpace(s.id) },
+                                    )
                                 }
                             }
                             // 다음 페이지 불러오는 동안 목록 끝에 스켈레톤 카드 1개(USR-01 목록 · 지연 로딩).
@@ -302,7 +308,7 @@ private fun ExploreListPreview(
     ExploreListContent(
         state = state, filter = previewFilter, sort = SpaceSort.LATEST, favorites = emptySet(), recentSearches = recent,
         actions = previewListActions, onSearch = {}, onFilterChange = {}, onSort = {}, onRemoveRecent = {}, onClearRecent = {},
-        onReload = {}, onLoadMore = {}, onFavorite = { _, _ -> }, initialSortSheet = sortSheet, initialToast = toastText,
+        onReload = {}, onLoadMore = {}, onFavorite = { _, _, _ -> }, initialSortSheet = sortSheet, initialToast = toastText,
     )
 }
 

@@ -55,6 +55,7 @@ import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSpace
 import com.dasisiheung.android.core.ui.DsToastHost
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
@@ -115,7 +116,7 @@ fun HomeScreen(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel())
         onRegion = { viewModel.selectRegion(it) },
         onDates = viewModel::setDates,
         onPeople = viewModel::setPeople,
-        onFavorite = { id, added -> viewModel.toggleFavorite(id, added) },
+        onFavorite = { id, added, error -> viewModel.toggleFavorite(id, added, error) },
     )
 }
 
@@ -129,13 +130,13 @@ internal fun HomeContent(
     onRegion: (Region?) -> Unit,
     onDates: (LocalDate, LocalDate) -> Unit,
     onPeople: (Int) -> Unit,
-    onFavorite: (id: String, onAdded: () -> Unit) -> Unit,
+    onFavorite: (id: String, onAdded: () -> Unit, onError: (String) -> Unit) -> Unit,
     initialToast: String? = null,
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
     var picking by rememberSaveable { mutableStateOf<String?>(null) } // "date" · "people"
-    val fav: (String) -> Unit = { id -> onFavorite(id) { toast.show("찜한 공간에 추가했어요") } }
+    val fav: (String) -> Unit = { id -> onFavorite(id, { toast.show("찜한 공간에 추가했어요") }) { toast.show(it, DsToastTone.Error) } }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
@@ -303,7 +304,7 @@ private fun HomePreview(initialToast: String? = null) = PreviewTheme {
         dates = previewDates,
         people = 20,
         actions = previewHomeActions,
-        onRegion = {}, onDates = { _, _ -> }, onPeople = {}, onFavorite = { _, _ -> },
+        onRegion = {}, onDates = { _, _ -> }, onPeople = {}, onFavorite = { _, _, _ -> },
         initialToast = initialToast,
     )
 }
