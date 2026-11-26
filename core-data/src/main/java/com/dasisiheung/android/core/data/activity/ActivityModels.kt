@@ -41,6 +41,22 @@ data class MyReview(
     val writtenAt: LocalDate,
 )
 
+/** 후기 첨부 사진 항목. 이미 서버에 올라간 사진([Existing])과 새로 고른 로컬 사진([Local])을 구분한다. */
+sealed interface ReviewPhoto {
+    val uri: String
+
+    data class Existing(override val uri: String) : ReviewPhoto
+    data class Local(override val uri: String) : ReviewPhoto
+}
+
+fun String.isRemoteReviewPhotoUrl(): Boolean =
+    startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
+
+fun String.isLocalReviewPhotoUri(): Boolean =
+    startsWith("content://", ignoreCase = true) ||
+        startsWith("file://", ignoreCase = true) ||
+        startsWith("android.resource://", ignoreCase = true)
+
 /** 후기 쓰기·수정 중 내용(ACT-02). [reviewId]가 있으면 수정이다. */
 data class ReviewDraft(
     val applicationId: String,
@@ -48,7 +64,26 @@ data class ReviewDraft(
     val rating: Int = 0,
     val text: String = "",
     val photos: List<String> = emptyList(),
+    val existingPhotos: List<String> = emptyList(),
 ) {
     /** 별점과 10자 이상 후기가 있으면 등록할 수 있다. */
     val canSubmit: Boolean get() = rating in 1..5 && text.trim().length >= ReviewRules.MIN_LENGTH
+
+    val photoItems: List<ReviewPhoto>
+        get() {
+            val existingSet = existingPhotos.toSet()
+            return photos.map { uri ->
+                if (uri in existingSet || uri.isRemoteReviewPhotoUrl()) {
+                    ReviewPhoto.Existing(uri)
+                } else {
+                    ReviewPhoto.Local(uri)
+                }
+            }
+        }
+
+    val keptExistingPhotos: List<String>
+        get() = photoItems.filterIsInstance<ReviewPhoto.Existing>().map { it.uri }
+
+    val addedLocalPhotos: List<String>
+        get() = photoItems.filterIsInstance<ReviewPhoto.Local>().map { it.uri }
 }

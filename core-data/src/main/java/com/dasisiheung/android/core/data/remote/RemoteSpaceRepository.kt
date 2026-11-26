@@ -252,16 +252,9 @@ class RemoteSpaceRepository(
 
     override suspend fun toggleFavorite(spaceId: String): Boolean {
         val wasOn = spaceId in favs.value
-        return try {
-            val res = ApiCall.call { if (wasOn) api.unfavorite(spaceId.toLong()) else api.favorite(spaceId.toLong()) }
-            favs.update { if (res.favorited) it + spaceId else it - spaceId }
-            res.favorited
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // 로그인이 풀렸거나 네트워크가 끊긴 경우: 찜 상태를 바꾸지 않는다.
-            wasOn
-        }
+        val res = ApiCall.call { if (wasOn) api.unfavorite(spaceId.toLong()) else api.favorite(spaceId.toLong()) }
+        favs.update { if (res.favorited) it + spaceId else it - spaceId }
+        return res.favorited
     }
 
     override fun addRecentSearch(keyword: String) {

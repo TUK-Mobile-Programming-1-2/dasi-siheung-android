@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -31,7 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.activity.ReviewDraft
 import com.dasisiheung.android.core.data.activity.ReviewRules
@@ -138,14 +136,18 @@ internal fun WriteReviewContent(s: WriteReviewState, actions: WriteReviewActions
             title = if (s.isEdit) "후기 수정" else "후기 쓰기",
             onBack = actions.onBack,
             bottomBar = {
-                DsButton(if (s.isEdit) "수정 완료" else "후기 등록", h.onSubmit, enabled = d.canSubmit && app != null)
+                DsButton(
+                    if (s.isEdit) "수정 완료" else "후기 등록",
+                    h.onSubmit,
+                    enabled = d.canSubmit && app != null && (!s.isEdit || s.existingReview is LoadState.Loaded),
+                )
                 Text(
                     if (d.canSubmit) "이용 완료 확인 · 바로 등록할 수 있어요" else "별점과 10자 이상 후기를 써 주세요",
                     style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
             },
         ) {
-            if (s.application == LoadState.Failed) {
+            if (s.application == LoadState.Failed || (s.isEdit && s.existingReview == LoadState.Failed)) {
                 DsErrorState(
                     title = "이용 정보를 불러오지 못했어요",
                     message = "연결 상태를 확인하고 다시 시도해 주세요.",

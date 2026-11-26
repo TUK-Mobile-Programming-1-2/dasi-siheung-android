@@ -9,7 +9,6 @@ import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.CancelResult
 import com.dasisiheung.android.core.data.loadInto
 import com.dasisiheung.android.core.data.remote.ApiException
-import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,10 +87,20 @@ class ApplicationStatusViewModel @Inject constructor(
 
     /** '신청 취소하기' → 확인창 → 취소(CANCEL 신청 취소 완료). */
     fun cancelApplication(onDone: () -> Unit) = viewModelScope.launch {
+        if (_busy.value) return@launch
         _dialog.value = null
         _busy.value = true
         try {
-            if (tryOrNull { applications.cancelApplication(id) } != null) onDone()
+            applications.cancelApplication(id)
+            onDone()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            _messageIsError.value = true
+            _message.value = e.message.ifBlank { "신청을 취소하지 못했어요. 잠시 뒤 다시 시도해 주세요." }
+        } catch (_: Exception) {
+            _messageIsError.value = true
+            _message.value = "신청을 취소하지 못했어요. 잠시 뒤 다시 시도해 주세요."
         } finally {
             _busy.value = false
         }
@@ -99,10 +108,21 @@ class ApplicationStatusViewModel @Inject constructor(
 
     /** '예약 취소하기' → 확인창 → 3일 전이면 취소, 지났으면 '제공자와 협의가 필요해요'. */
     fun cancelReservation(onDone: () -> Unit) = viewModelScope.launch {
+        if (_busy.value) return@launch
         _dialog.value = null
         _busy.value = true
         val result = try {
-            tryOrNull { applications.cancelReservation(id) }
+            applications.cancelReservation(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            _messageIsError.value = true
+            _message.value = e.message.ifBlank { "예약을 취소하지 못했어요. 잠시 뒤 다시 시도해 주세요." }
+            null
+        } catch (_: Exception) {
+            _messageIsError.value = true
+            _message.value = "예약을 취소하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            null
         } finally {
             _busy.value = false
         }

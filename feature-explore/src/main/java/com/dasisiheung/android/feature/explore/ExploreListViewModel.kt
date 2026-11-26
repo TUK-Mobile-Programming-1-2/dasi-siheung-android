@@ -106,7 +106,13 @@ class ExploreListViewModel @Inject constructor(
     fun setSort(sort: SpaceSort) { conditions.sort.value = sort }
     fun removeRecent(keyword: String) = spaces.removeRecentSearch(keyword)
     fun clearRecent() = spaces.clearRecentSearches()
-    fun toggleFavorite(id: String, onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
+    fun toggleFavorite(id: String, onAdded: () -> Unit, onError: (String) -> Unit = {}) = viewModelScope.launch {
+        when (val outcome = spaces.toggleFavoriteResult(id)) {
+            FavoriteToggleOutcome.Added -> onAdded()
+            FavoriteToggleOutcome.Removed -> Unit
+            is FavoriteToggleOutcome.Failed -> onError(outcome.message)
+        }
+    }
 }
 
 // ── USR-01-FILTER 다면 필터 ─────────────────────────────────
