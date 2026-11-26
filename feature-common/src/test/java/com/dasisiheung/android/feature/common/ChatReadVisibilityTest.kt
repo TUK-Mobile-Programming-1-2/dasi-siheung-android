@@ -49,19 +49,21 @@ class ChatReadVisibilityTest {
             override suspend fun conversation(id: String): Conversation {
                 metadataReads++
                 if (metadataReads == 2) throw IllegalStateException("metadata offline")
-                return conversation(2)
+                return conversation(3)
             }
-            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?) = if (after == null) listOf(message(2, true)) else emptyList()
+            override suspend fun messages(conversationId: String, after: Long?, before: Long?, size: Int?) = if (after == null) listOf(message(2), message(3, true)) else emptyList()
             override suspend fun markRead(conversationId: String, lastMessageId: Long) {
                 marked += lastMessageId
                 if (marked.size == 1) throw IllegalStateException("read offline")
             }
         }
         val model = vm(chat); advanceUntilIdle()
+        model.visibleMessagesChanged(3)
+        assertTrue(marked.isEmpty())
         model.visibleMessagesChanged(2)
         model.pollNewMessages(); model.pollNewMessages()
         assertEquals(listOf(2L, 2L), marked)
-        assertTrue((model.messages.value as LoadState.Loaded).data.single().readBy(model.conversation.value!!.counterpartLastReadMessageId))
+        assertTrue((model.messages.value as LoadState.Loaded).data.last().readBy(model.conversation.value!!.counterpartLastReadMessageId))
     }
 
     @Test fun hidingRoomCancelsReadWithoutDetachedRetry() = runTest(dispatcher) {

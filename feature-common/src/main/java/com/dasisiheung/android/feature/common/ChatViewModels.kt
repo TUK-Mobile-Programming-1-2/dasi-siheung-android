@@ -111,6 +111,11 @@ class ChatRoomViewModel @Inject constructor(
     private val _input = MutableStateFlow("")
     val input: StateFlow<String> = _input.asStateFlow()
 
+    private var lastFetchedMessageId: Long? = null
+    private var messagesGeneration = 0
+    private val _lastSentMessageId = MutableStateFlow<String?>(null)
+    val lastSentMessageId = _lastSentMessageId.asStateFlow()
+
     private val _sending = MutableStateFlow(false)
     val sending: StateFlow<Boolean> = _sending.asStateFlow()
 
@@ -143,12 +148,20 @@ class ChatRoomViewModel @Inject constructor(
 
     fun loadMessages() {
         if (conversationId.isBlank()) return
+        val generation = ++messagesGeneration
+        lastFetchedMessageId = null
         _olderFailed.value = false // 새로 불러오면 지난 메시지 자동 받기도 다시 켠다
-        viewModelScope.loadInto(_messages) {
+        viewModelScope.loadInto(
+            get = { _messages.value },
+            set = { if (generation == messagesGeneration) _messages.value = it },
+        ) {
             // 개수를 직접 정해 보낸다. 서버 기본값에 기대면 '페이지가 가득 찼는가' 판단이 어긋날 수 있다.
             val list = chat.messages(conversationId, size = CHAT_PAGE)
-            _hasOlder.value = list.size >= CHAT_PAGE
-            list
+            if (generation == messagesGeneration) {
+                lastFetchedMessageId = list.mapNotNull { it.id.toLongOrNull() }.maxOrNull()
+                _hasOlder.value = list.size >= CHAT_PAGE
+            }
+            mergeMessages(list, _messages.value.dataOrNull.orEmpty())
         }
     }
 
@@ -162,10 +175,12 @@ class ChatRoomViewModel @Inject constructor(
         _olderFailed.value = false
         val firstId = _messages.value.dataOrNull?.firstOrNull()?.id?.toLongOrNull()
         if (firstId == null || firstId <= 0) return
+        val generation = messagesGeneration
         _loadingOlder.value = true
         viewModelScope.launch {
             try {
                 val older = chat.messages(conversationId, before = firstId, size = CHAT_PAGE)
+                if (generation != messagesGeneration) return@launch
                 var added = 0
                 _messages.update { state ->
                     val now = state.dataOrNull ?: return@update state
@@ -178,6 +193,7 @@ class ChatRoomViewModel @Inject constructor(
                 _hasOlder.value = older.size >= CHAT_PAGE && added > 0
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                if (generation != messagesGeneration) return@launch
                 _olderFailed.value = true
                 _error.value = "이전 메시지를 불러오지 못했어요. 다시 시도해 주세요."
             } finally {
@@ -190,10 +206,14 @@ class ChatRoomViewModel @Inject constructor(
         if (conversationId.isBlank()) return
         refreshConversation()
         // 빈 대화방(Loaded 빈 목록)도 폴링한다. lastId가 null이면 최근 메시지를 받는다.
-        val loaded = _messages.value.dataOrNull ?: return
-        val lastId = loaded.lastOrNull()?.id?.toLongOrNull()
+        if (_messages.value.dataOrNull == null) return
+        val generation = messagesGeneration
         try {
-            val fresh = chat.messages(conversationId, after = lastId)
+            val fresh = chat.messages(conversationId, after = lastFetchedMessageId)
+            if (generation != messagesGeneration) return
+            fresh.mapNotNull { it.id.toLongOrNull() }.maxOrNull()?.let { newest ->
+                lastFetchedMessageId = maxOf(lastFetchedMessageId ?: newest, newest)
+            }
             if (fresh.isNotEmpty()) appendMessages(fresh)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -205,11 +225,13 @@ class ChatRoomViewModel @Inject constructor(
     private fun appendMessages(fresh: List<ChatMessage>) {
         _messages.update { state ->
             val now = state.dataOrNull ?: return@update state
-            val known = now.mapTo(HashSet()) { it.id }
-            val added = fresh.filter { it.id !in known }
-            if (added.isEmpty()) state else LoadState.Loaded(now + added)
+            LoadState.Loaded(mergeMessages(now, fresh))
         }
     }
+
+    private fun mergeMessages(current: List<ChatMessage>, fresh: List<ChatMessage>): List<ChatMessage> =
+        (current + fresh).distinctBy { it.id }
+            .sortedWith(compareBy<ChatMessage> { it.id.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.id })
 
     /**
      * 상대 읽음 위치·차단 여부를 대화 한 건(GET /conversations/{id})으로 다시 받는다. 받는 사이 차단하기가 끝났으면
@@ -238,11 +260,12 @@ class ChatRoomViewModel @Inject constructor(
                 val msg = chat.sendMessage(conversationId, text)
                 _messages.update { state ->
                     val now = state.dataOrNull ?: emptyList()
-                    if (now.any { it.id == msg.id }) state else LoadState.Loaded(now + msg)
+                    LoadState.Loaded(mergeMessages(now, listOf(msg)))
                 }
+                _lastSentMessageId.value = msg.id
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _input.value = text
+                _input.compareAndSet("", text)
                 // 한 사람이라도 차단했으면 서버가 403 BLOCKED_MEMBER로 막는다. 누가 차단했는지 말하지 않는 서버 문구를 그대로 보인다.
                 _error.value = blockedMemberMessage(e) ?: "메시지를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요."
             } finally {
@@ -272,10 +295,10 @@ class ChatRoomViewModel @Inject constructor(
     private var acknowledgedMessageId = 0L
     private val readMutex = kotlinx.coroutines.sync.Mutex()
 
-    /** Called only by the resumed room with IDs intersecting the list viewport; null means the room is hidden. */
+    /** The highest visible incoming message in the resumed room, or null if none is visible. */
     suspend fun visibleMessagesChanged(lastId: Long?) {
         visibleMessageId = lastId?.takeIf { id ->
-            id > 0 && _messages.value.dataOrNull?.any { it.id.toLongOrNull() == id } == true
+            id > 0 && _messages.value.dataOrNull?.any { !it.mine && it.id.toLongOrNull() == id } == true
         }
         if (lastId != null) acknowledgeVisibleMessages()
     }
