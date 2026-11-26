@@ -6,6 +6,7 @@ import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
+import com.dasisiheung.android.core.data.remote.ApiException
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -67,5 +69,105 @@ class SpaceDetailLoadTest {
         vm.retry()
         advanceUntilIdle()
         assertEquals(loaded, vm.space.value)
+    }
+
+    @Test fun `찜 추가와 해제 성공 시 상태와 토스트가 기대대로 동작한다`() = runTest(dispatcher) {
+        val spaces = FakeSpaceRepository()
+        // s3는 초기 찜 목록에 없다.
+        val vm = vm("s3", spaces)
+        advanceUntilIdle()
+        assertFalse("s3" in vm.favorites.value)
+
+        vm.toggleFavorite()
+        advanceUntilIdle()
+        assertTrue("s3" in vm.favorites.value)
+        assertEquals("찜한 공간에 추가했어요", vm.message.value)
+        assertFalse(vm.messageIsError.value)
+        vm.consumeMessage()
+
+        vm.toggleFavorite()
+        advanceUntilIdle()
+        assertFalse("s3" in vm.favorites.value)
+        assertNull(vm.message.value)
+    }
+
+    @Test fun `찜 추가 또는 해제 실패 시 이전 상태를 유지하고 오류 토스트를 띄운다`() = runTest(dispatcher) {
+        val real = FakeSpaceRepository()
+        var failure: Throwable? = null
+        var returnUnchanged = false
+        val spaces = object : SpaceRepository by real {
+            override suspend fun toggleFavorite(spaceId: String): Boolean {
+                failure?.let { throw it }
+                if (returnUnchanged) return spaceId in real.favorites.value
+                return real.toggleFavorite(spaceId)
+            }
+        }
+        // s1은 이미 찜한 상태, s3는 미찜 상태.
+        val vmSaved = vm("s1", spaces)
+        val vmUnsaved = vm("s3", spaces)
+        advanceUntilIdle()
+
+        // 1) 해제 실패(ApiException): 상태 유지 + 서버 오류 토스트(추가 성공 토스트 금지)
+        failure = ApiException(500, "ERR", "서버에서 찜을 해제하지 못했어요.")
+        vmSaved.toggleFavorite()
+        advanceUntilIdle()
+        assertTrue("s1" in vmSaved.favorites.value)
+        assertTrue(vmSaved.messageIsError.value)
+        assertEquals("서버에서 찜을 해제하지 못했어요.", vmSaved.message.value)
+        vmSaved.consumeMessage()
+
+        // 2) 해제 실패(IOException): 상태 유지 + 기본 오류 토스트
+        failure = IOException("offline")
+        vmSaved.toggleFavorite()
+        advanceUntilIdle()
+        assertTrue("s1" in vmSaved.favorites.value)
+        assertTrue(vmSaved.messageIsError.value)
+        assertTrue(vmSaved.message.value!!.contains("해제"))
+        vmSaved.consumeMessage()
+
+        // 3) 저장소가 예외 없이 이전 상태(true)를 그대로 돌려준 해제 실패: 추가 토스트가 아니라 오류 토스트
+        failure = null
+        returnUnchanged = true
+        vmSaved.toggleFavorite()
+        advanceUntilIdle()
+        assertTrue("s1" in vmSaved.favorites.value)
+        assertTrue(vmSaved.messageIsError.value)
+        assertTrue(vmSaved.message.value!!.contains("해제"))
+        vmSaved.consumeMessage()
+
+        // 4) 추가 실패(IOException): 미찜 유지 + 오류 토스트
+        returnUnchanged = false
+        failure = IOException("offline")
+        vmUnsaved.toggleFavorite()
+        advanceUntilIdle()
+        assertFalse("s3" in vmUnsaved.favorites.value)
+        assertTrue(vmUnsaved.messageIsError.value)
+        assertTrue(vmUnsaved.message.value!!.contains("추가"))
+    }
+
+    @Test fun `홈과 탐색 목록에서도 찜 토글 실패 시 오류 콜백을 부른다`() = runTest(dispatcher) {
+        val real = FakeSpaceRepository()
+        val spaces = object : SpaceRepository by real {
+            override suspend fun toggleFavorite(spaceId: String): Boolean {
+                throw IOException("offline")
+            }
+        }
+        val home = HomeViewModel(spaces, SearchConditions())
+        val list = ExploreListViewModel(spaces, SearchConditions())
+        advanceUntilIdle()
+
+        var homeAdded = false
+        var homeError: String? = null
+        home.toggleFavorite("s1", onAdded = { homeAdded = true }, onError = { homeError = it })
+        var listAdded = false
+        var listError: String? = null
+        list.toggleFavorite("s1", onAdded = { listAdded = true }, onError = { listError = it })
+        advanceUntilIdle()
+
+        assertFalse(homeAdded)
+        assertTrue(homeError?.contains("해제") == true)
+        assertFalse(listAdded)
+        assertTrue(listError?.contains("해제") == true)
+        assertTrue("s1" in spaces.favorites.value)
     }
 }

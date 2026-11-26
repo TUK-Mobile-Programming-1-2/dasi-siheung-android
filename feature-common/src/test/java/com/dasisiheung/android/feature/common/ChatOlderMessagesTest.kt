@@ -38,6 +38,25 @@ class ChatOlderMessagesTest {
             override suspend fun markRead(conversationId: String, lastMessageId: Long) = Unit
         }
 
+    @Test fun pollingAfterOwnSendDoesNotSkipIncomingMessage() = runTest(dispatcher) {
+        val all = mutableListOf(11L)
+        val server = serverFor(all)
+        val chat = object : ChatRepository by server {
+            override suspend fun sendMessage(conversationId: String, content: String): ChatMessage {
+                all.addAll(listOf(12L, 13L))
+                return message(13L).copy(mine = true)
+            }
+        }
+        val model = vm(chat)
+        advanceUntilIdle()
+        model.onInput("reply")
+        model.send()
+        advanceUntilIdle()
+        model.pollNewMessages()
+        model.pollNewMessages()
+        assertEquals(listOf(11L, 12L, 13L), ids(model.messages.value))
+    }
+
     @Test fun olderPagesPrependInOrderAndStopAtShortPage() = runTest(dispatcher) {
         val all = (1L..120L).toMutableList()
         val calls = IntArray(1)

@@ -10,14 +10,45 @@ import com.dasisiheung.android.core.data.explore.ApplicationRepository
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.remote.ApiException
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+
+internal sealed interface FavoriteToggleOutcome {
+    data object Added : FavoriteToggleOutcome
+    data object Removed : FavoriteToggleOutcome
+    data class Failed(val message: String) : FavoriteToggleOutcome
+}
+
+internal suspend fun SpaceRepository.toggleFavoriteResult(spaceId: String): FavoriteToggleOutcome {
+    val wasFavorite = spaceId in favorites.value
+    val fallbackError = if (wasFavorite) {
+        "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+    } else {
+        "찜한 공간에 추가하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+    }
+    return try {
+        val nowFavorite = toggleFavorite(spaceId)
+        when {
+            nowFavorite == wasFavorite -> FavoriteToggleOutcome.Failed(fallbackError)
+            nowFavorite -> FavoriteToggleOutcome.Added
+            else -> FavoriteToggleOutcome.Removed
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiException) {
+        FavoriteToggleOutcome.Failed(e.message.ifBlank { fallbackError })
+    } catch (_: Exception) {
+        FavoriteToggleOutcome.Failed(fallbackError)
+    }
+}
 
 // ── USR-03 공간 상세 ────────────────────────────────────────
 
@@ -39,6 +70,13 @@ class SpaceDetailViewModel @Inject constructor(
     /** 서버가 '없는 공간'이라고 답했는지. true면 다시 불러와도 같으므로 없는 페이지를, false인 실패는 '다시 시도'를 보여 준다. */
     private val _notFound = MutableStateFlow(false)
     val notFound: StateFlow<Boolean> = _notFound.asStateFlow()
+
+    /** 찜 추가/해제 결과를 화면에 한 번 알릴 토스트 문구. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _messageIsError = MutableStateFlow(false)
+    val messageIsError: StateFlow<Boolean> = _messageIsError.asStateFlow()
+    fun consumeMessage() { _message.value = null }
 
     init {
         load()
@@ -68,7 +106,29 @@ class SpaceDetailViewModel @Inject constructor(
 
     /** 이 화면에서 사용자가 날짜를 직접 골랐는지. 골랐으면 신청서에 저장된 예전 날짜보다 우선한다. */
     private var datesPicked = false
-    fun toggleFavorite(onAdded: () -> Unit) = viewModelScope.launch { if (spaces.toggleFavorite(id)) onAdded() }
+    private var togglingFavorite = false
+
+    fun toggleFavorite() {
+        if (togglingFavorite) return
+        togglingFavorite = true
+        viewModelScope.launch {
+            try {
+                when (val outcome = spaces.toggleFavoriteResult(id)) {
+                    FavoriteToggleOutcome.Added -> {
+                        _messageIsError.value = false
+                        _message.value = "찜한 공간에 추가했어요"
+                    }
+                    FavoriteToggleOutcome.Removed -> Unit
+                    is FavoriteToggleOutcome.Failed -> {
+                        _messageIsError.value = true
+                        _message.value = outcome.message
+                    }
+                }
+            } finally {
+                togglingFavorite = false
+            }
+        }
+    }
 
     fun focusOnMap() {
         conditions.mapFocusSpaceId.value = id

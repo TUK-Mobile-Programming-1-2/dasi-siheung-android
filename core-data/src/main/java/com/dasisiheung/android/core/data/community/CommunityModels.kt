@@ -42,6 +42,7 @@ data class Post(
     val mine: Boolean = false,
     /** 글쓴이 회원 번호. 차단한 사용자의 글을 걸러 낼 때 쓴다(서버가 안 주면 null). */
     val authorId: Long? = null,
+    val photoAttachments: List<PostAttachment> = emptyList(),
 ) {
     /** 분류 피드·상세의 두 번째 꼬리표: 꼬리표 → 분류 이름 순. */
     val subLabel: String get() = tag ?: category.label
@@ -77,6 +78,16 @@ data class FeedFilter(
     val keyword: String = "",
 )
 
+data class PostAttachment(val id: Long, val url: String?)
+
+data class SavedPostWrite(
+    val post: Post,
+    val photoIdsBeforeUpload: Set<Long>? = null,
+)
+
+class PostCreationUnconfirmed : Exception()
+class PostPhotosIncomplete(val draft: PostDraft, val needsReview: Boolean = false) : Exception()
+
 /** 글쓰기(COMM-03) 입력값. 수정할 때는 [editingId]에 원래 글 번호가 있다. */
 data class PostDraft(
     val category: PostCategory? = PostCategory.LOCAL_NEWS,
@@ -84,10 +95,14 @@ data class PostDraft(
     val body: String = "",
     val photos: List<String> = emptyList(),
     val editingId: String? = null,
+    val existingPhotos: List<PostAttachment> = emptyList(),
+    val removedPhotoIds: Set<Long> = emptySet(),
+    val savedWrite: SavedPostWrite? = null,
 ) {
+    val photoCount: Int get() = existingPhotos.size + photos.size
     /** 필수 항목: 분류, 제목 2자 이상, 내용. */
     val isComplete: Boolean get() = category != null && title.trim().length >= TITLE_MIN && body.isNotBlank()
-    val isEmpty: Boolean get() = title.isBlank() && body.isBlank() && photos.isEmpty()
+    val isEmpty: Boolean get() = title.isBlank() && body.isBlank() && photoCount == 0 && removedPhotoIds.isEmpty()
 
     companion object {
         const val TITLE_MIN = 2

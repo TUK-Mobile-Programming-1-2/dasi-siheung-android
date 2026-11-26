@@ -45,6 +45,9 @@ class RemoteSpaceRepository(
     /** 찜한 공간 요약. 제공자가 공개를 멈춰 상세가 안 열리는 공간을 '비공개'로 보여 주려고 들고 있는다. */
     private val favoriteSummaries = java.util.concurrent.ConcurrentHashMap<String, Space>()
 
+    override fun favoriteSummary(id: String): Space? =
+        favoriteSummaries[id]?.takeIf { id in favs.value }
+
     private val recent = MutableStateFlow(emptyList<String>())
     override val recentSearches: StateFlow<List<String>> = recent.asStateFlow()
 
@@ -249,16 +252,9 @@ class RemoteSpaceRepository(
 
     override suspend fun toggleFavorite(spaceId: String): Boolean {
         val wasOn = spaceId in favs.value
-        return try {
-            val res = ApiCall.call { if (wasOn) api.unfavorite(spaceId.toLong()) else api.favorite(spaceId.toLong()) }
-            favs.update { if (res.favorited) it + spaceId else it - spaceId }
-            res.favorited
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // 로그인이 풀렸거나 네트워크가 끊긴 경우: 찜 상태를 바꾸지 않는다.
-            wasOn
-        }
+        val res = ApiCall.call { if (wasOn) api.unfavorite(spaceId.toLong()) else api.favorite(spaceId.toLong()) }
+        favs.update { if (res.favorited) it + spaceId else it - spaceId }
+        return res.favorited
     }
 
     override fun addRecentSearch(keyword: String) {

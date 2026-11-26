@@ -282,7 +282,7 @@ class CommonViewModelsTest {
         assertEquals(2, (vm.messages.value as LoadState.Loaded).data.size)
         assertEquals(1L, readMarked)
         vm.visibleMessagesChanged(2L)
-        assertEquals(2L, readMarked)
+        assertEquals(1L, readMarked) // The newly visible message is our own reply.
         assertEquals("", vm.input.value)
     }
 
