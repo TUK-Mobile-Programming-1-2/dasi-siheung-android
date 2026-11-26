@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import com.dasisiheung.android.core.ui.DsStatusBody
 import com.dasisiheung.android.core.ui.DsErrorState
 import com.dasisiheung.android.core.ui.DsToastHost
 import com.dasisiheung.android.core.ui.DsToastState
+import com.dasisiheung.android.core.ui.DsToastTone
 import com.dasisiheung.android.core.ui.DsTopBarHome
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
@@ -109,7 +111,14 @@ internal data class ActivityHandlers(
 @Composable
 fun ActivityScreen(actions: ActivityActions, viewModel: ActivityViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
     val toast = rememberDsToastState()
+    LaunchedEffect(error) {
+        error?.let {
+            toast.show(it, DsToastTone.Error)
+            viewModel.consumeError()
+        }
+    }
     // 신청 상세에서 취소하거나 후기를 쓰고 돌아오면 목록을 새로 받는다.
     LifecycleResumeEffect(Unit) {
         viewModel.refreshApplications()

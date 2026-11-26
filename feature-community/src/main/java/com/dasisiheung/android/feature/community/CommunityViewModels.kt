@@ -299,7 +299,14 @@ class PostDetailViewModel @Inject constructor(
         _deleting.value = true
         viewModelScope.launch {
             try {
-                if (tryOrNull { repo.delete(id) } != null) onDeleted()
+                repo.delete(id)
+                onDeleted()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.dasisiheung.android.core.data.remote.ApiException) {
+                _message.value = e.message.ifBlank { "게시글을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요." }
+            } catch (_: Exception) {
+                _message.value = "게시글을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
             } finally {
                 _deleting.value = false
             }
