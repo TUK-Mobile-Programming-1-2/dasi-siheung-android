@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -41,15 +40,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.activity.ReviewDraft
+import com.dasisiheung.android.core.data.activity.ReviewPhoto
 import com.dasisiheung.android.core.data.activity.ReviewRules
+import com.dasisiheung.android.core.data.activity.isLocalReviewPhotoUri
+import com.dasisiheung.android.core.data.activity.isRemoteReviewPhotoUrl
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
+import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsErrorState
@@ -159,14 +161,18 @@ internal fun WriteReviewContent(s: WriteReviewState, actions: WriteReviewActions
             title = if (s.isEdit) "후기 수정" else "후기 쓰기",
             onBack = actions.onBack,
             bottomBar = {
-                DsButton(if (s.isEdit) "수정 완료" else "후기 등록", h.onSubmit, enabled = d.canSubmit && app != null)
+                DsButton(
+                    if (s.isEdit) "수정 완료" else "후기 등록",
+                    h.onSubmit,
+                    enabled = d.canSubmit && app != null && (!s.isEdit || s.existingReview is LoadState.Loaded),
+                )
                 Text(
                     if (d.canSubmit) "이용 완료 확인 · 바로 등록할 수 있어요" else "별점과 10자 이상 후기를 써 주세요",
                     style = DsType.caption, color = Ds.colors.textSub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
             },
         ) {
-            if (s.application == LoadState.Failed) {
+            if (s.application == LoadState.Failed || (s.isEdit && s.existingReview == LoadState.Failed)) {
                 DsErrorState(
                     title = "이용 정보를 불러오지 못했어요",
                     message = "연결 상태를 확인하고 다시 시도해 주세요.",
@@ -300,10 +306,17 @@ private fun PhotoSection(d: ReviewDraft, recordedCount: Int?, h: WriteReviewHand
             }
         }
     }
-    if (d.photos.isNotEmpty()) {
+    val photos = d.photoItems
+    if (photos.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            d.photos.forEachIndexed { i, uri -> PhotoThumb(uri, "첨부한 사진 ${i + 1}/${d.photos.size}") { h.onRemovePhoto(uri) } }
+            photos.forEachIndexed { i, photo ->
+                val description = "첨부한 사진 ${i + 1}/${photos.size}"
+                when (photo) {
+                    is ReviewPhoto.Existing -> ExistingPhotoThumb(photo, description) { h.onRemovePhoto(photo.uri) }
+                    is ReviewPhoto.Local -> LocalPhotoThumb(photo, description) { h.onRemovePhoto(photo.uri) }
+                }
+            }
         }
     }
 }
@@ -335,11 +348,28 @@ private fun AddPhotoTile(label: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 고른 사진(80). 받기 전에는 스켈레톤 색 자리, 오른쪽 위 × 로 뺀다. */
+internal fun ReviewPhoto.renderModel(): String? = when (this) {
+    is ReviewPhoto.Existing -> uri.takeIf { it.isRemoteReviewPhotoUrl() || it.isLocalReviewPhotoUri() }
+    is ReviewPhoto.Local -> uri.takeIf { it.isLocalReviewPhotoUri() }
+}
+
+/** 기존에 올린 후기 사진(80). 유효한 주소는 Coil로 불러오고, 없거나 실패하면 DsImage 자리표시자를 보인다. */
 @Composable
-private fun PhotoThumb(uri: String, description: String, onRemove: () -> Unit) {
-    Box(Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.skeleton)) {
-        AsyncImage(model = uri, contentDescription = description, contentScale = ContentScale.Crop, modifier = Modifier.size(80.dp))
+private fun ExistingPhotoThumb(photo: ReviewPhoto.Existing, description: String, onRemove: () -> Unit) {
+    ReviewPhotoThumb(model = photo.renderModel(), description = description, onRemove = onRemove)
+}
+
+/** 새로 고른 로컬 후기 사진(80). */
+@Composable
+private fun LocalPhotoThumb(photo: ReviewPhoto.Local, description: String, onRemove: () -> Unit) {
+    ReviewPhotoThumb(model = photo.renderModel(), description = description, onRemove = onRemove)
+}
+
+/** 고른 사진(80). 받기 전/없음은 DsImage가 처리하고, 오른쪽 위 × 로 뺀다. */
+@Composable
+private fun ReviewPhotoThumb(model: String?, description: String, onRemove: () -> Unit) {
+    Box(Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm))) {
+        DsImage(model, Modifier.fillMaxSize(), contentDescription = description, corner = DsRadius.sm)
         Box(Modifier.align(Alignment.TopEnd), contentAlignment = Alignment.Center) {
             Box(Modifier.size(22.dp).clip(CircleShape).background(Ds.colors.shade))
             DsIconButton(UiR.drawable.ic_close, contentDescription = "사진 빼기", onClick = onRemove, tint = Ds.colors.onMedia, iconSize = 14.dp)

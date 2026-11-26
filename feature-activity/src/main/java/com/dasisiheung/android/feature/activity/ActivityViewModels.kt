@@ -10,6 +10,7 @@ import com.dasisiheung.android.core.data.activity.MyReview
 import com.dasisiheung.android.core.data.activity.ReviewDraft
 import com.dasisiheung.android.core.data.activity.ReviewRepository
 import com.dasisiheung.android.core.data.activity.ReviewRules
+import com.dasisiheung.android.core.data.activity.isLocalReviewPhotoUri
 import com.dasisiheung.android.core.data.activity.reviewDaysLeft
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
@@ -19,6 +20,7 @@ import com.dasisiheung.android.core.data.explore.SpaceFilter
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.SpaceSort
 import com.dasisiheung.android.core.data.loadInto
+import com.dasisiheung.android.core.data.remote.ApiException
 import com.dasisiheung.android.core.data.tryOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -108,6 +110,10 @@ class ActivityViewModel @Inject constructor(
     private val similar = MutableStateFlow<SimilarSuggestion?>(null)
     private val edit = MutableStateFlow(FavoriteEdit())
     private val deleteTarget = MutableStateFlow<MyReview?>(null)
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+    fun consumeError() { _error.value = null }
+    private var deletingReview = false
     /** 찜한 공간 상세를 한 번 받으면 다시 받지 않는다. */
     private val spaceCache = mutableMapOf<String, Space>()
     private var favoritesObserver: Job? = null
@@ -206,8 +212,23 @@ class ActivityViewModel @Inject constructor(
 
     /** 하트를 눌러 찜을 해제한다(TOAST 찜 해제). */
     fun unfavorite(spaceId: String, onDone: () -> Unit) = viewModelScope.launch {
-        if (spaceId in spaces.favorites.value) spaces.toggleFavorite(spaceId)
-        onDone()
+        if (spaceId !in spaces.favorites.value) {
+            onDone()
+            return@launch
+        }
+        try {
+            if (spaces.toggleFavorite(spaceId)) {
+                _error.value = "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            } else {
+                onDone()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            _error.value = e.message.ifBlank { "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요." }
+        } catch (_: Exception) {
+            _error.value = "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+        }
     }
 
     fun toggleEditFavorites() = edit.update { FavoriteEdit(on = !it.on) }
@@ -219,9 +240,33 @@ class ActivityViewModel @Inject constructor(
     /** 편집에서 고른 공간을 한 번에 해제한다. */
     fun removeSelectedFavorites(onDone: () -> Unit) = viewModelScope.launch {
         val selected = edit.value.selected
-        selected.forEach { if (it in spaces.favorites.value) spaces.toggleFavorite(it) }
-        edit.value = FavoriteEdit()
-        if (selected.isNotEmpty()) onDone()
+        if (selected.isEmpty()) return@launch
+        val failed = mutableSetOf<String>()
+        var errorMessage: String? = null
+        for (id in selected) {
+            if (id !in spaces.favorites.value) continue
+            try {
+                if (spaces.toggleFavorite(id)) {
+                    failed += id
+                    if (errorMessage == null) errorMessage = "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                failed += id
+                if (errorMessage == null) errorMessage = e.message.ifBlank { "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요." }
+            } catch (_: Exception) {
+                failed += id
+                if (errorMessage == null) errorMessage = "찜을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            }
+        }
+        if (failed.isEmpty()) {
+            edit.value = FavoriteEdit()
+            onDone()
+        } else {
+            edit.update { it.copy(on = true, selected = failed) }
+            _error.value = errorMessage
+        }
     }
 
     // ── 내 후기 ──
@@ -239,10 +284,25 @@ class ActivityViewModel @Inject constructor(
     }
 
     /** REVIEW 후기 삭제 확인 → 삭제(TOAST 후기 삭제). */
-    fun confirmDelete(onDone: () -> Unit) = viewModelScope.launch {
-        val target = deleteTarget.value ?: return@launch
+    fun confirmDelete(onDone: () -> Unit) {
+        if (deletingReview) return
+        val target = deleteTarget.value ?: return
         deleteTarget.value = null
-        if (tryOrNull { reviews.delete(target.id) } != null) onDone()
+        deletingReview = true
+        viewModelScope.launch {
+            try {
+                reviews.delete(target.id)
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                _error.value = e.message.ifBlank { "후기를 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요." }
+            } catch (_: Exception) {
+                _error.value = "후기를 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            } finally {
+                deletingReview = false
+            }
+        }
     }
 }
 
@@ -259,7 +319,20 @@ data class WriteReviewState(
     val phase: ReviewPhase = ReviewPhase.Editing,
     /** 이미 쓴 후기를 고치는 중이면 true. */
     val isEdit: Boolean = false,
+    val existingReview: LoadState<Unit> = LoadState.Loaded(Unit),
 )
+
+private fun MyReview.toEditDraft(fallbackApplicationId: String): ReviewDraft {
+    val existing = photos.map(String::trim).filter(String::isNotEmpty).distinct().take(ReviewRules.PHOTO_MAX)
+    return ReviewDraft(
+        applicationId = fallbackApplicationId.ifBlank { applicationId },
+        reviewId = id,
+        rating = rating.coerceIn(0, 5),
+        text = text.take(ReviewRules.MAX_LENGTH),
+        photos = existing,
+        existingPhotos = existing,
+    )
+}
 
 @HiltViewModel
 class WriteReviewViewModel @Inject constructor(
@@ -268,23 +341,37 @@ class WriteReviewViewModel @Inject constructor(
     private val reviews: ReviewRepository,
 ) : ViewModel() {
     private val applicationId: String = savedStateHandle[ActivityRoutes.ARG_APPLICATION_ID] ?: ""
-    private val reviewId: String? = savedStateHandle[ActivityRoutes.ARG_REVIEW_ID]
+    private val reviewId: String? = savedStateHandle.get<String>(ActivityRoutes.ARG_REVIEW_ID)?.takeIf { it.isNotBlank() }
 
     private val application = MutableStateFlow<LoadState<Application>>(LoadState.Pending)
+    private val initialReview = reviewId?.let { id -> reviews.myReviews.value.firstOrNull { it.id == id } }
+    private var existingReviewSeeded = reviewId == null || initialReview != null
+    private var userEdited = false
+    private val existingReviewLoad = MutableStateFlow<LoadState<Unit>>(
+        if (existingReviewSeeded) LoadState.Loaded(Unit) else LoadState.Pending,
+    )
     private val form = MutableStateFlow(
         WriteReviewState(
-            draft = reviews.myReviews.value.firstOrNull { it.id == reviewId }
-                ?.let { ReviewDraft(applicationId, it.id, it.rating, it.text, it.photos) }
-                ?: ReviewDraft(applicationId),
+            draft = initialReview?.toEditDraft(applicationId) ?: ReviewDraft(applicationId, reviewId = reviewId),
             isEdit = reviewId != null,
+            existingReview = existingReviewLoad.value,
         ),
     )
 
-    val state: StateFlow<WriteReviewState> = combine(application, form) { app, f -> f.copy(application = app) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, form.value)
+    val state: StateFlow<WriteReviewState> = combine(application, existingReviewLoad, form) { app, existing, f ->
+        f.copy(application = app, existingReview = existing)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, form.value)
 
     init {
         loadApplication()
+        if (reviewId != null && !existingReviewSeeded) {
+            viewModelScope.launch {
+                reviews.myReviews.collect { list ->
+                    list.firstOrNull { it.id == reviewId }?.let(::seedExistingReview)
+                }
+            }
+            loadExistingReview()
+        }
         viewModelScope.launch {
             tryOrNull { reviews.recordedPhotos(applicationId) }
                 ?.let { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
@@ -293,28 +380,92 @@ class WriteReviewViewModel @Inject constructor(
 
     private fun loadApplication() = viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
 
+    private fun loadExistingReview() {
+        val id = reviewId ?: return
+        if (existingReviewSeeded) return
+        existingReviewLoad.value = LoadState.Pending
+        viewModelScope.launch {
+            val skeleton = launchSkeletonTimer {
+                if (existingReviewLoad.value == LoadState.Pending) existingReviewLoad.value = LoadState.Skeleton
+            }
+            try {
+                reviews.reloadMyReviews()
+                val found = reviews.myReviews.value.firstOrNull { it.id == id }
+                if (found != null) {
+                    seedExistingReview(found)
+                } else if (!existingReviewSeeded) {
+                    existingReviewLoad.value = LoadState.Failed
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!existingReviewSeeded) existingReviewLoad.value = LoadState.Failed
+            } finally {
+                skeleton.cancel()
+            }
+        }
+    }
+
+    private fun seedExistingReview(found: MyReview) {
+        if (existingReviewSeeded) return
+        existingReviewSeeded = true
+        existingReviewLoad.value = LoadState.Loaded(Unit)
+        if (!userEdited) {
+            form.update { it.copy(draft = found.toEditDraft(applicationId)) }
+        }
+    }
+
     fun retryApplication() {
         if (application.value == LoadState.Failed) loadApplication()
+        if (reviewId != null && existingReviewLoad.value == LoadState.Failed) loadExistingReview()
     }
 
     private fun updateDraft(transform: (ReviewDraft) -> ReviewDraft) = form.update { it.copy(draft = transform(it.draft)) }
 
-    fun setRating(rating: Int) = updateDraft { it.copy(rating = rating.coerceIn(1, 5)) }
+    fun setRating(rating: Int) {
+        userEdited = true
+        updateDraft { it.copy(rating = rating.coerceIn(1, 5)) }
+    }
 
-    fun setText(text: String) = updateDraft { it.copy(text = text.take(ReviewRules.MAX_LENGTH)) }
+    fun setText(text: String) {
+        userEdited = true
+        updateDraft { it.copy(text = text.take(ReviewRules.MAX_LENGTH)) }
+    }
 
-    fun addPhotos(uris: List<String>) = updateDraft { it.copy(photos = (it.photos + uris).distinct().take(ReviewRules.PHOTO_MAX)) }
+    fun addPhotos(uris: List<String>) {
+        val cleaned = uris.map(String::trim).filter(String::isNotEmpty)
+        if (cleaned.isEmpty()) return
+        userEdited = true
+        updateDraft { it.copy(photos = (it.photos + cleaned).distinct().take(ReviewRules.PHOTO_MAX)) }
+    }
 
-    fun removePhoto(uri: String) = updateDraft { it.copy(photos = it.photos - uri) }
+    fun removePhoto(uri: String) {
+        userEdited = true
+        updateDraft { it.copy(photos = it.photos - uri, existingPhotos = it.existingPhotos - uri) }
+    }
 
     /** '전후 사진 기록에서 불러오기': 기록한 사진을 남은 칸만큼 붙인다. */
     fun importRecordedPhotos() = viewModelScope.launch {
-        tryOrNull { reviews.recordedPhotos(applicationId) }?.let(::addPhotos)
+        val recorded = tryOrNull { reviews.recordedPhotos(applicationId) }
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+            .orEmpty()
+        if (recorded.isEmpty()) return@launch
+        userEdited = true
+        updateDraft { draft ->
+            val merged = (draft.photos + recorded).distinct().take(ReviewRules.PHOTO_MAX)
+            val keptRecordedExisting = recorded.filter { it in merged && !it.isLocalReviewPhotoUri() }
+            draft.copy(
+                photos = merged,
+                existingPhotos = (draft.existingPhotos + keptRecordedExisting).distinct().take(ReviewRules.PHOTO_MAX),
+            )
+        }
     }
 
     /** '후기 등록' · '다시 등록하기'. 실패해도 작성한 내용은 그대로 남는다. */
     fun submit() {
         val app = application.value.dataOrNull ?: return
+        if (reviewId != null && existingReviewLoad.value !is LoadState.Loaded) return
         val draft = form.value.draft
         val previous = form.value.phase
         if (!draft.canSubmit || previous == ReviewPhase.Submitting) return
