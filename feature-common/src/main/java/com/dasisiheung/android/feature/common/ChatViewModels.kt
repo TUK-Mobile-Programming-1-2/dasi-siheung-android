@@ -295,10 +295,10 @@ class ChatRoomViewModel @Inject constructor(
     private var acknowledgedMessageId = 0L
     private val readMutex = kotlinx.coroutines.sync.Mutex()
 
-    /** Called only by the resumed room with IDs intersecting the list viewport; null means the room is hidden. */
+    /** The highest visible incoming message in the resumed room, or null if none is visible. */
     suspend fun visibleMessagesChanged(lastId: Long?) {
         visibleMessageId = lastId?.takeIf { id ->
-            id > 0 && _messages.value.dataOrNull?.any { it.id.toLongOrNull() == id } == true
+            id > 0 && _messages.value.dataOrNull?.any { !it.mine && it.id.toLongOrNull() == id } == true
         }
         if (lastId != null) acknowledgeVisibleMessages()
     }

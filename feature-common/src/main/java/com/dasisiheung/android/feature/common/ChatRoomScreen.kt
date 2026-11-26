@@ -309,13 +309,18 @@ private fun MessagesList(
     val listState = rememberLazyListState()
     val owner = LocalLifecycleOwner.current
     val visibleCallback by androidx.compose.runtime.rememberUpdatedState(onVisibleMessages)
+    val incomingIds by androidx.compose.runtime.rememberUpdatedState(
+        remember(messages) { messages.filterNot { it.mine }.mapTo(HashSet()) { it.id } },
+    )
     LaunchedEffect(listState, owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 snapshotFlow {
                     val layout = listState.layoutInfo
                     layout.visibleItemsInfo.filter {
-                        it.size > 0 && it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
+                        val id = it.key as? String
+                        id != null && id in incomingIds && it.size > 0 &&
+                        it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
                     }.mapNotNull { it.key.toString().toLongOrNull() }.maxOrNull()
                 }.distinctUntilChanged().collect { visibleCallback(it) }
             } finally {
