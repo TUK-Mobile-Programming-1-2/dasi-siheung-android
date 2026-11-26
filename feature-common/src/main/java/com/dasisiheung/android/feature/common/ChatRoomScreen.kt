@@ -95,6 +95,7 @@ fun ChatRoomScreen(
     val messagesState by viewModel.messages.collectAsStateWithLifecycle()
     val input by viewModel.input.collectAsStateWithLifecycle()
     val sending by viewModel.sending.collectAsStateWithLifecycle()
+    val sentId by viewModel.lastSentMessageId.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val hasOlder by viewModel.hasOlder.collectAsStateWithLifecycle()
     val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
@@ -131,6 +132,7 @@ fun ChatRoomScreen(
         olderFailed = olderFailed,
         onLoadOlder = { viewModel.loadOlder() },
         onAutoLoadOlder = { viewModel.loadOlder(auto = true) },
+        sentId = sentId,
     )
 }
 
@@ -153,6 +155,7 @@ internal fun ChatRoomContent(
     olderFailed: Boolean = false,
     onLoadOlder: () -> Unit = {},
     onAutoLoadOlder: () -> Unit = onLoadOlder,
+    sentId: String? = null,
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState()
@@ -209,6 +212,7 @@ internal fun ChatRoomContent(
                             olderFailed = olderFailed,
                             onLoadOlder = onLoadOlder,
                             onAutoLoadOlder = onAutoLoadOlder,
+                            sentId = sentId,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -299,6 +303,7 @@ private fun MessagesList(
     olderFailed: Boolean,
     onLoadOlder: () -> Unit,
     onAutoLoadOlder: () -> Unit,
+    sentId: String?,
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -321,8 +326,17 @@ private fun MessagesList(
     val reduceMotion = rememberReduceMotion()
     val reversed = remember(messages) { messages.asReversed() }
     val latestId = messages.lastOrNull()?.id
-    LaunchedEffect(latestId) {
-        if (messages.isNotEmpty()) {
+    var previousLatest by remember { mutableStateOf(latestId) }
+    var previousSent by remember { mutableStateOf(sentId) }
+    val nearBottomOffset = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
+    LaunchedEffect(latestId, sentId) {
+        val previousItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == previousLatest }
+        val wasNearBottom = previousItem != null && previousItem.index == listState.firstVisibleItemIndex &&
+            listState.firstVisibleItemScrollOffset <= nearBottomOffset
+        val didSend = sentId != null && sentId != previousSent
+        previousLatest = latestId
+        previousSent = sentId
+        if (didSend || wasNearBottom) {
             if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
