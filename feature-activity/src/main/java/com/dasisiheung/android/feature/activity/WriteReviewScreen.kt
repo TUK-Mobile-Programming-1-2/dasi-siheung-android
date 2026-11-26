@@ -1,12 +1,7 @@
 package com.dasisiheung.android.feature.activity
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,10 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -42,16 +32,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.activity.ReviewDraft
-import com.dasisiheung.android.core.data.activity.ReviewPhoto
 import com.dasisiheung.android.core.data.activity.ReviewRules
-import com.dasisiheung.android.core.data.activity.isLocalReviewPhotoUri
-import com.dasisiheung.android.core.data.activity.isRemoteReviewPhotoUrl
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsButton
 import com.dasisiheung.android.core.ui.DsIcon
-import com.dasisiheung.android.core.ui.DsIconButton
-import com.dasisiheung.android.core.ui.DsImage
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeleton
 import com.dasisiheung.android.core.ui.DsErrorState
@@ -63,7 +48,6 @@ import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsType
 import com.dasisiheung.android.core.ui.LightDarkPreview
 import com.dasisiheung.android.core.ui.PreviewTheme
-import com.dasisiheung.android.core.ui.dsClickable
 import com.dasisiheung.android.core.ui.dsLoadingSemantics
 import com.dasisiheung.android.core.ui.R as UiR
 import java.text.NumberFormat
@@ -89,9 +73,6 @@ data class WriteReviewActions(
 internal data class WriteReviewHandlers(
     val onRating: (Int) -> Unit,
     val onText: (String) -> Unit,
-    val onAddPhoto: () -> Unit,
-    val onRemovePhoto: (String) -> Unit,
-    val onImportRecorded: () -> Unit,
     val onSubmit: () -> Unit,
     val onBackToEditing: () -> Unit,
     val onRetryApplication: (() -> Unit)? = null,
@@ -100,18 +81,12 @@ internal data class WriteReviewHandlers(
 @Composable
 fun WriteReviewScreen(actions: WriteReviewActions, viewModel: WriteReviewViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ReviewRules.PHOTO_MAX)) { uris ->
-        viewModel.addPhotos(uris.map(Uri::toString))
-    }
     WriteReviewContent(
         s = state,
         actions = actions,
         h = WriteReviewHandlers(
             onRating = { viewModel.setRating(it) },
             onText = { viewModel.setText(it) },
-            onAddPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            onRemovePhoto = { viewModel.removePhoto(it) },
-            onImportRecorded = { viewModel.importRecordedPhotos() },
             onSubmit = viewModel::submit,
             onBackToEditing = { viewModel.backToEditing() },
             onRetryApplication = viewModel::retryApplication,
@@ -203,8 +178,6 @@ internal fun WriteReviewContent(s: WriteReviewState, actions: WriteReviewActions
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(20.dp))
-                PhotoSection(d, s.recordedPhotoCount, h)
-                Spacer(Modifier.height(20.dp))
                 // tips
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(Ds.colors.surface)
@@ -275,113 +248,11 @@ private fun RatingPicker(rating: Int, onRating: (Int) -> Unit) {
     }
 }
 
-/** photos: 사진 추가(점선 80) + 전후 사진 기록에서 불러오기 + 고른 사진. */
-@Composable
-private fun PhotoSection(d: ReviewDraft, recordedCount: Int?, h: WriteReviewHandlers) {
-    val c = Ds.colors
-    val full = d.photos.size >= ReviewRules.PHOTO_MAX
-    Text("사진 (선택, 최대 ${ReviewRules.PHOTO_MAX}장)", style = DsType.label, color = c.text)
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AddPhotoTile("${d.photos.size}/${ReviewRules.PHOTO_MAX}", enabled = !full, onClick = h.onAddPhoto)
-        val canImport = !full && (recordedCount ?: 0) > 0
-        Row(
-            Modifier.weight(1f).height(80.dp).clip(RoundedCornerShape(DsRadius.sm)).background(c.surface)
-                .dsClickable(enabled = canImport, onClick = h.onImportRecorded)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            DsIcon(UiR.drawable.ic_image, tint = c.text, size = 22.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("전후 사진 기록에서 불러오기", style = DsType.captionStrong, color = c.text)
-                Text(
-                    when {
-                        recordedCount == null -> "사진 기록을 확인하는 중"
-                        recordedCount == 0 -> "등록한 사진이 없어요"
-                        else -> "등록한 사진 ${recordedCount}장"
-                    },
-                    style = DsType.caption, color = c.textSub,
-                )
-            }
-        }
-    }
-    val photos = d.photoItems
-    if (photos.isNotEmpty()) {
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            photos.forEachIndexed { i, photo ->
-                val description = "첨부한 사진 ${i + 1}/${photos.size}"
-                when (photo) {
-                    is ReviewPhoto.Existing -> ExistingPhotoThumb(photo, description) { h.onRemovePhoto(photo.uri) }
-                    is ReviewPhoto.Local -> LocalPhotoThumb(photo, description) { h.onRemovePhoto(photo.uri) }
-                }
-            }
-        }
-    }
-}
-
-/** photo · add: 점선(1.5, color/line) 80 칸 + 카메라 + 'n/5'. */
-@Composable
-private fun AddPhotoTile(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val line = Ds.colors.line
-    Column(
-        Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm))
-            .drawBehind {
-                val w = 1.5.dp.toPx()
-                drawRoundRect(
-                    color = line,
-                    topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
-                    size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-                    style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
-                    cornerRadius = CornerRadius(DsRadius.sm.toPx()),
-                )
-            }
-            .dsClickable(enabled = enabled, onClickLabel = "사진 추가", onClick = onClick)
-            .semantics { contentDescription = "사진 추가, $label" },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        DsIcon(UiR.drawable.ic_camera, tint = Ds.colors.textSub, size = 22.dp)
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = DsType.caption, color = Ds.colors.textSub)
-    }
-}
-
-internal fun ReviewPhoto.renderModel(): String? = when (this) {
-    is ReviewPhoto.Existing -> uri.takeIf { it.isRemoteReviewPhotoUrl() || it.isLocalReviewPhotoUri() }
-    is ReviewPhoto.Local -> uri.takeIf { it.isLocalReviewPhotoUri() }
-}
-
-/** 기존에 올린 후기 사진(80). 유효한 주소는 Coil로 불러오고, 없거나 실패하면 DsImage 자리표시자를 보인다. */
-@Composable
-private fun ExistingPhotoThumb(photo: ReviewPhoto.Existing, description: String, onRemove: () -> Unit) {
-    ReviewPhotoThumb(model = photo.renderModel(), description = description, onRemove = onRemove)
-}
-
-/** 새로 고른 로컬 후기 사진(80). */
-@Composable
-private fun LocalPhotoThumb(photo: ReviewPhoto.Local, description: String, onRemove: () -> Unit) {
-    ReviewPhotoThumb(model = photo.renderModel(), description = description, onRemove = onRemove)
-}
-
-/** 고른 사진(80). 받기 전/없음은 DsImage가 처리하고, 오른쪽 위 × 로 뺀다. */
-@Composable
-private fun ReviewPhotoThumb(model: String?, description: String, onRemove: () -> Unit) {
-    Box(Modifier.size(80.dp).clip(RoundedCornerShape(DsRadius.sm))) {
-        DsImage(model, Modifier.fillMaxSize(), contentDescription = description, corner = DsRadius.sm)
-        Box(Modifier.align(Alignment.TopEnd), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(Ds.colors.shade))
-            DsIconButton(UiR.drawable.ic_close, contentDescription = "사진 빼기", onClick = onRemove, tint = Ds.colors.onMedia, iconSize = 14.dp)
-        }
-    }
-}
-
 // ── Preview ─────────────────────────────────────────────────
 // 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
 
 private val previewWriteActions = WriteReviewActions({}, {}, {})
-private val previewWriteHandlers = WriteReviewHandlers({}, {}, {}, {}, {}, {}, {})
+private val previewWriteHandlers = WriteReviewHandlers({}, {}, {}, {})
 
 /** Figma ACT-02의 이용: 정왕역 인근 공방 갤러리 · 2026.10.10 · 1일 이용. */
 private val previewReviewApp = previewCompletedApp.copy(
@@ -391,7 +262,6 @@ private val previewReviewApp = previewCompletedApp.copy(
 private val previewWriteState = WriteReviewState(
     application = LoadState.Loaded(previewReviewApp),
     draft = ReviewDraft(applicationId = previewReviewApp.id),
-    recordedPhotoCount = 6,
 )
 
 private val previewFilledDraft = ReviewDraft(
@@ -427,13 +297,6 @@ private fun WriteReviewFailedPreview() = WritePreview(previewWriteState.copy(dra
 @LightDarkPreview
 @Composable
 private fun WriteReviewSubmittingPreview() = WritePreview(previewWriteState.copy(draft = previewFilledDraft, phase = ReviewPhase.Submitting))
-
-/** 후기 쓰기 - 사진을 고른 상태 (피그마에 없음) */
-@LightDarkPreview
-@Composable
-private fun WriteReviewPhotosPreview() = WritePreview(
-    previewWriteState.copy(draft = previewFilledDraft.copy(photos = listOf("preview://1", "preview://2", "preview://3"))),
-)
 
 /** 후기 수정 - 내 후기 '수정'으로 들어온 상태 (피그마에 없음) */
 @LightDarkPreview

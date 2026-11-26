@@ -25,6 +25,7 @@ interface SpaceRepository {
     suspend fun bookedDates(spaceId: String): Set<LocalDate>
 
     val favorites: StateFlow<Set<String>>
+    fun favoriteSummary(id: String): Space? = null
     /** 찜을 켜고 끈다. 켜졌으면 true. 실패하면 예외를 던지고 [favorites]는 바꾸지 않는다. */
     suspend fun toggleFavorite(spaceId: String): Boolean
 

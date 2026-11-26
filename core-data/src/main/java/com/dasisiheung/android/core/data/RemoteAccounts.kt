@@ -107,7 +107,7 @@ fun backendRetrofit(baseUrl: String, client: OkHttpClient): Retrofit {
  * 307/308 redirect or on a 503 with Retry-After: 0, and the server may already have processed the first copy. 3xx and
  * 503 reach the caller as failures. The 503 follow-up has no client switch, so its trigger header is removed.
  */
-private fun OkHttpClient.singleAttempt() = newBuilder()
+internal fun OkHttpClient.singleAttempt() = newBuilder()
     .retryOnConnectionFailure(false)
     .followRedirects(false)
     .followSslRedirects(false)

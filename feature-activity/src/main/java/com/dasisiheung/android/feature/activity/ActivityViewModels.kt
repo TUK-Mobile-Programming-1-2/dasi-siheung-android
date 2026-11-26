@@ -180,20 +180,14 @@ class ActivityViewModel @Inject constructor(
                 if (favorites.value == LoadState.Pending) favorites.value = LoadState.Skeleton
             }
             try {
-                val loaded = coroutineScope {
-                    missing.map { id -> async { id to spaces.space(id) } }.awaitAll()
-                }
+                val loaded = missing.map { id -> async { id to tryOrNull { spaces.space(id) } } }.awaitAll()
                 loaded.forEach { (id, space) -> if (space != null) spaceCache[id] = space }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
+            } finally {
                 skeleton.cancel()
-                favorites.value = LoadState.Failed
-                return@coroutineScope
             }
-            skeleton.cancel()
         }
-        val list = ordered.mapNotNull { spaceCache[it] }
-        favorites.value = LoadState.Loaded(list)
+        val list = ordered.mapNotNull { spaceCache[it] ?: spaces.favoriteSummary(it) }
+        favorites.value = if (ordered.isNotEmpty() && list.isEmpty()) LoadState.Failed else LoadState.Loaded(list)
         edit.update { it.copy(selected = it.selected intersect ids) }
         similar.value = tryOrNull { similarTo(list) }
     }
@@ -372,10 +366,6 @@ class WriteReviewViewModel @Inject constructor(
             }
             loadExistingReview()
         }
-        viewModelScope.launch {
-            tryOrNull { reviews.recordedPhotos(applicationId) }
-                ?.let { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
-        }
     }
 
     private fun loadApplication() = viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
@@ -446,10 +436,9 @@ class WriteReviewViewModel @Inject constructor(
 
     /** '전후 사진 기록에서 불러오기': 기록한 사진을 남은 칸만큼 붙인다. */
     fun importRecordedPhotos() = viewModelScope.launch {
-        val recorded = tryOrNull { reviews.recordedPhotos(applicationId) }
-            ?.map(String::trim)
-            ?.filter(String::isNotEmpty)
-            .orEmpty()
+        val raw = tryOrNull { reviews.recordedPhotos(applicationId) } ?: return@launch
+        val recorded = raw.map(String::trim).filter(String::isNotEmpty)
+        form.update { it.copy(recordedPhotoCount = recorded.size) }
         if (recorded.isEmpty()) return@launch
         userEdited = true
         updateDraft { draft ->

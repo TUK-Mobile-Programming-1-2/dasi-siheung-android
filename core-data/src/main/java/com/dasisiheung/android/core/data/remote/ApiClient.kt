@@ -2,6 +2,7 @@ package com.dasisiheung.android.core.data.remote
 
 import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.SessionAuthInterceptor
+import com.dasisiheung.android.core.data.singleAttempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -89,9 +90,12 @@ object ApiClient {
             .retryOnConnectionFailure(false)
             .followRedirects(false)
             .build()
+        val oneAttempt = client.singleAttempt()
         return Retrofit.Builder()
             .baseUrl("$baseUrl/")
-            .client(client)
+            .callFactory { request ->
+                (if (request.method == "GET" || request.method == "HEAD") client else oneAttempt).newCall(request)
+            }
             .addConverterFactory(ApiJson.asConverterFactory(JSON_TYPE.toMediaType()))
             .build()
             .create(DasiApi::class.java)

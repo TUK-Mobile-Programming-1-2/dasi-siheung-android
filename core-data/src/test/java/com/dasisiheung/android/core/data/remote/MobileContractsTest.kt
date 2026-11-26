@@ -1,6 +1,9 @@
 package com.dasisiheung.android.core.data.remote
 
 import com.dasisiheung.android.core.data.ApiResult
+import com.dasisiheung.android.core.data.AuthorizedCalls
+import com.dasisiheung.android.core.data.common.SessionSnapshot
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.dasisiheung.android.core.data.Envelope
 import com.dasisiheung.android.core.data.PageQuery
 import com.dasisiheung.android.core.data.apiCall
@@ -295,6 +298,23 @@ class MobileContractsTest {
             assertTrue(runBlocking { reader.forSpace(5) } is ApiResult.Success)
             assertEquals(2, reads.requestCount)
         }
+    }
+
+    @Test fun communityCreateDoesNotReplayOnRetryAfterZero() {
+        val calls = object : AuthorizedCalls {
+            override val snapshot = MutableStateFlow(SessionSnapshot(null, 0L))
+            override suspend fun <T> read(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>) = call(auth)
+            override suspend fun <T> mutateOnce(origin: SessionSnapshot, call: suspend (String) -> ApiResult<T>) = call(auth)
+        }
+        val api = ApiClient.create(server.url("/").toString().trimEnd('/'), calls)
+        server.enqueue(MockResponse.Builder().code(503).setHeader("Retry-After", "0").body("busy").build())
+        server.enqueue(MockResponse.Builder().code(201).body("""{"success":true,"data":{"id":42}}""").build())
+        val result = runBlocking {
+            runCatching { ApiCall.call { api.writePost(PostRequest(PostCategory.LOCAL_NEWS, "글 제목", "본문")) } }
+        }
+        assertEquals(503, (result.exceptionOrNull() as ApiException).httpStatus)
+        assertEquals(1, server.requestCount)
+        assertEquals("/api/v1/community/posts", next().target)
     }
 
     @Test fun redirectsAndTimeoutsDoNotResendAMutation() {

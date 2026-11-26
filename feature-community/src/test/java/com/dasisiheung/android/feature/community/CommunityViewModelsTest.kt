@@ -9,6 +9,7 @@ import com.dasisiheung.android.core.data.community.FakeCommunityRepository
 import com.dasisiheung.android.core.data.community.Post
 import com.dasisiheung.android.core.data.community.PostCategory
 import com.dasisiheung.android.core.data.community.PostDraft
+import com.dasisiheung.android.core.data.community.PostCreationUnconfirmed
 import com.dasisiheung.android.core.data.remote.ApiException
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,54 @@ class CommunityViewModelsTest {
         assertTrue(cleared)
         assertEquals(3, d.post.commentCount)
         assertTrue(d.comments.last().mine)
+    }
+
+    @Test fun `수정할 원본을 읽을 수 없으면 저장하지 않고 다시 읽는다`() = runTest(dispatcher) {
+        val base = FakeCommunityRepository(total = 1)
+        var reads = 0
+        var writes = 0
+        val repo = object : CommunityRepository by base {
+            override suspend fun postContent(id: String): Post? {
+                if (++reads == 1) throw IOException("offline")
+                return base.post(id)?.post
+            }
+            override suspend fun submit(draft: PostDraft): Post {
+                writes++
+                return base.submit(draft)
+            }
+        }
+        val vm = WriteViewModel(SavedStateHandle(mapOf(CommunityRoutes.ARG_ID to "p1")), repo)
+        advanceUntilIdle()
+        assertEquals(LoadState.Failed, vm.editLoad.value)
+        vm.update { it.copy(title = "임시 제목", body = "임시 본문") }
+        vm.submit {}
+        advanceUntilIdle()
+        assertEquals(0, writes)
+
+        vm.reloadOriginal()
+        advanceUntilIdle()
+        assertEquals(LoadState.Loaded(Unit), vm.editLoad.value)
+        assertEquals(base.post("p1")?.post?.title, vm.draft.value.title)
+    }
+
+    @Test fun `등록 응답을 잃으면 다시 눌러도 새 글을 보내지 않는다`() = runTest(dispatcher) {
+        var writes = 0
+        val repo = object : CommunityRepository by FakeCommunityRepository() {
+            override suspend fun submit(draft: PostDraft): Post {
+                writes++
+                throw PostCreationUnconfirmed()
+            }
+        }
+        val vm = WriteViewModel(SavedStateHandle(), repo)
+        vm.update { it.copy(title = "새 글", body = "본문") }
+        vm.submit {}
+        advanceUntilIdle()
+        assertEquals(SubmitPhase.CreationUnconfirmed, vm.phase.value)
+        vm.backToEditing()
+        vm.submit {}
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals("본문", vm.draft.value.body)
     }
 
     @Test fun `게시글 제출이 취소되면 작성 내용이 남고 완료 이벤트가 없다`() = runTest(dispatcher) {
