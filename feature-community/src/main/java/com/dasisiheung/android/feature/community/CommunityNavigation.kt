@@ -74,6 +74,10 @@ fun NavGraphBuilder.communityGraph(nav: NavController, out: CommunityNavigator) 
         WriteScreen(
             WriteActions(
                 onBack = back,
+                onViewSavedPost = { id ->
+                    if (editing) nav.popBackStack()
+                    else nav.navigate(CommunityRoutes.post(id)) { popUpTo(CommunityRoutes.WRITE) { inclusive = true } }
+                },
                 onPosted = { id ->
                     if (editing) {
                         // 수정은 결과 화면 없이 글 상세로 돌아간다(상세는 저장소 변경을 보고 다시 그린다).

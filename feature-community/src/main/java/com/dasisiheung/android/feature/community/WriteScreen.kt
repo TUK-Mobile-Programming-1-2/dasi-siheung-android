@@ -76,6 +76,7 @@ data class WriteActions(
     val onBack: () -> Unit,
     /** 올리기(수정)가 끝나면 그 글 번호와 함께 부른다. */
     val onPosted: (postId: String) -> Unit,
+    val onViewSavedPost: (postId: String) -> Unit = onPosted,
 )
 
 /**
@@ -101,7 +102,7 @@ fun WriteScreen(actions: WriteActions, viewModel: WriteViewModel = hiltViewModel
         onAddPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onBackToEditing = viewModel::backToEditing,
         editLoad = editLoad, onRetryOriginal = viewModel::reloadOriginal,
-        onViewSavedPost = actions.onPosted,
+        onViewSavedPost = actions.onViewSavedPost,
     )
 }
 
