@@ -285,10 +285,6 @@ class WriteReviewViewModel @Inject constructor(
 
     init {
         loadApplication()
-        viewModelScope.launch {
-            tryOrNull { reviews.recordedPhotos(applicationId) }
-                ?.let { photos -> form.update { it.copy(recordedPhotoCount = photos.size) } }
-        }
     }
 
     private fun loadApplication() = viewModelScope.loadInto(application) { checkNotNull(applications.application(applicationId)) }
@@ -309,7 +305,10 @@ class WriteReviewViewModel @Inject constructor(
 
     /** '전후 사진 기록에서 불러오기': 기록한 사진을 남은 칸만큼 붙인다. */
     fun importRecordedPhotos() = viewModelScope.launch {
-        tryOrNull { reviews.recordedPhotos(applicationId) }?.let(::addPhotos)
+        tryOrNull { reviews.recordedPhotos(applicationId) }?.let { photos ->
+            form.update { it.copy(recordedPhotoCount = photos.size) }
+            addPhotos(photos)
+        }
     }
 
     /** '후기 등록' · '다시 등록하기'. 실패해도 작성한 내용은 그대로 남는다. */

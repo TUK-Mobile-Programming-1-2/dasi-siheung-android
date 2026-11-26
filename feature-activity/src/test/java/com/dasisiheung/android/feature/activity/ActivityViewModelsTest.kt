@@ -199,7 +199,7 @@ class ActivityViewModelsTest {
     @Test fun `전후 사진 기록에서 불러오면 최대 5장까지만 붙는다`() = runTest(dispatcher) {
         val vm = writeVm(FakeReviewRepository())
         advanceUntilIdle()
-        assertEquals(6, vm.state.value.recordedPhotoCount)
+        assertNull(vm.state.value.recordedPhotoCount)
         vm.importRecordedPhotos()
         advanceUntilIdle()
         assertEquals(5, vm.state.value.draft.photos.size)
