@@ -1,12 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Figma icon/utensils (03 탐색·신청). 색은 Icon(tint=)로 토큰을 입힌다. -->
+<!-- iOS SF Symbol(person.2)과 통일한 모임 카테고리 아이콘. 색은 Icon(tint=)로 입힌다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="26dp"
     android:height="26dp"
     android:viewportWidth="26"
     android:viewportHeight="26">
     <path
-        android:pathData="M7.58333 3.25V10.8333M7.58333 10.8333V11.9167V22.75M7.58333 10.8333C7.0087 10.8333 6.4576 10.6051 6.05127 10.1987C5.64494 9.7924 5.41667 9.2413 5.41667 8.66667V3.25M7.58333 10.8333C8.15797 10.8333 8.70907 10.6051 9.1154 10.1987C9.52173 9.7924 9.75 9.2413 9.75 8.66667V3.25M18.4167 3.25C16.25 5.41667 16.25 9.75 18.4167 11.9167Z M18.4167 11.9167V22.75"
+        android:pathData="M12.7 8.5C12.7 10.27 11.27 11.7 9.5 11.7C7.73 11.7 6.3 10.27 6.3 8.5C6.3 6.73 7.73 5.3 9.5 5.3C11.27 5.3 12.7 6.73 12.7 8.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M3.5 20.5C3.5 17.19 6.19 14.5 9.5 14.5C12.81 14.5 15.5 17.19 15.5 20.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M19.6 9.5C19.6 10.94 18.44 12.1 17 12.1C15.56 12.1 14.4 10.94 14.4 9.5C14.4 8.06 15.56 6.9 17 6.9C18.44 6.9 19.6 8.06 19.6 9.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M17.5 14.8C20.2 15.1 22.5 17.4 22.5 20.5"
         android:strokeColor="#FF000000"
         android:strokeWidth="1.95"
         android:strokeLineCap="round"
