@@ -66,6 +66,14 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { popular.collect { p -> _state.update { it.copy(popular = p) } } }
         viewModelScope.launch { _state.update { it.copy(beforeAfter = spaces.beforeAfter()) } }
         viewModelScope.launch {
+            conditions.filter.map { it.regions }.distinctUntilChanged().collect { regions ->
+                val synced = regions.singleOrNull()
+                if (_state.value.region != synced) {
+                    _state.update { it.copy(region = synced) }
+                }
+            }
+        }
+        viewModelScope.launch {
             selectedRegion.collectLatest { region ->
                 _state.update { it.copy(nearby = emptyList()) }
                 tryOrNull { spaces.nearby(region) }?.let { list -> _state.update { it.copy(nearby = list) } }

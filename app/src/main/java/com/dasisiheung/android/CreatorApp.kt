@@ -1,5 +1,11 @@
 package com.dasisiheung.android
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -108,10 +114,16 @@ internal fun CreatorApp(
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         // 탭 루트에서만 탭바를 보인다. 하위 화면·하단 CTA 화면은 탭바를 숨긴다.
         bottomBar = {
-            if (selectedTab != null) {
-                val unread by unreadBadge.count.collectAsStateWithLifecycle()
+            val showBottomBar = selectedTab != null
+            val unread by unreadBadge.count.collectAsStateWithLifecycle()
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it },
+                exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it },
+            ) {
+                val activeTab = selectedTab ?: CreatorNavItem.Home
                 DsBottomNavigation(
-                    CreatorNavItem.entries, selectedTab,
+                    CreatorNavItem.entries, activeTab,
                     onSelected = { tab ->
                         // 이미 홈 탭(탐색 목록·지도)에 있는데 홈을 또 누르면 메인 홈('어떤 공간을 찾고 있나요?')으로 돌아간다.
                         if (tab == selectedTab) {

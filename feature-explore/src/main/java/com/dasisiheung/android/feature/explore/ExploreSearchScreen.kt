@@ -137,6 +137,7 @@ class ExploreSearchViewModel @Inject constructor(
         headcount: Int?,
         activities: Set<ActivityType>,
         regions: Set<Region>,
+        resetDetailedFilters: Boolean = false,
     ) {
         val trimmed = keyword.trim().take(50)
         spaces.addRecentSearch(trimmed)
@@ -151,9 +152,12 @@ class ExploreSearchViewModel @Inject constructor(
             conditions.clearPeople()
         }
         activeResults = true
-        conditions.filter.update {
-            it.copy(
+        conditions.filter.update { current ->
+            val base = if (resetDetailedFilters) SpaceFilter() else current
+            base.copy(
                 keyword = trimmed,
+                dateRange = current.dateRange,
+                headcount = current.headcount,
                 activities = activities,
                 regions = regions,
             )
@@ -247,6 +251,7 @@ fun ExploreSearchScreen(
     var draftRegions by remember { mutableStateOf<Set<Region>>(emptySet()) }
     var showingResults by rememberSaveable { mutableStateOf(false) }
     var hasSubmitted by rememberSaveable { mutableStateOf(false) }
+    var resetDetailedFilters by rememberSaveable { mutableStateOf(false) }
     var activeSheet by rememberSaveable { mutableStateOf<String?>(null) } // "date" | "people" | "sort"
 
     val focusRequester = remember { FocusRequester() }
@@ -261,6 +266,7 @@ fun ExploreSearchScreen(
             draftHeadcount = filter.headcount
             draftActivities = filter.activities
             draftRegions = filter.regions
+            resetDetailedFilters = false
             showingResults = false
             focusRequester.requestFocus()
         } else if (showingResults) {
@@ -275,22 +281,33 @@ fun ExploreSearchScreen(
             draftHeadcount = filter.headcount
             draftActivities = filter.activities
             draftRegions = filter.regions
+            resetDetailedFilters = false
         }
     }
 
     val activePeriod = if (showingResults) filter.dateRange else draftDateRange
     val activePeople = if (showingResults) filter.headcount else draftHeadcount
+    val hasDetailedFilters = !resetDetailedFilters && (
+        filter.budget != null ||
+            filter.minPrice > 0 ||
+            filter.maxPrice != SpaceFilter.DEFAULT_MAX_PRICE ||
+            filter.facilities.isNotEmpty() ||
+            filter.quickTags.isNotEmpty()
+        )
     val hasDraftConditions = text.isNotBlank() ||
         draftDateRange != null ||
         draftHeadcount != null ||
         draftActivities.isNotEmpty() ||
-        draftRegions.isNotEmpty()
+        draftRegions.isNotEmpty() ||
+        hasDetailedFilters
 
     fun submit() {
         focusManager.clearFocus()
+        val clearDetails = resetDetailedFilters
+        resetDetailedFilters = false
         hasSubmitted = true
         showingResults = true
-        viewModel.submitSearch(text, draftDateRange, draftHeadcount, draftActivities, draftRegions)
+        viewModel.submitSearch(text, draftDateRange, draftHeadcount, draftActivities, draftRegions, clearDetails)
     }
 
     fun handleBack() {
@@ -301,6 +318,7 @@ fun ExploreSearchScreen(
             draftHeadcount = filter.headcount
             draftActivities = filter.activities
             draftRegions = filter.regions
+            resetDetailedFilters = false
             showingResults = true
         } else {
             onBack()
@@ -528,6 +546,7 @@ fun ExploreSearchScreen(
                                 draftHeadcount = null
                                 draftActivities = emptySet()
                                 draftRegions = emptySet()
+                                resetDetailedFilters = true
                             },
                             modifier = Modifier.width(96.dp),
                             style = DsButtonStyle.Secondary,
