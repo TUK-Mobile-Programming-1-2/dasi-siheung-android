@@ -80,7 +80,7 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
         if (needsOffer && s.reviewOffer == null && !s.reviewPlanFailed && planJob?.isActive != true) loadReviewPlan(id)
     }
 
-    /** Retry for a stale request list. Only reads; a decision that already succeeded is never sent again. */
+    /** Refreshes the current scope without replaying decisions. */
     fun retryRequests() {
         val space = _state.value.stack.filterIsInstance<ProviderScreen.Requests>().lastOrNull()?.spaceId
         val scopeTicket = requestScopeTicket
@@ -91,7 +91,7 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
     fun openPendingRequest(id: String) {
         val s = _state.value
         if (s.screen != ProviderScreen.Home || s.mySpaceFilter != MySpaceFilter.PendingRequests ||
-            s.requests.none { it.id == id && it.status == RequestStatus.Pending }) return
+            s.requests.none { it.id == id && it.displayStatus() == RequestStatus.Pending }) return
         vm.open(ProviderScreen.Review(id))
     }
 
@@ -102,6 +102,8 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
         val row = _state.value.requests.firstOrNull { it.id == id }
         if (row?.plan != null && !row.negotiating && row.negotiation != Negotiation.OfferRejected && !_state.value.serverBacked) return
         fun stillOpen() = (_state.value.screen as? ProviderScreen.Review)?.requestId == id
+        val revisionAtStart = requestsRevision
+        val readAtStart = appliedRead
         planJob = viewModelScope.launch {
             try {
                 val detail = repo.request(id)
@@ -109,11 +111,15 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
                 if (detail.negotiation == Negotiation.WaitingForProvider && (detail.pendingOfferAmount == null || detail.listTotalPrice == null)) {
                     throw IllegalStateException("negotiation detail missing pending amount or list total")
                 }
-                if (stillOpen()) _state.update { state ->
+                if (!stillOpen()) return@launch
+                val statusIsCurrent = revisionAtStart == requestsRevision && readAtStart == appliedRead
+                if (statusIsCurrent && row?.status != detail.status) requestsRevision++
+                _state.update { state ->
                     state.copy(reviewPlan = detail.plan.orEmpty(), reviewOffer = ReviewOffer(detail.negotiation, detail.pendingOfferAmount, detail.listTotalPrice, detail.offerableSides), requests = state.requests.map {
                         // The detail is the newer read: its turn, amount, and application fields must agree with what is shown.
                         if (it.id == id) it.copy(
                             plan = detail.plan,
+                            status = if (statusIsCurrent) detail.status else it.status,
                             conversationId = detail.conversationId,
                             negotiation = detail.negotiation,
                             agreedPrice = detail.agreedPrice,
@@ -328,7 +334,8 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
     private fun negotiate(kind: ReviewConfirm, done: (SpaceRequest) -> String, block: suspend (String) -> SpaceRequest) {
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
-        if (review.confirm != kind || s.submitting || !isPending(review.requestId)) return
+        if (review.confirm != kind || s.submitting) return
+        if (!isPending(review.requestId)) return cancelConfirm()
         _state.update { it.copy(submitting = true, stack = it.stack.dropLast(1) + review.copy(confirm = null)) }
         fun stillOpen() = (_state.value.screen as? ProviderScreen.Review)?.requestId == review.requestId
         viewModelScope.launch {
@@ -381,7 +388,7 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
         }
     }
 
-    fun isPending(id: String) = _state.value.requests.any { it.id == id && it.status == RequestStatus.Pending }
+    fun isPending(id: String) = _state.value.requests.any { it.id == id && it.displayStatus() == RequestStatus.Pending }
 
     /**
      * Runs only with the matching confirmation open on a still-pending request; one action at a time. The server
@@ -391,7 +398,8 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
     private fun act(kind: ReviewConfirm, done: String, block: suspend (String) -> SpaceRequest) {
         val s = _state.value
         val review = s.screen as? ProviderScreen.Review ?: return
-        if (review.confirm != kind || s.submitting || !isPending(review.requestId)) return
+        if (review.confirm != kind || s.submitting) return
+        if (!isPending(review.requestId)) return cancelConfirm()
         _state.update { it.copy(submitting = true, stack = it.stack.dropLast(1) + review.copy(confirm = null)) }
         viewModelScope.launch {
             val decided = try {

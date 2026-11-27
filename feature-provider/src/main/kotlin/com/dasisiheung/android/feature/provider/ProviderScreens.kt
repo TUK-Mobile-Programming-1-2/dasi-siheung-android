@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -63,6 +64,7 @@ fun ProviderRoute(
     val proofChoices = if (proofTypes.state == ProviderChoiceState.NotRequested) ProviderChoicePresentation(ProviderChoiceState.Content(ProofType.choices)) else proofTypes
     val useChoices = if (buildingUses.state == ProviderChoiceState.NotRequested) choices(state.options?.buildingUses) else buildingUses
     BackHandler { if (!viewModel.back()) onExit() }
+    val requestsState = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.toast) { state.toast?.let { snackbar.showSnackbar(it); viewModel.toastShown() } }
     // A chat opened on the server goes to the host this composition has now, not the one captured at the tap.
@@ -94,18 +96,20 @@ fun ProviderRoute(
                 is ProviderScreen.SpaceInfo -> ProviderSpaceDetailScreen(
                     state, c, { viewModel.back() }, viewModel::retrySpaceDetail, { viewModel.openReviews(it) },
                 )
-                is ProviderScreen.Requests -> RequestsScreen(
-                    state, s, c,
-                    ProviderRequestsActions(
-                        back = { viewModel.back() },
-                        showAllSpaceRequests = viewModel::showAllSpaceRequests,
-                        selectRequestTab = viewModel::selectRequestTab,
-                        openReview = { viewModel.open(ProviderScreen.Review(it)) },
-                        load = viewModel::load,
-                        retryRequests = viewModel::retryRequests,
-                    ),
-                    isRoot = state.stack.size == 1,
-                )
+                is ProviderScreen.Requests -> requestsState.SaveableStateProvider(ProviderTab.Requests.name) {
+                    RequestsScreen(
+                        state, s, c,
+                        ProviderRequestsActions(
+                            back = { viewModel.back() },
+                            showAllSpaceRequests = viewModel::showAllSpaceRequests,
+                            selectRequestTab = viewModel::selectRequestTab,
+                            openReview = { viewModel.open(ProviderScreen.Review(it)) },
+                            load = viewModel::load,
+                            retryRequests = viewModel::retryRequests,
+                        ),
+                        isRoot = state.stack.size == 1,
+                    )
+                }
                 is ProviderScreen.Review -> ReviewScreen(
                     state, s, c,
                     ProviderReviewActions(

@@ -2,6 +2,7 @@ package com.dasisiheung.android.feature.provider
 
 import java.io.InputStream
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -113,6 +114,14 @@ data class SpaceRequest(
     // Applicant, plan and reasons are personal text; keep them out of logs and crash reports.
     override fun toString() = "SpaceRequest(id=$id, spaceId=$spaceId, status=$status)"
 }
+
+internal fun providerToday(): LocalDate = LocalDate.now(ZoneId.of("Asia/Seoul"))
+
+internal fun SpaceRequest.displayStatus(today: LocalDate = providerToday()): RequestStatus =
+    if (status == RequestStatus.Pending && start < today) RequestStatus.Closed else status
+
+internal fun SpaceRequest.isBookedOn(day: LocalDate): Boolean =
+    status == RequestStatus.Approved && day >= start && day <= end
 
 /** Server limit for an offer's message. */
 const val MAX_OFFER_MESSAGE = 300
@@ -463,7 +472,7 @@ data class ReceivedReview(
 
 /** Pending rows supplied to the grouped home list; terminal requests never receive a pending-row action. */
 internal fun List<SpaceRequest>.pendingBySpace(): Map<String, List<SpaceRequest>> =
-    filter { it.status == RequestStatus.Pending }.groupBy { it.spaceId }
+    filter { it.displayStatus() == RequestStatus.Pending }.groupBy { it.spaceId }
 
 /** The rows of one space (null: all), as the received-requests screen shows them. */
 fun List<SpaceRequest>.forSpace(spaceId: String?): List<SpaceRequest> = if (spaceId == null) this else filter { it.spaceId == spaceId }

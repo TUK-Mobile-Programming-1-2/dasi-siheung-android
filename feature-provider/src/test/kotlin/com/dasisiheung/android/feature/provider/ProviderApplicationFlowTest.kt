@@ -22,13 +22,62 @@ class ProviderApplicationFlowTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private val d = LocalDate.of(2026, 12, 1)
+    private val d = providerToday().plusDays(1)
 
     private fun twoSpaceRepo() = FakeProviderRepository(0).also {
         it.requests = listOf(
             SpaceRequest("a1", "s1", "가", "전시", d, d, 1_000, "p"),
             SpaceRequest("b1", "s2", "나", "전시", d, d, 1_000, "p"),
         )
+    }
+
+    @Test fun expiredPendingRequestsAreClosedWhileConfirmedBookingsKeepTheirDates() {
+        val today = LocalDate.of(2027, 1, 1)
+        val request = SpaceRequest("1", "s1", "가", "전시", today.minusDays(1), today.plusDays(1), 1_000, null)
+        assertEquals(RequestStatus.Closed, request.displayStatus(today))
+        assertEquals(RequestStatus.Pending, request.copy(start = today).displayStatus(today))
+        assertFalse(request.isBookedOn(today))
+
+        val booking = request.copy(status = RequestStatus.Approved)
+        assertEquals(RequestStatus.Approved, booking.displayStatus(today))
+        assertTrue(booking.isBookedOn(booking.start))
+        assertTrue(booking.isBookedOn(booking.end))
+        assertFalse(booking.isBookedOn(booking.end.plusDays(1)))
+        assertFalse(booking.copy(status = RequestStatus.Cancelled).isBookedOn(today))
+    }
+
+    @Test fun openingABookingThatWasCancelledRemovesItFromTheCalendar() = runTest(dispatcher) {
+        val repo = twoSpaceRepo()
+        val booking = repo.requests.first().copy(status = RequestStatus.Approved, plan = null)
+        repo.requests = listOf(booking)
+        val vm = ProviderViewModel(repo)
+        advanceUntilIdle()
+        vm.showPendingRequests()
+        vm.selectRequestTab(RequestStatus.Approved)
+        assertTrue(vm.state.value.requests.single().isBookedOn(d))
+
+        repo.requests = listOf(booking.copy(status = RequestStatus.Cancelled, statusReason = "일정 변경"))
+        vm.open(ProviderScreen.Review(booking.id))
+        advanceUntilIdle()
+
+        assertEquals(RequestStatus.Cancelled, vm.state.value.requests.single().status)
+        assertEquals("일정 변경", vm.state.value.requests.single().statusReason)
+        assertTrue(vm.back())
+        assertFalse(vm.state.value.requests.single().isBookedOn(d))
+    }
+
+    @Test fun refreshingTheCalendarReadsChangesFromTheServer() = runTest(dispatcher) {
+        val repo = twoSpaceRepo()
+        val vm = ProviderViewModel(repo)
+        advanceUntilIdle()
+        vm.showPendingRequests()
+        vm.selectRequestTab(RequestStatus.Approved)
+        assertEquals(0, vm.state.value.requests.count { it.isBookedOn(d) })
+
+        repo.requests = repo.requests.map { it.copy(status = RequestStatus.Approved) }
+        vm.retryRequests()
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.requests.count { it.isBookedOn(d) })
     }
 
     @Test fun spaceCardShowsOnlyThatSpacesRequestsAndAllSpacesRestoresThem() = runTest(dispatcher) {
@@ -60,12 +109,14 @@ class ProviderApplicationFlowTest {
 
     @Test fun pendingGroupAndRowActionExcludeTerminalOrMissingRequests() = runTest(dispatcher) {
         val repo = twoSpaceRepo()
-        repo.requests = repo.requests + reqTerminal()
+        val yesterday = providerToday().minusDays(1)
+        repo.requests = repo.requests + reqTerminal() +
+            reqTerminal().copy(id = "expired", status = RequestStatus.Pending, start = yesterday, end = yesterday)
         val vm = ProviderViewModel(repo); advanceUntilIdle()
         val groups = vm.state.value.requests.pendingBySpace()
         assertEquals(listOf("a1", "b1"), groups.values.flatten().map { it.id })
         vm.selectMySpaceFilter(MySpaceFilter.PendingRequests)
-        vm.openPendingRequest("done"); vm.openPendingRequest("missing")
+        vm.openPendingRequest("done"); vm.openPendingRequest("missing"); vm.openPendingRequest("expired")
         assertEquals(ProviderScreen.Home, vm.state.value.screen)
         vm.openPendingRequest(groups.getValue("s2").single().id); advanceUntilIdle()
         assertEquals(ProviderScreen.Review("b1"), vm.state.value.screen)

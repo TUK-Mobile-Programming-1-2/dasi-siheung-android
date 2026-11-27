@@ -73,17 +73,30 @@ internal data class ProviderReviewActions(
 
 @Composable
 internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, actions: ProviderRequestsActions, isRoot: Boolean) = Column {
-    // A tab root has no visible back arrow; system back still returns to 내 공간 (ProviderViewModel.back).
-    DsTopBar("받은 신청", if (isRoot) null else ({ actions.back() }), headingTitle = true)
+    val today = providerToday()
+    var showsCalendar by rememberSaveable { mutableStateOf(false) }
+    var selectedEpochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    val showsBookings = s.tab == RequestStatus.Approved && showsCalendar
+    LaunchedEffect(showsBookings, s.spaceId, state.loading) {
+        if (showsBookings && !state.loading) actions.retryRequests()
+    }
+    DsTopBar("받은 신청", if (isRoot) null else ({ actions.back() }), headingTitle = true) {
+        if (showsBookings) {
+            TextButton(onClick = actions.retryRequests, enabled = !state.loading) {
+                Text("새로고침", color = c.pointText)
+            }
+        }
+    }
     // Rows of a one-space view were read with the server's spaceId filter (ProviderViewModel.showPendingRequests); this only selects them.
     // One pass yields every tab's count and the selected tab's rows (in original order); recomputed only when these inputs change.
-    val tabView = remember(state.requests, s.spaceId, s.tab) {
+    val tabView = remember(state.requests, s.spaceId, s.tab, today) {
         val counts = IntArray(RequestStatus.entries.size)
         val rows = ArrayList<SpaceRequest>()
         for (r in state.requests) {
             if (s.spaceId != null && r.spaceId != s.spaceId) continue
-            counts[r.status.ordinal]++
-            if (r.status == s.tab) rows += r
+            val status = r.displayStatus(today)
+            counts[status.ordinal]++
+            if (status == s.tab) rows += r
         }
         counts to rows
     }
@@ -110,8 +123,25 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
             }
         }
     }
+    if (s.tab == RequestStatus.Approved) {
+        Row(Modifier.selectableGroup().padding(horizontal = 16.dp)) {
+            listOf(false to "목록", true to "달력").forEach { (calendar, label) ->
+                val selected = showsCalendar == calendar
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) c.pointTint else c.bg)
+                        .selectable(selected, role = Role.Tab) { showsCalendar = calendar },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = DsType.labelBold, color = c.text)
+                }
+            }
+        }
+    }
     StateBox(state, c, actions.load, actions.retryRequests) {
-        if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
+        if (showsBookings) {
+            ProviderBookingsCalendar(list, spaceNames, c, selectedEpochDay, { selectedEpochDay = it }, actions.openReview)
+        } else if (list.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("${s.tab.tabLabel} 신청이 없어요", style = DsType.body, color = c.textSub) }
         else LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 6.dp)) {
             items(list, key = { it.id }) { r ->
                 Row(
@@ -123,7 +153,7 @@ internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, 
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${r.applicant} · 창작자", style = DsType.labelBold, color = c.text)
                         Text("${spaceNames[r.spaceId].orEmpty()} · ${r.period()}", style = DsType.caption, color = c.textSub)
-                        if (r.status == RequestStatus.Pending && r.negotiation != Negotiation.Settled) {
+                        if (s.tab == RequestStatus.Pending && r.negotiation != Negotiation.Settled) {
                             val badgeText = when (r.negotiation) {
                                 Negotiation.WaitingForApplicant -> "상대 답변 대기 중"
                                 Negotiation.WaitingForProvider -> "제안 답변 필요"
@@ -149,6 +179,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
         DsTopBar("받은 신청 검토", { actions.back() }, headingTitle = true)
         Text("신청을 찾을 수 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
     }
+    val displayStatus = r.displayStatus()
     val conflicts = conflictsOf(r, state.requests)
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {
@@ -166,7 +197,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                     Text("${r.applicant} · 창작자", style = DsType.heading, color = c.text)
                     Text(r.activity, style = DsType.caption, color = c.textSub)
                 }
-                when (r.status) {
+                when (displayStatus) {
                     RequestStatus.Pending -> when (r.negotiation) {
                         Negotiation.WaitingForApplicant -> DsBadge("상대 답변 대기 중", color = c.warning, background = c.pointTint)
                         Negotiation.WaitingForProvider -> DsBadge("가격 협의 중", color = c.pointText, background = c.pointTint)
@@ -230,7 +261,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                 }
                 Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
             }
-            if (r.status == RequestStatus.Pending) {
+            if (displayStatus == RequestStatus.Pending) {
                 Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("승인 전 확인", style = DsType.heading, color = c.text)
                     when (r.negotiation) {
@@ -275,9 +306,13 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
             } else {
                 Column(Modifier.padding(16.dp, 24.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("처리 상태", style = DsType.heading, color = c.text)
-                    val (statusText, statusColor) = when (r.status) {
+                    val (statusText, statusColor) = when (displayStatus) {
                         RequestStatus.Approved -> "예약이 확정된 신청이에요" to c.success
-                        RequestStatus.Closed -> "다른 신청이 확정되어 자동 마감된 신청이에요" to c.textSub
+                        RequestStatus.Closed -> {
+                            val message = if (r.status == RequestStatus.Pending) "이용 시작일이 지나 자동 마감된 신청이에요"
+                            else "다른 신청이 확정되어 자동 마감된 신청이에요"
+                            message to c.textSub
+                        }
                         RequestStatus.Rejected -> "거절한 신청이에요" to c.danger
                         RequestStatus.Cancelled -> "신청자가 취소한 신청이에요" to c.textSub
                         RequestStatus.Pending -> "" to c.textSub
@@ -289,7 +324,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
                 Spacer(Modifier.navigationBarsPadding())
             }
         }
-        if (r.status == RequestStatus.Pending) {
+        if (displayStatus == RequestStatus.Pending) {
             val answering = r.negotiation == Negotiation.WaitingForProvider
             val canReoffer = !answering && r.negotiation != Negotiation.WaitingForApplicant && r.negotiation != Negotiation.Unknown &&
                 (r.negotiation == Negotiation.OfferRejected || "PROVIDER" in r.offerableSides || "PROVIDER" in state.reviewOffer?.offerableSides.orEmpty()) &&

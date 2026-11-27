@@ -2,7 +2,6 @@ package com.dasisiheung.android.feature.provider
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -29,7 +28,7 @@ class ProviderScopedReadsTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private val d = LocalDate.of(2026, 12, 1)
+    private val d = providerToday().plusDays(1)
     private fun req(id: String, space: String) = SpaceRequest(id, space, "신청자$id", "전시", d, d, 1_000, "p")
     private fun review(id: String, space: String) = ReceivedReview(id, "공간 $space", "작성자", 5, "좋아요", null, spaceId = space)
 
