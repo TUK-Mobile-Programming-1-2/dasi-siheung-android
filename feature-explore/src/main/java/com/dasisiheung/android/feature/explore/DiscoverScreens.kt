@@ -26,11 +26,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +52,7 @@ import com.dasisiheung.android.core.ui.DsAvatar
 import com.dasisiheung.android.core.ui.DsChip
 import com.dasisiheung.android.core.ui.DsDivider
 import com.dasisiheung.android.core.ui.DsIcon
+import com.dasisiheung.android.core.ui.DsInputField
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsSkeletonListRow
 import com.dasisiheung.android.core.ui.DsSpace
@@ -168,21 +173,41 @@ internal fun ReviewsContent(
     onRetry: (() -> Unit)? = null,
 ) {
     val c = Ds.colors
+    var activity by rememberSaveable { mutableStateOf<ActivityType?>(null) }
+    var keyword by rememberSaveable { mutableStateOf("") }
     DsSubScreen(title = "이용 후기", onBack = onBack) {
         Spacer(Modifier.height(8.dp))
         Text(spaceName, style = DsType.caption, color = c.textSub)
         Spacer(Modifier.height(16.dp))
         if (summary != null) ReviewSummaryCard(summary)
         Spacer(Modifier.height(16.dp))
+        if (reviews is LoadState.Loaded && reviews.data.isNotEmpty()) {
+            DsInputField(keyword, { keyword = it }, label = "후기 검색", placeholder = "예: 커피")
+            Spacer(Modifier.height(12.dp))
+            val activities = reviews.data.mapNotNull { it.activity }.toSet()
+            if (activities.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DsChip("전체 활동", activity == null, { activity = null })
+                    ActivityType.entries.filter { it in activities }.forEach { option ->
+                        DsChip(option.reviewLabel, activity == option, { activity = option })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ReviewSort.entries.forEach { s -> DsChip(s.label, s == sort, { onSort(s) }) }
         }
         when (reviews) {
             is LoadState.Loaded -> {
-                if (reviews.data.isEmpty()) {
-                    Text("아직 후기가 없어요.", style = DsType.body, color = c.textSub, modifier = Modifier.padding(vertical = 24.dp))
+                val visible = visibleSpaceReviews(reviews.data, activity, keyword, sort)
+                if (visible.isEmpty()) {
+                    Text(
+                        if (reviews.data.isEmpty()) "아직 후기가 없어요." else "조건에 맞는 후기가 없어요.",
+                        style = DsType.body, color = c.textSub, modifier = Modifier.padding(vertical = 24.dp),
+                    )
                 }
-                reviews.data.forEach { ReviewRow(it) }
+                visible.forEach { ReviewRow(it) }
             }
             LoadState.Skeleton -> Column(Modifier.padding(top = 16.dp).dsLoadingSemantics(), verticalArrangement = Arrangement.spacedBy(20.dp)) { repeat(3) { DsSkeletonListRow(avatar = 36.dp) } }
             LoadState.Failed -> DsErrorState(
@@ -200,12 +225,13 @@ internal fun ReviewsContent(
 @Composable
 private fun ReviewSummaryCard(s: ReviewSummary) {
     val c = Ds.colors
+    val avgText = String.format(java.util.Locale.US, "%.1f", s.average)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(96.dp).semantics(mergeDescendants = true) { contentDescription = "평균 별점 ${s.average}, 후기 ${s.count}개" }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${s.average}", style = DsType.display, color = c.text)
+        Column(Modifier.width(96.dp).semantics(mergeDescendants = true) { contentDescription = "평균 별점 $avgText, 후기 ${s.count}개" }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(avgText, style = DsType.display, color = c.text)
             Row { repeat(5) { DsIcon(UiR.drawable.ic_star_fill, tint = c.star, size = 13.dp) } }
             Text("후기 ${s.count}개", style = DsType.caption, color = c.textSub)
         }
@@ -226,23 +252,41 @@ private fun ReviewSummaryCard(s: ReviewSummary) {
     }
 }
 
+private val ActivityType.reviewLabel: String
+    get() = if (this == ActivityType.POPUP) "팝업" else label
+
 @Composable
-private fun ReviewRow(r: Review) {
+internal fun ReviewRow(r: Review, preview: Boolean = false) {
     val c = Ds.colors
+    val author = r.author.ifBlank { "이용자" }
+    val meta = listOfNotNull(
+        r.activity?.reviewLabel,
+        r.usagePeriod?.let { "이용 $it" },
+        r.date.takeIf { it.isNotBlank() && (!preview || r.usagePeriod == null) },
+    ).joinToString(" · ")
     Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DsAvatar(r.author.take(1), size = 36.dp, gradient = false)
+            DsAvatar(author.take(1), size = 36.dp, gradient = false)
             Column(Modifier.weight(1f)) {
-                Text(r.author, style = DsType.labelBold, color = c.text)
-                Text("${r.date} · ${r.activity.label} · ${r.usedDays}일 이용", style = DsType.caption, color = c.textSub)
+                Text(author, style = DsType.labelBold, color = c.text)
+                if (meta.isNotEmpty()) Text(meta, style = DsType.caption, color = c.textSub)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 DsIcon(UiR.drawable.ic_star, tint = c.star, size = 14.dp)
                 Text("${r.rating}", style = DsType.captionBold, color = c.text)
             }
         }
-        Text(r.text, style = DsType.body, color = c.text)
+        Text(r.text, style = DsType.body, color = c.text, maxLines = if (preview) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         if (r.hasPhotoRecord) Pill("전후 사진 기록 있음", PillTone.Surface)
+        if (!preview && !r.reply.isNullOrBlank()) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).background(c.surface).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("제공자 답글", style = DsType.captionBold, color = c.text)
+                Text(r.reply.orEmpty(), style = DsType.caption, color = c.textSub)
+            }
+        }
         Spacer(Modifier.height(6.dp))
         DsDivider()
     }

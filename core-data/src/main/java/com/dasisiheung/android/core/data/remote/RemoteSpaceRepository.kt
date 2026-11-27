@@ -223,6 +223,9 @@ class RemoteSpaceRepository(
         return load.await()
     }
 
+    override suspend fun recentReviews(spaceId: String): List<Review> =
+        ApiCall.call { api.spaceReviews(spaceId.toLong(), size = 2) }.content.take(2).map { it.toReview() }
+
     override suspend fun reviewSummary(spaceId: String): ReviewSummary {
         val ratings = allSpaceReviews(spaceId).map { it.rating }
         val distribution = (5 downTo 1).associateWith { star -> ratings.count { it == star } }

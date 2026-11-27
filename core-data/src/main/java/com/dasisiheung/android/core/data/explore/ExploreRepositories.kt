@@ -21,6 +21,7 @@ interface SpaceRepository {
     suspend fun themes(activity: ActivityType): List<ThemeArea>
     suspend fun reviewSummary(spaceId: String): ReviewSummary
     suspend fun reviews(spaceId: String, sort: ReviewSort): List<Review>
+    suspend fun recentReviews(spaceId: String): List<Review> = reviews(spaceId, ReviewSort.LATEST).take(2)
     /** 이미 예약이 확정된 날짜. 달력에서 고를 수 없고 회색으로 보인다. */
     suspend fun bookedDates(spaceId: String): Set<LocalDate>
 

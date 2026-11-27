@@ -238,7 +238,7 @@ internal fun RoundIconButton(@DrawableRes icon: Int, contentDescription: String,
 
 /** '필터 n' 버튼(filter-btn): 테두리 알약 + 필터 아이콘. */
 @Composable
-internal fun FilterButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FilterButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "필터") {
     val c = Ds.colors
     Row(
         modifier.height(40.dp).clip(CircleShape).border(1.5.dp, c.text, CircleShape).dsClickable(onClick = onClick)
@@ -247,7 +247,7 @@ internal fun FilterButton(count: Int, onClick: () -> Unit, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         DsIcon(UiR.drawable.ic_filter, tint = c.text, size = 18.dp)
-        Text(if (count > 0) "필터 $count" else "필터", style = DsType.label, color = c.text)
+        Text(if (count > 0) "$label $count" else label, style = DsType.label, color = c.text)
     }
 }
 

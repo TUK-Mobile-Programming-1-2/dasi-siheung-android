@@ -7,6 +7,7 @@ import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.dataOrNull
 import com.dasisiheung.android.core.data.explore.ApplicationDraft
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
+import com.dasisiheung.android.core.data.explore.Review
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.loadInto
@@ -66,6 +67,8 @@ class SpaceDetailViewModel @Inject constructor(
     val dates = conditions.dates.asStateFlow()
     private val _booked = MutableStateFlow(emptySet<LocalDate>())
     val booked: StateFlow<Set<LocalDate>> = _booked.asStateFlow()
+    private val _recentReviews = MutableStateFlow<LoadState<List<Review>>>(LoadState.Pending)
+    val recentReviews: StateFlow<LoadState<List<Review>>> = _recentReviews.asStateFlow()
 
     /** 서버가 '없는 공간'이라고 답했는지. true면 다시 불러와도 같으므로 없는 페이지를, false인 실패는 '다시 시도'를 보여 준다. */
     private val _notFound = MutableStateFlow(false)
@@ -90,9 +93,15 @@ class SpaceDetailViewModel @Inject constructor(
     private fun load() {
         _notFound.value = false
         viewModelScope.loadInto(_space) {
-            spaces.space(id) ?: run { _notFound.value = true; throw NoSuchElementException("space $id") }
+            val detail = spaces.space(id) ?: run { _notFound.value = true; throw NoSuchElementException("space $id") }
+            loadRecentReviews()
+            detail
         }
         viewModelScope.launch { tryOrNull { spaces.bookedDates(id) }?.let { _booked.value = it } }
+    }
+
+    fun loadRecentReviews() {
+        viewModelScope.loadInto(_recentReviews) { spaces.recentReviews(id) }
     }
 
     /**

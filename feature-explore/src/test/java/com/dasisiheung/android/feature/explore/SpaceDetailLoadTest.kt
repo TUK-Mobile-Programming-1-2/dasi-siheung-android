@@ -2,8 +2,12 @@ package com.dasisiheung.android.feature.explore
 
 import androidx.lifecycle.SavedStateHandle
 import com.dasisiheung.android.core.data.LoadState
+import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
+import com.dasisiheung.android.core.data.explore.Review
+import com.dasisiheung.android.core.data.explore.ReviewSort
+import com.dasisiheung.android.core.data.explore.ReviewSummary
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.remote.ApiException
@@ -169,5 +173,64 @@ class SpaceDetailLoadTest {
         assertFalse(listAdded)
         assertTrue(listError?.contains("해제") == true)
         assertTrue("s1" in spaces.favorites.value)
+    }
+
+    @Test fun `공간 상세는 최근 이용 기록을 불러오고 후기 실패 시 독립적으로 재시도한다`() = runTest(dispatcher) {
+        var failRecent = true
+        val samples = listOf(
+            Review("r1", "로스터리", "2026.11.04", ActivityType.POPUP, 3, 5.0, "커피 팝업 후기", false, "2026.11.01 ~ 2026.11.03", "감사합니다"),
+            Review("r2", "사진작가", "2026.10.20", ActivityType.EXHIBIT, 1, 4.0, "전시 후기", false, "2026.10.15"),
+        )
+        val spaces = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun recentReviews(spaceId: String): List<Review> {
+                if (failRecent) throw IOException("reviews down")
+                return samples
+            }
+        }
+        val vm = vm("s1", spaces)
+        advanceUntilIdle()
+        assertTrue(vm.space.value is LoadState.Loaded)
+        assertEquals(LoadState.Failed, vm.recentReviews.value)
+
+        failRecent = false
+        vm.loadRecentReviews()
+        advanceUntilIdle()
+        assertEquals(LoadState.Loaded(samples), vm.recentReviews.value)
+    }
+
+    @Test fun `후기 목록 ViewModel은 요약과 목록을 불러오고 정렬과 실패 재시도를 처리한다`() = runTest(dispatcher) {
+        var failReviews = true
+        val summary = ReviewSummary(4.3333333333, 3, mapOf(5 to 1, 4 to 2, 3 to 0, 2 to 0, 1 to 0))
+        val reviews = listOf(
+            Review("r1", "로스터리", "2026.11.04", ActivityType.POPUP, 3, 5.0, "커피 팝업을 열기 좋았어요", false, "2026.11.01 ~ 2026.11.03", "방문 감사합니다"),
+            Review("r2", "사진작가", "2026.10.20", ActivityType.EXHIBIT, 1, 4.0, "전시하기 좋았어요", false, "2026.10.15"),
+            Review("r3", "옛이용자", "2026.09.10", null, 1, 4.0, "커피 시음회를 했어요", true, null),
+        )
+        val spaces = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun reviewSummary(spaceId: String): ReviewSummary = summary
+            override suspend fun reviews(spaceId: String, sort: ReviewSort): List<Review> {
+                if (failReviews) throw IOException("offline")
+                return reviews
+            }
+        }
+        val vm = ReviewsViewModel(SavedStateHandle(mapOf(ExploreRoutes.ARG_ID to "s1")), spaces)
+        advanceUntilIdle()
+        assertEquals("s1", vm.space.value?.id)
+        assertEquals(summary, vm.summary.value)
+        assertEquals(LoadState.Failed, vm.reviews.value)
+
+        failReviews = false
+        vm.retry()
+        advanceUntilIdle()
+        val loaded = (vm.reviews.value as LoadState.Loaded).data
+        assertEquals(reviews, loaded)
+        assertEquals(listOf(reviews[0]), visibleSpaceReviews(loaded, ActivityType.POPUP, "커피", vm.sort.value))
+
+        vm.setSort(ReviewSort.RATING)
+        assertEquals(ReviewSort.RATING, vm.sort.value)
+        assertEquals(listOf(reviews[0], reviews[2]), visibleSpaceReviews(loaded, null, "커피", vm.sort.value))
+
+        vm.setSort(ReviewSort.PHOTO_ONLY)
+        assertEquals(listOf(reviews[2]), visibleSpaceReviews(loaded, null, "커피", vm.sort.value))
     }
 }

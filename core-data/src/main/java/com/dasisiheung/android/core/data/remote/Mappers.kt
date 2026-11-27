@@ -198,11 +198,18 @@ fun ReviewDto.toReview(): Review = Review(
     id = id.toString(),
     author = reviewerName,
     date = createdAt.dotDate(),
-    activity = activityType.toActivityType() ?: ActivityType.POPUP,
+    activity = activityType.toActivityType(),
     usedDays = durationDays(),
     rating = rating.toDouble(),
     text = content,
     hasPhotoRecord = false,
+    usagePeriod = startDate.toDate()?.let { start ->
+        endDate.toDate()?.takeIf { it >= start }?.let { end ->
+            val first = start.toString().replace('-', '.')
+            if (start == end) first else "$first ~ ${end.toString().replace('-', '.')}"
+        }
+    },
+    reply = reply,
 )
 
 fun ReviewDto.durationDays(): Int {

@@ -3,7 +3,6 @@ package com.dasisiheung.android.feature.explore
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,10 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,7 +52,6 @@ import com.dasisiheung.android.core.data.explore.BeforeAfter
 import com.dasisiheung.android.core.data.explore.Region
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.Ds
-import com.dasisiheung.android.core.ui.DsChip
 import com.dasisiheung.android.core.ui.DsIcon
 import com.dasisiheung.android.core.ui.DsIconButton
 import com.dasisiheung.android.core.ui.DsRadius
@@ -74,6 +76,8 @@ enum class HomeCategory(val label: String, @get:DrawableRes val icon: Int, val a
     MEETUP("모임", UiR.drawable.ic_cat_meetup, ActivityType.MEETUP),
     MAP("지도", UiR.drawable.ic_cat_map, null),
 }
+
+private val homeRegions = listOf(null) + Region.entries
 
 /** 카테고리 아이콘 색(color/category/…). */
 @Composable
@@ -136,14 +140,51 @@ internal fun HomeContent(
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
     var picking by rememberSaveable { mutableStateOf<String?>(null) } // "date" · "people"
+    var regionMenuOpen by remember { mutableStateOf(false) }
     val fav: (String) -> Unit = { id -> onFavorite(id, { toast.show("찜한 공간에 추가했어요") }) { toast.show(it, DsToastTone.Error) } }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
             // header: 동네 이름 + 알림 종
             Row(Modifier.fillMaxWidth().padding(start = DsSpace.gutter, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("배곧동", style = DsType.title, color = c.text)
-                DsIcon(UiR.drawable.ic_chevron_down, tint = c.text, size = 20.dp)
+                Box {
+                    Row(
+                        Modifier.heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .background(c.surface)
+                            .dsClickable(onClickLabel = "지역 선택", onClick = { regionMenuOpen = true })
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(state.region?.label ?: "전체 지역", style = DsType.labelBold, color = c.text)
+                        DsIcon(UiR.drawable.ic_chevron_down, tint = c.text, size = 16.dp)
+                    }
+                    DropdownMenu(
+                        expanded = regionMenuOpen,
+                        onDismissRequest = { regionMenuOpen = false },
+                        containerColor = c.surfaceRaised,
+                    ) {
+                        homeRegions.forEach { region ->
+                            val isSelected = state.region == region
+                            DropdownMenuItem(
+                                text = {
+                                    Text(region?.label ?: "전체 지역", style = DsType.body, color = c.text)
+                                },
+                                trailingIcon = if (isSelected) {
+                                    { DsIcon(UiR.drawable.ic_check, tint = c.pointText, size = 16.dp) }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    regionMenuOpen = false
+                                    onRegion(region)
+                                },
+                                modifier = Modifier.semantics { selected = isSelected },
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 DsIconButton(UiR.drawable.ic_bell_20, contentDescription = "알림", onClick = actions.onNotifications, iconSize = 20.dp)
             }
@@ -195,8 +236,17 @@ internal fun HomeContent(
             val datedPopular = com.dasisiheung.android.core.data.remote.searchablePeriod(dates, LocalDate.now()) != null
             SectionHead(if (datedPopular) "선택한 날짜에 예약 가능한 인기 공간" else "인기 공간", Modifier.padding(horizontal = DsSpace.gutter).padding(top = 14.dp), action = "전체보기", onAction = actions.onSeeAll)
             when (val p = state.popular) {
-                is LoadState.Loaded -> LazyRow(contentPadding = PaddingValues(horizontal = DsSpace.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(p.data, key = { it.id }) { s -> SpaceCardSmall(s, s.id in favorites, { fav(s.id) }, { actions.onSpace(s.id) }) }
+                is LoadState.Loaded -> if (p.data.isEmpty()) {
+                    Text(
+                        "선택한 조건에 맞는 공간이 없어요.",
+                        modifier = Modifier.padding(horizontal = DsSpace.gutter, vertical = 12.dp),
+                        style = DsType.captionStrong,
+                        color = c.textSub,
+                    )
+                } else {
+                    LazyRow(contentPadding = PaddingValues(horizontal = DsSpace.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(p.data, key = { it.id }) { s -> SpaceCardSmall(s, s.id in favorites, { fav(s.id) }, { actions.onSpace(s.id) }) }
+                    }
                 }
                 LoadState.Skeleton -> Row(Modifier.padding(horizontal = DsSpace.gutter).dsLoadingSemantics(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     repeat(2) { com.dasisiheung.android.core.ui.DsSkeleton(Modifier.size(156.dp), com.dasisiheung.android.core.ui.DsSkeletonShape.Box) }
@@ -205,16 +255,13 @@ internal fun HomeContent(
             }
             Spacer(Modifier.height(28.dp))
             Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface))
-            // section-head · 우리 동네 공간 + 지역 칩
             SectionHead("우리 동네 공간", Modifier.padding(horizontal = DsSpace.gutter).padding(top = 14.dp), action = "추천순", actionIcon = UiR.drawable.ic_chevron_down_14, onAction = actions.onSeeAll)
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = DsSpace.gutter).padding(bottom = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterButton(0, actions.onFilter)
-                DsChip("전체", state.region == null, { onRegion(null) })
-                Region.entries.forEach { r -> DsChip(r.label, state.region == r, { onRegion(r) }) }
-            }
+            FilterButton(
+                count = 0,
+                onClick = actions.onFilter,
+                modifier = Modifier.padding(horizontal = DsSpace.gutter).padding(bottom = 18.dp),
+                label = "상세 필터",
+            )
             Column(Modifier.padding(horizontal = DsSpace.gutter).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 state.nearby.forEach { s -> SpaceCardLarge(s, s.id in favorites, { fav(s.id) }, { actions.onSpace(s.id) }) }
             }

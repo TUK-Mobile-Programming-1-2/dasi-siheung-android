@@ -405,4 +405,43 @@ class RemotePagingTest {
         assertFalse(repo.toggleFavorite("10"))
         assertFalse("10" in repo.favorites.value)
     }
+
+    @Test
+    fun recentReviewsRequestsTwoItemsAndMapsHistoryFields() = runTest {
+        var capturedId: Long? = null
+        var capturedPage: Int? = null
+        var capturedSize: Int? = null
+        val reviews = listOf(
+            ReviewDto(
+                id = 11, reviewerName = "로스터리", activityType = "POPUP_STORE",
+                startDate = "2026-11-01", endDate = "2026-11-03", rating = 5,
+                content = "커피 팝업 진행", reply = "감사합니다", createdAt = "2026-11-04T09:00:00",
+            ),
+            ReviewDto(
+                id = 12, reviewerName = "사진작가", activityType = "EXHIBITION",
+                startDate = "2026-10-15", endDate = "2026-10-15", rating = 4,
+                content = "전시 좋았어요", createdAt = "2026-10-20T09:00:00",
+            ),
+            ReviewDto(id = 13, reviewerName = "여분", content = "초과 항목", rating = 3),
+        )
+        val api = object : DasiApi by delegate {
+            override suspend fun spaceReviews(id: Long, page: Int, size: Int): ApiResult<PageDto<ReviewDto>> {
+                capturedId = id
+                capturedPage = page
+                capturedSize = size
+                return ApiResult(success = true, data = PageDto(content = reviews, page = page, size = size, totalElements = 3, hasNext = true))
+            }
+        }
+        val repo = RemoteSpaceRepository(api, AuthRepository(TokenStore()), imageUrls)
+        val recent = repo.recentReviews("42")
+        assertEquals(42L, capturedId)
+        assertEquals(0, capturedPage)
+        assertEquals(2, capturedSize)
+        assertEquals(2, recent.size)
+        assertEquals(ActivityType.POPUP, recent[0].activity)
+        assertEquals("2026.11.01 ~ 2026.11.03", recent[0].usagePeriod)
+        assertEquals("감사합니다", recent[0].reply)
+        assertEquals(ActivityType.EXHIBIT, recent[1].activity)
+        assertEquals("2026.10.15", recent[1].usagePeriod)
+    }
 }

@@ -1,6 +1,7 @@
 package com.dasisiheung.android.feature.explore
 
 import androidx.lifecycle.SavedStateHandle
+import com.dasisiheung.android.core.data.dataOrNull
 import com.dasisiheung.android.core.data.explore.ActivityType
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationRepository
@@ -8,17 +9,22 @@ import com.dasisiheung.android.core.data.explore.FakeApplicationRepository
 import com.dasisiheung.android.core.data.explore.FakeSpaceRepository
 import com.dasisiheung.android.core.data.explore.FakeSpaces
 import com.dasisiheung.android.core.data.explore.Region
+import com.dasisiheung.android.core.data.explore.ReviewSort
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.data.explore.SpaceFilter
 import com.dasisiheung.android.core.data.explore.SpacePage
 import com.dasisiheung.android.core.data.explore.SpaceRepository
 import com.dasisiheung.android.core.data.explore.SpaceSort
 import com.dasisiheung.android.core.data.remote.ApiException
+import com.dasisiheung.android.core.data.remote.ReviewDto
+import com.dasisiheung.android.core.data.remote.toReview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -36,6 +42,62 @@ class MapAndApplyTest {
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `후기는 기록된 활동과 본문으로 검색하며 유형이 없는 후기는 전체에만 나온다`() {
+        val popup = ReviewDto(
+            id = 1, activityType = "POPUP_STORE", startDate = "2026-11-01",
+            endDate = "2026-11-03", content = "커피 팝업을 열기 좋았어요", rating = 4,
+        ).toReview()
+        val legacy = ReviewDto(id = 2, activityType = "UNKNOWN", content = "커피를 마셨어요", rating = 5).toReview()
+        val reviews = listOf(popup, legacy)
+        assertEquals("2026.11.01 ~ 2026.11.03", popup.usagePeriod)
+        assertNull(legacy.activity)
+        assertNull(legacy.usagePeriod)
+        assertEquals(listOf(popup), visibleSpaceReviews(reviews, ActivityType.POPUP, " 커피 ", ReviewSort.LATEST))
+        assertEquals(emptyList<Any>(), visibleSpaceReviews(reviews, ActivityType.EXHIBIT, "커피", ReviewSort.LATEST))
+        assertEquals(listOf(legacy, popup), visibleSpaceReviews(reviews, null, "커피", ReviewSort.RATING))
+    }
+
+    @Test
+    fun `홈 지역을 바꾸면 두 공간 목록에 마지막 선택을 적용한다`() = runTest(dispatcher) {
+        val spaces = listOf(
+            FakeSpaces.first().copy(id = "jeongwang", region = Region.JEONGWANG),
+            FakeSpaces.first().copy(id = "baegot", region = Region.BAEGOT),
+        )
+        val conditions = SearchConditions()
+        val repository = object : SpaceRepository by FakeSpaceRepository() {
+            override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int): SpacePage {
+                assertEquals(conditions.people.value, filter.headcount)
+                assertEquals(conditions.dates.value, filter.dateRange)
+                assertEquals(SpaceSort.POPULAR, sort)
+                val matching = nearby(filter.regions.singleOrNull())
+                return SpacePage(matching, matching.size, hasMore = false)
+            }
+
+            override suspend fun nearby(region: Region?): List<Space> {
+                if (region == Region.JEONGWANG) delay(1000)
+                return spaces.filter { region == null || it.region == region }
+            }
+        }
+        val home = HomeViewModel(repository, conditions)
+        advanceUntilIdle()
+        assertEquals(spaces, home.state.value.popular.dataOrNull)
+
+        home.selectRegion(Region.JEONGWANG)
+        runCurrent()
+        home.selectRegion(Region.BAEGOT)
+        advanceUntilIdle()
+        assertEquals(listOf(spaces[1]), home.state.value.popular.dataOrNull)
+        assertEquals(listOf(spaces[1]), home.state.value.nearby)
+        assertEquals(setOf(Region.BAEGOT), conditions.filter.value.regions)
+
+        home.selectRegion(null)
+        advanceUntilIdle()
+        assertEquals(spaces, home.state.value.popular.dataOrNull)
+        assertEquals(spaces, home.state.value.nearby)
+        assertTrue(conditions.filter.value.regions.isEmpty())
+    }
 
     @Test
     fun `홈 팝업 버튼은 검색어를 지우고 활동 유형으로 탐색한다`() = runTest(dispatcher) {

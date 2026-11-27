@@ -18,8 +18,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -47,11 +49,16 @@ class HomeViewModel @Inject constructor(
     val people = conditions.people.asStateFlow()
 
     init {
+        val selectedRegion = state.map { it.region }.distinctUntilChanged()
         viewModelScope.launch {
             conditions.refreshStaleDates()
-            combine(dates, people) { range, headcount ->
+            combine(dates, people, selectedRegion) { range, headcount, region ->
                 // 검색할 수 있는 기간일 때만 날짜 조건을 넣는다(제목도 같은 기준으로 바뀐다).
-                SpaceFilter(dateRange = searchablePeriod(range, LocalDate.now()), headcount = headcount)
+                SpaceFilter(
+                    regions = listOfNotNull(region).toSet(),
+                    dateRange = searchablePeriod(range, LocalDate.now()),
+                    headcount = headcount,
+                )
             }.collectLatest { filter ->
                 coroutineScope {
                     loadInto(popular) { spaces.search(filter, SpaceSort.POPULAR, 0, 4).items }
@@ -60,13 +67,18 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch { popular.collect { p -> _state.update { it.copy(popular = p) } } }
         viewModelScope.launch { _state.update { it.copy(beforeAfter = spaces.beforeAfter()) } }
-        selectRegion(null)
+        viewModelScope.launch {
+            selectedRegion.collectLatest { region ->
+                _state.update { it.copy(nearby = emptyList()) }
+                tryOrNull { spaces.nearby(region) }?.let { list -> _state.update { it.copy(nearby = list) } }
+            }
+        }
     }
 
-    /** '우리 동네 공간' 지역 칩. */
-    fun selectRegion(region: Region?) = viewModelScope.launch {
+    /** 홈의 인기 공간과 우리 동네 공간에 같은 지역을 적용한다. */
+    fun selectRegion(region: Region?) {
         _state.update { it.copy(region = region) }
-        tryOrNull { spaces.nearby(region) }?.let { list -> _state.update { it.copy(nearby = list) } }
+        conditions.filter.update { it.copy(regions = listOfNotNull(region).toSet()) }
     }
 
     fun setDates(start: LocalDate, end: LocalDate) = conditions.setDates(start, end)

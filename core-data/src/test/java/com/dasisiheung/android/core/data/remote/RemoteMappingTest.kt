@@ -372,4 +372,33 @@ class RemoteMappingTest {
         assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.CONFIRMED, approvedNoti.kind)
         assertFalse(approvedNoti.unread)
     }
+
+    @Test
+    fun `후기 응답의 활동 유형과 이용 기간 및 제공자 답글을 매핑한다`() {
+        val popup = decode<ReviewDto>(
+            """{"id":101,"spaceId":42,"spaceTitle":"배곧 전시장","reviewerName":"로스터리","activityType":"POPUP_STORE",
+               "startDate":"2026-11-01","endDate":"2026-11-03","rating":5,"content":"커피 팝업을 열기 좋았어요",
+               "reply":"방문 감사합니다","repliedAt":"2026-11-05T10:00:00","createdAt":"2026-11-04T09:00:00.123456"}""",
+        ).toReview()
+        assertEquals("101", popup.id)
+        assertEquals("로스터리", popup.author)
+        assertEquals("2026.11.04", popup.date)
+        assertEquals(ActivityType.POPUP, popup.activity)
+        assertEquals(3, popup.usedDays)
+        assertEquals("2026.11.01 ~ 2026.11.03", popup.usagePeriod)
+        assertEquals("방문 감사합니다", popup.reply)
+
+        val singleDay = decode<ReviewDto>(
+            """{"id":102,"activityType":"EXHIBITION","startDate":"2026-10-15","endDate":"2026-10-15","rating":4,"content":"전시하기 편했어요"}""",
+        ).toReview()
+        assertEquals(ActivityType.EXHIBIT, singleDay.activity)
+        assertEquals(1, singleDay.usedDays)
+        assertEquals("2026.10.15", singleDay.usagePeriod)
+
+        val invalidPeriod = decode<ReviewDto>(
+            """{"id":103,"activityType":"UNKNOWN","startDate":"2026-11-05","endDate":"2026-11-01","rating":4,"content":"이전 후기"}""",
+        ).toReview()
+        assertNull(invalidPeriod.activity)
+        assertNull(invalidPeriod.usagePeriod)
+    }
 }

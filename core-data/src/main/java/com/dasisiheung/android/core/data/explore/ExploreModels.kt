@@ -131,11 +131,13 @@ data class Review(
     val id: String,
     val author: String,
     val date: String,
-    val activity: ActivityType,
+    val activity: ActivityType?,
     val usedDays: Int,
     val rating: Double,
     val text: String,
     val hasPhotoRecord: Boolean,
+    val usagePeriod: String? = null,
+    val reply: String? = null,
 )
 
 enum class ReviewSort(val label: String) { LATEST("최신순"), RATING("평점 높은순"), PHOTO_ONLY("사진 후기만") }

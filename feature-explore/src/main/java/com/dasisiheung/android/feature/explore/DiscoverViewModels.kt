@@ -74,16 +74,36 @@ class ReviewsViewModel @Inject constructor(
     init {
         viewModelScope.launch { _space.value = tryOrNull { spaces.space(id) } }
         viewModelScope.launch { _summary.value = tryOrNull { spaces.reviewSummary(id) } }
-        setSort(ReviewSort.LATEST)
+        loadReviews()
     }
 
     fun setSort(s: ReviewSort) {
         _sort.value = s
-        viewModelScope.loadInto(_reviews) { spaces.reviews(id, s) }
     }
 
     fun retry() {
-        if (_reviews.value == LoadState.Failed) setSort(_sort.value)
+        if (_reviews.value == LoadState.Failed) loadReviews()
+    }
+
+    private fun loadReviews() {
+        viewModelScope.loadInto(_reviews) { spaces.reviews(id, ReviewSort.LATEST) }
+    }
+}
+
+internal fun visibleSpaceReviews(
+    reviews: List<Review>,
+    activity: ActivityType?,
+    keyword: String,
+    sort: ReviewSort,
+): List<Review> {
+    val query = keyword.trim()
+    val matching = reviews.filter {
+        (activity == null || it.activity == activity) && it.text.contains(query, ignoreCase = true)
+    }
+    return when (sort) {
+        ReviewSort.LATEST -> matching
+        ReviewSort.RATING -> matching.sortedByDescending { it.rating }
+        ReviewSort.PHOTO_ONLY -> matching.filter { it.hasPhotoRecord }
     }
 }
 

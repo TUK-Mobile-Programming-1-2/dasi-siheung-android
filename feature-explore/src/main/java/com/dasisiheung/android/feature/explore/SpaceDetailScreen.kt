@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.Equipment
 import com.dasisiheung.android.core.data.explore.EquipmentStatus
+import com.dasisiheung.android.core.data.explore.Review
 import com.dasisiheung.android.core.data.explore.Space
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsAvatar
@@ -91,6 +92,7 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val booked by viewModel.booked.collectAsStateWithLifecycle()
+    val recentReviews by viewModel.recentReviews.collectAsStateWithLifecycle()
     val notFound by viewModel.notFound.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val messageIsError by viewModel.messageIsError.collectAsStateWithLifecycle()
@@ -131,6 +133,8 @@ fun SpaceDetailScreen(actions: SpaceDetailActions, viewModel: SpaceDetailViewMod
             message = message,
             messageIsError = messageIsError,
             onMessageShown = viewModel::consumeMessage,
+            recentReviews = recentReviews,
+            onRetryReviews = viewModel::loadRecentReviews,
         )
         else -> SpaceDetailSkeleton()
     }
@@ -150,6 +154,8 @@ internal fun SpaceDetailContent(
     message: String? = null,
     messageIsError: Boolean = false,
     onMessageShown: () -> Unit = {},
+    recentReviews: LoadState<List<Review>> = LoadState.Pending,
+    onRetryReviews: () -> Unit = {},
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
@@ -221,6 +227,25 @@ internal fun SpaceDetailContent(
                         KeyFact("수용 인원", space.capacityFact, Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(28.dp).background(c.line))
                         KeyFact("대관 단위", "${space.rentUnitDays}일", Modifier.weight(1f))
+                    }
+                }
+                Band()
+                Section("이전 이용 기록", action = "후기 전체보기", onAction = actions.onReviews) {
+                    when (recentReviews) {
+                        is LoadState.Loaded -> if (recentReviews.data.isEmpty()) {
+                            Text("아직 공개된 이용 후기가 없어요.", style = DsType.body, color = c.textSub)
+                        } else {
+                            recentReviews.data.forEach { ReviewRow(it, preview = true) }
+                        }
+                        LoadState.Skeleton -> Box(Modifier.dsLoadingSemantics()) {
+                            DsSkeleton(Modifier.fillMaxWidth().height(64.dp), DsSkeletonShape.Box)
+                        }
+                        LoadState.Failed -> DsErrorState(
+                            title = "이용 기록을 불러오지 못했어요",
+                            message = "연결 상태를 확인하고 다시 시도해 주세요.",
+                            onRetry = onRetryReviews,
+                        )
+                        LoadState.Pending -> Unit
                     }
                 }
                 Band()

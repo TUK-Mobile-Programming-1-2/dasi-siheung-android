@@ -218,10 +218,38 @@ private fun NavHostController.goToMainHome() {
     if (!popBackStack(ExploreRoutes.HOME, inclusive = false)) navigate(ExploreRoutes.HOME) { launchSingleTop = true }
 }
 
-/** 탭 전환: 탭별 스택·스크롤 위치를 저장하고 복원한다(일반적인 Android 동작). */
-private fun NavHostController.switchTab(route: String) = navigate(route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+internal data class CreatorTabSwitchPlan(
+    val popToMyFirst: Boolean,
+    val navigateToTarget: Boolean,
+    val restoreTargetState: Boolean,
+)
+
+internal fun planCreatorTabSwitch(
+    currentRoute: String?,
+    hasMyInBackStack: Boolean,
+    targetRoute: String,
+): CreatorTabSwitchPlan {
+    val popToMyFirst = currentRoute != CommonRoutes.MY && hasMyInBackStack
+    return CreatorTabSwitchPlan(
+        popToMyFirst = popToMyFirst,
+        navigateToTarget = !(popToMyFirst && targetRoute == CommonRoutes.MY),
+        restoreTargetState = targetRoute != ExploreRoutes.HOME,
+    )
+}
+
+private fun NavHostController.switchTab(route: String) {
+    val plan = planCreatorTabSwitch(
+        currentRoute = currentDestination?.route,
+        hasMyInBackStack = runCatching { getBackStackEntry(CommonRoutes.MY) }.isSuccess,
+        targetRoute = route,
+    )
+    // 마이 바로가기를 마이 탭의 저장 스택에 포함하지 않는다.
+    val poppedToMy = plan.popToMyFirst && popBackStack(CommonRoutes.MY, inclusive = false)
+    if (poppedToMy && !plan.navigateToTarget) return
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = plan.restoreTargetState
+    }
 }
 
