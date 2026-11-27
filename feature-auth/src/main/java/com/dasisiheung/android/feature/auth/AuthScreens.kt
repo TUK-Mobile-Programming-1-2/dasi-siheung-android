@@ -3,6 +3,7 @@ package com.dasisiheung.android.feature.auth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
@@ -37,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -69,7 +73,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 /** Scrolling body + pinned bottom area, per Figma annotation (fixed 780 height is mock-only). */
 @Composable
 private fun AuthScaffold(topPadding: Int = 48, bottom: @Composable ColumnScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ds.colors.bg).safeDrawingPadding().imePadding()) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    Column(
+        Modifier.fillMaxSize().background(Ds.colors.bg).safeDrawingPadding().imePadding()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            },
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = topPadding.dp),
@@ -237,14 +249,18 @@ private fun LoginBottom(
 @Composable
 private fun SignupLink(onSignup: () -> Unit) {
     val c = Ds.colors
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onSignup), contentAlignment = Alignment.Center) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = c.textSub)) { append("아직 회원이 아니신가요?  ") }
-                withStyle(SpanStyle(color = c.pointText)) { append("회원가입") }
-            },
-            style = DsType.label,
-        )
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("아직 회원이 아니신가요?", style = DsType.label, color = c.textSub)
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSignup).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("회원가입", style = DsType.label.copy(fontWeight = FontWeight.Bold), color = c.pointText)
+        }
     }
 }
 
