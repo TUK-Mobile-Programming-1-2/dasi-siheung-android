@@ -1,7 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
 import androidx.lifecycle.SavedStateHandle
-import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,7 +24,7 @@ class ProviderMySpaceStateTest {
     private val dispatcher = StandardTestDispatcher()
     @Before fun before() = Dispatchers.setMain(dispatcher)
     @After fun after() = Dispatchers.resetMain()
-    private val date = LocalDate.of(2026, 12, 1)
+    private val date = providerToday().plusDays(1)
     private fun row(id: String, space: String = "s1", status: RequestStatus = RequestStatus.Pending) =
         SpaceRequest(id, space, "신청자", "전시", date, date.plusDays(2), 90000, null, status)
 

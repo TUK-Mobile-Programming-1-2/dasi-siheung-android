@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 
 /** 하단 탭 하나. 창작자·제공자 탭 목록만 바꿔 같은 탭바를 쓴다. */
 interface DsNavItem {
@@ -81,7 +83,9 @@ fun <T : DsNavItem> DsBottomNavigation(
                     label = {
                         Text(
                             item.label,
-                            style = if (isSelected) DsType.captionBold else DsType.captionStrong.copy(fontWeight = FontWeight.Medium),
+                            style = (if (isSelected) DsType.captionBold else DsType.captionStrong.copy(fontWeight = FontWeight.Medium))
+                                .copy(lineBreak = LineBreak.Heading.copy(wordBreak = LineBreak.WordBreak.Phrase)),
+                            textAlign = TextAlign.Center,
                         )
                     },
                     colors = ShortNavigationBarItemDefaults.colors(
