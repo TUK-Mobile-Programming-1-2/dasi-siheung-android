@@ -19,7 +19,7 @@ val releaseVersionCode = providers.gradleProperty("dasiVersionCode")
     .getOrElse("1").trim().toIntOrNull()?.takeIf { it >= 1 }
     ?: error("dasiVersionCode must be a positive integer.")
 val releaseVersionName = providers.gradleProperty("dasiVersionName")
-    .getOrElse("0.1.0-dev").trim()
+    .getOrElse("1.0.0").trim()
 require(releaseVersionName.isNotEmpty() && releaseVersionName.none { it == '\"' || it == '\\' || it.isISOControl() }) {
     "dasiVersionName must be non-empty and free of quotes, backslashes, or control characters."
 }
