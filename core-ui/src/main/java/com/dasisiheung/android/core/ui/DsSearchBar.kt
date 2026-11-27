@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -60,18 +60,24 @@ fun DsSearchBar(
             modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "검색어 입력" },
             decorationBox = { inner ->
                 Row(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(c.surface).padding(start = 16.dp, end = 4.dp),
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(c.surface)
+                        .padding(start = 16.dp, end = if (value.isNotEmpty()) 0.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     DsIcon(R.drawable.ic_search, tint = c.text, size = 20.dp)
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                         if (value.isEmpty()) Text(placeholder, style = DsType.label, color = c.textSub, maxLines = 1)
                         inner()
                     }
                     if (value.isNotEmpty()) {
                         Box(
-                            Modifier.size(40.dp).dsClickable(onClick = { onValueChange("") }, onClickLabel = "검색어 지우기"),
+                            Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .dsClickable(onClick = { onValueChange("") }, onClickLabel = "검색어 지우기"),
                             contentAlignment = Alignment.Center,
                         ) { DsIcon(R.drawable.ic_close, tint = c.textSub, size = 18.dp) }
                     }

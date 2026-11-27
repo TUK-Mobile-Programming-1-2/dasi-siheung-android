@@ -50,6 +50,13 @@ class PlayReleaseComplianceTest {
             assertTrue(xml.contains("@mipmap/ic_launcher_foreground"))
             assertTrue(xml.contains("<monochrome android:drawable=\"@mipmap/ic_launcher_foreground\""))
         }
+
+        // minSdk >= 26 uses adaptive XML icons exclusively; legacy square PNG fallbacks trigger Lint warnings.
+        assertTrue(File(res, "mipmap-xxxhdpi/ic_launcher_foreground.png").isFile)
+        for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+            assertFalse(File(res, "mipmap-$density/ic_launcher.png").exists())
+            assertFalse(File(res, "mipmap-$density/ic_launcher_round.png").exists())
+        }
     }
 
     @Test

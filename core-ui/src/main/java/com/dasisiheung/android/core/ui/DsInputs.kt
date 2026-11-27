@@ -41,26 +41,32 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
-/** v3/Chip. 높이 40, 알약. Selected = color/text 바탕 + color/bg 글자. */
+/** v3/Chip. 시각 높이 40, 터치 영역 최소 48, 알약. Selected = color/text 바탕 + color/bg 글자. */
 @Composable
 fun DsChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Ds.colors
     Box(
         modifier
-            .height(40.dp)
-            .clip(CircleShape)
-            .background(if (selected) c.text else c.surfaceRaised)
-            .then(if (selected) Modifier else Modifier.border(1.dp, c.line, CircleShape))
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
-            .padding(horizontal = DsSpace.gutter),
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = DsType.label, color = if (selected) c.bg else c.text, maxLines = 1)
+        Box(
+            Modifier
+                .heightIn(min = 40.dp)
+                .clip(CircleShape)
+                .background(if (selected) c.text else c.surfaceRaised)
+                .then(if (selected) Modifier else Modifier.border(1.dp, c.line, CircleShape))
+                .padding(horizontal = DsSpace.gutter, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, style = DsType.label, color = if (selected) c.bg else c.text, maxLines = 1)
+        }
     }
 }
 
 /**
- * 설정 > 화면 모드처럼 하나만 고르는 세그먼트. 트랙 color/surface, 높이 48.
+ * 설정 > 화면 모드처럼 하나만 고르는 세그먼트. 트랙 color/surface, 옵션 높이 최소 48.
  * 회색 면 위에 놓일 때(04 글쓰기 거래 정보)는 [track]을 color/surface-raised로 바꾼다.
  */
 @Composable
@@ -79,9 +85,10 @@ fun DsPillSegmented(
         options.forEachIndexed { i, label ->
             val selected = i == selectedIndex
             Box(
-                Modifier.weight(1f).height(40.dp).clip(CircleShape)
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
                     .background(if (selected) c.text else Color.Transparent)
-                    .selectable(selected = selected, onClick = { onSelect(i) }, role = Role.RadioButton),
+                    .selectable(selected = selected, onClick = { onSelect(i) }, role = Role.RadioButton)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = DsType.label, color = if (selected) c.bg else c.text)

@@ -156,6 +156,7 @@ object DsSpace {
     val gutter = 16.dp
     val md = 12.dp
     val sm = 8.dp
+    val xs = 4.dp
 }
 
 /** radius/… —상단바는 직각이라 토큰이 없다. */

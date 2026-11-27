@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,7 +33,7 @@ fun DsTopBar(
 ) {
     Box(modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = if (onBack == null) DsSpace.gutter else 4.dp, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onBack == null) DsSpace.gutter else 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -60,7 +59,7 @@ fun DsTopBarHome(
 ) {
     Box(modifier.fillMaxWidth().background(Ds.colors.bg).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = DsSpace.gutter, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = DsSpace.gutter, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
