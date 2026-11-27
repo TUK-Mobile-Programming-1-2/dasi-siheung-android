@@ -82,6 +82,7 @@ internal fun DateRangeDialog(
     today: LocalDate = LocalDate.now(),
     /** 검색용(홈)은 서버 검색 기간 90일까지만, 신청용은 기본 6개월. */
     searchOnly: Boolean = false,
+    onClear: (() -> Unit)? = null,
 ) {
     val range = remember(today, searchOnly) { if (searchOnly) searchRange(today) else selectableRange(today) }
     val selectable = remember(booked, range) {
@@ -141,7 +142,14 @@ internal fun DateRangeDialog(
                 onClick = { onConfirm(selectedStart!!, selectedEnd!!) },
             ) { Text("확인", style = DsType.labelBold, color = c.pointText) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("취소", style = DsType.labelBold, color = c.text) } },
+        dismissButton = {
+            Row {
+                if (onClear != null && (initialValid || selectedStart != null)) {
+                    TextButton(onClick = onClear) { Text("초기화", style = DsType.labelBold, color = c.textSub) }
+                }
+                TextButton(onClick = onDismiss) { Text("취소", style = DsType.labelBold, color = c.text) }
+            }
+        },
     ) {
         DateRangePicker(
             state = state,
@@ -184,14 +192,28 @@ internal fun PeopleStepper(value: Int, max: Int, onChange: (Int) -> Unit, modifi
     }
 }
 
-/** 홈 검색 블록의 인원 시트. */
+/** 홈·검색·신청에서 쓰는 인원 선택 시트. */
 @Composable
-internal fun PeopleSheet(initial: Int, max: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+internal fun PeopleSheet(
+    initial: Int,
+    max: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+    onClear: (() -> Unit)? = null,
+) {
     var value by rememberSaveable { mutableIntStateOf(initial.coerceIn(1, max)) }
-    DsBottomSheet(onDismiss = onDismiss, title = "이용 인원") {
+    val c = Ds.colors
+    DsBottomSheet(onDismiss = onDismiss, title = null) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("이용 인원", style = DsType.titleL, color = c.text, modifier = Modifier.weight(1f))
+            if (onClear != null) {
+                TextButton(onClick = onClear) { Text("선택 해제", style = DsType.label, color = c.textSub) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         PeopleStepper(value, max, { value = it })
         Spacer(Modifier.height(8.dp))
-        Text("최대 ${max}명까지 고를 수 있어요", style = DsType.caption, color = Ds.colors.textSub)
+        Text("최대 ${max}명까지 고를 수 있어요", style = DsType.caption, color = c.textSub)
         Spacer(Modifier.height(16.dp))
         DsButton("확인", onClick = { onConfirm(value) })
     }

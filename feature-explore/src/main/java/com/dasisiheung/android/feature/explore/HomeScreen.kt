@@ -109,17 +109,11 @@ data class HomeActions(
 fun HomeScreen(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-    val dates by viewModel.dates.collectAsStateWithLifecycle()
-    val people by viewModel.people.collectAsStateWithLifecycle()
     HomeContent(
         state = state,
         favorites = favorites,
-        dates = dates,
-        people = people,
         actions = actions.copy(onCategory = { viewModel.searchCategory(it); actions.onCategory(it) }),
         onRegion = { viewModel.selectRegion(it) },
-        onDates = viewModel::setDates,
-        onPeople = viewModel::setPeople,
         onFavorite = { id, added, error -> viewModel.toggleFavorite(id, added, error) },
     )
 }
@@ -128,24 +122,19 @@ fun HomeScreen(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel())
 internal fun HomeContent(
     state: HomeState,
     favorites: Set<String>,
-    dates: Pair<LocalDate, LocalDate>,
-    people: Int,
     actions: HomeActions,
     onRegion: (Region?) -> Unit,
-    onDates: (LocalDate, LocalDate) -> Unit,
-    onPeople: (Int) -> Unit,
     onFavorite: (id: String, onAdded: () -> Unit, onError: (String) -> Unit) -> Unit,
     initialToast: String? = null,
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
-    var picking by rememberSaveable { mutableStateOf<String?>(null) } // "date" · "people"
     var regionMenuOpen by remember { mutableStateOf(false) }
     val fav: (String) -> Unit = { id -> onFavorite(id, { toast.show("찜한 공간에 추가했어요") }) { toast.show(it, DsToastTone.Error) } }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
-            // header: 동네 이름 + 알림 종
+            // header: 동네 이름 + 검색 돋보기 + 알림 종 (당근마켓 스타일)
             Row(Modifier.fillMaxWidth().padding(start = DsSpace.gutter, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     Row(
@@ -186,36 +175,11 @@ internal fun HomeContent(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                DsIconButton(UiR.drawable.ic_search, contentDescription = "공간 검색", onClick = actions.onSearch, iconSize = 20.dp)
                 DsIconButton(UiR.drawable.ic_bell_20, contentDescription = "알림", onClick = actions.onNotifications, iconSize = 20.dp)
             }
-            // search-block: 검색창 + 날짜·인원
-            Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchPill("어떤 공간을 찾고 있나요?", Modifier.fillMaxWidth(), height = 52.dp, radius = DsRadius.sm, onClick = actions.onSearch)
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.sm)).border(1.dp, c.line, RoundedCornerShape(DsRadius.sm)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 48.dp).dsClickable(onClick = { picking = "date" }, onClickLabel = "이용 날짜 고르기").padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DsIcon(UiR.drawable.ic_calendar, tint = c.text, size = 16.dp)
-                        Text(formatHomeRange(dates.first, dates.second), style = DsType.captionStrong, color = c.text)
-                    }
-                    Box(Modifier.width(1.dp).height(20.dp).background(c.line))
-                    Row(
-                        Modifier.heightIn(min = 48.dp).dsClickable(onClick = { picking = "people" }, onClickLabel = "이용 인원 고르기").padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DsIcon(UiR.drawable.ic_person, tint = c.text, size = 16.dp)
-                        Text("${people}명", style = DsType.captionStrong, color = c.text)
-                    }
-                }
-            }
             // category-grid: 3칸 × 2줄
-            Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 22.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.padding(horizontal = DsSpace.gutter).padding(top = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 HomeCategory.entries.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { cat ->
@@ -231,10 +195,8 @@ internal fun HomeContent(
             if (state.beforeAfter.isNotEmpty()) {
                 BeforeAfterCarousel(state.beforeAfter, Modifier.padding(horizontal = DsSpace.gutter).padding(top = 28.dp), onOpen = actions.onSpace)
             }
-            // section-head · 이번 주 예약 가능한 인기 공간
-            // 검색할 수 없는 기간(90일 밖)이면 날짜 조건 없이 조회되므로 '선택한 날짜에 예약 가능'이라고 하지 않는다.
-            val datedPopular = com.dasisiheung.android.core.data.remote.searchablePeriod(dates, LocalDate.now()) != null
-            SectionHead(if (datedPopular) "선택한 날짜에 예약 가능한 인기 공간" else "인기 공간", Modifier.padding(horizontal = DsSpace.gutter).padding(top = 14.dp), action = "전체보기", onAction = actions.onSeeAll)
+            // section-head · 인기 공간
+            SectionHead("인기 공간", Modifier.padding(horizontal = DsSpace.gutter).padding(top = 14.dp), action = "전체보기", onAction = actions.onSeeAll)
             when (val p = state.popular) {
                 is LoadState.Loaded -> if (p.data.isEmpty()) {
                     Text(
@@ -267,11 +229,6 @@ internal fun HomeContent(
             }
         }
         DsToastHost(toast, bottomPadding = 16.dp)
-    }
-
-    when (picking) {
-        "date" -> DateRangeDialog(dates.first, dates.second, emptySet(), onDismiss = { picking = null }, onConfirm = { s, e -> onDates(s, e); picking = null }, searchOnly = true)
-        "people" -> PeopleSheet(people, max = 50, onDismiss = { picking = null }, onConfirm = { onPeople(it); picking = null })
     }
 }
 
@@ -348,10 +305,8 @@ private fun HomePreview(initialToast: String? = null) = PreviewTheme {
     HomeContent(
         state = HomeState(LoadState.Loaded(previewSpaces.take(4)), previewSpaces.take(3), previewBeforeAfter, null),
         favorites = emptySet(),
-        dates = previewDates,
-        people = 20,
         actions = previewHomeActions,
-        onRegion = {}, onDates = { _, _ -> }, onPeople = {}, onFavorite = { _, _, _ -> },
+        onRegion = {}, onFavorite = { _, _, _ -> },
         initialToast = initialToast,
     )
 }

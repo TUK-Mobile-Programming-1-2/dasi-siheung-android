@@ -189,11 +189,13 @@ internal fun CreatorApp(
                         // '찜한 공간과 비슷한 곳': 같은 생활권·활동 분류 조건으로 홈 탭의 탐색 목록을 연다.
                         // 홈에 보이는 이용 날짜·인원은 다른 화면처럼 그대로 적용한다(목록에서 칩으로 뺄 수 있다).
                         searchConditions.refreshStaleDates()
+                        val currentFilter = searchConditions.filter.value
                         searchConditions.filter.value = SpaceFilter(
                             regions = s.regions.toSet(), activities = setOf(s.activity),
-                            // 검색할 수 없는 기간(90일 밖)은 칩으로도 넣지 않는다. 결과와 칩이 어긋나지 않게.
-                            dateRange = com.dasisiheung.android.core.data.remote.searchablePeriod(searchConditions.dates.value, java.time.LocalDate.now()),
-                            headcount = searchConditions.people.value,
+                            dateRange = currentFilter.dateRange?.let {
+                                com.dasisiheung.android.core.data.remote.searchablePeriod(it, java.time.LocalDate.now())
+                            },
+                            headcount = currentFilter.headcount,
                         )
                         nav.switchTab(ExploreRoutes.HOME)
                         nav.navigate(ExploreRoutes.LIST) { launchSingleTop = true }

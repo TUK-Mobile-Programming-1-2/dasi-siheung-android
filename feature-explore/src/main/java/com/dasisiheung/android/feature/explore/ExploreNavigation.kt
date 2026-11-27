@@ -12,6 +12,7 @@ import com.dasisiheung.android.core.data.explore.InboxKind
 /** 03 탐색·신청 화면 경로. 탭 루트는 [HOME](창작자 '홈' 탭). */
 object ExploreRoutes {
     const val HOME = "explore/home"
+    const val SEARCH = "explore/search"
     const val LIST = "explore/list"
     const val FILTER = "explore/filter"
     const val MAP = "explore/map"
@@ -76,13 +77,21 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
         HomeScreen(
             HomeActions(
                 onNotifications = { nav.navigate(ExploreRoutes.INBOX) },
-                onSearch = openList,
+                onSearch = { nav.navigate(ExploreRoutes.SEARCH) { launchSingleTop = true } },
                 onCategory = { openList() },
                 onMap = openMap,
                 onSpace = openSpace,
                 onSeeAll = openList,
                 onFilter = { nav.navigate(ExploreRoutes.FILTER) },
             ),
+        )
+    }
+    composable(ExploreRoutes.SEARCH) {
+        ExploreSearchScreen(
+            onBack = back,
+            onMap = openMap,
+            onFilter = { nav.navigate(ExploreRoutes.FILTER) },
+            onSpace = openSpace,
         )
     }
     composable(ExploreRoutes.LIST) {
@@ -101,7 +110,7 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
             MapActions(
                 onBack = back,
                 onList = { nav.navigate(ExploreRoutes.LIST) { popUpTo(ExploreRoutes.MAP) { inclusive = true } } },
-                onSearch = { nav.navigate(ExploreRoutes.LIST) { popUpTo(ExploreRoutes.MAP) { inclusive = true } } },
+                onSearch = { nav.navigate(ExploreRoutes.SEARCH) { launchSingleTop = true } },
                 onSpace = openSpace,
                 onFilter = { nav.navigate(ExploreRoutes.FILTER) },
                 onPermissionGuide = out.openPermissionGuide,

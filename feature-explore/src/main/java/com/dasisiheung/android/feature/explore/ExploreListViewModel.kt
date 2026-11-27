@@ -42,6 +42,7 @@ class ExploreListViewModel @Inject constructor(
     val sort = conditions.sort.asStateFlow()
     val favorites = spaces.favorites
     val recentSearches = spaces.recentSearches
+    val defaultPeople = conditions.people.asStateFlow()
     private var page = 0
     private var job: Job? = null
     private var loadMoreJob: Job? = null
@@ -102,6 +103,10 @@ class ExploreListViewModel @Inject constructor(
         conditions.filter.update { it.copy(keyword = keyword.trim()) }
     }
 
+    fun setDates(start: java.time.LocalDate, end: java.time.LocalDate) = conditions.setDates(start, end)
+    fun clearDates() = conditions.clearDates()
+    fun setPeople(n: Int) = conditions.setPeople(n)
+    fun clearPeople() = conditions.clearPeople()
     fun updateFilter(transform: (SpaceFilter) -> SpaceFilter) = conditions.filter.update(transform)
     fun setSort(sort: SpaceSort) { conditions.sort.value = sort }
     fun removeRecent(keyword: String) = spaces.removeRecentSearch(keyword)
@@ -140,7 +145,12 @@ class FilterViewModel @Inject constructor(
     /** 초기화(USR-01-FILTER 필터 초기화). 검색어만 남기고 이용 날짜·인원 조건도 뺀다('필터 n'에 세므로). */
     fun reset() = update { SpaceFilter(keyword = it.keyword) }
 
-    fun apply() { conditions.filter.value = _draft.value }
+    fun apply() {
+        val next = _draft.value
+        conditions.filter.value = next
+        next.dateRange?.let { conditions.dates.value = it }
+        next.headcount?.let { conditions.people.value = it }
+    }
 
     private fun recount() {
         countJob?.cancel()

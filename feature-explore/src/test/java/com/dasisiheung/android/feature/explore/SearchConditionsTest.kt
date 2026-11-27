@@ -35,13 +35,23 @@ class SearchConditionsTest {
         assertEquals(LocalDate.parse("2026-11-28") to LocalDate.parse("2026-11-30"), conditions.filter.value.dateRange)
     }
 
-    @Test fun staleDatesMoveToTheNextWeekendTogetherWithTheFilter() {
+    @Test fun staleDatesMoveToTheNextWeekendForDetailWhileStaleFilterDateClears() {
         val conditions = SearchConditions()
+        assertNull(conditions.filter.value.dateRange)
+        assertNull(conditions.filter.value.headcount)
+        assertEquals(1, conditions.people.value)
+
         conditions.setDates(LocalDate.parse("2026-11-21"), LocalDate.parse("2026-11-23"), today = day)
+        conditions.setPeople(12)
+        assertEquals(12, conditions.filter.value.headcount)
+
         conditions.refreshStaleDates(today = LocalDate.parse("2026-11-25")) // a Wednesday after those dates
         val expected = LocalDate.parse("2026-11-28") to LocalDate.parse("2026-11-30")
         assertEquals(expected, conditions.dates.value)
-        assertEquals(expected, conditions.filter.value.dateRange)
+        assertNull(conditions.filter.value.dateRange)
+
+        conditions.clearPeople()
+        assertNull(conditions.filter.value.headcount)
     }
 
     @Test fun currentDatesAndUserRemovedDateFilterAreLeftAlone() {
@@ -66,20 +76,15 @@ class SearchConditionsTest {
         assertEquals(0, vm.draft.value.count)
     }
 
-    @Test fun staleFilterDateRefreshesEvenWhenDisplayDateIsStillFuture() {
+    @Test fun staleFilterDateClearsEvenWhenDisplayDateIsStillFuture() {
         val conditions = SearchConditions()
         conditions.setDates(LocalDate.parse("2026-11-21"), LocalDate.parse("2026-11-23"), today = day)
         // 공간 상세에서 미래 날짜를 고르면 dates만 바뀌고 검색 조건(filter.dateRange)은 예전 날짜가 남는다.
         conditions.dates.value = LocalDate.parse("2026-12-05") to LocalDate.parse("2026-12-07")
 
         conditions.refreshStaleDates(today = LocalDate.parse("2026-11-25"))
-        assertEquals(LocalDate.parse("2026-12-05") to LocalDate.parse("2026-12-07"), conditions.filter.value.dateRange)
-
-        // 홈 날짜가 서버 검색 한도(90일) 밖이면 지난 필터 날짜는 비운다.
-        conditions.filter.value = conditions.filter.value.copy(dateRange = LocalDate.parse("2026-11-21") to LocalDate.parse("2026-11-23"))
-        conditions.dates.value = LocalDate.parse("2027-04-01") to LocalDate.parse("2027-04-03")
-        conditions.refreshStaleDates(today = LocalDate.parse("2026-11-25"))
         assertNull(conditions.filter.value.dateRange)
+        assertEquals(LocalDate.parse("2026-12-05") to LocalDate.parse("2026-12-07"), conditions.dates.value)
     }
 
     @Test fun startApplyPrefillsPristineDraftAndRespectsPickedDatesOverSavedDraft() {

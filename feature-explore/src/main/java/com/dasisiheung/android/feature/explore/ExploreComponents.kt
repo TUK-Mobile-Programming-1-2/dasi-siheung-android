@@ -343,5 +343,88 @@ internal fun StatusBadge(text: String, tone: BadgeTone) {
     }
 }
 
+/** 검색·목록 화면에서 쓰는 날짜 · 인원 선택 바. 미선택 시 '날짜 선택' / '인원 선택'을 보여 준다. */
+@Composable
+internal fun ExploreDatePeopleBar(
+    dateRange: Pair<java.time.LocalDate, java.time.LocalDate>?,
+    headcount: Int?,
+    onTapDate: () -> Unit,
+    onClearDate: () -> Unit,
+    onTapPeople: () -> Unit,
+    onClearPeople: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Ds.colors
+    val shape = RoundedCornerShape(DsRadius.sm)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.bg)
+            .border(1.dp, c.line, shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .dsClickable(onClick = onTapDate, onClickLabel = dateRange?.let { "이용 날짜 ${formatHomeRange(it.first, it.second)}" } ?: "이용 날짜 선택")
+                    .padding(start = 12.dp, end = if (dateRange == null) 12.dp else 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DsIcon(UiR.drawable.ic_calendar, tint = if (dateRange != null) c.point else c.textSub, size = 16.dp)
+                Text(
+                    dateRange?.let { formatHomeRange(it.first, it.second) } ?: "날짜 선택",
+                    style = DsType.captionStrong,
+                    color = if (dateRange != null) c.text else c.textSub,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (dateRange != null) {
+                Box(
+                    Modifier
+                        .size(width = 32.dp, height = 48.dp)
+                        .dsClickable(onClick = onClearDate, onClickLabel = "이용 날짜 초기화"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DsIcon(UiR.drawable.ic_close, tint = c.textSub, size = 14.dp)
+                }
+            }
+        }
+        Box(Modifier.width(1.dp).height(20.dp).background(c.line))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .dsClickable(onClick = onTapPeople, onClickLabel = headcount?.let { "이용 인원 ${it}명" } ?: "이용 인원 선택")
+                    .padding(start = 12.dp, end = if (headcount == null) 12.dp else 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DsIcon(UiR.drawable.ic_person, tint = if (headcount != null) c.point else c.textSub, size = 16.dp)
+                Text(
+                    headcount?.let { "${it}명" } ?: "인원 선택",
+                    style = DsType.captionStrong,
+                    color = if (headcount != null) c.text else c.textSub,
+                    maxLines = 1,
+                )
+            }
+            if (headcount != null) {
+                Box(
+                    Modifier
+                        .size(width = 32.dp, height = 48.dp)
+                        .dsClickable(onClick = onClearPeople, onClickLabel = "이용 인원 초기화"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DsIcon(UiR.drawable.ic_close, tint = c.textSub, size = 14.dp)
+                }
+            }
+        }
+    }
+}
+
 /** 활동 분류의 짧은 이름(카드 메타): '팝업 판매' → '팝업'. */
 internal fun com.dasisiheung.android.core.data.explore.ActivityType.shortLabel() = label.substringBefore(' ')

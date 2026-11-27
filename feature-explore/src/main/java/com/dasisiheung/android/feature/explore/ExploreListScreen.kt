@@ -88,10 +88,16 @@ fun ExploreListScreen(actions: ExploreListActions, viewModel: ExploreListViewMod
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val defaultPeople by viewModel.defaultPeople.collectAsStateWithLifecycle()
     ExploreListContent(
         state = state, filter = filter, sort = sort, favorites = favorites, recentSearches = recent,
+        defaultPeople = defaultPeople,
         actions = actions,
         onSearch = viewModel::search,
+        onSetDates = viewModel::setDates,
+        onClearDates = viewModel::clearDates,
+        onSetPeople = viewModel::setPeople,
+        onClearPeople = viewModel::clearPeople,
         onFilterChange = { viewModel.updateFilter(it) },
         onSort = viewModel::setSort,
         onRemoveRecent = viewModel::removeRecent,
@@ -109,8 +115,13 @@ internal fun ExploreListContent(
     sort: SpaceSort,
     favorites: Set<String>,
     recentSearches: List<String>,
+    defaultPeople: Int = 1,
     actions: ExploreListActions,
     onSearch: (String) -> Unit,
+    onSetDates: (java.time.LocalDate, java.time.LocalDate) -> Unit = { _, _ -> },
+    onClearDates: () -> Unit = {},
+    onSetPeople: (Int) -> Unit = {},
+    onClearPeople: () -> Unit = {},
     onFilterChange: ((SpaceFilter) -> SpaceFilter) -> Unit,
     onSort: (SpaceSort) -> Unit,
     onRemoveRecent: (String) -> Unit,
@@ -124,6 +135,7 @@ internal fun ExploreListContent(
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
     var sortSheet by rememberSaveable { mutableStateOf(initialSortSheet) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) } // "date" | "people"
     var query by rememberSaveable(filter.keyword) { mutableStateOf(filter.keyword) }
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
@@ -145,6 +157,14 @@ internal fun ExploreListContent(
                             SearchInput(query, { query = it }, Modifier.weight(1f)) { onSearch(query); focus.clearFocus() }
                             RoundIconButton(UiR.drawable.ic_map, "지도로 보기", actions.onMap)
                         }
+                        ExploreDatePeopleBar(
+                            dateRange = filter.dateRange,
+                            headcount = filter.headcount,
+                            onTapDate = { focus.clearFocus(); picking = "date" },
+                            onClearDate = onClearDates,
+                            onTapPeople = { focus.clearFocus(); picking = "people" },
+                            onClearPeople = onClearPeople,
+                        )
                         if (recentSearches.isNotEmpty()) {
                             RecentSearches(
                                 recentSearches,
@@ -165,11 +185,6 @@ internal fun ExploreListContent(
                             FilterButton(filter.count, actions.onFilter)
                             filter.activities.forEach { a -> RemovableChip(a.label) { onFilterChange { f -> f.copy(activities = f.activities - a) } } }
                             filter.regions.forEach { r -> RemovableChip(r.label) { onFilterChange { f -> f.copy(regions = f.regions - r) } } }
-                            // 홈에서 고른 이용 날짜·인원도 검색에 들어가므로 보이게 두고 × 로 뺄 수 있게 한다.
-                            filter.dateRange?.let { (s, e) ->
-                                RemovableChip("${s.monthValue}.${s.dayOfMonth}~${e.monthValue}.${e.dayOfMonth}") { onFilterChange { f -> f.copy(dateRange = null) } }
-                            }
-                            filter.headcount?.let { n -> RemovableChip("${n}명") { onFilterChange { f -> f.copy(headcount = null) } } }
                         }
                         // 결과 수 + 정렬
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -242,6 +257,29 @@ internal fun ExploreListContent(
         DsBottomSheet(onDismiss = { sortSheet = false }, title = "정렬") {
             SpaceSort.entries.forEach { s -> DsSheetOption(s.label, s == sort, onClick = { onSort(s); sortSheet = false }) }
         }
+    }
+
+    when (picking) {
+        "date" -> DateRangeDialog(
+            start = filter.dateRange?.first,
+            end = filter.dateRange?.second,
+            booked = emptySet(),
+            onDismiss = { picking = null },
+            onConfirm = { s, e -> onSetDates(s, e); picking = null },
+            searchOnly = true,
+            onClear = { onClearDates(); picking = null },
+        )
+        "people" -> PeopleSheet(
+            initial = filter.headcount ?: defaultPeople,
+            max = 50,
+            onDismiss = { picking = null },
+            onConfirm = { onSetPeople(it); picking = null },
+            onClear = if (filter.headcount != null) {
+                { onClearPeople(); picking = null }
+            } else {
+                null
+            },
+        )
     }
 }
 

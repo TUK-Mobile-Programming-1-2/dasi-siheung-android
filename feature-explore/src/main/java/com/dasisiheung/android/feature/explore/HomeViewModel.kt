@@ -45,23 +45,21 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
     val favorites = spaces.favorites
-    val dates = conditions.dates.asStateFlow()
-    val people = conditions.people.asStateFlow()
 
     init {
         val selectedRegion = state.map { it.region }.distinctUntilChanged()
         viewModelScope.launch {
             conditions.refreshStaleDates()
-            combine(dates, people, selectedRegion) { range, headcount, region ->
-                // 검색할 수 있는 기간일 때만 날짜 조건을 넣는다(제목도 같은 기준으로 바뀐다).
-                SpaceFilter(
-                    regions = listOfNotNull(region).toSet(),
-                    dateRange = searchablePeriod(range, LocalDate.now()),
-                    headcount = headcount,
-                )
-            }.collectLatest { filter ->
+            selectedRegion.collectLatest { region ->
                 coroutineScope {
-                    loadInto(popular) { spaces.search(filter, SpaceSort.POPULAR, 0, 4).items }
+                    loadInto(popular) {
+                        spaces.search(
+                            SpaceFilter(regions = listOfNotNull(region).toSet()),
+                            SpaceSort.POPULAR,
+                            0,
+                            4,
+                        ).items
+                    }
                 }
             }
         }

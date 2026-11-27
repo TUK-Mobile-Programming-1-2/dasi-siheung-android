@@ -68,8 +68,8 @@ class MapAndApplyTest {
         val conditions = SearchConditions()
         val repository = object : SpaceRepository by FakeSpaceRepository() {
             override suspend fun search(filter: SpaceFilter, sort: SpaceSort, page: Int, pageSize: Int): SpacePage {
-                assertEquals(conditions.people.value, filter.headcount)
-                assertEquals(conditions.dates.value, filter.dateRange)
+                assertNull(filter.headcount)
+                assertNull(filter.dateRange)
                 assertEquals(SpaceSort.POPULAR, sort)
                 val matching = nearby(filter.regions.singleOrNull())
                 return SpacePage(matching, matching.size, hasMore = false)
@@ -103,8 +103,8 @@ class MapAndApplyTest {
     fun `홈 팝업 버튼은 검색어를 지우고 활동 유형으로 탐색한다`() = runTest(dispatcher) {
         val conditions = SearchConditions()
         val initial = conditions.filter.value
-        assertEquals(20, initial.headcount)
-        assertEquals(conditions.dates.value, initial.dateRange)
+        assertNull(initial.headcount)
+        assertNull(initial.dateRange)
         conditions.filter.value = initial.copy(keyword = "이전 검색", activities = setOf(ActivityType.EXHIBIT))
         val viewModel = HomeViewModel(FakeSpaceRepository(), conditions)
 
@@ -116,10 +116,6 @@ class MapAndApplyTest {
             viewModel.searchCategory(activity)
             assertEquals(initial.copy(activities = setOf(activity)), conditions.filter.value)
         }
-        // 실행 날짜가 지나도 90일 검색 범위 안에 들도록 오늘 기준 상대 날짜를 쓴다.
-        val start = LocalDate.now().plusDays(7)
-        viewModel.setDates(start, start.plusDays(2))
-        assertEquals(start to start.plusDays(2), conditions.filter.value.dateRange)
         advanceUntilIdle()
     }
 
