@@ -238,15 +238,15 @@ private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) ->
             DsTextField("이메일", s.email, onEmail, enabled = !s.submitting,
                 modifier = Modifier.onFocusChanged { if (!it.hasFocus && s.email.isNotEmpty()) emailLeft = true },
                 error = if (emailLeft && !AuthValidation.isEmail(s.email)) "올바른 이메일을 254자 이내로 입력해 주세요" else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DsTextField("비밀번호", s.password, onPassword, enabled = !s.submitting, errorBorder = s.password.isNotEmpty() && !s.passwordCheck.ok,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation())
                 Hint("영문과 숫자를 포함해 8~64자", s.passwordCheck.ok.takeIf { s.password.isNotEmpty() })
             }
             DsTextField("비밀번호 확인", s.confirm, onConfirm, enabled = !s.submitting,
                 error = if (s.confirm.isNotEmpty() && !s.confirmMatches) "비밀번호가 일치하지 않아요" else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation())
             DsTextField("이름", s.name, onName, enabled = !s.submitting,
                 error = if (s.name.isNotEmpty() && !AuthValidation.isName(s.name)) "이름을 30자 이내로 입력해 주세요" else null)
             DsTextField("휴대폰 번호", s.phone, { onPhone(it.filter { ch -> ch in '0'..'9' }) }, enabled = !s.submitting,

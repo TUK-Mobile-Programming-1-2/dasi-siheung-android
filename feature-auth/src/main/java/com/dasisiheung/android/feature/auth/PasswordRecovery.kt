@@ -93,11 +93,11 @@ fun PasswordRecoveryScreen(
                         style = DsType.caption, color = c.textSub)
                 } else {
                     DsTextField("새 비밀번호", s.password, onPassword, enabled = !s.busy,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation())
                     Text("${if (s.passwordCheck.lengthAndMix) "✓" else "·"} 영문과 숫자를 포함해 8~64자",
                         style = DsType.caption, color = c.text)
                     DsTextField("비밀번호 확인", s.confirm, onConfirm, enabled = !s.busy,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation(),
                         error = if (s.confirm.isNotEmpty() && s.confirm != s.password) "비밀번호가 일치하지 않아요" else null)
                     Text("모의 계정: $RECOVERY_DEMO_ID · 실제 계정 확인과 비밀번호 검증은 서버 연결 후 제공돼요.", style = DsType.caption, color = c.textSub)
                 }

@@ -332,9 +332,9 @@ fun EmailLoginScreen(
         Headline("이메일로 로그인", "이메일과 비밀번호를 입력해 주세요")
         DemoAccountSelector(s.email, s.submitting, onEmail, onPassword)
         DsTextField("이메일", s.email, onEmail, error = s.emailError, enabled = !s.submitting,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
         DsTextField("비밀번호", s.password, onPassword, error = s.passwordError, enabled = !s.submitting,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation())
         DemoAccountSummary(s.email)
         (s.message ?: ACCOUNT_WITHDRAWN_MESSAGE.takeIf { accountWithdrawn } ?: SESSION_EXPIRED_MESSAGE.takeIf { sessionExpired })?.let { DsFakeDataBanner(it) }
         Spacer(Modifier.weight(1f))

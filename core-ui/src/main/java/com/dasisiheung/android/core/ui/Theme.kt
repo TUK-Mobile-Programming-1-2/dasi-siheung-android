@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -226,6 +227,8 @@ fun DasiTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable (
         scrim = c.scrim,
     )
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalDsColors provides c, content = content)
+        InterceptPlatformTextInput(interceptor = ImeCursorMoveInterceptor) {
+            CompositionLocalProvider(LocalDsColors provides c, content = content)
+        }
     }
 }
