@@ -232,7 +232,17 @@ private fun ReviewSummaryCard(s: ReviewSummary) {
     ) {
         Column(Modifier.width(96.dp).semantics(mergeDescendants = true) { contentDescription = "평균 별점 $avgText, 후기 ${s.count}개" }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(avgText, style = DsType.display, color = c.text)
-            Row { repeat(5) { DsIcon(UiR.drawable.ic_star_fill, tint = c.star, size = 13.dp) } }
+            val filledCount = if (s.count > 0) kotlin.math.round(s.average).toInt().coerceIn(0, 5) else 0
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (index in 1..5) {
+                    val filled = index <= filledCount
+                    DsIcon(
+                        if (filled) UiR.drawable.ic_star_fill else UiR.drawable.ic_star,
+                        tint = if (filled) c.star else c.lineStrong,
+                        size = 13.dp,
+                    )
+                }
+            }
             Text("후기 ${s.count}개", style = DsType.caption, color = c.textSub)
         }
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
