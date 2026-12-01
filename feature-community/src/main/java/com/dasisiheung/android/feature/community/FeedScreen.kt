@@ -324,7 +324,7 @@ private fun MainPostRow(post: Post, onClick: () -> Unit) {
                 }
             }
         }
-        if (post.emoji != null && post.placeholder != null) PostThumb(post.emoji!!, post.placeholder!!, 84.dp)
+        post.emoji?.let { emoji -> post.placeholder?.let { placeholder -> PostThumb(emoji, placeholder, 84.dp) } }
     }
 }
 

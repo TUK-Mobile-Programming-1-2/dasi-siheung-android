@@ -48,9 +48,10 @@ class RemoteChatRoomRepository(
         val messages = ApiCall.call { api.messages(conv.id) }
         val app = findApplication(conv.spaceId)
         app?.let { applicationIds[conv.id] = it.id }
-        val agreement = app?.takeIf { it.negotiationStatus == "WAITING_APPLICANT" && it.pendingOfferAmount != null }?.let {
+        val agreement = app?.takeIf { it.negotiationStatus == "WAITING_APPLICANT" }?.let {
+            val amount = it.pendingOfferAmount ?: return@let null
             val last = it.offers.lastOrNull { o -> o.proposerSide == "PROVIDER" }
-            PriceAgreement(it.pendingOfferAmount!!, last?.message?.takeIf { m -> m.isNotBlank() } ?: "제공자가 가격을 제안했어요.", last?.message.orEmpty())
+            PriceAgreement(amount, last?.message?.takeIf { m -> m.isNotBlank() } ?: "제공자가 가격을 제안했어요.", last?.message.orEmpty())
         }
         // 읽음 처리 직후 하단 탭 배지를 서버 값으로 맞춘다.
         messages.lastOrNull()?.let { last -> tryOrNull { ApiCall.call { api.markRead(conv.id, ReadRequest(last.id)) } } }

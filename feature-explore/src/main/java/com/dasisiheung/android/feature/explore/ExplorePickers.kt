@@ -139,7 +139,7 @@ internal fun DateRangeDialog(
         confirmButton = {
             TextButton(
                 enabled = selectedStart != null && selectedEnd != null && !tooLong && !hasBooked,
-                onClick = { onConfirm(selectedStart!!, selectedEnd!!) },
+                onClick = { if (selectedStart != null && selectedEnd != null) onConfirm(selectedStart, selectedEnd) },
             ) { Text("확인", style = DsType.labelBold, color = c.pointText) }
         },
         dismissButton = {
