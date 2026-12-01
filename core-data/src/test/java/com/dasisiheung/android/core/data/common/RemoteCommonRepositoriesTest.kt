@@ -99,9 +99,10 @@ class RemoteCommonRepositoriesTest {
         val s = restored()
         respond(503, "down")
         val repo = account(s)
+        next() // the load reached the server; its 503 is handled asynchronously after this
         val end = System.currentTimeMillis() + 5_000
-        while (server.requestCount < 2 && System.currentTimeMillis() < end) Thread.sleep(10)
-        next(); assertEquals("", repo.profile.value.name)
+        while (!repo.profileLoadFailed.value && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals("", repo.profile.value.name)
         assertTrue(repo.profileLoadFailed.value)
         respond(200, profile(name = "돌아옴"))
         runBlocking { repo.refresh() }
