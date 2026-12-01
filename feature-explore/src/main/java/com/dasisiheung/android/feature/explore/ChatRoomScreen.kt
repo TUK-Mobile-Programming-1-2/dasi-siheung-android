@@ -169,7 +169,7 @@ internal fun ChatRoomContent(
                     data.spaceId?.let { id -> DsChatSpaceBanner(data.spaceTitle, data.spaceThumbnailUrl, onClick = { actions.onOpenSpace(id) }) }
                     // 합의안은 승인 전(검토 중) 신청에만 반영할 수 있다. 취소·확정된 신청이면 띠를 숨긴다.
                     val editable = application == null || application.status == ApplicationStatus.REVIEWING
-                    if (data.agreement != null && data.applicationId != null && editable) AgreementBand(data.agreement!!, onAccept)
+                    data.agreement?.takeIf { data.applicationId != null && editable }?.let { AgreementBand(it, onAccept) }
                     Messages(data, Modifier.weight(1f))
                     Composer(
                         input, onInput, onSend, blocked,

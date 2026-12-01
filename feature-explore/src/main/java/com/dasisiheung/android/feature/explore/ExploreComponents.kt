@@ -188,10 +188,11 @@ internal fun SpaceListCard(space: Space, favorite: Boolean, onFavorite: () -> Un
         Text(space.name, style = DsType.headingL, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         RatingRow(space.rating, space.reviewCount)
         Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (space.pricePerUnit == null) {
+            val price = space.pricePerUnit
+            if (price == null) {
                 Text("가격 문의", style = DsType.price, color = c.textSub)
             } else {
-                Text(formatWon(space.pricePerUnit!!), style = DsType.price, color = c.text)
+                Text(formatWon(price), style = DsType.price, color = c.text)
                 Text("/ ${space.priceUnit}", style = DsType.caption, color = c.textSub, modifier = Modifier.padding(bottom = 3.dp))
             }
         }

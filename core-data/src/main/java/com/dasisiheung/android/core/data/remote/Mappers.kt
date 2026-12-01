@@ -75,7 +75,7 @@ fun String?.toDateTime(): LocalDateTime? {
         .getOrNull()
 }
 
-fun String?.toDate(): LocalDate? = runCatching { LocalDate.parse(this!!.take(10)) }.getOrNull()
+fun String?.toDate(): LocalDate? = this?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
 
 /** '방금 / 5분 전 / 3시간 전 / 2일 전', 일주일이 넘으면 날짜. */
 fun String?.agoLabel(now: LocalDateTime = LocalDateTime.now(seoul)): String {
