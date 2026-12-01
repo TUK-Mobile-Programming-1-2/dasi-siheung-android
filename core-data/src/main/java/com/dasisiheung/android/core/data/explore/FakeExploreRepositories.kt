@@ -119,7 +119,10 @@ private fun Space.matches(f: SpaceFilter): Boolean {
     when (val b = f.budget) {
         null -> Unit
         BudgetPreset.NEGOTIABLE -> if (!negotiable) return false
-        else -> if (pricePerUnit == null || pricePerUnit > b.max!!) return false
+        else -> {
+            val max = b.max
+            if (pricePerUnit == null || (max != null && pricePerUnit > max)) return false
+        }
     }
     // 최소·최대 금액은 가격이 있는 공간에만 적용한다('가격 문의'는 남긴다).
     if (pricePerUnit != null && (pricePerUnit < f.minPrice || pricePerUnit > f.maxPrice)) return false

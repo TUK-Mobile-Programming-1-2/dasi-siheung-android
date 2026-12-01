@@ -142,8 +142,10 @@ internal fun ApplyDateContent(
     // 서버 기준 예상 운영 인원은 1~200명이다(openapi3.yaml).
     val capacity = (knownCapacity ?: 200).coerceAtMost(200)
     val rangeValid = isDateRangeValid(draft.start, draft.end, booked)
-    val bookedMessage = if (draft.start != null && draft.end != null && !rangeValid) {
-        if (rangeContainsBooked(draft.start!!, draft.end!!, booked)) "고른 기간에 예약할 수 없는 날짜가 있어요. 기간을 다시 골라 주세요."
+    val draftStart = draft.start
+    val draftEnd = draft.end
+    val bookedMessage = if (draftStart != null && draftEnd != null && !rangeValid) {
+        if (rangeContainsBooked(draftStart, draftEnd, booked)) "고른 기간에 예약할 수 없는 날짜가 있어요. 기간을 다시 골라 주세요."
         else "이용 희망 기간을 다시 확인해 주세요."
     } else null
     DsSubScreen(
@@ -169,7 +171,7 @@ internal fun ApplyDateContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (draft.start != null && draft.end != null) "${draft.start!!.year}.${formatShortRange(draft.start!!, draft.end!!)}" else "기간을 골라 주세요",
+                draft.start?.let { s -> draft.end?.let { e -> "${s.year}.${formatShortRange(s, e)}" } } ?: "기간을 골라 주세요",
                 style = DsType.body, color = if (draft.start != null) c.text else c.textSub, modifier = Modifier.weight(1f),
             )
             DsIcon(UiR.drawable.ic_calendar, tint = c.textSub, size = 20.dp)
@@ -261,7 +263,7 @@ internal fun ApplyFormContent(
         SpaceBox("신청 공간 · 등록가 ${space?.pricePerUnit?.let { formatWon(it) + "/" + space.priceUnit } ?: "가격 문의"}", space?.name.orEmpty())
         Spacer(Modifier.height(20.dp))
         DsInputField(
-            value = if (draft.start != null && draft.end != null) formatApplyRange(draft.start!!, draft.end!!) else "",
+            value = draft.start?.let { s -> draft.end?.let { e -> formatApplyRange(s, e) } } ?: "",
             onValueChange = {}, label = "이용 희망 기간", enabled = false,
         )
         Spacer(Modifier.height(20.dp))
@@ -418,7 +420,7 @@ internal fun ApplyConfirmContent(
         StepTitle("신청 내용을\n확인해 주세요", "보낸 뒤에는 제공자가 일정과 가격을 검토해요.")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DsRadius.card)).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             KeyValueRow("공간", space?.name.orEmpty())
-            if (draft.start != null && draft.end != null) KeyValueRow("이용 기간", formatShortRange(draft.start!!, draft.end!!))
+            draft.start?.let { s -> draft.end?.let { e -> KeyValueRow("이용 기간", formatShortRange(s, e)) } }
             applyConfirmAttendanceRows(draft, space?.capacity).forEach { (label, value) ->
                 KeyValueRow(label, value)
             }
