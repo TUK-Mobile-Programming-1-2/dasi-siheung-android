@@ -1,7 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
 import java.io.IOException
-import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +26,7 @@ class ProviderNegotiationTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private val d = LocalDate.of(2026, 12, 1)
+    private val d = providerToday().plusDays(1)
     private fun row(negotiation: Negotiation, pending: Int? = 90_000) = SpaceRequest("n1", "s1", "신청자", "전시", d, d.plusDays(1), 100_000, "계획",
         negotiation = negotiation, pendingOfferAmount = pending, listTotalPrice = 100_000)
 

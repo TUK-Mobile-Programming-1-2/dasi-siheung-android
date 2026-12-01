@@ -1,7 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
 import androidx.lifecycle.viewModelScope
-import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProviderViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val d = LocalDate.of(2026, 11, 1)
+    private val d = providerToday().plusDays(1)
     private fun r(id: String, space: String, from: Long, to: Long, status: RequestStatus = RequestStatus.Pending) =
         SpaceRequest(id, space, id, "", d.plusDays(from), d.plusDays(to), 1, "", status)
 

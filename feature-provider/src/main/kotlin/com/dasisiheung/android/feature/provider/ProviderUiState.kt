@@ -132,13 +132,13 @@ data class ProviderUiState(
         items == null -> ProviderChoiceState.NotRequested
         else -> ProviderChoiceState.Content(items).forDisplay()
     }
-    val pendingCount get() = requests.count { it.status == RequestStatus.Pending }
+    val pendingCount get() = requests.count { it.displayStatus() == RequestStatus.Pending }
     val mySpaces get() = spaces.filter {
         when (mySpaceFilter) {
             MySpaceFilter.All -> true
             MySpaceFilter.Published -> it.status == SpaceStatus.Published
             MySpaceFilter.InReview -> it.status?.inReview == true
-            MySpaceFilter.PendingRequests -> requests.any { r -> r.spaceId == it.id && r.status == RequestStatus.Pending }
+            MySpaceFilter.PendingRequests -> requests.any { r -> r.spaceId == it.id && r.displayStatus() == RequestStatus.Pending }
         }
     }
     /** Root tab owning the stack; the bottom bar shows only on that root, never over registration/review flows. */

@@ -50,8 +50,8 @@ internal data class ProviderHomeActions(
 @Composable
 internal fun HomeScreen(state: ProviderUiState, c: DsColors, actions: ProviderHomeActions, onNotifications: (() -> Unit)?) =
     StateBox(state, c, actions.load, actions.retryRequests) {
-        val pendingCounts = remember(state.requests) {
-            state.requests.filter { it.status == RequestStatus.Pending }.groupingBy { it.spaceId }.eachCount()
+        val pendingCounts = remember(state.requests, providerToday()) {
+            state.requests.filter { it.displayStatus() == RequestStatus.Pending }.groupingBy { it.spaceId }.eachCount()
         }
         LaunchedEffect(state.requests) {
             if (state.mySpaceFilter == MySpaceFilter.PendingRequests) actions.loadMySpaceRequestDetails()

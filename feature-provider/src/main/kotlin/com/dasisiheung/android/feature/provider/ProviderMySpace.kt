@@ -50,7 +50,7 @@ internal class ProviderMySpace(store: ProviderStore, vm: ProviderCoordinator) : 
     fun loadMySpaceRequestDetails() {
         val s = _state.value
         if (!active || s.screen != ProviderScreen.Home || s.mySpaceFilter != MySpaceFilter.PendingRequests) return
-        val pending = s.requests.filter { it.status == RequestStatus.Pending }.associateBy { it.id }
+        val pending = s.requests.filter { it.displayStatus() == RequestStatus.Pending }.associateBy { it.id }
         val cached = s.mySpaceRequestDetails.filter { (id, detail) -> pending[id]?.spaceId == detail.spaceId }
         _state.update { it.copy(mySpaceRequestDetails = cached) }
         // The running loop picks up new IDs itself; a list refresh must not cancel/restart its current read.
@@ -68,14 +68,14 @@ internal class ProviderMySpace(store: ProviderStore, vm: ProviderCoordinator) : 
             suspend fun readNext() {
                 while (current()) {
                     val latest = _state.value
-                    val row = latest.requests.firstOrNull { it.status == RequestStatus.Pending && it.id !in attempted &&
+                    val row = latest.requests.firstOrNull { it.displayStatus() == RequestStatus.Pending && it.id !in attempted &&
                         it.id !in latest.mySpaceRequestDetails } ?: break
                     attempted += row.id
                     try {
                         val detail = repo.request(row.id)
                         check(detail.id == row.id && detail.spaceId == row.spaceId)
                         if (current()) _state.update { state ->
-                            if (state.requests.any { it.id == row.id && it.spaceId == row.spaceId && it.status == RequestStatus.Pending })
+                            if (state.requests.any { it.id == row.id && it.spaceId == row.spaceId && it.displayStatus() == RequestStatus.Pending })
                                 state.copy(mySpaceRequestDetails = state.mySpaceRequestDetails + (row.id to detail)) else state
                         }
                     } catch (e: CancellationException) { throw e }

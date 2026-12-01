@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import java.io.InputStream
-import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 // DEBUG SOURCE SET ONLY: local fixtures for the preview host and tests. Release has no fake provider data in its classpath.
@@ -16,7 +15,7 @@ fun providerViewModel(owner: ViewModelStoreOwner = checkNotNull(LocalViewModelSt
 
 class FakeProviderRepository(private val latencyMs: Long = 400) : ProviderRepository {
     override val registrationAvailable get() = true
-    private val d = LocalDate.of(2026, 11, 1)
+    private val d = providerToday().plusDays(1)
     private var spaces = listOf(
         Space("s1", "배곧 아브뉴프랑 팝업A", "80㎡ · 30,000원 / 일", SpaceStatus.Published),
         Space("s2", "정왕동 상가 2층 전시공간", "검수 심사 중 · 증빙 재첨부 필요", SpaceStatus.RevisionRequested,

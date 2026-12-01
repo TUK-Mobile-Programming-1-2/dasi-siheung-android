@@ -59,12 +59,12 @@ Kotlin 2.3 · Jetpack Compose(Material 3) · Navigation Compose · Hilt · Corou
 ## 현재 상태 (2026-11-23)
 
 - 실서버 연동 완료, 9개 모듈 모두 release 앱에 포함
-- 단위 테스트 파일 102개, 스토어 배포 없이 APK로 배포
+- 단위 테스트 파일 101개, 스토어 배포 없이 APK로 배포
 - Cloudtype 무료 플랜이라 서버가 하루 한 번 중지됨
 
 ## 관련 저장소
 
-[backend](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend) · [web](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-web)
+[backend](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-backend) · [web](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-web) · [ios](https://github.com/TUK-Mobile-Programming-1-2/dasi-siheung-ios)
 
 ## 참고 문서
 
