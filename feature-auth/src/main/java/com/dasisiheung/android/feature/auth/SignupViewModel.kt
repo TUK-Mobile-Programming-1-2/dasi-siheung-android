@@ -175,7 +175,7 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
                     AuthResult.Success, AuthResult.Unavailable -> it.copy(step = SignupStep.Done, submitting = false, password = "", confirm = "")
                     // Expired or mismatched token: the number must be verified again.
                     is AuthResult.Failed ->
-                        if (result.failure == AuthFailure.PHONE_NOT_VERIFIED) it.copy(submitting = false, message = result.userMessage(), codeSent = false, verifiedPhone = null, phoneToken = null)
+                        if (result.failure == AuthFailure.PHONE_NOT_VERIFIED) it.copy(submitting = false, message = result.userMessage(), codeSent = false, code = "", verifiedPhone = null, phoneToken = null)
                         else it.copy(submitting = false, message = result.userMessage())
                     else -> it.copy(submitting = false, message = GENERIC_ERROR)
                 }

@@ -57,7 +57,8 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsFakeDataBanner
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsIcon
-import com.dasisiheung.android.core.ui.DsOutlineButton
+import com.dasisiheung.android.core.ui.DsButton
+import com.dasisiheung.android.core.ui.DsButtonStyle
 import com.dasisiheung.android.core.ui.DsPrimaryButton
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsTextField
@@ -267,12 +268,12 @@ private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) ->
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), visualTransformation = PhoneHyphens)
             if (s.phoneVerified) Hint("휴대폰 인증이 완료됐어요", true)
             else {
-                DsOutlineButton(if (s.codeSent) "인증번호 다시 받기" else "인증번호 받기", onSendCode,
+                DsButton(if (s.codeSent) "인증번호 다시 받기" else "인증번호 받기", onSendCode, style = DsButtonStyle.Secondary,
                     enabled = AuthValidation.normalizePhone(s.phone) != null && !s.phoneBusy && !s.submitting)
                 if (s.codeSent) {
                     DsTextField("인증번호 6자리", s.code, onCode, enabled = !s.phoneBusy && !s.submitting,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                    DsOutlineButton("인증 확인", onVerify, enabled = AuthValidation.isOtp(s.code) && !s.phoneBusy && !s.submitting)
+                    DsButton("인증 확인", onVerify, style = DsButtonStyle.Secondary, enabled = AuthValidation.isOtp(s.code) && !s.phoneBusy && !s.submitting)
                 }
             }
         }

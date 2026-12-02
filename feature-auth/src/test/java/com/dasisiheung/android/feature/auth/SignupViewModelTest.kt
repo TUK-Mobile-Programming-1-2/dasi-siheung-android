@@ -49,6 +49,29 @@ class SignupViewModelTest {
         vm.verifyPhone("123456"); assertTrue(vm.state.value.canSubmit)
         vm.submit(UserRole.CREATOR); runCurrent(); assertEquals("tok-01099998888", auth.token)
     }
+    @Test fun sendAndVerifyFailuresKeepThePhoneUnverifiedAndAllowRetry() = runTest(dispatcher) {
+        var send: () -> AuthResult = { AuthResult.Failed(AuthFailure.NETWORK) }
+        var verify: () -> AuthResult = { throw java.io.IOException("private") }
+        val vm = SignupViewModel(object : FakeAuth() {
+            override suspend fun sendPhoneCode(phone: String) = send()
+            override suspend fun verifyPhoneCode(phone: String, code: String) = verify()
+        }, SavedStateHandle()).apply { toggleAll(); next(); onPhone("01012345678") }
+        vm.sendCode(); runCurrent()
+        assertFalse(vm.state.value.codeSent); assertFalse(vm.state.value.phoneBusy); assertEquals("네트워크 연결을 확인하고 다시 시도해 주세요", vm.state.value.message)
+        send = { AuthResult.Unavailable }; vm.sendCode(); runCurrent(); assertEquals(UNAVAILABLE_MESSAGE, vm.state.value.message)
+        send = { throw java.io.IOException("private") }; vm.sendCode(); runCurrent(); assertEquals(GENERIC_ERROR, vm.state.value.message); assertFalse(vm.state.value.phoneBusy)
+        send = { AuthResult.Success }; vm.sendCode(); runCurrent(); assertTrue(vm.state.value.codeSent)
+        vm.onCode("123456"); vm.verifyCode(); runCurrent()
+        assertFalse(vm.state.value.phoneVerified); assertFalse(vm.state.value.phoneBusy); assertEquals(GENERIC_ERROR, vm.state.value.message)
+        verify = { AuthResult.Verified("tok") }; vm.verifyCode(); runCurrent(); assertTrue(vm.state.value.phoneVerified)
+    }
+    @Test fun restoreDropsThePhoneVerification() = runTest(dispatcher) {
+        val handle = SavedStateHandle(); assertTrue(account(handle = handle).state.value.phoneVerified)
+        val restored = SignupViewModel(FakeAuth(), handle).state.value
+        assertEquals("0111234567", restored.phone)
+        assertFalse(restored.codeSent); assertNull(restored.phoneToken); assertFalse(restored.phoneVerified)
+        assertTrue(handle.keys().none { handle.get<Any>(it).toString().startsWith("tok") })
+    }
     @Test fun expiredPhoneTokenAsksForANewCode() = runTest(dispatcher) {
         val vm = account(object : FakeAuth() {
             override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String) = AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED)

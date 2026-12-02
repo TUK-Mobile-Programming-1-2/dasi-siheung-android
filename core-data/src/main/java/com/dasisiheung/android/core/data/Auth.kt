@@ -71,10 +71,10 @@ interface AuthRepository {
     /** True only for the debug fake: the auth screens label themselves and never open a signed-in host. */
     val isDemo: Boolean get() = false
     suspend fun login(email: String, password: String): AuthResult
-    /** Sends the signup SMS code to a normalized [phone]: Success, Failed or Unavailable (debug fake). */
-    suspend fun sendPhoneCode(phone: String): AuthResult = AuthResult.Unavailable
-    /** Checks the 6-digit [code]: Verified(token), Failed or Unavailable (debug fake). */
-    suspend fun verifyPhoneCode(phone: String, code: String): AuthResult = AuthResult.Unavailable
+    /** Sends the signup SMS code to a normalized [phone]: Success or Failed. */
+    suspend fun sendPhoneCode(phone: String): AuthResult
+    /** Checks the 6-digit [code]: Verified(token) or Failed. */
+    suspend fun verifyPhoneCode(phone: String, code: String): AuthResult
     suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String): AuthResult
 }
 

@@ -158,6 +158,8 @@ class ServerSessionTest {
         respond(400, """{"success":false,"error":{"code":"INVALID_OTP_CODE","message":"x"}}""")
         assertEquals(AuthResult.Failed(AuthFailure.INVALID_OTP), session.verifyPhoneCode("01012345678", "000000")); next()
         respond(400, """{"success":false,"error":{"code":"PHONE_VERIFICATION_MISMATCH","message":"x"}}""")
+        assertEquals(AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED), session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678", "tok")); next()
+        respond(400, """{"success":false,"error":{"code":"INVALID_PHONE_VERIFICATION","message":"x"}}""")
         assertEquals(AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED), session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678", "tok"))
     }
     @Test fun signupFailuresKeepTheFieldReason() = runTest {
