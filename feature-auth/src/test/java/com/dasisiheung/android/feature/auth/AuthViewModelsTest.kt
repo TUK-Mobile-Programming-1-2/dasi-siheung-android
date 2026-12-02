@@ -39,7 +39,7 @@ class AuthViewModelsTest {
             calls++; lastEmail = email; lastPassword = password; gate?.await(); error?.let { error = null; throw it }
             return AuthResult.Unavailable
         }
-        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String) = AuthResult.Unavailable
+        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String) = AuthResult.Unavailable
     }
     @Test fun loginSubmitsOnceTrimsEmailAndKeepsPasswordVerbatim() = runTest(dispatcher) {
         val auth = FakeAuth().apply { gate = CompletableDeferred() }; val vm = EmailLoginViewModel(auth, SavedStateHandle())
@@ -77,7 +77,7 @@ class AuthViewModelsTest {
     }
     private class ResultAuth(private val result: AuthResult, override val isDemo: Boolean = false) : AuthRepository {
         override suspend fun login(email: String, password: String) = result
-        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String) = result
+        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String) = result
     }
     private fun login(result: AuthResult, demo: Boolean = false) = EmailLoginViewModel(ResultAuth(result, demo), SavedStateHandle()).apply {
         onEmail("x@example.com"); onPassword("secret123"); submit()

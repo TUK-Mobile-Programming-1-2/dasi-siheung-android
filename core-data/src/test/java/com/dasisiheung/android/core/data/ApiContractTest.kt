@@ -41,7 +41,7 @@ class ApiContractTest {
             server.start()
             val api = backendRetrofit(server.url("/").toString(), OkHttpClient()).create(RemoteAuthApi::class.java)
             server.enqueue(MockResponse.Builder().code(201).body("""{"success":true,"data":{"id":3,"email":"x@example.com","name":"n","role":"USER"}}""").build())
-            val signup = apiCall { api.signup(SignupRequest("x@example.com", "test1234", "n", "01012345678", SignupRole.USER)) }
+            val signup = apiCall { api.signup(SignupRequest("x@example.com", "test1234", "n", "01012345678", "tok", SignupRole.USER)) }
             assertEquals(201, (signup as ApiResult.Success).status)
             val signupRequest = server.takeRequest(); assertEquals("/api/v1/auth/signup", signupRequest.target); assertEquals("POST", signupRequest.method)
             server.enqueue(MockResponse.Builder().code(200).body("""{"success":true}""").build())

@@ -24,7 +24,7 @@ class InputSafetyTest {
     @After fun tearDown() { Dispatchers.resetMain() }
     private object NoAuth : AuthRepository {
         override suspend fun login(email: String, password: String) = AuthResult.Unavailable
-        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String) = AuthResult.Unavailable
+        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String) = AuthResult.Unavailable
     }
 
     @Test fun stateToStringNeverContainsSecrets() {

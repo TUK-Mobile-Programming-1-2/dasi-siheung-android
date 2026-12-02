@@ -57,6 +57,7 @@ import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsFakeDataBanner
 import com.dasisiheung.android.core.ui.DsTopBar
 import com.dasisiheung.android.core.ui.DsIcon
+import com.dasisiheung.android.core.ui.DsOutlineButton
 import com.dasisiheung.android.core.ui.DsPrimaryButton
 import com.dasisiheung.android.core.ui.DsRadius
 import com.dasisiheung.android.core.ui.DsTextField
@@ -103,7 +104,7 @@ fun SignupRoute(
     }
     when (s.step) {
         SignupStep.Terms -> TermsStep(s, role, back, vm::toggleAll, vm::toggle, { t -> if (t != null && onViewTerm != null) onViewTerm(t) else vm.view(t) }, { if (active()) onChangeRole() }, vm::next)
-        SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone) { vm.submit(role) }
+        SignupStep.Account -> AccountStep(s, back, vm::onEmail, vm::onPassword, vm::onConfirm, vm::onName, vm::onPhone, vm::sendCode, vm::onCode, vm::verifyCode) { vm.submit(role) }
         SignupStep.Done -> DoneStep(s, role, onFinished, onOpenPrivacy, onOpenTerms)
     }
 }
@@ -235,7 +236,7 @@ private fun TermsStep(
 // ---- MVP account fields ----
 
 @Composable
-private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) -> Unit, onPassword: (String) -> Unit, onConfirm: (String) -> Unit, onName: (String) -> Unit, onPhone: (String) -> Unit, onSubmit: () -> Unit) {
+private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) -> Unit, onPassword: (String) -> Unit, onConfirm: (String) -> Unit, onName: (String) -> Unit, onPhone: (String) -> Unit, onSendCode: () -> Unit, onCode: (String) -> Unit, onVerify: () -> Unit, onSubmit: () -> Unit) {
     val c = Ds.colors
     SignupScaffold(SignupStep.Account, onBack, bottom = {
         if (s.demo) DsFakeDataBanner(DEMO_AUTH_NOTICE)
@@ -264,6 +265,16 @@ private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) ->
             DsTextField("휴대폰 번호", s.phone, { onPhone(it.filter { ch -> ch in '0'..'9' }) }, enabled = !s.submitting,
                 error = if (s.phone.isNotEmpty() && AuthValidation.normalizePhone(s.phone) == null) "휴대폰 번호 형식을 확인해 주세요" else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), visualTransformation = PhoneHyphens)
+            if (s.phoneVerified) Hint("휴대폰 인증이 완료됐어요", true)
+            else {
+                DsOutlineButton(if (s.codeSent) "인증번호 다시 받기" else "인증번호 받기", onSendCode,
+                    enabled = AuthValidation.normalizePhone(s.phone) != null && !s.phoneBusy && !s.submitting)
+                if (s.codeSent) {
+                    DsTextField("인증번호 6자리", s.code, onCode, enabled = !s.phoneBusy && !s.submitting,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                    DsOutlineButton("인증 확인", onVerify, enabled = AuthValidation.isOtp(s.code) && !s.phoneBusy && !s.submitting)
+                }
+            }
         }
         s.message?.let { Spacer(Modifier.height(12.dp)); DsFakeDataBanner(it) }
     }
