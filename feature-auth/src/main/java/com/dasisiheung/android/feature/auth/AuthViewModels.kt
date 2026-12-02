@@ -98,6 +98,8 @@ internal fun AuthResult.Failed.userMessage(): String = when (failure) {
     AuthFailure.SUSPENDED -> "이용이 정지된 계정이에요"
     AuthFailure.INVALID_INPUT -> detail ?: "입력한 내용을 확인해 주세요"
     AuthFailure.UNSUPPORTED_ACCOUNT -> "이 앱에서 사용할 수 없는 계정이에요"
+    AuthFailure.INVALID_OTP -> "인증번호가 일치하지 않아요"
+    AuthFailure.PHONE_NOT_VERIFIED -> "휴대폰 인증이 만료됐거나 번호가 달라요. 인증번호를 다시 받아 주세요"
     AuthFailure.NETWORK -> "네트워크 연결을 확인하고 다시 시도해 주세요"
     AuthFailure.UNKNOWN -> GENERIC_ERROR
 }

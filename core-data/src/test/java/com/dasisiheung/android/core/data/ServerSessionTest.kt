@@ -140,19 +140,35 @@ class ServerSessionTest {
 
     @Test fun signupSendsTheBoundaryRoleAndDoesNotSignIn() = runTest {
         respond(201, """{"success":true,"data":{"id":1,"email":"x@example.com","name":"n","role":"USER"}}""")
-        assertEquals(AuthResult.Success, session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678"))
+        assertEquals(AuthResult.Success, session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678", "tok"))
         val request = next()
         assertEquals("/api/v1/auth/signup", request.url.encodedPath)
-        assertEquals("""{"email":"x@example.com","password":"hello123","name":"n","phone":"01012345678","role":"USER"}""", request.body?.utf8())
+        assertEquals("""{"email":"x@example.com","password":"hello123","name":"n","phone":"01012345678","phoneVerificationToken":"tok","role":"USER"}""", request.body?.utf8())
         assertNull(store.value); assertNull(session.role.value)
+    }
+    @Test fun phoneCodeIsSentVerifiedAndFailuresAreMapped() = runTest {
+        respond(200, """{"success":true,"data":{"phone":"01012345678","expiresIn":180}}""")
+        assertEquals(AuthResult.Success, session.sendPhoneCode("01012345678"))
+        assertEquals("/api/v1/auth/phone/otp", next().url.encodedPath)
+        respond(200, """{"success":true,"data":{"phoneVerificationToken":"tok","expiresIn":600}}""")
+        assertEquals(AuthResult.Verified("tok"), session.verifyPhoneCode("01012345678", "123456"))
+        val verify = next()
+        assertEquals("/api/v1/auth/phone/otp/verify", verify.url.encodedPath)
+        assertEquals("""{"phone":"01012345678","code":"123456"}""", verify.body?.utf8())
+        respond(400, """{"success":false,"error":{"code":"INVALID_OTP_CODE","message":"x"}}""")
+        assertEquals(AuthResult.Failed(AuthFailure.INVALID_OTP), session.verifyPhoneCode("01012345678", "000000")); next()
+        respond(400, """{"success":false,"error":{"code":"PHONE_VERIFICATION_MISMATCH","message":"x"}}""")
+        assertEquals(AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED), session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678", "tok")); next()
+        respond(400, """{"success":false,"error":{"code":"INVALID_PHONE_VERIFICATION","message":"x"}}""")
+        assertEquals(AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED), session.signup(UserRole.CREATOR, "x@example.com", "hello123", "n", "01012345678", "tok"))
     }
     @Test fun signupFailuresKeepTheFieldReason() = runTest {
         respond(409, error("DUPLICATE_EMAIL"))
-        assertEquals(AuthResult.Failed(AuthFailure.DUPLICATE_EMAIL), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "01012345678"))
+        assertEquals(AuthResult.Failed(AuthFailure.DUPLICATE_EMAIL), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "01012345678", "tok"))
         respond(400, error("INVALID_INPUT", """[{"field":"phone","reason":"형식 오류"}]"""))
-        assertEquals(AuthResult.Failed(AuthFailure.INVALID_INPUT, "형식 오류"), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "x"))
+        assertEquals(AuthResult.Failed(AuthFailure.INVALID_INPUT, "형식 오류"), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "x", "tok"))
         respond(201, """{"success":true}""")
-        assertEquals(AuthResult.Failed(AuthFailure.UNKNOWN), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "01012345678"))
+        assertEquals(AuthResult.Failed(AuthFailure.UNKNOWN), session.signup(UserRole.PROVIDER, "x@example.com", "hello123", "n", "01012345678", "tok"))
     }
 
     // ---- restore and expiry ----
@@ -535,7 +551,7 @@ class ServerSessionTest {
 
     @Test fun requestsAndTokensDoNotPrintSecrets() {
         assertFalse(LoginRequest("x@example.com", "hunter2").toString().contains("hunter2"))
-        assertFalse(SignupRequest("x@example.com", "hunter2", "n", "p", SignupRole.USER).toString().contains("hunter2"))
+        assertFalse(SignupRequest("x@example.com", "hunter2", "n", "p", "tok", SignupRole.USER).toString().contains("hunter2"))
         assertFalse(RefreshTokenRequest("secret").toString().contains("secret"))
         assertEquals("SessionTokens(redacted)", stored().toString())
     }
