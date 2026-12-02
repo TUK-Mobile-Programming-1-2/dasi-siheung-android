@@ -262,7 +262,7 @@ private fun AccountStep(s: SignupState, onBack: () -> Unit, onEmail: (String) ->
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation())
             DsTextField("이름", s.name, onName, enabled = !s.submitting,
                 error = if (s.name.isNotEmpty() && !AuthValidation.isName(s.name)) "이름을 30자 이내로 입력해 주세요" else null)
-            DsTextField("휴대폰 번호", s.phone, { onPhone(it.filter { ch -> ch in '0'..'9' }) }, enabled = !s.submitting,
+            DsTextField("휴대폰 번호", s.phone, { onPhone(it.filter { ch -> ch in '0'..'9' }) }, enabled = !s.submitting && !s.phoneBusy,
                 error = if (s.phone.isNotEmpty() && AuthValidation.normalizePhone(s.phone) == null) "휴대폰 번호 형식을 확인해 주세요" else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), visualTransformation = PhoneHyphens)
             if (s.phoneVerified) Hint("휴대폰 인증이 완료됐어요", true)
