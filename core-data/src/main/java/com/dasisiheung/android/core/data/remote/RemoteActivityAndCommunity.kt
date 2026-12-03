@@ -48,6 +48,7 @@ class RemoteReviewRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
     private val imageUrls: ImageUrlResolver,
+    private val today: () -> LocalDate = { LocalDate.now(seoul) },
 ) : ReviewRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val reviews = MutableStateFlow<List<MyReview>>(emptyList())
@@ -92,7 +93,8 @@ class RemoteReviewRepository(
         try {
             val all = fetchAllPages({ it.id }) { page -> ApiCall.call { api.myReviews(page = page, size = SERVER_PAGE_MAX) } }
             if (signedInMember() != owner) return
-            reviews.value = all.map { it.toMyReview() }
+            val currentDay = today()
+            reviews.value = all.map { it.toMyReview(today = currentDay) }
             loadFailed.value = false
         } catch (e: CancellationException) {
             throw e
@@ -111,7 +113,7 @@ class RemoteReviewRepository(
         } else {
             ApiCall.call { api.writeReview(application.id.toLong(), body) }
         }
-        val review = dto.toMyReview(application)
+        val review = dto.toMyReview(application, today())
         reviews.update { list -> listOf(review) + list.filterNot { it.id == review.id } }
         return review
     }
@@ -126,18 +128,18 @@ class RemoteReviewRepository(
         ApiCall.call { api.activityPhotos(applicationId.toLong()) }.mapNotNull { imageUrls.resolve(it.url) }
 }
 
-private fun ReviewDto.toMyReview(app: Application? = null): MyReview = MyReview(
+private fun ReviewDto.toMyReview(app: Application? = null, today: LocalDate = LocalDate.now(seoul)): MyReview = MyReview(
     id = id.toString(),
     applicationId = applicationId.takeIf { it != 0L }?.toString() ?: app?.id.orEmpty(),
     spaceId = spaceId.takeIf { it != 0L }?.toString() ?: app?.spaceId.orEmpty(),
     spaceName = spaceTitle.ifBlank { app?.spaceName.orEmpty() },
     activity = activityType.toActivityType()?.label ?: app?.activitySummary?.substringBefore(" · ").orEmpty(),
-    usedAt = startDate.toDate() ?: app?.start ?: LocalDate.now(),
+    usedAt = startDate.toDate() ?: app?.start ?: today,
     usedDays = if (startDate != null && endDate != null) durationDays() else app?.days ?: 1,
     rating = rating,
     text = content,
     photos = emptyList(),
-    writtenAt = createdAt.toDateTime()?.toLocalDate() ?: LocalDate.now(),
+    writtenAt = createdAt.toDateTime()?.toLocalDate() ?: today,
 )
 
 // ───── 04 커뮤니티 ─────

@@ -8,6 +8,7 @@ import com.dasisiheung.android.core.data.SessionTokens
 import com.dasisiheung.android.core.data.backendRetrofit
 import com.dasisiheung.android.core.data.providerRemote
 import java.io.IOException
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
@@ -84,7 +85,8 @@ class RemoteProviderRepositoryTest {
     private val profile = ok("""{"id":7,"email":"x@example.com","name":"n","phone":"01012345678","role":"PROVIDER","status":"ACTIVE","createdAt":"2026-10-20T21:00:00"}""")
     private fun spaceJson(id: Long, status: String = "PUBLISHED", comment: String? = null) =
         """{"id":$id,"title":"공간$id","status":"$status","reviewComment":${comment?.let { "\"$it\"" }},"dailyPrice":50000,"photoCount":3,"proofCount":1,"availableDateCount":14}"""
-    private val requestStart = providerToday().plusDays(1)
+    private val fixedToday = LocalDate.of(2026, 11, 20)
+    private val requestStart = fixedToday.plusDays(11)
     private val requestEnd = requestStart.plusDays(2)
     private fun summaryJson(id: Long, status: String = "PENDING", negotiation: String = "NONE") =
         """{"id":$id,"status":"$status","spaceId":1,"applicantName":"신청자$id","activityTitle":"활동$id","startDate":"$requestStart","endDate":"$requestEnd","totalPrice":100000,"negotiationStatus":"$negotiation"}"""
@@ -122,7 +124,8 @@ class RemoteProviderRepositoryTest {
     private fun load(spaces: String = page(spaceJson(1)), requests: String = page(summaryJson(5))) {
         script(spacesKey, 200, spaces); script(requestsKey, 200, requests)
     }
-    private fun vm() = ProviderViewModel(repo, SavedStateHandle()).also { viewModels += it }
+    private fun vm(today: () -> LocalDate = { fixedToday }) =
+        ProviderViewModel(repo, SavedStateHandle(), today = today).also { viewModels += it }
     private fun ProviderViewModel.await(condition: (ProviderUiState) -> Boolean) =
         runBlocking { withTimeout(5_000) { state.first(condition) } }
     private fun ProviderViewModel.loaded() = await { !it.loading && it.error == null }
@@ -244,6 +247,19 @@ class RemoteProviderRepositoryTest {
         assertEquals("이 계정으로는 제공자 정보를 볼 수 없어요", s.error)
         assertTrue(s.spaces.isEmpty()); assertTrue(s.requests.isEmpty())
         assertEquals("the session stays: a 403 is not a logout", 7L, store.value?.memberId)
+    }
+
+    @Test fun anExpiredPendingRequestCannotBeApprovedUnderInjectedClock() {
+        load()
+        val vm = vm(today = { requestStart.plusDays(1) })
+        vm.await { !it.loading && it.requests.isNotEmpty() }
+        assertEquals(0, vm.state.value.pendingCount)
+        script("GET /api/v1/applications/5", 200, ok(detailJson(5)))
+        vm.open(ProviderScreen.Review("5"))
+        vm.await { it.reviewPlan != null }
+        vm.askApprove(); vm.confirmApprove()
+        assertNull((vm.state.value.screen as? ProviderScreen.Review)?.confirm)
+        assertEquals(0, count(approve5))
     }
 
     @Test fun aDoubleConfirmSendsOneDecision() {
@@ -593,7 +609,7 @@ class RemoteProviderRepositoryTest {
 
     @Test fun aWholeRegistrationReachesTheServerInOrderAndOnlyThenSaysSo() {
         load()
-        val vm = ProviderViewModel(repo, SavedStateHandle(), reader).also { viewModels += it }; vm.loaded()
+        val vm = ProviderViewModel(repo, SavedStateHandle(), reader, today = { fixedToday }).also { viewModels += it }; vm.loaded()
         script("POST /api/v1/provider/spaces", 201, ok(editableSpace))
         script("POST /api/v1/provider/spaces/1/proofs", 201, ok("""{"id":20,"fileSize":3}"""))
         script("POST /api/v1/provider/spaces/1/photos", 201, ok("""[{"id":10,"sortOrder":0}]"""))
@@ -612,7 +628,7 @@ class RemoteProviderRepositoryTest {
 
     @Test fun aLostRegistrationAnswerLeavesTheFormAskingAndSendsNothingElse() {
         load()
-        val vm = ProviderViewModel(repo, SavedStateHandle(), reader).also { viewModels += it }; vm.loaded()
+        val vm = ProviderViewModel(repo, SavedStateHandle(), reader, today = { fixedToday }).also { viewModels += it }; vm.loaded()
         val key = "POST /api/v1/provider/spaces"
         script(key, 502, "<html>bad gateway</html>")
         load()

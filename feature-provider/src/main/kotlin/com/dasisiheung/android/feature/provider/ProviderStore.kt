@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 
 /**
  * What the parts of [ProviderViewModel] share: one state, one scope, one repository and the session gate. Each part
@@ -16,6 +17,7 @@ internal class ProviderStore(
     /** The ViewModel's scope: ending the session cancels it, and with it every part's work. */
     val scope: CoroutineScope,
     val state: MutableStateFlow<ProviderUiState>,
+    val today: () -> LocalDate = ::providerToday,
 ) {
     /** False once the identity is gone: this ViewModel never works again. */
     var active = true
@@ -68,6 +70,7 @@ internal abstract class ProviderPart(protected val store: ProviderStore, protect
     protected val repo: ProviderRepository get() = store.repo
     protected val viewModelScope: CoroutineScope get() = store.scope
     protected val active: Boolean get() = store.active
+    protected val today: () -> LocalDate get() = store.today
     protected var deferredLink: String?
         get() = store.deferredLink
         set(value) { store.deferredLink = value }
