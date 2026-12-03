@@ -24,14 +24,60 @@ class SignupViewModelTest {
     private open class FakeAuth : AuthRepository {
         var calls = 0; var gate: CompletableDeferred<Unit>? = null; var error: Exception? = null
         var submitted: List<String>? = null; var role: UserRole? = null
+        var token: String? = null
         override suspend fun login(email: String, password: String) = AuthResult.Unavailable
-        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult {
-            calls++; this.role = role; submitted = listOf(email, password, name, phone)
+        override suspend fun sendPhoneCode(phone: String): AuthResult = AuthResult.Success
+        override suspend fun verifyPhoneCode(phone: String, code: String): AuthResult = if (code == "123456") AuthResult.Verified("tok-$phone") else AuthResult.Failed(AuthFailure.INVALID_OTP)
+        override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String): AuthResult {
+            calls++; this.role = role; submitted = listOf(email, password, name, phone); token = phoneVerificationToken
             gate?.await(); error?.let { error = null; throw it }; return AuthResult.Unavailable
         }
     }
     private fun account(auth: FakeAuth = FakeAuth(), handle: SavedStateHandle = SavedStateHandle()) = SignupViewModel(auth, handle).apply {
         toggleAll(); next(); onEmail(" creator-with-long-email@example.com "); onName("이름"); onPhone("011-123-4567"); onPassword("hello123"); onConfirm("hello123")
+        verifyPhone("123456")
+    }
+    private fun SignupViewModel.verifyPhone(code: String) {
+        sendCode(); dispatcher.scheduler.runCurrent(); onCode(code); verifyCode(); dispatcher.scheduler.runCurrent()
+    }
+    @Test fun phoneMustBeVerifiedAndAnEditedNumberDropsTheVerification() = runTest(dispatcher) {
+        val auth = FakeAuth(); val vm = account(auth)
+        assertTrue(vm.state.value.phoneVerified); assertTrue(vm.state.value.canSubmit)
+        vm.onPhone("01099998888"); assertFalse(vm.state.value.phoneVerified); assertFalse(vm.state.value.canSubmit)
+        vm.submit(UserRole.CREATOR); runCurrent(); assertEquals(0, auth.calls)
+        vm.verifyPhone("000000"); assertFalse(vm.state.value.phoneVerified); assertEquals("인증번호가 일치하지 않아요", vm.state.value.message)
+        vm.verifyPhone("123456"); assertTrue(vm.state.value.canSubmit)
+        vm.submit(UserRole.CREATOR); runCurrent(); assertEquals("tok-01099998888", auth.token)
+    }
+    @Test fun sendAndVerifyFailuresKeepThePhoneUnverifiedAndAllowRetry() = runTest(dispatcher) {
+        var send: () -> AuthResult = { AuthResult.Failed(AuthFailure.NETWORK) }
+        var verify: () -> AuthResult = { throw java.io.IOException("private") }
+        val vm = SignupViewModel(object : FakeAuth() {
+            override suspend fun sendPhoneCode(phone: String) = send()
+            override suspend fun verifyPhoneCode(phone: String, code: String) = verify()
+        }, SavedStateHandle()).apply { toggleAll(); next(); onPhone("01012345678") }
+        vm.sendCode(); runCurrent()
+        assertFalse(vm.state.value.codeSent); assertFalse(vm.state.value.phoneBusy); assertEquals("네트워크 연결을 확인하고 다시 시도해 주세요", vm.state.value.message)
+        send = { AuthResult.Unavailable }; vm.sendCode(); runCurrent(); assertEquals(UNAVAILABLE_MESSAGE, vm.state.value.message)
+        send = { throw java.io.IOException("private") }; vm.sendCode(); runCurrent(); assertEquals(GENERIC_ERROR, vm.state.value.message); assertFalse(vm.state.value.phoneBusy)
+        send = { AuthResult.Success }; vm.sendCode(); runCurrent(); assertTrue(vm.state.value.codeSent)
+        vm.onCode("123456"); vm.verifyCode(); runCurrent()
+        assertFalse(vm.state.value.phoneVerified); assertFalse(vm.state.value.phoneBusy); assertEquals(GENERIC_ERROR, vm.state.value.message)
+        verify = { AuthResult.Verified("tok") }; vm.verifyCode(); runCurrent(); assertTrue(vm.state.value.phoneVerified)
+    }
+    @Test fun restoreDropsThePhoneVerification() = runTest(dispatcher) {
+        val handle = SavedStateHandle(); assertTrue(account(handle = handle).state.value.phoneVerified)
+        val restored = SignupViewModel(FakeAuth(), handle).state.value
+        assertEquals("0111234567", restored.phone)
+        assertFalse(restored.codeSent); assertNull(restored.phoneToken); assertFalse(restored.phoneVerified)
+        assertTrue(handle.keys().none { handle.get<Any>(it).toString().startsWith("tok") })
+    }
+    @Test fun expiredPhoneTokenAsksForANewCode() = runTest(dispatcher) {
+        val vm = account(object : FakeAuth() {
+            override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String) = AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED)
+        })
+        vm.submit(UserRole.CREATOR); runCurrent()
+        assertFalse(vm.state.value.phoneVerified); assertFalse(vm.state.value.codeSent); assertEquals(SignupStep.Account, vm.state.value.step)
     }
     @Test fun termsGoDirectlyToAccountAndRequiredTermsAreEnforced() {
         val vm = SignupViewModel(FakeAuth(), SavedStateHandle()); vm.next(); assertEquals(SignupStep.Terms, vm.state.value.step)
@@ -63,7 +109,7 @@ class SignupViewModelTest {
     }
     @Test fun realSuccessCompletesWithoutPasswordsAndFailureStaysOnTheForm() = runTest(dispatcher) {
         fun with(result: AuthResult) = account(object : FakeAuth() {
-            override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String) = result
+            override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String) = result
         })
         val done = with(AuthResult.Success); done.submit(UserRole.CREATOR); runCurrent()
         assertEquals(SignupStep.Done, done.state.value.step); assertEquals("", done.state.value.password); assertFalse(done.state.value.demo)

@@ -2,6 +2,7 @@ package com.dasisiheung.android
 
 import com.dasisiheung.android.core.data.AuthRepository
 import com.dasisiheung.android.core.data.ApiResult
+import com.dasisiheung.android.core.data.AuthFailure
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.AuthorizedCalls
 import com.dasisiheung.android.core.data.UserRole
@@ -31,7 +32,10 @@ import javax.inject.Singleton
 class FakeAuthRepository : AuthRepository {
     override val isDemo get() = true
     override suspend fun login(email: String, password: String): AuthResult { delay(800); return AuthResult.Unavailable }
-    override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult { delay(800); return AuthResult.Unavailable }
+    // The labelled preview accepts the backend's fixed demo code so the signup form can be walked through.
+    override suspend fun sendPhoneCode(phone: String): AuthResult { delay(400); return AuthResult.Success }
+    override suspend fun verifyPhoneCode(phone: String, code: String): AuthResult { delay(400); return if (code == "123456") AuthResult.Verified("demo") else AuthResult.Failed(AuthFailure.INVALID_OTP) }
+    override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String): AuthResult { delay(800); return AuthResult.Unavailable }
 }
 
 /** FAKE (debug source set only): no server login means no token, so SessionAuthInterceptor sends requests without one. */

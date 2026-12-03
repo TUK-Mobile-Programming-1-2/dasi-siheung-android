@@ -8,7 +8,6 @@ import com.dasisiheung.android.core.data.SessionTokens
 import com.dasisiheung.android.core.data.backendRetrofit
 import com.dasisiheung.android.core.data.providerRemote
 import java.io.IOException
-import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
@@ -85,10 +84,12 @@ class RemoteProviderRepositoryTest {
     private val profile = ok("""{"id":7,"email":"x@example.com","name":"n","phone":"01012345678","role":"PROVIDER","status":"ACTIVE","createdAt":"2026-10-20T21:00:00"}""")
     private fun spaceJson(id: Long, status: String = "PUBLISHED", comment: String? = null) =
         """{"id":$id,"title":"공간$id","status":"$status","reviewComment":${comment?.let { "\"$it\"" }},"dailyPrice":50000,"photoCount":3,"proofCount":1,"availableDateCount":14}"""
+    private val requestStart = providerToday().plusDays(1)
+    private val requestEnd = requestStart.plusDays(2)
     private fun summaryJson(id: Long, status: String = "PENDING", negotiation: String = "NONE") =
-        """{"id":$id,"status":"$status","spaceId":1,"applicantName":"신청자$id","activityTitle":"활동$id","startDate":"2026-12-01","endDate":"2026-12-03","totalPrice":100000,"negotiationStatus":"$negotiation"}"""
+        """{"id":$id,"status":"$status","spaceId":1,"applicantName":"신청자$id","activityTitle":"활동$id","startDate":"$requestStart","endDate":"$requestEnd","totalPrice":100000,"negotiationStatus":"$negotiation"}"""
     private fun detailJson(id: Long, status: String = "PENDING") =
-        """{"id":$id,"status":"$status","statusReason":null,"space":{"id":1},"applicant":{"name":"신청자$id"},"activityTitle":"활동$id","plan":"계획$id","startDate":"2026-12-01","endDate":"2026-12-03","totalPrice":100000,"negotiationStatus":"NONE"}"""
+        """{"id":$id,"status":"$status","statusReason":null,"space":{"id":1},"applicant":{"name":"신청자$id"},"activityTitle":"활동$id","plan":"계획$id","startDate":"$requestStart","endDate":"$requestEnd","totalPrice":100000,"negotiationStatus":"NONE"}"""
 
     private val spacesKey = "GET /api/v1/provider/spaces"
     private val requestsKey = "GET /api/v1/provider/applications"
@@ -146,7 +147,7 @@ class RemoteProviderRepositoryTest {
         script(requestsKey, 200, page(summaryJson(5, negotiation = "WAITING_PROVIDER") + "," + summaryJson(6, "FUTURE_STATUS")))
         val request = repo.requests().single()
         assertEquals("5", request.id); assertEquals("1", request.spaceId); assertEquals("신청자5", request.applicant)
-        assertEquals(LocalDate.of(2026, 12, 3), request.end); assertEquals(100_000, request.agreedPrice)
+        assertEquals(requestEnd, request.end); assertEquals(100_000, request.agreedPrice)
         assertNull(request.plan); assertTrue(request.negotiating)
     }
 
@@ -525,7 +526,7 @@ class RemoteProviderRepositoryTest {
     }
 
     @Test fun pagedConversionKeepsWholeListFailurePrecedence() {
-        val badDate = summaryJson(5).replace("2026-12-01", "not-a-date")
+        val badDate = summaryJson(5).replace(requestStart.toString(), "not-a-date")
         // A bad row or duplicate on an earlier page still yields to a later page's failure.
         script(requestsKey, 200, page(badDate, hasNext = true)); script(requestsKey, 403, refused("FORBIDDEN", "m"))
         assertThrows(ProviderAccessException::class.java) { runBlocking { repo.requests() } }
@@ -658,7 +659,7 @@ class RemoteProviderRepositoryTest {
     // ---- price negotiation over the real session ----
 
     private fun offerJson(negotiation: String, total: Int = 100000, pending: Int? = null) =
-        """{"id":5,"status":"PENDING","space":{"id":1},"applicant":{"name":"신청자"},"activityTitle":"활동","plan":"계획","startDate":"2026-12-01","endDate":"2026-12-03",
+        """{"id":5,"status":"PENDING","space":{"id":1},"applicant":{"name":"신청자"},"activityTitle":"활동","plan":"계획","startDate":"$requestStart","endDate":"$requestEnd",
             "listTotalPrice":120000,"totalPrice":$total,"negotiationStatus":"$negotiation","pendingOfferAmount":$pending}"""
     private val acceptKey = "POST /api/v1/applications/5/offers/accept"
     private val offerKey = "POST /api/v1/applications/5/offers"
