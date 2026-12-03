@@ -34,7 +34,7 @@ class RemoteMappingTest {
                "offers":[{"id":1,"proposerSide":"APPLICANT","proposerName":"창작","amount":70000,"createdAt":"2026-11-16T09:05:00"},
                          {"id":2,"proposerSide":"PROVIDER","proposerName":"제공","amount":90000,"message":"이 금액이 최선이에요","createdAt":"2026-11-16T14:30:00"}]}""",
         )
-        val app = dto.toApplication(imageUrls)
+        val app = dto.toApplication(imageUrls, LocalDate.of(2026, 11, 20))
         assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.WAITING_APPLICANT, app.negotiation)
         assertTrue(app.awaitingMyAnswer)
         assertEquals(listOf(true, false), app.offers.map { it.fromMe })
@@ -247,8 +247,9 @@ class RemoteMappingTest {
     fun `이용 신청 제출 시 공간 허용 활동·정원·정가 상한·날짜를 맞춘다`() {
         val server = MockWebServer().apply { start() }
         try {
+            val fixedToday = LocalDate.of(2026, 11, 20)
             val api = backendRetrofit(server.url("/").toString(), OkHttpClient()).create<DasiApi>()
-            val repo = RemoteApplicationRepository(api, imageUrls)
+            val repo = RemoteApplicationRepository(api, imageUrls, today = { fixedToday })
 
             // 1) 허용 활동(EXHIBITION만 허용), 정원 5명 클램프, dailyPrice=0이면 제안 금액(offerAmount) 생략
             server.enqueue(
@@ -337,7 +338,7 @@ class RemoteMappingTest {
                "negotiationStatus":"OFFER_REJECTED","respondingSide":null,"offerableSides":["APPLICANT","PROVIDER"],
                "offers":[{"id":1,"proposerSide":"PROVIDER","proposerName":"제공자","amount":90000,"rejectedAt":"2026-11-20T01:10:00","rejectionMessage":"정가로 부탁해요","createdAt":"2026-11-20T01:00:00"}]}""",
         )
-        val app = dto.toApplication(imageUrls)
+        val app = dto.toApplication(imageUrls, LocalDate.of(2026, 11, 20))
         assertEquals(com.dasisiheung.android.core.data.explore.NegotiationStatus.OFFER_REJECTED, app.negotiation)
         assertFalse(app.awaitingMyAnswer)
         assertTrue(app.canCounterOffer)

@@ -471,8 +471,8 @@ data class ReceivedReview(
 }
 
 /** Pending rows supplied to the grouped home list; terminal requests never receive a pending-row action. */
-internal fun List<SpaceRequest>.pendingBySpace(): Map<String, List<SpaceRequest>> =
-    filter { it.displayStatus() == RequestStatus.Pending }.groupBy { it.spaceId }
+internal fun List<SpaceRequest>.pendingBySpace(today: LocalDate = providerToday()): Map<String, List<SpaceRequest>> =
+    filter { it.displayStatus(today) == RequestStatus.Pending }.groupBy { it.spaceId }
 
 /** The rows of one space (null: all), as the received-requests screen shows them. */
 fun List<SpaceRequest>.forSpace(spaceId: String?): List<SpaceRequest> = if (spaceId == null) this else filter { it.spaceId == spaceId }
