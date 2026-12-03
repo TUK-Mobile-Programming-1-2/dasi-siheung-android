@@ -65,7 +65,7 @@ fun String?.themeLabel(): String? = when (this) {
 
 // ───── 날짜·시간 ─────
 
-private val seoul = ZoneId.of("Asia/Seoul")
+internal val seoul: ZoneId = ZoneId.of("Asia/Seoul")
 
 /** 서버 시각(오프셋이 있거나 없는 ISO-8601)을 서울 기준 시각으로 읽는다. */
 fun String?.toDateTime(): LocalDateTime? {
@@ -233,12 +233,12 @@ fun appStatus(server: String, end: LocalDate, today: LocalDate = LocalDate.now(s
 private fun activitySummary(type: String?, title: String): String =
     listOfNotNull(type.toActivityType()?.label, title.takeIf { it.isNotBlank() }).joinToString(" · ")
 
-fun ApplicationDto.toApplication(imageUrls: ImageUrlResolver): Application {
-    val start = startDate.toDate() ?: LocalDate.now(seoul)
+fun ApplicationDto.toApplication(imageUrls: ImageUrlResolver, today: LocalDate = LocalDate.now(seoul)): Application {
+    val start = startDate.toDate() ?: today
     val end = endDate.toDate() ?: start
     val s = space
     val region = s?.region.toRegion()
-    val status = appStatus(status, end)
+    val status = appStatus(status, end, today)
     val agreed = status == ApplicationStatus.CONFIRMED || status == ApplicationStatus.COMPLETED
     return Application(
         id = id.toString(),
@@ -302,10 +302,10 @@ fun NotificationDto.toInboxItem(now: LocalDateTime = LocalDateTime.now(seoul)): 
     )
 }
 
-fun ApplicationSummaryDto.toApplication(imageUrls: ImageUrlResolver): Application {
-    val start = startDate.toDate() ?: LocalDate.now(seoul)
+fun ApplicationSummaryDto.toApplication(imageUrls: ImageUrlResolver, today: LocalDate = LocalDate.now(seoul)): Application {
+    val start = startDate.toDate() ?: today
     val end = endDate.toDate() ?: start
-    val status = appStatus(status, end)
+    val status = appStatus(status, end, today)
     val agreed = status == ApplicationStatus.CONFIRMED || status == ApplicationStatus.COMPLETED
     return Application(
         id = id.toString(),

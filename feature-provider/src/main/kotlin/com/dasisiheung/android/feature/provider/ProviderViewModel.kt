@@ -11,12 +11,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class ProviderViewModel(
     private val repo: ProviderRepository,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val attachmentReader: ProviderAttachmentReader = UnavailableAttachmentReader,
     private val geocoder: SpaceGeocoder = UnavailableSpaceGeocoder,
+    private val today: () -> LocalDate = ::providerToday,
 ) : ViewModel() {
     // Survives process death: the root tab, its request filter, the registration draft and its step. Other screens restart at their root.
     // Only a visible tab is restored; names saved by older builds (Confirmed/AutoCancelled) fall back to Pending.
@@ -36,12 +38,13 @@ class ProviderViewModel(
                 registrationAvailable = repo.registrationAvailable,
                 serverBacked = repo.serverBacked,
                 toast = if (draft != restored) "일부 입력이 너무 길어 줄였어요" else null,
+                today = today(),
             )
         )
     }
     val state: StateFlow<ProviderUiState> = _state
 
-    private val store = ProviderStore(repo, saved, viewModelScope, _state).apply {
+    private val store = ProviderStore(repo, saved, viewModelScope, _state, today).apply {
         initialDraft = saved.get<Any?>("provider_initial_draft") as? SpaceDraft
         initialDates = initialDraft?.availableDates.orEmpty()
         parkedDraft = (saved.get<Any?>(KEY_PARKED) as? SpaceDraft)?.forRestore()
@@ -174,7 +177,7 @@ class ProviderViewModel(
             val applyRequests = received.claimRead(ticket, requestsAt)
             _state.update {
                 (if (applyRequests) it.withRequests(requests).copy(requestsStale = false) else it)
-                    .copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces)
+                    .copy(loading = false, spaces = if (spacesAt == spacesRevision) spaces else it.spaces, today = today())
             }
             settleDeferredLink()
             received.readOfferIfItsTurnChanged()

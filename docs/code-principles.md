@@ -73,6 +73,9 @@ class HomeViewModel @Inject constructor(...) : ViewModel() {
 ### 이름
 Kotlin 코딩 컨벤션을 따릅니다. 람다 인자가 길게 쓰이면 `it`이나 한 글자 대신 이름을 붙입니다.
 
+### 시간 · 날짜
+비즈니스 로직(ViewModel·Repository·매퍼)은 `LocalDate.now()` / `LocalDateTime.now()`를 직접 호출하지 않고 `today: () -> LocalDate` 또는 `now` 기본값 인자로 주입받습니다. 테스트는 고정 날짜를 넘겨 실행 날짜에 영향받지 않게 합니다(`DirectClockUsageTest`로 자동 검사).
+
 ## 4. 하지 않을 것
 
 - **기능마다 domain·data 모듈을 따로 만드는 것**, **모든 호출을 유스케이스로 감싸는 것**: 지금 규모에서는 파일 수만 늘어납니다.
@@ -107,5 +110,6 @@ iOS는 푸시(FCM)를 제외하고, 카카오맵 대신 MapKit을 씁니다.
 - [ ] 기능 모듈 사이에 새 의존을 만들지 않았다
 - [ ] 화면 상태는 불변 `data class` + 비공개 `MutableStateFlow`로 노출한다
 - [ ] 새 규칙·검증·매핑에 단위 테스트가 있다
+- [ ] 비즈니스 로직에서 LocalDate.now()를 직접 호출하지 않고 주입받으며, 날짜 의존 테스트는 고정 날짜를 넘긴다
 - [ ] `./gradlew testDebugUnitTest lintDebug :app:assembleDebug` 통과
 - [ ] iOS와 동작이 달라질 변경이면 PR에 적었다

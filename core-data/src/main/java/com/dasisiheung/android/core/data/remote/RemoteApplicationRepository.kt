@@ -31,6 +31,7 @@ class RemoteApplicationRepository(
     private val imageUrls: ImageUrlResolver,
     private val auth: AuthRepository? = null,
     private val draftStore: ApplicationDraftStore? = null,
+    private val today: () -> LocalDate = { LocalDate.now(seoul) },
 ) : ApplicationRepository, AccountScoped, ApplicationDraftCleanup {
     private val _draft = MutableStateFlow<ApplicationDraft?>(null)
     /** [owner]와 [_draft]는 화면(메인)과 계정 정리(백그라운드)가 함께 바꾸므로 이 잠금 안에서만 바꾼다. */
@@ -75,7 +76,7 @@ class RemoteApplicationRepository(
         } ?: return null
         // 지난 날짜로 저장된 기간은 비운다. 그대로 두면 보내기에서야 서버가 거절한다.
         val start = stored.start
-        return if (start != null && start.isBefore(LocalDate.now())) stored.copy(start = null, end = null) else stored
+        return if (start != null && start.isBefore(today())) stored.copy(start = null, end = null) else stored
     }
 
     /**
@@ -158,11 +159,11 @@ class RemoteApplicationRepository(
                 draftMutex.withLock { if (draftGeneration.get() == submissionGeneration + 1) withContext(Dispatchers.IO) { draftStore.remove(submissionOwner, d.spaceId) } }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         }
-        return dto.toApplication(imageUrls)
+        return dto.toApplication(imageUrls, today())
     }
 
     override suspend fun application(id: String): Application? = try {
-        ApiCall.call { api.application(id.toLong()) }.toApplication(imageUrls)
+        ApiCall.call { api.application(id.toLong()) }.toApplication(imageUrls, today())
     } catch (e: ApiException) {
         if (e.httpStatus == 404 || e.httpStatus == 403) null else throw e
     }
@@ -174,8 +175,9 @@ class RemoteApplicationRepository(
      */
     override suspend fun myApplications(): List<Application> {
         val order = listOf(ApplicationStatus.REVIEWING, ApplicationStatus.CONFIRMED, ApplicationStatus.COMPLETED, ApplicationStatus.AUTO_CLOSED, ApplicationStatus.REJECTED)
+        val currentDay = today()
         return fetchAllPages({ it.id }) { page -> ApiCall.call { api.myApplications(page = page, size = SERVER_PAGE_MAX) } }
-            .map { it.toApplication(imageUrls) }
+            .map { it.toApplication(imageUrls, currentDay) }
             .filter { it.status != ApplicationStatus.CANCELED }
             .sortedWith(compareBy<Application> { order.indexOf(it.status) }.thenByDescending { it.id.toLong() })
     }
@@ -188,24 +190,24 @@ class RemoteApplicationRepository(
         val app = ApiCall.call { api.application(id.toLong()) }
         // 제품 규칙: 이용 3일 전까지 무료 취소, 그 뒤에는 제공자와 협의한다(서버는 이용 시작일 전까지 취소를 받는다).
         val start = app.startDate.toDate() ?: return CancelResult.NEEDS_NEGOTIATION
-        if (ChronoUnit.DAYS.between(LocalDate.now(), start) < 3) return CancelResult.NEEDS_NEGOTIATION
+        if (ChronoUnit.DAYS.between(today(), start) < 3) return CancelResult.NEEDS_NEGOTIATION
         ApiCall.call { api.cancelApplication(id.toLong(), CancelApplicationRequest()) }
         return CancelResult.CANCELED
     }
 
     override suspend fun acceptOffer(applicationId: String): Application =
-        ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication(imageUrls)
+        ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication(imageUrls, today())
 
     override suspend fun rejectOffer(applicationId: String, message: String): Application =
-        ApiCall.call { api.rejectOffer(applicationId.toLong(), RejectOfferRequest(message.trim().ifEmpty { null })) }.toApplication(imageUrls)
+        ApiCall.call { api.rejectOffer(applicationId.toLong(), RejectOfferRequest(message.trim().ifEmpty { null })) }.toApplication(imageUrls, today())
 
     /** 역제안(`POST /applications/{id}/offers`). 응답에는 새 협상 상태가 들어 있다. */
     override suspend fun counterOffer(applicationId: String, amount: Int, message: String): Application =
-        ApiCall.call { api.offer(applicationId.toLong(), PriceOfferRequest(amount, message.trim().ifEmpty { null })) }.toApplication(imageUrls)
+        ApiCall.call { api.offer(applicationId.toLong(), PriceOfferRequest(amount, message.trim().ifEmpty { null })) }.toApplication(imageUrls, today())
 
     /** 제공자가 보낸 가격 제안을 받아들인다. */
     override suspend fun applyAgreement(applicationId: String, agreement: PriceAgreement): Application =
-        ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication(imageUrls)
+        ApiCall.call { api.acceptOffer(applicationId.toLong()) }.toApplication(imageUrls, today())
 }
 
 internal fun buildApplicationRequest(
