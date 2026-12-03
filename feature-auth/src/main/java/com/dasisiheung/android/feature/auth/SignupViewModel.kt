@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.AuthRepository
+import com.dasisiheung.android.core.data.AuthFailure
 import com.dasisiheung.android.core.data.AuthResult
 import com.dasisiheung.android.core.data.AuthValidation
 import com.dasisiheung.android.core.data.UserRole
@@ -36,6 +37,12 @@ data class SignupState(
     val email: String = "",
     val name: String = "",
     val phone: String = "",
+    /** Signup SMS check: the code box shows once a code was sent; [phoneToken] is for [verifiedPhone] only. */
+    val codeSent: Boolean = false,
+    val code: String = "",
+    val verifiedPhone: String? = null,
+    val phoneToken: String? = null,
+    val phoneBusy: Boolean = false,
     val password: String = "",
     val confirm: String = "",
     val submitting: Boolean = false,
@@ -47,9 +54,10 @@ data class SignupState(
     val allAgreed get() = agreed.size == Term.entries.size
     val passwordCheck get() = AuthValidation.checkPassword(password)
     val confirmMatches get() = confirm.isNotEmpty() && confirm == password
+    val phoneVerified get() = phoneToken != null && verifiedPhone != null && verifiedPhone == AuthValidation.normalizePhone(phone)
     val canSubmit get() = AuthValidation.isEmail(email) && AuthValidation.isName(name) &&
-        AuthValidation.normalizePhone(phone) != null && passwordCheck.ok && confirmMatches
-    override fun toString() = "SignupState(step=$step, submitting=$submitting)" // never print passwords (audit F2)
+        AuthValidation.normalizePhone(phone) != null && phoneVerified && passwordCheck.ok && confirmMatches
+    override fun toString() = "SignupState(step=$step, submitting=$submitting)" // never print passwords or the phone token (audit F2)
 }
 
 @HiltViewModel
@@ -102,7 +110,52 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
     // Input caps keep SavedStateHandle bounded (audit F5). Name and password allow max+1 so their errors still show.
     fun onEmail(v: String) { if (!_state.value.submitting) edit { it.copy(email = v.trim().take(254), message = null) } }
     fun onName(v: String) { if (!_state.value.submitting) edit { it.copy(name = v.take(31), message = null) } }
-    fun onPhone(v: String) { if (!_state.value.submitting) edit { it.copy(phone = v.filter(Char::isDigit).take(11), message = null) } }
+    // A new number drops the old code and verification: the server binds the token to one number.
+    fun onPhone(v: String) {
+        if (_state.value.submitting || _state.value.phoneBusy) return
+        edit { it.copy(phone = v.filter(Char::isDigit).take(11), codeSent = false, code = "", verifiedPhone = null, phoneToken = null, message = null) }
+    }
+    fun onCode(v: String) { if (!_state.value.submitting && !_state.value.phoneBusy) edit { it.copy(code = v.filter(Char::isDigit).take(6), message = null) } }
+
+    fun sendCode() {
+        val s = _state.value
+        val phone = AuthValidation.normalizePhone(s.phone) ?: return
+        if (s.phoneBusy || s.submitting) return
+        edit { it.copy(phoneBusy = true, message = null) }
+        viewModelScope.launch {
+            val result = try { auth.sendPhoneCode(phone) }
+            catch (e: CancellationException) { edit { it.copy(phoneBusy = false) }; throw e }
+            catch (e: Exception) { edit { it.copy(phoneBusy = false, message = GENERIC_ERROR) }; return@launch }
+            edit {
+                when (result) {
+                    AuthResult.Success -> it.copy(phoneBusy = false, codeSent = true, code = "", verifiedPhone = null, phoneToken = null)
+                    is AuthResult.Failed -> it.copy(phoneBusy = false, message = result.userMessage())
+                    AuthResult.Unavailable -> it.copy(phoneBusy = false, message = UNAVAILABLE_MESSAGE)
+                    else -> it.copy(phoneBusy = false, message = GENERIC_ERROR)
+                }
+            }
+        }
+    }
+
+    fun verifyCode() {
+        val s = _state.value
+        val phone = AuthValidation.normalizePhone(s.phone) ?: return
+        if (!s.codeSent || !AuthValidation.isOtp(s.code) || s.phoneBusy || s.submitting) return
+        edit { it.copy(phoneBusy = true, message = null) }
+        viewModelScope.launch {
+            val result = try { auth.verifyPhoneCode(phone, s.code) }
+            catch (e: CancellationException) { edit { it.copy(phoneBusy = false) }; throw e }
+            catch (e: Exception) { edit { it.copy(phoneBusy = false, message = GENERIC_ERROR) }; return@launch }
+            edit {
+                when (result) {
+                    is AuthResult.Verified -> it.copy(phoneBusy = false, verifiedPhone = phone, phoneToken = result.token, code = "")
+                    is AuthResult.Failed -> it.copy(phoneBusy = false, message = result.userMessage())
+                    AuthResult.Unavailable -> it.copy(phoneBusy = false, message = UNAVAILABLE_MESSAGE)
+                    else -> it.copy(phoneBusy = false, message = GENERIC_ERROR)
+                }
+            }
+        }
+    }
     fun onPassword(v: String) { if (!_state.value.submitting) edit { it.copy(password = v.take(65), message = null) } }
     fun onConfirm(v: String) { if (!_state.value.submitting) edit { it.copy(confirm = v.take(65), message = null) } }
 
@@ -110,16 +163,20 @@ class SignupViewModel @Inject constructor(private val auth: AuthRepository, priv
         val s = _state.value
         if (s.step != SignupStep.Account || s.submitting || !s.termsOk || !s.canSubmit) return
         val phone = AuthValidation.normalizePhone(s.phone) ?: return
+        val token = s.phoneToken ?: return
         edit { it.copy(submitting = true, message = null) }
         viewModelScope.launch {
-            val result = try { auth.signup(role, s.email, s.password, s.name, phone) }
+            val result = try { auth.signup(role, s.email, s.password, s.name, phone, token) }
             catch (e: CancellationException) { edit { it.copy(submitting = false) }; throw e }
             catch (e: Exception) { edit { it.copy(submitting = false, message = GENERIC_ERROR) }; return@launch }
             edit {
                 when (result) {
                     // Unavailable is the labelled debug preview, never a successful signup. Neither case signs in.
                     AuthResult.Success, AuthResult.Unavailable -> it.copy(step = SignupStep.Done, submitting = false, password = "", confirm = "")
-                    is AuthResult.Failed -> it.copy(submitting = false, message = result.userMessage())
+                    // Expired or mismatched token: the number must be verified again.
+                    is AuthResult.Failed ->
+                        if (result.failure == AuthFailure.PHONE_NOT_VERIFIED) it.copy(submitting = false, message = result.userMessage(), codeSent = false, code = "", verifiedPhone = null, phoneToken = null)
+                        else it.copy(submitting = false, message = result.userMessage())
                     else -> it.copy(submitting = false, message = GENERIC_ERROR)
                 }
             }

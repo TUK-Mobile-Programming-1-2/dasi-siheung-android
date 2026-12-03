@@ -12,6 +12,6 @@ class FakeAuthRepositoryTest {
         val fake = FakeAuthRepository()
         assertTrue(fake.isDemo)
         assertEquals(AuthResult.Unavailable, fake.login("x@example.com", "hello123"))
-        assertEquals(AuthResult.Unavailable, fake.signup(UserRole.CREATOR, "x@example.com", "hello123", "name", "01012345678"))
+        assertEquals(AuthResult.Unavailable, fake.signup(UserRole.CREATOR, "x@example.com", "hello123", "name", "01012345678", "tok"))
     }
 }

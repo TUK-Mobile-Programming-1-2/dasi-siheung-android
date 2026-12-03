@@ -118,8 +118,20 @@ class ServerSession(
         return AuthResult.Failed(AuthFailure.UNKNOWN)
     }
 
-    override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult =
-        when (val result = apiCall { authApi.signup(SignupRequest(email, password, name, phone, role.toSignupRole())) }) {
+    override suspend fun sendPhoneCode(phone: String): AuthResult =
+        when (val result = apiCall { authApi.sendPhoneOtp(PhoneOtpRequest(phone)) }) {
+            is ApiResult.Failure -> result.toAuthResult()
+            is ApiResult.Success -> AuthResult.Success
+        }
+
+    override suspend fun verifyPhoneCode(phone: String, code: String): AuthResult =
+        when (val result = apiCall { authApi.verifyPhoneOtp(PhoneOtpVerifyRequest(phone, code)) }) {
+            is ApiResult.Failure -> result.toAuthResult()
+            is ApiResult.Success -> result.data?.let { AuthResult.Verified(it.phoneVerificationToken) } ?: AuthResult.Failed(AuthFailure.UNKNOWN)
+        }
+
+    override suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String): AuthResult =
+        when (val result = apiCall { authApi.signup(SignupRequest(email, password, name, phone, phoneVerificationToken, role.toSignupRole())) }) {
             is ApiResult.Failure -> result.toAuthResult()
             is ApiResult.Success -> if (result.data == null) AuthResult.Failed(AuthFailure.UNKNOWN) else AuthResult.Success
         }
@@ -239,6 +251,8 @@ private fun ApiResult.Failure.toAuthResult(): AuthResult.Failed = when {
     error?.code == "INVALID_CREDENTIALS" -> AuthResult.Failed(AuthFailure.INVALID_CREDENTIALS)
     error?.code == "DUPLICATE_EMAIL" -> AuthResult.Failed(AuthFailure.DUPLICATE_EMAIL)
     error?.code == "ACCOUNT_SUSPENDED" -> AuthResult.Failed(AuthFailure.SUSPENDED)
+    error?.code == "INVALID_OTP_CODE" -> AuthResult.Failed(AuthFailure.INVALID_OTP)
+    error?.code == "INVALID_PHONE_VERIFICATION" || error?.code == "PHONE_VERIFICATION_MISMATCH" -> AuthResult.Failed(AuthFailure.PHONE_NOT_VERIFIED)
     error?.code == "INVALID_INPUT" -> AuthResult.Failed(AuthFailure.INVALID_INPUT, error.fieldErrors?.firstOrNull()?.reason)
     else -> AuthResult.Failed(AuthFailure.UNKNOWN)
 }

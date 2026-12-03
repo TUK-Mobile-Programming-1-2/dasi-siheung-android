@@ -138,3 +138,15 @@ Android 프론트엔드는 Gradle 속성(`dasiPrivacyPolicyUrl`, `dasiTermsUrl`,
    - 스토어 그래픽(512×512 아이콘, 1024×500 Feature Graphic, 실기기 스크린샷 2장 이상) 및 Play Console Data safety·콘텐츠 등급·건강 앱 선언·비공개 테스트(개인 계정 해당 시 12명/14일)
 
 
+
+## 2026-12-02 — Signup phone verification (backend PR #74) for iOS
+
+Owner: common. Backend now requires a phone check before signup (read-only source inspection of dasi-siheung-backend, merge 99cf66c). Android implements it in the common worktree; iOS is a read-only repository for this team, so this is a proposal for the iOS owner only.
+
+1. `POST /api/v1/auth/phone/otp` body `{phone}` returns `{phone, expiresIn}` (180 s). The SMS is currently only logged by the backend.
+2. `POST /api/v1/auth/phone/otp/verify` body `{phone, code}` (6 digits) returns `{phoneVerificationToken, expiresIn}` (600 s). Fixed demo code is `123456`.
+3. `POST /api/v1/auth/signup` now requires `phoneVerificationToken`, issued for the same phone number.
+4. Errors (400): `INVALID_OTP_CODE`, `INVALID_PHONE_VERIFICATION` (expired or forged token), `PHONE_VERIFICATION_MISMATCH` (token was for another number). On the last two the user must request a new code.
+5. Android behaviour to mirror: editing the phone number clears the code and the verification; signup stays disabled until the number is verified.
+
+No iOS file was changed.

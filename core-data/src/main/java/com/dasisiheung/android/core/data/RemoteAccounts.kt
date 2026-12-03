@@ -20,7 +20,11 @@ import retrofit2.http.PUT
 import retrofit2.http.Part
 
 @Serializable enum class SignupRole { USER, PROVIDER }
-@Serializable class SignupRequest(val email: String, val password: String, val name: String, val phone: String, val role: SignupRole)
+@Serializable class SignupRequest(val email: String, val password: String, val name: String, val phone: String, val phoneVerificationToken: String, val role: SignupRole)
+@Serializable class PhoneOtpRequest(val phone: String)
+@Serializable class PhoneOtpVerifyRequest(val phone: String, val code: String)
+@Serializable class PhoneOtpSent(val phone: String = "", val expiresIn: Long = 0)
+@Serializable class PhoneVerification(val phoneVerificationToken: String, val expiresIn: Long = 0)
 @Serializable class LoginRequest(val email: String, val password: String)
 @Serializable class RefreshTokenRequest(val refreshToken: String)
 @Serializable class UpdateProfileRequest(val name: String? = null, val phone: String? = null) {
@@ -57,6 +61,8 @@ import retrofit2.http.Part
 
 interface RemoteAuthApi {
     @POST("api/v1/auth/signup") suspend fun signup(@Body request: SignupRequest): Response<Envelope<MemberSummary>>
+    @POST("api/v1/auth/phone/otp") suspend fun sendPhoneOtp(@Body request: PhoneOtpRequest): Response<Envelope<PhoneOtpSent>>
+    @POST("api/v1/auth/phone/otp/verify") suspend fun verifyPhoneOtp(@Body request: PhoneOtpVerifyRequest): Response<Envelope<PhoneVerification>>
     @POST("api/v1/auth/login") suspend fun login(@Body request: LoginRequest): Response<Envelope<TokenResponse>>
     @POST("api/v1/auth/refresh") suspend fun refresh(@Body request: RefreshTokenRequest): Response<Envelope<TokenResponse>>
     @POST("api/v1/auth/logout") suspend fun logout(@Body request: RefreshTokenRequest): Response<Envelope<kotlinx.serialization.json.JsonElement>>

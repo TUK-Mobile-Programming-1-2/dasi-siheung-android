@@ -59,17 +59,23 @@ sealed interface AuthResult {
     /** [detail] is the server's user-facing reason for an invalid field, if it sent one. */
     data class Failed(val failure: AuthFailure, val detail: String? = null) : AuthResult
     data object CodeSent : AuthResult // Deferred OTP code only; never a real server response.
+    /** Signup phone check passed: [token] goes into the signup request for the same number. */
+    data class Verified(val token: String) : AuthResult
     data object Unavailable : AuthResult
 }
 
-enum class AuthFailure { INVALID_CREDENTIALS, DUPLICATE_EMAIL, SUSPENDED, INVALID_INPUT, UNSUPPORTED_ACCOUNT, NETWORK, UNKNOWN }
+enum class AuthFailure { INVALID_CREDENTIALS, DUPLICATE_EMAIL, SUSPENDED, INVALID_INPUT, UNSUPPORTED_ACCOUNT, INVALID_OTP, PHONE_NOT_VERIFIED, NETWORK, UNKNOWN }
 
 /** Email/password contract: [ServerSession] in release, a labelled fake in the debug source set. */
 interface AuthRepository {
     /** True only for the debug fake: the auth screens label themselves and never open a signed-in host. */
     val isDemo: Boolean get() = false
     suspend fun login(email: String, password: String): AuthResult
-    suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String): AuthResult
+    /** Sends the signup SMS code to a normalized [phone]: Success or Failed. */
+    suspend fun sendPhoneCode(phone: String): AuthResult
+    /** Checks the 6-digit [code]: Verified(token) or Failed. */
+    suspend fun verifyPhoneCode(phone: String, code: String): AuthResult
+    suspend fun signup(role: UserRole, email: String, password: String, name: String, phone: String, phoneVerificationToken: String): AuthResult
 }
 
 /** Explicit API-boundary conversion only; the onboarding preference never grants authorization. */

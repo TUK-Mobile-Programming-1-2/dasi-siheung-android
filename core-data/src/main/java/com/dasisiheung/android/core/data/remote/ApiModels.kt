@@ -39,7 +39,7 @@ data class PageDto<T>(
 // ───── 인증 ─────
 // 비밀번호·토큰·이메일·전화번호가 들어 있는 모델은 toString()이 값을 드러내지 않는다(로그·크래시 리포트에 남지 않게).
 
-@Serializable data class SignupRequest(val email: String, val password: String, val name: String, val phone: String, val role: String) {
+@Serializable data class SignupRequest(val email: String, val password: String, val name: String, val phone: String, val phoneVerificationToken: String, val role: String) {
     override fun toString() = "SignupRequest(role=$role)"
 }
 @Serializable data class LoginRequest(val email: String, val password: String) {
