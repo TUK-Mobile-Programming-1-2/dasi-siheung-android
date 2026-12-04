@@ -52,7 +52,7 @@ internal fun LazyListScope.pendingSpaceItems(
             TextButton(onReload, enabled = !state.mySpaceRequestsLoading) { Text("다시 시도", color = c.pointText) }
         }
     }
-    state.requests.pendingBySpace().forEach { (spaceId, requests) ->
+    state.requests.pendingBySpace(state.today).forEach { (spaceId, requests) ->
         val space = state.spaces.firstOrNull { it.id == spaceId }
         item(key = "pending-space-$spaceId") {
             Row(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))

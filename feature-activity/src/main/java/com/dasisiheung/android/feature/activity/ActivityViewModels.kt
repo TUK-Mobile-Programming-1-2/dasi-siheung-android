@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 /*
@@ -97,12 +98,19 @@ data class ActivityState(
 private data class FavoriteEdit(val on: Boolean = false, val selected: Set<String> = emptySet())
 
 @HiltViewModel
-class ActivityViewModel @Inject constructor(
+class ActivityViewModel internal constructor(
     private val applicationRepository: ApplicationRepository,
     private val spaces: SpaceRepository,
     private val reviews: ReviewRepository,
     private val tabSelector: ActivityTabSelector,
+    private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("Asia/Seoul")) },
 ) : ViewModel() {
+    @Inject constructor(
+        applicationRepository: ApplicationRepository,
+        spaces: SpaceRepository,
+        reviews: ReviewRepository,
+        tabSelector: ActivityTabSelector,
+    ) : this(applicationRepository, spaces, reviews, tabSelector, { LocalDate.now(ZoneId.of("Asia/Seoul")) })
     private val tab = MutableStateFlow(ActivityTab.Applications)
     private val filter = MutableStateFlow(ApplicationFilter.All)
     private val applications = MutableStateFlow<LoadState<List<Application>>>(LoadState.Pending)
@@ -124,8 +132,8 @@ class ActivityViewModel @Inject constructor(
         combine(reviews.myReviews, reviews.myReviewsLoadFailed, ::Pair),
         deleteTarget,
     ) { (t, f, apps), (favs, sim, ed), (myReviews, reviewsFailed), del ->
-        ActivityState(t, f, apps, favs, sim, ed.on, ed.selected, myReviews, del, LocalDate.now(), reviewsFailed)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, ActivityState())
+        ActivityState(t, f, apps, favs, sim, ed.on, ed.selected, myReviews, del, today(), reviewsFailed)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ActivityState(today = today()))
 
     init {
         viewModelScope.launch {

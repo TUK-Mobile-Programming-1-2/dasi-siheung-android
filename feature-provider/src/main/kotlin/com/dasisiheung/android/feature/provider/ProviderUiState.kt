@@ -1,5 +1,6 @@
 package com.dasisiheung.android.feature.provider
 
+import java.time.LocalDate
 
 enum class ReviewConfirm { Approve, Reject, AcceptOffer, RejectOffer, CounterOffer }
 
@@ -109,6 +110,7 @@ data class ProviderUiState(
     val chatOpening: String? = null,
     /** A chat opened for the request on screen, for the screen to hand to its current host once ([ProviderViewModel.chatOpened]). */
     val pendingChat: String? = null,
+    val today: LocalDate = providerToday(),
 ) {
     // Plan, reject reason, error texts and the lists' contents are not printed; the lists redact themselves.
     override fun toString() = "ProviderUiState(loading=$loading, screen=$screen, spaces=${spaces.size}, requests=${requests.size})"
@@ -132,13 +134,13 @@ data class ProviderUiState(
         items == null -> ProviderChoiceState.NotRequested
         else -> ProviderChoiceState.Content(items).forDisplay()
     }
-    val pendingCount get() = requests.count { it.displayStatus() == RequestStatus.Pending }
+    val pendingCount get() = requests.count { it.displayStatus(today) == RequestStatus.Pending }
     val mySpaces get() = spaces.filter {
         when (mySpaceFilter) {
             MySpaceFilter.All -> true
             MySpaceFilter.Published -> it.status == SpaceStatus.Published
             MySpaceFilter.InReview -> it.status?.inReview == true
-            MySpaceFilter.PendingRequests -> requests.any { r -> r.spaceId == it.id && r.displayStatus() == RequestStatus.Pending }
+            MySpaceFilter.PendingRequests -> requests.any { r -> r.spaceId == it.id && r.displayStatus(today) == RequestStatus.Pending }
         }
     }
     /** Root tab owning the stack; the bottom bar shows only on that root, never over registration/review flows. */

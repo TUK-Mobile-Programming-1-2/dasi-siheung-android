@@ -73,7 +73,7 @@ internal data class ProviderReviewActions(
 
 @Composable
 internal fun RequestsScreen(state: ProviderUiState, s: ProviderScreen.Requests, c: DsColors, actions: ProviderRequestsActions, isRoot: Boolean) = Column {
-    val today = providerToday()
+    val today = state.today
     var showsCalendar by rememberSaveable { mutableStateOf(false) }
     var selectedEpochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     val showsBookings = s.tab == RequestStatus.Approved && showsCalendar
@@ -179,7 +179,7 @@ internal fun ReviewScreen(state: ProviderUiState, s: ProviderScreen.Review, c: D
         DsTopBar("받은 신청 검토", { actions.back() }, headingTitle = true)
         Text("신청을 찾을 수 없어요", style = DsType.body, color = c.textSub, modifier = Modifier.padding(16.dp))
     }
-    val displayStatus = r.displayStatus()
+    val displayStatus = r.displayStatus(state.today)
     val conflicts = conflictsOf(r, state.requests)
     val blockedBy = confirmedOverlap(r, state.requests)
     Column(Modifier.fillMaxSize()) {

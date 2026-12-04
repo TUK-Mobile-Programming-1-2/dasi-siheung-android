@@ -18,6 +18,7 @@ class RemoteChatRoomRepository(
     private val badge: UnreadBadge,
     private val imageUrls: ImageUrlResolver,
     private val blocks: ServerBlockList? = null,
+    private val today: () -> LocalDate = { LocalDate.now(seoul) },
 ) : ChatRoomRepository, AccountScoped {
     private val conversations = HashMap<String, ConversationDto>()
     private val applicationIds = HashMap<Long, Long>()
@@ -60,7 +61,7 @@ class RemoteChatRoomRepository(
         return ChatRoom(
             id = id,
             title = conv.counterpart?.name?.takeIf { it.isNotBlank() } ?: conv.spaceTitle,
-            date = messages.firstOrNull()?.createdAt.dotDate().ifEmpty { LocalDate.now().toString().replace('-', '.') },
+            date = messages.firstOrNull()?.createdAt.dotDate().ifEmpty { today().toString().replace('-', '.') },
             applicationId = app?.id?.toString(),
             agreement = agreement,
             messages = messages.map { it.toChatMessage() },

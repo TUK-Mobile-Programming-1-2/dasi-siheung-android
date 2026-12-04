@@ -64,7 +64,7 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
             return
         }
         if (claimRead(ticket, at)) {
-            _state.update { it.withRequests(fresh).copy(requestsStale = false) }
+            _state.update { it.withRequests(fresh).copy(requestsStale = false, today = today()) }
             readOfferIfItsTurnChanged()
         }
     }
@@ -90,8 +90,9 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
     /** The home pending-row action rechecks the live row, so a stale tap cannot open a now-terminal request. */
     fun openPendingRequest(id: String) {
         val s = _state.value
+        val currentDay = today()
         if (s.screen != ProviderScreen.Home || s.mySpaceFilter != MySpaceFilter.PendingRequests ||
-            s.requests.none { it.id == id && it.displayStatus() == RequestStatus.Pending }) return
+            s.requests.none { it.id == id && it.displayStatus(currentDay) == RequestStatus.Pending }) return
         vm.open(ProviderScreen.Review(id))
     }
 
@@ -172,7 +173,7 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
             return
         }
         if (currentScope() && claimRead(ticket, at)) {
-            _state.update { it.withRequests(it.requests.filter { r -> r.spaceId != spaceId } + scoped.filter { r -> r.spaceId == spaceId }).copy(requestsStale = false) }
+            _state.update { it.withRequests(it.requests.filter { r -> r.spaceId != spaceId } + scoped.filter { r -> r.spaceId == spaceId }).copy(requestsStale = false, today = today()) }
             readOfferIfItsTurnChanged()
         }
     }
@@ -388,7 +389,10 @@ internal class ProviderRequests(store: ProviderStore, vm: ProviderCoordinator) :
         }
     }
 
-    fun isPending(id: String) = _state.value.requests.any { it.id == id && it.displayStatus() == RequestStatus.Pending }
+    fun isPending(id: String): Boolean {
+        val currentDay = today()
+        return _state.value.requests.any { it.id == id && it.displayStatus(currentDay) == RequestStatus.Pending }
+    }
 
     /**
      * Runs only with the matching confirmation open on a still-pending request; one action at a time. The server

@@ -13,6 +13,7 @@ import org.junit.Test
 
 class ApplicationDraftPersistenceTest {
     private val imageUrls = ImageUrlResolver("")
+    private val fixedToday = LocalDate.of(2026, 11, 20)
 
     private fun session(id: Long) = StoredSession(id, "user", "user@example.com", "USER")
     private fun api(): DasiApi = Proxy.newProxyInstance(DasiApi::class.java.classLoader, arrayOf(DasiApi::class.java)) { _, _, _ -> error("unexpected API call") } as DasiApi
@@ -42,12 +43,12 @@ class ApplicationDraftPersistenceTest {
         val values = mutableMapOf<String, String>()
         val tokens = TokenStore().apply { save(session(1)) }
         val auth = AuthRepository(tokens)
-        val first = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)))
+        val first = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)), today = { fixedToday })
         first.startDraft("11")
-        first.updateDraft { it.copy(start = LocalDate.now().plusDays(10), end = LocalDate.now().plusDays(11), people = 3, noticeChecked = true, activityType = ActivityType.entries.first(), purpose = "purpose", visitors = "visitors", plan = "QA-DRAFT-2026", price = "1234", equipment = "equipment") }
+        first.updateDraft { it.copy(start = fixedToday.plusDays(10), end = fixedToday.plusDays(11), people = 3, noticeChecked = true, activityType = ActivityType.entries.first(), purpose = "purpose", visitors = "visitors", plan = "QA-DRAFT-2026", price = "1234", equipment = "equipment") }
         val expected = first.draft.value
         first.saveDraft()
-        val second = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)))
+        val second = RemoteApplicationRepository(api(), imageUrls, auth, PreferencesApplicationDraftStore(preferences(values)), today = { fixedToday })
         second.startDraft("11")
         assertEquals(expected, second.draft.value)
         second.startDraft("12")
@@ -141,10 +142,10 @@ class ApplicationDraftPersistenceTest {
     }
 
     @Test fun `restored draft with past dates comes back without the period`() = runTest {
-        val past = LocalDate.now().minusDays(3)
+        val past = fixedToday.minusDays(3)
         val values = mutableMapOf("draft_1_11" to "{\"start\":\"$past\",\"end\":\"${past.plusDays(1)}\",\"plan\":\"kept\"}")
         val tokens = TokenStore().apply { save(session(1)) }
-        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(values)))
+        val repo = RemoteApplicationRepository(api(), imageUrls, AuthRepository(tokens), PreferencesApplicationDraftStore(preferences(values)), today = { fixedToday })
         repo.startDraft("11")
         assertEquals("kept", repo.draft.value!!.plan)
         assertNull(repo.draft.value!!.start)

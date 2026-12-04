@@ -37,6 +37,7 @@ class RemoteSpaceRepository(
     private val api: DasiApi,
     private val auth: AuthRepository,
     private val imageUrls: ImageUrlResolver,
+    private val today: () -> LocalDate = { LocalDate.now(seoul) },
 ) : SpaceRepository, AccountScoped {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val favs = MutableStateFlow<Set<String>>(linkedSetOf())
@@ -113,7 +114,7 @@ class RemoteSpaceRepository(
         val regions: List<Region?> = filter.regions.toList().ifEmpty { listOf(null) }
         val activities: List<ActivityType?> = filter.activities.toList().ifEmpty { listOf(null) }
         val combos = regions.flatMap { r -> activities.map { a -> r to a } }
-        val period = filter.dateRange?.let { searchablePeriod(it, LocalDate.now()) }
+        val period = filter.dateRange?.let { searchablePeriod(it, today()) }
         val pages = coroutineScope {
             combos.map { (r, a) ->
                 async {
@@ -249,8 +250,8 @@ class RemoteSpaceRepository(
      */
     override suspend fun bookedDates(spaceId: String): Set<LocalDate> {
         val open = ApiCall.call { api.space(spaceId.toLong()) }.availableDates.mapNotNull { it.toDate() }.toSet()
-        val today = LocalDate.now()
-        return (0L..365L).map { today.plusDays(it) }.filter { it !in open }.toSet()
+        val current = today()
+        return (0L..365L).map { current.plusDays(it) }.filter { it !in open }.toSet()
     }
 
     override suspend fun toggleFavorite(spaceId: String): Boolean {
