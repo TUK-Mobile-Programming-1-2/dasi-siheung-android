@@ -43,7 +43,7 @@ graphify update .   # 유료 API·LLM 없이 AST 지식그래프 갱신
 
 ### 아직 실행하지 않은 명령 (환경·네트워크·기기 필요)
 ```sh
-./gradlew :app:assembleRelease :app:bundleRelease                # 오프라인 캐시에 compose-group-mapping:2.3.21 부재로 미실행(온라인 필요)
+./gradlew :app:assembleRelease :app:bundleRelease                # 온라인 미실행(오프라인 시도 시 compose-group-mapping:2.3.21 캐시 부재로 실패)
 ./gradlew :app:assembleRelease -Pdasi.debugSignRelease=true      # 로컬 휴대폰 QA 전용(배포 금지)
 node --test tests/api/contract_verification.test.mjs             # 배포 서버 호출(미실행)
 ./gradlew :core-data:testDebugUnitTest -Dtest.live=true          # 실서버 opt-in 테스트(미실행)
@@ -105,5 +105,5 @@ node --test tests/api/contract_verification.test.mjs             # 배포 서버
 - **로컬 전체 CI와 협업 병합(규칙 7·8·12)**:
   - 로컬 전체 검증: `./gradlew testDebugUnitTest lintDebug :app:assembleDebug :app:assembleRelease :app:bundleRelease --continue`(백엔드 계약 확인 시 `node --test tests/api/contract_verification.test.mjs` 별도).
   - 자동 배포 없음(APK 수동 배포). 여러 사람이 쓰는 저장소이므로 `main`·`integration`·`test` 직접 푸시나 무단 자동 머지 대신 PR 리뷰 후 병합합니다.
-  - 기존 `.github/workflows/android-ci.yml`, `cross-platform-qa.yml`이 남아 있으나 새 GitHub Actions 워크플로는 추가하지 않고 로컬 검증을 기준으로 합니다.
+  - 기존 `.github/workflows/android-ci.yml`, `.github/workflows/cross-platform-qa.yml`이 남아 있으나 새 GitHub Actions 워크플로는 추가하지 않고 로컬 검증을 기준으로 합니다.
 - **스킬 적용(규칙 11)**: Android Compose UI 앱이므로 화면 작업에 `hallmark`·`Impeccable`·`unslop` 적용 가능, 인증·업로드·보안 경계 검토 시 `cloudflare/security-audit-skill` 참고, 코드 변경 후 `graphify update .`로 지식그래프를 갱신합니다.
