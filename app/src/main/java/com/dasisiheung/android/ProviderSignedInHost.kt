@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dasisiheung.android.core.data.common.AccountRole
 import com.dasisiheung.android.core.data.common.SessionSnapshot
+import com.dasisiheung.android.core.data.explore.InboxItem
 import com.dasisiheung.android.core.data.explore.InboxKind
 import com.dasisiheung.android.core.ui.Ds
 import com.dasisiheung.android.core.ui.DsBottomNavigation
@@ -50,6 +51,19 @@ internal fun commonTabOf(route: String?): ProviderTabItem? = providerCommonTab(r
 
 internal fun activeTabOf(route: String?, providerTab: ProviderTab?, showsProviderBar: Boolean): ProviderTabItem? =
     providerActiveTab(route, PROVIDER_ROOT, providerTab, showsProviderBar)
+
+internal sealed interface ProviderInboxAction {
+    data class OpenConversation(val conversationId: String) : ProviderInboxAction
+    data class OpenApplication(val applicationId: String) : ProviderInboxAction
+}
+
+internal fun providerInboxActionOf(item: InboxItem): ProviderInboxAction? {
+    val targetId = item.targetId.trim().takeIf { it.isNotEmpty() } ?: return null
+    return when (item.kind) {
+        InboxKind.MESSAGE -> ProviderInboxAction.OpenConversation(targetId)
+        else -> ProviderInboxAction.OpenApplication(targetId)
+    }
+}
 
 /**
  * Signed-in host of a server-confirmed PROVIDER: provider roots at the bottom of the stack, 마이/채팅 pushed above them.
@@ -153,11 +167,13 @@ internal fun ProviderSignedInHost(
                 // 창작자와 같은 알림함(03 NOTI).
                 composable(PROVIDER_INBOX) {
                     InboxScreen(onBack = { nav.popBackStack() }, onOpen = { item ->
-                        if (item.targetId.isBlank()) return@InboxScreen
-                        if (item.kind == InboxKind.MESSAGE) nav.navigate(CommonRoutes.conversation(item.targetId))
-                        else {
-                            nav.popBackStack()
-                            exits?.openApplicationDetail?.invoke(item.targetId)
+                        when (val action = providerInboxActionOf(item)) {
+                            is ProviderInboxAction.OpenConversation -> nav.navigate(CommonRoutes.conversation(action.conversationId))
+                            is ProviderInboxAction.OpenApplication -> {
+                                nav.popBackStack()
+                                exits?.openApplicationDetail?.invoke(action.applicationId)
+                            }
+                            null -> Unit
                         }
                     })
                 }

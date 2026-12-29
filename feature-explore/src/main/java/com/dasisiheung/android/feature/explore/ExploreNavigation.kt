@@ -7,6 +7,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.dasisiheung.android.core.data.explore.Application
+import com.dasisiheung.android.core.data.explore.InboxItem
 import com.dasisiheung.android.core.data.explore.InboxKind
 
 /** 03 탐색·신청 화면 경로. 탭 루트는 [HOME](창작자 '홈' 탭). */
@@ -49,6 +50,22 @@ object ExploreRoutes {
 
 /** 결과 화면 종류(CHAT 가격 합의 반영 · CANCEL 신청 취소 완료 · CANCEL 예약 취소 완료). */
 enum class DoneKind { PriceAgreed, ApplicationCanceled, ReservationCanceled }
+
+/** 알림함 항목을 눌렀을 때 이동할 목적지. 대상 번호가 없으면 이동하지 않는다. */
+internal sealed interface InboxDestination {
+    data class Chat(val conversationId: String) : InboxDestination
+    data class Space(val spaceId: String) : InboxDestination
+    data class Application(val applicationId: String) : InboxDestination
+}
+
+internal fun inboxDestinationOf(item: InboxItem): InboxDestination? {
+    val targetId = item.targetId.trim().takeIf { it.isNotEmpty() } ?: return null
+    return when (item.kind) {
+        InboxKind.MESSAGE -> InboxDestination.Chat(targetId)
+        InboxKind.PRICE_CHANGED -> InboxDestination.Space(targetId)
+        else -> InboxDestination.Application(targetId)
+    }
+}
 
 /**
  * 03 탐색·신청 밖으로 나가는 길. 내 활동(05)·02 공통(신고·전후 사진)은 호스트가 연결한다.
@@ -136,10 +153,11 @@ fun NavGraphBuilder.exploreGraph(nav: NavController, out: ExploreNavigator) {
     composable(ExploreRoutes.THEMES) { ThemeScreen(onBack = back, onOpenArea = { openList() }) }
     composable(ExploreRoutes.INBOX) {
         InboxScreen(onBack = back, onOpen = { item ->
-            when (item.kind) {
-                InboxKind.MESSAGE -> if (item.targetId.isNotBlank()) nav.navigate(ExploreRoutes.chat(item.targetId))
-                InboxKind.PRICE_CHANGED -> if (item.targetId.isNotBlank()) openSpace(item.targetId)
-                else -> if (item.targetId.isNotBlank()) nav.navigate(ExploreRoutes.application(item.targetId))
+            when (val destination = inboxDestinationOf(item)) {
+                is InboxDestination.Chat -> nav.navigate(ExploreRoutes.chat(destination.conversationId))
+                is InboxDestination.Space -> openSpace(destination.spaceId)
+                is InboxDestination.Application -> nav.navigate(ExploreRoutes.application(destination.applicationId))
+                null -> Unit
             }
         })
     }

@@ -402,4 +402,39 @@ class RemoteMappingTest {
         assertNull(invalidPeriod.activity)
         assertNull(invalidPeriod.usagePeriod)
     }
+
+    @Test
+    fun `CHAT_MESSAGE 알림은 conversationId만 targetId로 매핑하고 applicationId를 오인하지 않는다`() {
+        val now = LocalDateTime.of(2026, 11, 20, 10, 30)
+
+        val withConversation = decode<NotificationDto>(
+            """{"id":10,"type":"CHAT_MESSAGE","title":"새 메시지","body":"안녕하세요","applicationId":9,"conversationId":77,"read":false,"createdAt":"2026-11-20T10:28:00"}""",
+        ).toInboxItem(now)
+        assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.MESSAGE, withConversation.kind)
+        assertEquals("77", withConversation.targetId)
+        assertTrue(withConversation.unread)
+
+        val withoutConversation = decode<NotificationDto>(
+            """{"id":11,"type":"CHAT_MESSAGE","title":"","body":"대화방 번호 없음","applicationId":9,"read":false,"createdAt":"2026-11-20T10:29:00"}""",
+        ).toInboxItem(now)
+        assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.MESSAGE, withoutConversation.kind)
+        assertEquals("", withoutConversation.targetId)
+        assertEquals("새 메시지", withoutConversation.title)
+
+        val nonPositiveConversation = NotificationDto(
+            id = 12,
+            type = "CHAT_MESSAGE",
+            title = "새 메시지",
+            body = "잘못된 번호",
+            applicationId = 9,
+            conversationId = 0,
+        ).toInboxItem(now)
+        assertEquals("", nonPositiveConversation.targetId)
+
+        val applicationNoti = decode<NotificationDto>(
+            """{"id":13,"type":"APPLICATION_APPROVED","title":"예약 확정","body":"확정됐어요","applicationId":9,"conversationId":77,"read":true}""",
+        ).toInboxItem(now)
+        assertEquals(com.dasisiheung.android.core.data.explore.InboxKind.CONFIRMED, applicationNoti.kind)
+        assertEquals("9", applicationNoti.targetId)
+    }
 }
