@@ -25,10 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +42,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.dasisiheung.android.core.data.LoadState
 import com.dasisiheung.android.core.data.explore.Application
 import com.dasisiheung.android.core.data.explore.ApplicationStatus
@@ -99,12 +106,12 @@ fun ChatRoomScreen(actions: ChatRoomActions, viewModel: ChatRoomViewModel = hilt
     val application by viewModel.application.collectAsStateWithLifecycle()
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    // 화면이 보이는 동안만 5초마다 새 메시지를 묻는다.
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel, lifecycle) {
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+    // 화면이 RESUMED 상태인 동안만 5초마다 새 메시지를 묻는다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                kotlinx.coroutines.delay(CHAT_POLL_MS)
+                delay(CHAT_POLL_MS)
                 viewModel.pollNewMessages()
             }
         }
@@ -123,6 +130,7 @@ fun ChatRoomScreen(actions: ChatRoomActions, viewModel: ChatRoomViewModel = hilt
         error = error,
         onErrorShown = viewModel::consumeError,
         onRetry = viewModel::retry,
+        onVisibleMessages = viewModel::visibleMessagesChanged,
     )
 }
 
@@ -143,6 +151,7 @@ internal fun ChatRoomContent(
     error: String? = null,
     onErrorShown: () -> Unit = {},
     onRetry: (() -> Unit)? = null,
+    onVisibleMessages: suspend (Long?) -> Unit = {},
 ) {
     val c = Ds.colors
     val toast = rememberDsToastState(initialToast)
@@ -170,7 +179,7 @@ internal fun ChatRoomContent(
                     // 합의안은 승인 전(검토 중) 신청에만 반영할 수 있다. 취소·확정된 신청이면 띠를 숨긴다.
                     val editable = application == null || application.status == ApplicationStatus.REVIEWING
                     data.agreement?.takeIf { data.applicationId != null && editable }?.let { AgreementBand(it, onAccept) }
-                    Messages(data, Modifier.weight(1f))
+                    Messages(data, onVisibleMessages, Modifier.weight(1f))
                     Composer(
                         input, onInput, onSend, blocked,
                         canPropose = data.negotiable,
@@ -249,8 +258,33 @@ private fun AgreementBand(agreement: PriceAgreement, onAccept: () -> Unit) {
  * 말풍선 목록. 아래부터 쌓는 역방향 목록이라 키보드가 열리고 닫혀도, 새 메시지가 와도 맨 아래(최신)에 붙어 있다.
  */
 @Composable
-private fun Messages(room: ChatRoom, modifier: Modifier) {
+private fun Messages(
+    room: ChatRoom,
+    onVisibleMessages: suspend (Long?) -> Unit,
+    modifier: Modifier,
+) {
     val list = rememberLazyListState()
+    val owner = LocalLifecycleOwner.current
+    val visibleCallback by rememberUpdatedState(onVisibleMessages)
+    val incomingIds by rememberUpdatedState(
+        remember(room.messages) { room.messages.filterNot { it.mine }.mapTo(HashSet()) { it.id } },
+    )
+    LaunchedEffect(list, owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                snapshotFlow {
+                    val layout = list.layoutInfo
+                    layout.visibleItemsInfo.filter {
+                        val id = it.key as? String
+                        id != null && id in incomingIds && it.size > 0 &&
+                            it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
+                    }.mapNotNull { it.key.toString().toLongOrNull() }.maxOrNull()
+                }.distinctUntilChanged().collect { visibleCallback(it) }
+            } finally {
+                visibleCallback(null)
+            }
+        }
+    }
     // 내가 보낸 메시지가 붙으면 위로 올려 봤던 중이라도 최신으로 내린다.
     LaunchedEffect(room.messages.lastOrNull()?.id) { if (room.messages.lastOrNull()?.mine == true) list.animateScrollToItem(0) }
     LazyColumn(
@@ -264,7 +298,8 @@ private fun Messages(room: ChatRoom, modifier: Modifier) {
         val reversed = room.messages.asReversed()
         reversed.forEachIndexed { i, m ->
             item(key = m.id) {
-                DsChatBubble(m.mine, m.text, m.time, read = m.mine && (m.id.toLongOrNull() ?: Long.MAX_VALUE) <= (room.counterpartLastReadMessageId ?: -1L))
+                val read = m.mine && m.id.toLongOrNull()?.let { it > 0 && it <= (room.counterpartLastReadMessageId ?: 0L) } == true
+                DsChatBubble(m.mine, m.text, m.time, read = read)
             }
             // 역방향 목록이라 이 메시지 '다음'(더 오래된 것)이 다른 날이면 이 메시지 위에 그날 날짜를 붙인다.
             val older = reversed.getOrNull(i + 1)
@@ -335,6 +370,9 @@ private fun Composer(input: String, onInput: (String) -> Unit, onSend: () -> Uni
     }
 }
 
+/** 창작자 가격 제안 시트 안내 문구. */
+internal const val PROPOSAL_SHEET_GUIDE = "제공자가 동의하면 신청서의 금액과 조건이 바로 바뀌어요."
+
 /** CHAT 가격 제안 보내기: 제안 금액(천 단위 콤마) + 포함 조건 + 이용 기간. */
 @Composable
 internal fun ProposalSheet(initialPrice: Int?, application: Application?, onDismiss: () -> Unit, onSend: (Int, String) -> Unit) {
@@ -359,7 +397,7 @@ internal fun ProposalSheet(initialPrice: Int?, application: Application?, onDism
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("창작자가 동의하면 신청서의 금액과 조건이 바로 바뀌어요.", style = DsType.caption, color = c.textSub)
+        Text(PROPOSAL_SHEET_GUIDE, style = DsType.caption, color = c.textSub)
         Spacer(Modifier.height(12.dp))
         DsButton("제안 보내기", { price.toIntOrNull()?.let { onSend(it, note.trim()) } }, enabled = price.toIntOrNull() != null)
     }

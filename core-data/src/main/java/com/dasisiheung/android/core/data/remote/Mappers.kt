@@ -291,14 +291,15 @@ fun NotificationDto.toInboxItem(now: LocalDateTime = LocalDateTime.now(seoul)): 
         "CHAT_MESSAGE" -> InboxKind.MESSAGE
         else -> InboxKind.PRICE_OFFER
     }
+    val rawTargetId = if (kind == InboxKind.MESSAGE) conversationId else applicationId
     return InboxItem(
         id = id.toString(),
         kind = kind,
-        title = title.ifBlank { "신청 알림" },
+        title = title.ifBlank { if (kind == InboxKind.MESSAGE) "새 메시지" else "신청 알림" },
         body = body,
         time = createdAt.agoLabel(now),
         unread = !read,
-        targetId = applicationId?.takeIf { it > 0 }?.toString().orEmpty(),
+        targetId = rawTargetId?.takeIf { it > 0 }?.toString().orEmpty(),
     )
 }
 

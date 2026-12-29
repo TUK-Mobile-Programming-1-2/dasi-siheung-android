@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /** 대화방이 열려 있는 동안 새 메시지를 묻는 간격(서버 안내: 5초). */
@@ -70,7 +71,7 @@ class ChatRoomViewModel @Inject constructor(
         if (_room.value == LoadState.Failed) load()
     }
 
-    /** 새 메시지를 한 번 물어본다. 화면이 보이는 동안 [CHAT_POLL_MS]마다 화면이 부른다(서버는 웹소켓 없이 5초 폴링을 안내한다). */
+    /** 새 메시지를 한 번 물어본다. 화면이 RESUMED 상태인 동안 [CHAT_POLL_MS]마다 화면이 부른다(서버는 웹소켓 없이 5초 폴링을 안내한다). */
     suspend fun pollNewMessages() {
         val loaded = _room.value.dataOrNull ?: return
         val fresh = tryOrNull { rooms.newMessages(id, loaded.messages.lastOrNull()?.id) }.orEmpty()
@@ -79,6 +80,38 @@ class ChatRoomViewModel @Inject constructor(
         if (loaded.messages.any { it.mine } || fresh.any { it.mine }) {
             val read = tryOrNull { rooms.counterpartLastRead(id) }
             if (read != null) _room.updateLoaded { if (it.counterpartLastReadMessageId != read) it.copy(counterpartLastReadMessageId = read) else it }
+        }
+        acknowledgeVisibleMessages()
+    }
+
+    private var visibleMessageId: Long? = null
+    private var acknowledgedMessageId = 0L
+    private val readMutex = Mutex()
+
+    /** 화면이 RESUMED 상태일 때 뷰포트에 보이는 가장 최신 상대 메시지 번호(없으면 null). */
+    suspend fun visibleMessagesChanged(lastId: Long?) {
+        visibleMessageId = lastId?.takeIf { messageId ->
+            messageId > 0 && _room.value.dataOrNull?.messages?.any { !it.mine && it.id.toLongOrNull() == messageId } == true
+        }
+        if (visibleMessageId != null) acknowledgeVisibleMessages()
+    }
+
+    /** 실패한 읽음 처리는 화면이 RESUMED 상태인 다음 폴링에서 다시 시도한다. */
+    private suspend fun acknowledgeVisibleMessages() {
+        readMutex.lock()
+        try {
+            val messageId = visibleMessageId ?: return
+            if (messageId <= acknowledgedMessageId) return
+            try {
+                rooms.markRead(id, messageId)
+                acknowledgedMessageId = maxOf(acknowledgedMessageId, messageId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 실패 시 워터마크를 유지하고 다음 RESUMED 폴링에서 다시 시도한다.
+            }
+        } finally {
+            readMutex.unlock()
         }
     }
 

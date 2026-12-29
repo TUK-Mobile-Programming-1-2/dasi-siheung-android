@@ -299,6 +299,7 @@ data class NotificationDto(
     val title: String = "",
     val body: String = "",
     val applicationId: Long? = null,
+    val conversationId: Long? = null,
     val read: Boolean = false,
     val readAt: String? = null,
     val createdAt: String? = null,

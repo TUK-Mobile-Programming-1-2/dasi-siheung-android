@@ -87,6 +87,8 @@ interface ChatRoomRepository {
     suspend fun newMessages(roomId: String, afterMessageId: String?): List<ChatMessage> = emptyList()
     /** 상대가 마지막으로 읽은 메시지 번호(읽음 표시용). 서버가 안 주면 null. */
     suspend fun counterpartLastRead(roomId: String): Long? = null
+    /** 화면에 보인 상대 메시지까지 읽음 처리한다. */
+    suspend fun markRead(roomId: String, lastMessageId: Long) {}
     /** 가격 제안 보내기(CHAT 가격 제안 보내기). */
     suspend fun proposePrice(roomId: String, price: Int, note: String)
     /** 차단(BLOCK 차단 확인). 차단하면 서로 메시지를 보낼 수 없다. */
