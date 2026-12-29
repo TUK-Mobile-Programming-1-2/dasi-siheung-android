@@ -233,7 +233,7 @@ internal fun ApplyFormContent(
     val toast = rememberDsToastState(initialToast)
     val unitPrice = space?.pricePerUnit?.takeIf { it > 0 }
     val negotiable = space?.let { it.negotiable && unitPrice != null } ?: true
-    val total = unitPrice?.let { it * draft.days.coerceAtLeast(1) }
+    val total = maxTotalPrice(unitPrice, draft.days)
     val errors = if (showErrors) formErrors(draft, negotiable, total) else emptyMap()
     val complete = formErrors(draft, negotiable, total).isEmpty()
     DsSubScreen(
@@ -330,12 +330,12 @@ internal fun ApplyFormContent(
 }
 
 /** 등록가와 비교한 안내: '등록가 기준 3일 90,000원보다 10,000원 낮게 제안해요'. */
-private fun priceHint(total: Int?, price: Int?, days: Int): String? {
+private fun priceHint(total: Long?, price: Int?, days: Int): String? {
     if (total == null || price == null) return null
-    val diff = total - price
+    val diff = total - price.toLong()
     return when {
-        diff > 0 -> "등록가 기준 ${days}일 ${formatWon(total)}보다 ${formatWon(diff)} 낮게 제안해요"
-        diff < 0 -> "등록가 기준 ${days}일 ${formatWon(total)}보다 ${formatWon(-diff)} 높게 제안해요"
+        diff > 0L -> "등록가 기준 ${days}일 ${formatWon(total)}보다 ${formatWon(diff)} 낮게 제안해요"
+        diff < 0L -> "등록가 기준 ${days}일 ${formatWon(total)}보다 ${formatWon(-diff)} 높게 제안해요"
         else -> "등록가 기준 ${days}일 ${formatWon(total)}과 같아요"
     }
 }
@@ -434,7 +434,7 @@ internal fun ApplyConfirmContent(
             if (!negotiable) {
                 KeyValueRow(
                     if (isPriceInquiryOnly) "신청 금액" else "신청 금액(정가)",
-                    unitPrice?.let { formatWon(it * draft.days.coerceAtLeast(1)) } ?: "가격 문의",
+                    maxTotalPrice(unitPrice, draft.days)?.let(::formatWon) ?: "가격 문의",
                     strong = true,
                 )
             } else {

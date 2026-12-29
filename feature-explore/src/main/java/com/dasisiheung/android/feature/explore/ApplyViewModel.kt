@@ -132,7 +132,7 @@ class ApplyViewModel @Inject constructor(
         val ok = draft.value?.let { d ->
             val unitPrice = _space.value?.pricePerUnit?.takeIf { it > 0 }
             val negotiable = _space.value?.let { it.negotiable && unitPrice != null } ?: true
-            val maxTotal = unitPrice?.let { it * d.days.coerceAtLeast(1) }
+            val maxTotal = maxTotalPrice(unitPrice, d.days)
             formErrors(d, negotiable, maxTotal).isEmpty()
         } == true
         _showErrors.value = !ok
@@ -151,19 +151,28 @@ class ApplyViewModel @Inject constructor(
     }
 
     /** APP-03 '신청하기'. 성공하면 [onDone](신청 id), 실패하면 APP 신청 실패 화면(입력은 남는다). */
-    fun submit(onDone: (String) -> Unit) = viewModelScope.launch {
-        if (_spaceState.value !is LoadState.Loaded) return@launch
+    fun submit(onDone: (String) -> Unit): Job? {
+        if (_spaceState.value !is LoadState.Loaded || _phase.value == SubmitPhase.Sending) return null
         _errorMessage.value = null
         _phase.value = SubmitPhase.Sending
-        try {
-            val app = applications.submit()
-            _phase.value = SubmitPhase.Editing
-            onDone(app.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            _errorMessage.value = applySubmitErrorMessage(t)
-            _phase.value = SubmitPhase.Failed
+        return viewModelScope.launch {
+            try {
+                val app = applications.submit()
+                _phase.value = SubmitPhase.Editing
+                onDone(app.id)
+            } catch (e: CancellationException) {
+                _phase.value = SubmitPhase.Editing
+                throw e
+            } catch (t: Throwable) {
+                _errorMessage.value = applySubmitErrorMessage(t)
+                _phase.value = SubmitPhase.Failed
+            }
+        }.also { job ->
+            job.invokeOnCompletion { cause ->
+                if (cause is CancellationException && _phase.value == SubmitPhase.Sending) {
+                    _phase.value = SubmitPhase.Editing
+                }
+            }
         }
     }
 
@@ -185,11 +194,15 @@ internal fun isDateRangeValid(
     return !rangeContainsBooked(start, end, booked)
 }
 
+/** 1일 등록가와 대여 일수의 합계를 [Long]으로 계산한다(고액·장기 조합 Int 오버플로 방지). */
+internal fun maxTotalPrice(unitPrice: Int?, days: Int): Long? =
+    unitPrice?.takeIf { it > 0 }?.let { it.toLong() * days.coerceAtLeast(1) }
+
 /** 신청서 필수 항목 오류. 키는 항목 이름. */
 internal fun formErrors(
     d: ApplicationDraft,
     negotiable: Boolean = true,
-    maxTotalPrice: Int? = null,
+    maxTotalPrice: Long? = null,
 ): Map<String, String> = buildMap {
     if (!d.noticeChecked) put("notice", "안내를 확인해 주세요")
     if (d.purpose.isBlank()) put("purpose", "활동 분류와 목적을 적어 주세요")
@@ -216,7 +229,7 @@ internal fun formErrors(
         when {
             d.price.isBlank() -> put("price", "희망 대관료를 적어 주세요")
             parsed == null || parsed <= 0 -> put("price", "1원 이상의 금액을 적어 주세요")
-            maxTotalPrice != null && parsed > maxTotalPrice -> put("price", "등록가(${formatWon(maxTotalPrice)}) 이하로 적어 주세요")
+            maxTotalPrice != null && parsed.toLong() > maxTotalPrice -> put("price", "등록가(${formatWon(maxTotalPrice)}) 이하로 적어 주세요")
         }
     }
 }

@@ -8,6 +8,9 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import com.dasisiheung.android.core.data.ThemeModeRepository
+import com.dasisiheung.android.core.data.ThemeModeStore
+import com.dasisiheung.android.core.data.common.AppCacheCleaner
+import com.dasisiheung.android.core.data.common.IMAGE_CACHE_DIR
 import com.dasisiheung.android.feature.explore.KakaoMapStartup
 import dagger.Module
 import dagger.Provides
@@ -48,12 +51,17 @@ class DasiApp : Application(), SingletonImageLoader.Factory {
     }
 }
 
-internal const val IMAGE_CACHE_DIR = "image_cache"
-
 @Module
 @InstallIn(SingletonComponent::class)
 object DataModule {
     @Provides
     @Singleton
     fun themeModeRepository(@ApplicationContext context: Context) = ThemeModeRepository(context)
+
+    @Provides
+    fun themeModeStore(repository: ThemeModeRepository): ThemeModeStore = repository
+
+    @Provides
+    @Singleton
+    fun appCacheCleaner(@ApplicationContext context: Context): AppCacheCleaner = AndroidAppCacheCleaner(context)
 }

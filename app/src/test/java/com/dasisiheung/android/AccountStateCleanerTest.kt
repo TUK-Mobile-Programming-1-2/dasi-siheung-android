@@ -1,6 +1,8 @@
 package com.dasisiheung.android
 
 import com.dasisiheung.android.core.data.auth.SessionState
+import com.dasisiheung.android.core.data.common.IMAGE_CACHE_DIR
+import com.dasisiheung.android.core.data.common.clearDirectoryContents
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf

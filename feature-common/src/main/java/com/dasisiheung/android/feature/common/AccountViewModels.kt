@@ -1,11 +1,11 @@
 package com.dasisiheung.android.feature.common
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dasisiheung.android.core.data.ThemeMode
-import com.dasisiheung.android.core.data.ThemeModeRepository
+import com.dasisiheung.android.core.data.ThemeModeStore
 import com.dasisiheung.android.core.data.common.AccountRepository
+import com.dasisiheung.android.core.data.common.AppCacheCleaner
 import com.dasisiheung.android.core.data.common.FieldErrorException
 import com.dasisiheung.android.core.data.common.NotificationSettings
 import com.dasisiheung.android.core.data.common.NotificationSettingsRepository
@@ -13,8 +13,6 @@ import com.dasisiheung.android.core.data.common.RemoteCallException
 import com.dasisiheung.android.core.data.common.SignOutOutcome
 import com.dasisiheung.android.core.data.remote.UploadRejectedException
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,8 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 
 // ── COM-08 설정 ─────────────────────────────────────────────
@@ -33,17 +29,19 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val account: AccountRepository,
     private val notifications: NotificationSettingsRepository,
-    private val themeModes: ThemeModeRepository,
-    @param:ApplicationContext private val context: Context,
+    private val themeModes: ThemeModeStore,
+    private val cacheCleaner: AppCacheCleaner,
 ) : ViewModel() {
     val profile = account.profile
     val settings = notifications.settings
     val themeMode = themeModes.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+    val phoneChangeAvailable: Boolean get() = account.supportsPhoneChange
 
     private val _cacheBytes = MutableStateFlow(0L)
     val cacheBytes: StateFlow<Long> = _cacheBytes.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    private var clearingCache = false
 
     init {
         refreshCache()
@@ -62,13 +60,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun refreshCache() = viewModelScope.launch {
-        _cacheBytes.value = withContext(Dispatchers.IO) { context.cacheDir.walkBottomUp().filter(File::isFile).sumOf(File::length) }
+        _cacheBytes.value = cacheCleaner.measureBytes()
     }
 
-    /** 이미지·지도 임시 파일 삭제. */
+    /** Coil 3 메모리·디스크 캐시와 임시 파일(`image_cache` 직접 삭제 제외)을 안전하게 비운다. */
     fun clearCache(onDone: () -> Unit) = viewModelScope.launch {
-        withContext(Dispatchers.IO) { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
-        refreshCache().join()
+        if (clearingCache) return@launch
+        clearingCache = true
+        try {
+            cacheCleaner.clearAll()
+            _cacheBytes.value = cacheCleaner.measureBytes()
+        } finally {
+            clearingCache = false
+        }
         onDone()
     }
 
@@ -220,6 +224,7 @@ class PhoneChangeViewModel @Inject constructor(private val account: AccountRepos
     fun onCode(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(6), error = null) }
 
     fun requestCode(onSent: (resend: Boolean) -> Unit) = viewModelScope.launch {
+        if (_state.value.busy) return@launch
         val resend = _state.value.codeSent
         _state.update { it.copy(busy = true, error = null) }
         val ok = try {
@@ -237,15 +242,20 @@ class PhoneChangeViewModel @Inject constructor(private val account: AccountRepos
     }
 
     fun submit(onDone: () -> Unit) = viewModelScope.launch {
-        _state.update { it.copy(busy = true) }
-        try {
+        if (_state.value.busy) return@launch
+        _state.update { it.copy(busy = true, error = null) }
+        val ok = try {
             account.changePhone(_state.value.phone, _state.value.code)
-            _state.update { it.copy(busy = false) }
-            onDone()
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            _state.update { it.copy(busy = false, error = e.message ?: "번호를 바꾸지 못했어요") }
+            _state.update { it.copy(error = e.message ?: "번호를 바꾸지 못했어요") }
+            false
+        } finally {
+            _state.update { it.copy(busy = false) }
         }
+        if (ok) onDone()
     }
 }
 

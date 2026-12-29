@@ -12,6 +12,8 @@ interface AccountRepository {
     val profile: StateFlow<MyProfile>
     /** True when fetching the signed-in member profile failed while no cached profile is shown yet. */
     val profileLoadFailed: StateFlow<Boolean> get() = NO_PROFILE_LOAD_FAILURE
+    /** True only when the backing account repository supports OTP phone number change. */
+    val supportsPhoneChange: Boolean get() = false
     /** Fetches the profile again if it comes from a server; screens call this on opening, so an offline start recovers. */
     suspend fun refresh() {}
     suspend fun updateProfile(nickname: String, intro: String)

@@ -1,15 +1,12 @@
 package com.dasisiheung.android
 
-import android.content.Context
-import coil3.SingletonImageLoader
 import com.dasisiheung.android.core.data.auth.AuthRepository
 import com.dasisiheung.android.core.data.auth.SessionState
+import com.dasisiheung.android.core.data.common.AppCacheCleaner
+import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.core.data.explore.AccountScoped
 import com.dasisiheung.android.core.data.explore.ApplicationDraftCleanup
-import com.dasisiheung.android.core.data.common.AuthenticatedSession
 import com.dasisiheung.android.feature.explore.SearchConditions
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -29,13 +26,13 @@ import kotlinx.coroutines.launch
  */
 @Singleton
 class AccountStateCleaner @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val auth: AuthRepository,
     private val accountScoped: List<@JvmSuppressWildcards AccountScoped>,
     private val applicationDrafts: ApplicationDraftCleanup,
     private val searchConditions: SearchConditions,
     private val chatNotifications: ChatNotificationCenter,
     private val identity: AuthenticatedSession,
+    private val cacheCleaner: AppCacheCleaner,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -59,11 +56,9 @@ class AccountStateCleaner @Inject constructor(
         accountScoped.forEach { it.clearAccountState() }
         searchConditions.reset()
         chatNotifications.clearAll()
-        val imageLoader = SingletonImageLoader.get(context)
-        imageLoader.memoryCache?.clear()
+        cacheCleaner.clearMemoryCache()
         scope.launch(Dispatchers.IO) {
-            runCatching { imageLoader.diskCache?.clear() }
-            runCatching { clearDirectoryContents(context.cacheDir, except = IMAGE_CACHE_DIR) }
+            cacheCleaner.clearDiskCache()
             // 이전 계정이 기기에 저장한 신청서 초안(사용자가 쓴 글)도 지운다. 공용 기기에 남지 않게.
             if (forgetDrafts) applicationDrafts.forgetStoredDrafts(previous)
         }
@@ -80,9 +75,4 @@ internal suspend fun observeAccountChanges(
         if (before != null && current != before) onClear(before)
         previous = current
     }
-}
-
-internal fun clearDirectoryContents(dir: File?, except: String? = null) {
-    if (dir == null || !dir.isDirectory) return
-    dir.listFiles()?.filterNot { it.name == except }?.forEach { it.deleteRecursively() }
 }
