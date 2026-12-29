@@ -25,16 +25,22 @@ enum class ThemeMode {
 
 private val Context.settingsStore by preferencesDataStore(name = "settings")
 
+/** 화면 모드 저장소 계약. 테스트와 DI에서 구현체를 교체할 수 있다. */
+interface ThemeModeStore {
+    val themeMode: Flow<ThemeMode>
+    suspend fun setThemeMode(mode: ThemeMode)
+}
+
 /** 화면 모드는 기기(DataStore)에 저장한다. */
 @Singleton
-class ThemeModeRepository @Inject constructor(@param:ApplicationContext private val context: Context) {
+class ThemeModeRepository @Inject constructor(@param:ApplicationContext private val context: Context) : ThemeModeStore {
     private val key = stringPreferencesKey("theme_mode")
 
-    val themeMode: Flow<ThemeMode> = context.settingsStore.data.map { prefs ->
+    override val themeMode: Flow<ThemeMode> = context.settingsStore.data.map { prefs ->
         ThemeMode.fromStored(prefs[key])
     }
 
-    suspend fun setThemeMode(mode: ThemeMode) {
+    override suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsStore.edit { it[key] = mode.name }
     }
 }

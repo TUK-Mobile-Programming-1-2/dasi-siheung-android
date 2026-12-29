@@ -14,7 +14,10 @@ import java.util.Locale
 private val won = NumberFormat.getIntegerInstance(Locale.KOREA)
 
 /** 30000 → "30,000원". */
-internal fun formatWon(amount: Int): String = "${won.format(amount)}원"
+internal fun formatWon(amount: Int): String = formatWon(amount.toLong())
+
+/** 30000L → "30,000원". 고액·장기 합계도 Int 오버플로 없이 표기한다. */
+internal fun formatWon(amount: Long): String = "${won.format(amount)}원"
 
 /** 서버에는 수용 인원 정보가 없어서 0이면 '정보 없음'이다. */
 internal val Space.capacityFact: String get() = if (capacity > 0) "최대 ${capacity}명" else "정보 없음"

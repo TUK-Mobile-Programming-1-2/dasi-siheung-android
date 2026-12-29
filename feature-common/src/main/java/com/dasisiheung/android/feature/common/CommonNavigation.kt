@@ -93,6 +93,8 @@ data class CommonNavigator(
     val openApplicationDetail: ((String) -> Unit)? = null,
     /** 대화방 위쪽 공간 배너 → 공간 상세. null이면 배너를 누를 수 없다. */
     val openSpace: ((spaceId: String) -> Unit)? = null,
+    /** 백엔드 번호 변경 API 연동 전까지 기본 false로 두어 릴리스에서 미구현 화면 진입을 막는다. */
+    val allowPhoneChange: Boolean = false,
 )
 
 /** 02 공통 화면 전체를 그래프에 넣는다. 창작자·제공자 호스트가 같이 쓴다. */
@@ -140,7 +142,7 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
                 onBack = back,
                 onProfile = { nav.navigate(CommonRoutes.PROFILE) },
                 onAccountInfo = { nav.navigate(CommonRoutes.account()) },
-                onPhone = { nav.navigate(CommonRoutes.PHONE) },
+                onPhone = if (out.allowPhoneChange) ({ nav.navigate(CommonRoutes.PHONE) }) else null,
                 onDnd = { nav.navigate(CommonRoutes.DND) },
                 onAppPermissions = { nav.navigate(CommonRoutes.PERMISSION) },
                 onBlocked = { nav.navigate(CommonRoutes.BLOCKED) },
@@ -167,7 +169,9 @@ fun NavGraphBuilder.commonGraph(nav: NavController, out: CommonNavigator) {
         )
     }
     composable(CommonRoutes.PROFILE) { ProfileScreen(onBack = back) }
-    composable(CommonRoutes.PHONE) { PhoneChangeScreen(onBack = back, onChanged = back) }
+    if (out.allowPhoneChange) {
+        composable(CommonRoutes.PHONE) { PhoneChangeScreen(onBack = back, onChanged = back) }
+    }
     composable(CommonRoutes.DND) { DndScreen(onBack = back) }
     composable(CommonRoutes.BLOCKED) { BlockedUsersScreen(onBack = back) }
     composable(CommonRoutes.NOTICES) { NoticesScreen(onBack = back, onOpen = { nav.navigate(CommonRoutes.notice(it)) }) }

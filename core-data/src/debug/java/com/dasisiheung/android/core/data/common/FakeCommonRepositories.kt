@@ -22,6 +22,8 @@ private const val FAKE_LATENCY = 400L
  * old scope fails with [StaleSessionException] instead of landing in the new one.
  */
 class FakeAccountRepository(private val session: AuthenticatedSession) : AccountRepository {
+    override val supportsPhoneChange: Boolean = true
+
     private data class Edits(val scope: Long, val nickname: String? = null, val intro: String? = null, val maskedPhone: String? = null, val photoUrl: String? = null)
 
     private val edits = MutableStateFlow(Edits(scope = -1))

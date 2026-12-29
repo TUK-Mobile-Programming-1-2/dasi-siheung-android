@@ -45,7 +45,7 @@ data class SettingsActions(
     val onBack: () -> Unit,
     val onProfile: () -> Unit,
     val onAccountInfo: () -> Unit,
-    val onPhone: () -> Unit,
+    val onPhone: (() -> Unit)? = null,
     val onDnd: () -> Unit,
     val onAppPermissions: () -> Unit,
     val onBlocked: () -> Unit,
@@ -92,6 +92,7 @@ fun SettingsScreen(actions: SettingsActions, appVersion: String, viewModel: Sett
         themeMode = themeMode,
         cacheBytes = cache,
         busy = busy,
+        phoneChangeAvailable = viewModel.phoneChangeAvailable,
         onUpdate = { transform -> viewModel.update(transform) },
         onThemeMode = { mode -> viewModel.setThemeMode(mode) },
         onClearCache = { onDone -> viewModel.clearCache(onDone) },
@@ -111,6 +112,7 @@ internal fun SettingsContent(
     themeMode: ThemeMode,
     cacheBytes: Long,
     busy: Boolean,
+    phoneChangeAvailable: Boolean = false,
     onUpdate: ((NotificationSettings) -> NotificationSettings) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onClearCache: (onDone: () -> Unit) -> Unit,
@@ -134,7 +136,19 @@ internal fun SettingsContent(
         Group("계정") {
             DsListRow("프로필 관리", subtitle = "사진·닉네임·소개", onClick = actions.onProfile)
             DsListRow("계정 정보", subtitle = "로그인 계정·비밀번호", onClick = actions.onAccountInfo)
-            DsListRow("휴대폰 번호", value = profile.maskedPhone, onClick = actions.onPhone)
+            if (isPhoneChangeEnabled(phoneChangeAvailable, actions.onPhone)) {
+                DsListRow("휴대폰 번호", value = profile.maskedPhone, divider = other != null, onClick = actions.onPhone)
+            } else {
+                // ProfileScreen의 닉네임·소개와 마찬가지로 서버 번호 변경 API 연동 전까지는 읽기 전용 안내로 둔다.
+                DsListRow(
+                    "휴대폰 번호",
+                    subtitle = PHONE_CHANGE_UNAVAILABLE_SUBTITLE,
+                    value = profile.maskedPhone,
+                    divider = other != null,
+                    onClick = null,
+                    trailing = null,
+                )
+            }
             if (other != null) DsListRow(
                 "계정 전환",
                 subtitle = if (other == AccountRole.PROVIDER) "공간 제공자 계정으로 로그인해요" else "창작자 계정으로 로그인해요",
@@ -247,6 +261,10 @@ internal fun SettingsContent(
 internal const val DIALOG_LOGOUT = "logout"
 internal const val DIALOG_SWITCH = "switch"
 internal const val DIALOG_CACHE = "cache"
+internal const val PHONE_CHANGE_UNAVAILABLE_SUBTITLE = "지금은 휴대폰 번호를 바꿀 수 없어요"
+
+internal fun isPhoneChangeEnabled(phoneChangeAvailable: Boolean, onPhone: (() -> Unit)?): Boolean =
+    phoneChangeAvailable && onPhone != null
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
@@ -265,7 +283,7 @@ private fun NotificationRow(title: String, subtitle: String, checked: Boolean, e
 // 함수마다 Light·Dark 두 장이 나온다. 이름 옆 [ ]는 피그마 화면 이름이다.
 
 private val previewSettingsActions = SettingsActions(
-    onBack = {}, onProfile = {}, onAccountInfo = {}, onPhone = {}, onDnd = {}, onAppPermissions = {},
+    onBack = {}, onProfile = {}, onAccountInfo = {}, onPhone = null, onDnd = {}, onAppPermissions = {},
     onBlocked = {}, onMyReports = {}, onNotices = {}, onFaq = {}, onInquiry = {}, onDocument = {},
     onLicenses = {}, onWithdraw = {}, onLoggedOut = {}, onSwitchAccount = {},
 )
