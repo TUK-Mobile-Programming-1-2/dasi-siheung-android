@@ -81,11 +81,7 @@ node_modules/
 # Local AI agent settings, installed skills and project instructions
 /.agents/
 /.claude/
-/AGENTS.md
-/CLAUDE.md
 /ANTIGRAVITY.md
-/agents.md
-/claude.md
 /antigravity.md
 .claude-flow/
 .swarm/
@@ -120,8 +116,9 @@ node_modules/
 /docs/orchestration/development-*/*-assembly.json
 /docs/orchestration/development-*/security-review/background-e2e-handoff.json
 
-# Generated local knowledge graph
+# Generated local knowledge graph & git worktrees
 /graphify-out/
+.worktrees/
 
 # Local authentication and tool state
 .envrc
